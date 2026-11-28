@@ -74,6 +74,23 @@ pub enum AgentCmd {
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Start an agent by a command of your own, typed into a new workspace's shell, as a start
+    /// template's (`reclaude`, `cc_glm && claude`); a session it started is resumed by it.
+    Launch {
+        machine: String,
+        #[arg(long)]
+        cwd: String,
+        /// The agent the command brings up.
+        #[arg(long)]
+        kind: String,
+        #[arg(long)]
+        command: String,
+        #[arg(long)]
+        name: Option<String>,
+        /// Extra arguments for the agent, after `--`.
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
     /// Rename an agent, or clear its name.
     Rename {
         target: String,
@@ -112,7 +129,12 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
         AgentCmd::Start { machine, cwd, kind, name, prompt, args } => {
             let params =
                 json!({"cwd": cwd, "kind": kind, "name": name, "prompt": prompt, "args": args});
-            start(ctx, &machine, params).await
+            start(ctx, &machine, "isbell.agent.start", params).await
+        }
+        AgentCmd::Launch { machine, cwd, kind, command, name, args } => {
+            let params =
+                json!({"cwd": cwd, "kind": kind, "command": command, "name": name, "args": args});
+            start(ctx, &machine, "isbell.agent.launch", params).await
         }
         AgentCmd::Rename { target, name, clear } => {
             let rename = |_: &_, agent: &str| Ok(request::rename(agent, name.filter(|_| !clear)));
@@ -150,15 +172,21 @@ async fn call_agent(
     Ok(session.call(&state.machine.id, "herdr", req.passthrough(), req.timeout).await?)
 }
 
-async fn start(ctx: &Ctx, machine: &str, params: Value) -> Result<(), CliError> {
+/// Starts an agent by `method`, `isbell.agent.start` or `.launch`.
+async fn start(ctx: &Ctx, machine: &str, method: &str, params: Value) -> Result<(), CliError> {
     let (session, state) = ctx.machine(machine).await?;
     let mid = &state.machine.id;
-    let result = session.call(mid, "isbell.agent.start", params, Some(START_TIMEOUT)).await?;
+    let result = session.call(mid, method, params, Some(START_TIMEOUT)).await?;
     if ctx.out.json {
         ctx.out.json(&result);
     } else {
         let (name, pane) = (value_str(&result["name"]), value_str(&result["paneId"]));
         println!("started {}/{name} ({pane})", state.machine.name);
+        if result["recognized"] == false {
+            tracing::warn!(
+                "the command ran, but herdr did not see the agent come up; its pane stays"
+            );
+        }
         if let Some(err) = result.get("promptError") {
             let (code, msg) = (value_str(&err["code"]), value_str(&err["msg"]));
             tracing::warn!("the agent runs, but its prompt was not sent ({code}: {msg})");
