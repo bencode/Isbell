@@ -82,7 +82,7 @@ public enum Lane: Sendable, CaseIterable {
 }
 
 /// A role is a name in one machine's book, whatever its case.
-func roleKey(_ machine: String, _ name: String) -> String { "\(machine)\n\(name.lowercased())" }
+public func roleKey(_ machine: String, _ name: String) -> String { "\(machine)\n\(name.lowercased())" }
 
 /// An agent, by its key, on the machine whose book its role is in.
 struct Member: Equatable {
@@ -158,6 +158,11 @@ func membersOf(_ byLane: [Lane: [Placed]], _ roleFor: (Placed) -> RoleOf?) -> [M
     Lane.allCases.flatMap { lane in
         (byLane[lane] ?? []).map { Member(key: $0.id, machine: $0.session.mid, lane: lane, role: roleFor($0)) }
     }
+}
+
+/// The agents of `placed` that took a role, by `roleKey` of it: the one running each role.
+public func runningRoles(_ placed: [Placed], roleFor: (Placed) -> RoleOf?) -> [String: Placed] {
+    Dictionary(placed.compactMap { p in roleFor(p).map { (roleKey(p.session.mid, $0.name), p) } }) { first, _ in first }
 }
 
 /// An agent as listed, by its role's name if it took one.

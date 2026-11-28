@@ -40,6 +40,8 @@ public final class Space {
     public private(set) var runs: [String: [String: Run]] = [:]
     /// Each machine's roles book, by machine id; none where it keeps none, or it was not read yet.
     public private(set) var roles: [String: Roles] = [:]
+    /// Each machine's goals and tasks, as its roles.
+    public private(set) var goals: [String: Goals] = [:]
     /// The repository root of each directory reported, by `dirKey(mid, cwd)`.
     public private(set) var repos: [String: String] = [:]
     /// Where each machine's recorded sessions ran, by machine id.
@@ -62,10 +64,10 @@ public final class Space {
     @ObservationIgnored private var asked: Set<String> = []
     // The machines whose files are read now, and those to read once more after.
     @ObservationIgnored private var reads: Set<String> = []
-    // The roles book as each machine last sent it, for it not to send it again unchanged, and the
-    // machines it is read from now.
-    @ObservationIgnored private var rolesRead: [String: FileRead] = [:]
-    @ObservationIgnored private var rolesReading: Set<String> = []
+    // Each book as each machine last sent it, by machine id and path, for it not to send it again
+    // unchanged, and the machines whose books are read now.
+    @ObservationIgnored private var bookReads: [String: [String: FileRead]] = [:]
+    @ObservationIgnored private var booksReading: Set<String> = []
     @ObservationIgnored private var again: Set<String> = []
 
     /// `openDirect` sets up direct links; without it everything goes through the relay.
@@ -203,12 +205,13 @@ public final class Space {
         titles = titles.filter { online.contains($0.key) }
         runs = runs.filter { online.contains($0.key) }
         roles = roles.filter { online.contains($0.key) }
-        rolesRead = rolesRead.filter { online.contains($0.key) }
+        goals = goals.filter { online.contains($0.key) }
+        bookReads = bookReads.filter { online.contains($0.key) }
         loaded = true
         machines.forEach { findRepos($0.id) }
         Task { await refreshShells() }
         machines.forEach { refreshFiles($0.id) }
-        refreshRoles()
+        Task { await refreshBooks() }
     }
 
     private func took(state: MachineState) {
@@ -234,13 +237,14 @@ public final class Space {
             configs[mid] = nil
             Task { await refreshOne(mid) }
             refreshFiles(mid)
-            refreshRoles(mid)
+            Task { await refreshBooks(mid) }
         } else {
             shellsByMachine[mid] = nil
             titles[mid] = nil
             runs[mid] = nil
             roles[mid] = nil
-            rolesRead[mid] = nil
+            goals[mid] = nil
+            bookReads[mid] = nil
             links.drop(mid)
         }
     }
@@ -312,34 +316,40 @@ public final class Space {
         return IsbellKit.roleOf(book, run: run)
     }
 
-    /// Reads the roles book of each machine that can be read, as web/src/core/books.ts pulls it: only
-    /// what changed is sent.
-    public func refreshRoles() {
-        machines.forEach { refreshRoles($0.id) }
+    /// Reads the books of each machine that can be read, all at once, as web/src/core/books.ts pulls
+    /// them: only what changed is sent.
+    public func refreshBooks() async {
+        await withDiscardingTaskGroup { group in
+            machines.forEach { entry in group.addTask { await self.refreshBooks(entry.id) } }
+        }
     }
 
-    /// Reads machine `mid`'s roles book, unless it is being read now. A book that is gone is dropped;
-    /// one that cannot be read leaves the last one standing.
-    private func refreshRoles(_ mid: String) {
-        guard readable(mid), rolesReading.insert(mid).inserted else { return }
-        let previous = rolesRead[mid]
-        Task {
-            defer { rolesReading.remove(mid) }
-            do throws(CallError) {
-                let found = try await readFile(open, mid: mid, path: rolesPath, limit: 4 << 20, previous: previous)
-                guard found != previous else { return }
-                rolesRead[mid] = found
-                guard let bytes = found.bytes, let book = parseRoles(String(decoding: bytes, as: UTF8.self)) else {
-                    logger.warning("the roles on \(mid) cannot be read")
-                    return
-                }
-                roles[mid] = book
-            } catch where error.code == "not_found" || error.code == "bad_request" {
-                rolesRead[mid] = nil
-                roles[mid] = nil
-            } catch {
-                logger.warning("could not read the roles on \(mid): \(error.msg)")
+    /// Reads machine `mid`'s books one after another, unless they are being read now.
+    private func refreshBooks(_ mid: String) async {
+        guard readable(mid), booksReading.insert(mid).inserted else { return }
+        defer { booksReading.remove(mid) }
+        await pull(mid, rolesPath, parseRoles) { self.roles[mid] = $0 }
+        await pull(mid, goalsPath, parseGoals) { self.goals[mid] = $0 }
+    }
+
+    /// Reads the book at `path` on machine `mid`, and `keep`s it when it changed. A book that is gone
+    /// is dropped; one that cannot be read leaves the last one standing.
+    private func pull<Book>(_ mid: String, _ path: String, _ parse: (String) -> Book?, keep: (Book?) -> Void) async {
+        let previous = bookReads[mid]?[path]
+        do throws(CallError) {
+            let found = try await readFile(open, mid: mid, path: path, limit: 4 << 20, previous: previous)
+            guard found != previous else { return }
+            bookReads[mid, default: [:]][path] = found
+            guard let bytes = found.bytes, let book = parse(String(decoding: bytes, as: UTF8.self)) else {
+                logger.warning("\(path) on \(mid) cannot be read")
+                return
             }
+            keep(book)
+        } catch where error.code == "not_found" || error.code == "bad_request" {
+            bookReads[mid]?[path] = nil
+            keep(nil)
+        } catch {
+            logger.warning("could not read \(path) on \(mid): \(error.msg)")
         }
     }
 
