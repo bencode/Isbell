@@ -143,4 +143,6 @@ private func bytes(_ n: Int64, _ style: ByteCountFormatter.CountStyle) -> String
     ByteCountFormatter.string(fromByteCount: n, countStyle: style)
 }
 
+func percent(_ value: Double) -> String { "\(Int(value.rounded()))%" }
+
 private let logger = Logger(subsystem: "dev.fmap.isbell", category: "machine")

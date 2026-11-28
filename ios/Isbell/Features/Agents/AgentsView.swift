@@ -1,58 +1,78 @@
-// The first tab: the live sessions of every machine online, by what they wait on, as the web's phone
-// home page lists them, and a new one started from it. Reconnecting, the list stays as it was.
+// The first tab: the agents of every machine online, called by the roles they took, each team
+// together under the most urgent lane of any in it, and a new one started from it. Reconnecting, the
+// list stays as it was. As the Agents tab of web/src/shell/mobile/home.tsx.
 
 import IsbellKit
 import SwiftUI
 
-struct ActiveView: View {
+struct AgentsView: View {
     @Environment(SpaceStore.self) private var store
     @State private var path = NavigationPath()
     @State private var creating = false
 
     var body: some View {
-        let lanes = store.lanes
+        let space = store.space
+        let board = agentBoard(store.lanes, roleFor: { space.roleOf($0) }, now: UInt64(Date.now.timeIntervalSince1970 * 1000))
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     // In the page, not the subtitle, which drops its colors.
                     statusLine.font(.footnote).foregroundStyle(.secondary)
-                    lane("Asking you", lanes.asking)
-                    lane("Just finished", lanes.finished)
-                    lane("Working", lanes.running)
-                    if !lanes.standing.isEmpty { StandingLane(placed: lanes.standing) }
+                    ForEach(board.sections) { section in
+                        LaneHeader(title: title(section.lane), count: section.count,
+                                   color: section.lane == .asking ? Palette.warn : nil)
+                        ForEach(section.blocks) { block in
+                            // A team keeps to one lane, so its lead is here; were it not, each of the
+                            // others stands alone.
+                            if let lead = block.lead {
+                                SessionCard(placed: lead.placed, place: placedWhere(lead.placed), role: lead.role,
+                                            members: block.members)
+                            } else {
+                                ForEach(block.members) {
+                                    SessionCard(placed: $0.placed, place: placedWhere($0.placed), role: $0.role)
+                                }
+                            }
+                        }
+                    }
+                    if !board.recent.isEmpty || !board.stale.isEmpty {
+                        StandingLane(recent: board.recent, stale: board.stale)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
             .background(Palette.bg)
             .sessionActions()
-            .overlay { placeholder(lanes) }
-            .navigationTitle("Active")
-            .navigationDestination(for: SessionRoute.self) { SessionView(route: $0) }
+            .overlay { placeholder(board) }
+            .navigationTitle("Agents")
+            .sessionDestinations(path: $path)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("New session", systemImage: "plus") { creating = true }.disabled(!store.space.loaded)
                 }
             }
+            .moreMenu { path.append(SessionsRoute()) }
             .sheet(isPresented: $creating) { NewSessionSheet { path.append($0) } }
         }
     }
 
-    @ViewBuilder private func lane(_ title: LocalizedStringKey, _ placed: [Placed]) -> some View {
-        if !placed.isEmpty {
-            LaneHeader(title: title, count: placed.count)
-            ForEach(placed) { SessionCard(placed: $0, place: placedWhere($0)) }
+    private func title(_ lane: Lane) -> LocalizedStringKey {
+        switch lane {
+        case .asking: "Asking you"
+        case .running: "Working"
+        case .finished: "Just finished"
+        case .standing: "Standing by"
         }
     }
 
-    @ViewBuilder private func placeholder(_ lanes: Lanes) -> some View {
+    @ViewBuilder private func placeholder(_ board: AgentBoard) -> some View {
         if !store.space.loaded {
             ProgressView("Connecting…")
         } else if store.space.machines.isEmpty {
             ContentUnavailableView(
                 "No machines in this space yet", systemImage: "desktopcomputer",
                 description: Text("Run `isbell gateway` on a machine to bring it here."))
-        } else if [lanes.asking, lanes.finished, lanes.running, lanes.standing].allSatisfy(\.isEmpty) {
+        } else if board.sections.isEmpty && board.recent.isEmpty && board.stale.isEmpty {
             ContentUnavailableView(
                 "No sessions running", systemImage: "moon.zzz",
                 description: Text("The sessions your agents run on your machines show up here."))
@@ -77,10 +97,11 @@ func linkLine(_ status: ConnStatus) -> Text? {
 struct LaneHeader: View {
     let title: LocalizedStringKey
     let count: Int
+    var color: Color? = nil
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title)
+            Text(title).foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
             Text(verbatim: "\(count)").foregroundStyle(.tertiary)
         }
         .font(.subheadline.weight(.semibold))
@@ -88,18 +109,23 @@ struct LaneHeader: View {
     }
 }
 
-/// The sessions standing by, folded into a line until opened.
+/// The agents standing by, folded into a line until opened: those still for a day put after the rest.
 private struct StandingLane: View {
     @Environment(SpaceStore.self) private var store
-    let placed: [Placed]
+    let recent: [Named]
+    let stale: [Named]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation { store.prefs.idleOpen.toggle() }
             } label: {
-                HStack {
-                    LaneHeader(title: "Standing by", count: placed.count)
+                HStack(spacing: 6) {
+                    if !recent.isEmpty { LaneHeader(title: "Standing by", count: recent.count) }
+                    if !recent.isEmpty && !stale.isEmpty {
+                        Text(verbatim: "·").font(.subheadline).foregroundStyle(.tertiary).padding(.top, 12)
+                    }
+                    if !stale.isEmpty { LaneHeader(title: "Inactive", count: stale.count) }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
@@ -111,7 +137,7 @@ private struct StandingLane: View {
             }
             .buttonStyle(.plain)
             if store.prefs.idleOpen {
-                ForEach(placed) { StandingRow(placed: $0) }
+                ForEach(recent + stale) { StandingRow(placed: $0.placed, role: $0.role) }
             }
         }
     }

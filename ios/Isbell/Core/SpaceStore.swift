@@ -61,8 +61,8 @@ final class SpaceStore {
     var call: Caller { space.call }
 
     /// In front, the relay connection is checked, which iOS may have cut while the app was
-    /// suspended, and the panes are pulled now and every 15 s; behind, not at all, and the direct
-    /// links, which iOS cuts too, are closed.
+    /// suspended, and the panes and the roles are pulled now and every 15 s; behind, not at all, and
+    /// the direct links, which iOS cuts too, are closed.
     func setActive(_ on: Bool) {
         active = on
         ticking?.cancel()
@@ -77,6 +77,7 @@ final class SpaceStore {
                 guard let self else { return }
                 await space.refreshShells()
                 space.refreshUnreadLists()
+                space.refreshRoles()
             } while await pause(Self.refreshEvery)
         }
     }

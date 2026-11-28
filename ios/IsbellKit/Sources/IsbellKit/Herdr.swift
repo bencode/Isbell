@@ -29,6 +29,8 @@ public struct Panes: Sendable, Equatable {
     public var shells: [Shell]
     /// The task of each agent's pane, by pane id, where its terminal's title names one.
     public var titles: [String: String]
+    /// The session each agent's pane runs, by pane id, where it says.
+    public var runs: [String: Run]
 }
 
 func herdr(_ call: Caller, _ mid: String, _ method: String, _ params: JSON) async throws(CallError) -> JSON {
@@ -41,23 +43,26 @@ private struct PaneInfo: Decodable {
     var cwd: String?
     var foregroundCwd: String?
     var terminalTitle: String?
+    var tokens: [String: String?]?
+    var agentSession: AgentInfo.Found?
 
     enum CodingKeys: String, CodingKey {
-        case agent, cwd
+        case agent, cwd, tokens
         case paneId = "pane_id"
         case foregroundCwd = "foreground_cwd"
         case terminalTitle = "terminal_title_stripped"
+        case agentSession = "agent_session"
     }
 }
 
-/// The panes of machine `mid`: its plain shells, and the task each agent's terminal names.
+/// The panes of machine `mid`: its plain shells, and the task and session of each agent's.
 public func panes(_ call: Caller, mid: String) async throws(CallError) -> Panes {
     readPanes(try await herdr(call, mid, "session.snapshot", .object([:])), mid: mid)
 }
 
 /// What herdr's `session.snapshot` says of a machine's panes; a pane it cannot read is left out.
 func readPanes(_ result: JSON, mid: String) -> Panes {
-    guard case .array(let items)? = result["snapshot"]?["panes"] else { return Panes(shells: [], titles: [:]) }
+    guard case .array(let items)? = result["snapshot"]?["panes"] else { return Panes(shells: [], titles: [:], runs: [:]) }
     let all = items.compactMap { item -> PaneInfo? in
         do {
             return try JSONDecoder().decode(PaneInfo.self, from: Data(jsonText(item).utf8))
@@ -70,12 +75,18 @@ func readPanes(_ result: JSON, mid: String) -> Panes {
         guard p.agent == nil, let cwd = p.foregroundCwd ?? p.cwd else { return nil }
         return Shell(mid: mid, paneId: p.paneId, cwd: cwd, title: p.terminalTitle.flatMap { $0.isEmpty ? nil : $0 })
     }
-    let titles = all.compactMap { p -> (String, String)? in
+    let agents = all.compactMap { p -> (paneId: String, info: AgentInfo)? in
         guard let agent = p.agent else { return nil }
-        let info = AgentInfo(agent: agent, cwd: p.foregroundCwd ?? p.cwd, terminalTitle: p.terminalTitle)
-        return titleOf(info).map { (p.paneId, $0) }
+        return (p.paneId, AgentInfo(agent: agent, cwd: p.foregroundCwd ?? p.cwd, terminalTitle: p.terminalTitle,
+                                    tokens: p.tokens, agentSession: p.agentSession))
     }
-    return Panes(shells: shells, titles: Dictionary(titles) { first, _ in first })
+    let titles = agents.compactMap { a in titleOf(a.info).map { (a.paneId, $0) } }
+    // As its note has it: what the agent's hook said, else what herdr found.
+    let runs = agents.compactMap { a in
+        a.info.agent.flatMap { agent in noteOf(a.info).session.map { (a.paneId, Run(agent: agent, id: $0)) } }
+    }
+    return Panes(shells: shells, titles: Dictionary(titles) { first, _ in first },
+                 runs: Dictionary(runs) { first, _ in first })
 }
 
 /// What herdr knows of the agent in pane `paneId` besides its screen.
