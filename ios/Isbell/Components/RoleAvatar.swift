@@ -19,10 +19,12 @@ struct RoleAvatar: View {
             .frame(width: size, height: size)
             .background(hue.ground, in: .circle)
             .overlay(alignment: .bottomTrailing) {
+                // As drawn at 30 pt, and scaled with the face, so a small one stays readable.
                 StatusDot(status: status)
                     .padding(2)
                     .background(ground, in: .circle)
                     .offset(x: 3, y: 3)
+                    .scaleEffect(size / 30, anchor: .bottomTrailing)
             }
             .accessibilityHidden(true)
     }
