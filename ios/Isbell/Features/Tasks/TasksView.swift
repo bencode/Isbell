@@ -48,7 +48,7 @@ struct TasksView: View {
                     Button("New task", systemImage: "plus") { creating = true }.disabled(!store.space.loaded)
                 }
             }
-            .moreMenu { path.append(SessionsRoute()) }
+            .moreMenu()
             .sheet(isPresented: $creating) { NewTaskSheet { path.append($0) } }
         }
     }

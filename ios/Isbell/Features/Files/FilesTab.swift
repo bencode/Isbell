@@ -27,7 +27,7 @@ struct FilesTab: View {
                     Button("Switch project", systemImage: "arrow.left.arrow.right") { picking = true }
                 }
             }
-            .moreMenu { path.append(SessionsRoute()) }
+            .moreMenu()
             .sessionDestinations(path: $path)
             .sheet(isPresented: $picking) { ProjectPicker(current: project?.id) { store.prefs.filesProject = $0 } }
         }
