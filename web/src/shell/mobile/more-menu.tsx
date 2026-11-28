@@ -1,10 +1,9 @@
-// The ⋯ at the top right of each tab on a phone: what is wanted now and then, past sessions, the
-// machines and the settings, at a finger's size.
+// The ⋯ at the top right of each tab on a phone: what is wanted now and then, the machines and the
+// settings, at a finger's size.
 
 import { Menu } from '@base-ui/react/menu'
-import { History, MoreHorizontal, Server, Settings2 } from 'lucide-react'
+import { MoreHorizontal, Server, Settings2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { useNavigate } from 'react-router'
 import { useI18n } from '../../core/i18n'
 import { useSpaceView } from '../../core/space'
 import { type Overlay, Overlays } from '../../features/settings/settings-dialog'
@@ -25,7 +24,6 @@ function Item({ icon, onClick, children }: { icon: ReactNode; onClick: () => voi
 
 export function MoreMenu() {
   const t = useI18n()
-  const navigate = useNavigate()
   const { machines } = useSpaceView()
   const [machinesOpen, setMachinesOpen] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
@@ -39,9 +37,6 @@ export function MoreMenu() {
         <Menu.Portal>
           <Menu.Positioner sideOffset={4} align="end" className="z-50 outline-none">
             <Menu.Popup className="w-56 rounded-[14px] border border-line bg-raised p-1.5 shadow-[0_16px_36px_-8px_rgb(0_0_0/0.3)] outline-none">
-              <Item icon={<History size={18} />} onClick={() => void navigate('/sessions')}>
-                {t('workbench.sessions')}
-              </Item>
               <Item icon={<Server size={18} />} onClick={() => setMachinesOpen(true)}>
                 <span className="flex-1">{t('mobile.machines')}</span>
                 <span className="text-[12.5px] text-faint">{t('mobile.online', { n: online })}</span>

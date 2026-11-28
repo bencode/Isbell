@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
 import {
-  byDay,
   byPeriod,
   codexRecordFor,
   keptElsewhere,
@@ -113,12 +112,6 @@ test('sessions from several places are one list, each once as last updated, the 
     new Set(['claude/s3']),
   )
   expect(months.map(s => s.id)).toEqual(['s1'])
-})
-
-test('sessions are grouped by the local day, in the order given', () => {
-  const day = (d: number, h: number) => new Date(2026, 10, d, h).getTime()
-  const at = [day(7, 18), day(7, 9), day(6, 23), day(5, 1)]
-  expect(byDay(at, t => t).map(run => run.length)).toEqual([2, 1, 1])
 })
 
 test('a codex pane runs the session last active in its directory since it started, not one another pane runs', () => {

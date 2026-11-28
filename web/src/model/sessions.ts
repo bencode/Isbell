@@ -137,14 +137,6 @@ export const keptElsewhere = (s: { agent: string; transcript?: string; launch?: 
   )
 }
 
-const two = (n: number) => String(n).padStart(2, '0')
-
-/** The local day of `ms`, as YYYY-MM-DD, by which sessions are grouped. */
-export const dayKey = (ms: number) => {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
-}
-
 /** A session in a list: as the project's latest keep it, or only as its month's line. */
 export type SessionLine = MonthLine & { last?: string; updated?: number; transcript?: string }
 
@@ -228,15 +220,6 @@ export function excerpt(text: string, needle: string): string {
   const at = text.toLowerCase().indexOf(needle)
   return at <= BEFORE_MATCH ? text : `…${text.slice(at - BEFORE_MATCH)}`
 }
-
-/** The items in the order given, in runs of one local day. */
-export const byDay = <T>(items: T[], at: (item: T) => number): [T, ...T[]][] =>
-  items.reduce<[T, ...T[]][]>((days, item) => {
-    const today = days.at(-1)
-    if (today && dayKey(at(today[0])) === dayKey(at(item))) today.push(item)
-    else days.push([item])
-    return days
-  }, [])
 
 /** The stretch of time a list puts a session under: the day, the day before, the rest of the week
  * (from Monday), or else its month. */
