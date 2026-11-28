@@ -36,6 +36,10 @@ public final class Space {
     public private(set) var machines: [MachineEntry] = []
     /// The task of each agent's pane, by machine id and pane id, where its terminal's title names one.
     public private(set) var titles: [String: [String: String]] = [:]
+    /// The session each agent's pane runs, by machine id and pane id, where it says.
+    public private(set) var runs: [String: [String: Run]] = [:]
+    /// Each machine's roles book, by machine id; none where it keeps none, or it was not read yet.
+    public private(set) var roles: [String: Roles] = [:]
     /// The repository root of each directory reported, by `dirKey(mid, cwd)`.
     public private(set) var repos: [String: String] = [:]
     /// Where each machine's recorded sessions ran, by machine id.
@@ -58,6 +62,10 @@ public final class Space {
     @ObservationIgnored private var asked: Set<String> = []
     // The machines whose files are read now, and those to read once more after.
     @ObservationIgnored private var reads: Set<String> = []
+    // The roles book as each machine last sent it, for it not to send it again unchanged, and the
+    // machines it is read from now.
+    @ObservationIgnored private var rolesRead: [String: FileRead] = [:]
+    @ObservationIgnored private var rolesReading: Set<String> = []
     @ObservationIgnored private var again: Set<String> = []
 
     /// `openDirect` sets up direct links; without it everything goes through the relay.
@@ -193,10 +201,14 @@ public final class Space {
         machines.filter { !$0.online }.forEach { links.drop($0.id) }
         shellsByMachine = shellsByMachine.filter { online.contains($0.key) }
         titles = titles.filter { online.contains($0.key) }
+        runs = runs.filter { online.contains($0.key) }
+        roles = roles.filter { online.contains($0.key) }
+        rolesRead = rolesRead.filter { online.contains($0.key) }
         loaded = true
         machines.forEach { findRepos($0.id) }
         Task { await refreshShells() }
         machines.forEach { refreshFiles($0.id) }
+        refreshRoles()
     }
 
     private func took(state: MachineState) {
@@ -222,9 +234,13 @@ public final class Space {
             configs[mid] = nil
             Task { await refreshOne(mid) }
             refreshFiles(mid)
+            refreshRoles(mid)
         } else {
             shellsByMachine[mid] = nil
             titles[mid] = nil
+            runs[mid] = nil
+            roles[mid] = nil
+            rolesRead[mid] = nil
             links.drop(mid)
         }
     }
@@ -282,10 +298,48 @@ public final class Space {
             taken[mid] = seq
             shellsByMachine[mid] = found.shells
             titles[mid] = found.titles
+            runs[mid] = found.runs
             findRepos(mid)
         } catch {
             // The last pull stands.
             logger.warning("could not list the panes of \(mid): \(error.msg)")
+        }
+    }
+
+    /// The role the agent of `p` took, as its machine's book has it.
+    public func roleOf(_ p: Placed) -> RoleOf? {
+        guard let run = runs[p.session.mid]?[p.session.paneId], let book = roles[p.session.mid] else { return nil }
+        return IsbellKit.roleOf(book, run: run)
+    }
+
+    /// Reads the roles book of each machine that can be read, as web/src/core/books.ts pulls it: only
+    /// what changed is sent.
+    public func refreshRoles() {
+        machines.forEach { refreshRoles($0.id) }
+    }
+
+    /// Reads machine `mid`'s roles book, unless it is being read now. A book that is gone is dropped;
+    /// one that cannot be read leaves the last one standing.
+    private func refreshRoles(_ mid: String) {
+        guard readable(mid), rolesReading.insert(mid).inserted else { return }
+        let previous = rolesRead[mid]
+        Task {
+            defer { rolesReading.remove(mid) }
+            do throws(CallError) {
+                let found = try await readFile(open, mid: mid, path: rolesPath, limit: 4 << 20, previous: previous)
+                guard found != previous else { return }
+                rolesRead[mid] = found
+                guard let bytes = found.bytes, let book = parseRoles(String(decoding: bytes, as: UTF8.self)) else {
+                    logger.warning("the roles on \(mid) cannot be read")
+                    return
+                }
+                roles[mid] = book
+            } catch where error.code == "not_found" || error.code == "bad_request" {
+                rolesRead[mid] = nil
+                roles[mid] = nil
+            } catch {
+                logger.warning("could not read the roles on \(mid): \(error.msg)")
+            }
         }
     }
 

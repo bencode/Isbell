@@ -1,4 +1,4 @@
-// The two tabs once joined: what is going on now, and the projects of each machine.
+// The tabs once joined: the agents at work, and the files of a project.
 
 import SwiftUI
 
@@ -7,9 +7,9 @@ struct MainTabs: View {
 
     var body: some View {
         TabView {
-            Tab("Active", systemImage: "smallcircle.filled.circle") { ActiveView() }
+            Tab("Agents", systemImage: "person.2") { AgentsView() }
                 .badge(store.lanes.asking.count)
-            Tab("Projects", systemImage: "folder") { ProjectsView() }
+            Tab("Files", systemImage: "folder") { FilesTab() }
         }
     }
 }

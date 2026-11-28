@@ -26,6 +26,14 @@ enum Palette {
     /// The ground and the line of a card that asks.
     static let ask = adaptive(0xfdf3dc, 0x221e16)
     static let askLine = adaptive(0xdcb56d, 0x6a5426)
+    /// The faces of roles, as hues 0–4 in web/src/styles.css: a ground, and the letter on it.
+    static let hues: [(ground: Color, letter: Color)] = [
+        (adaptive(0xe3e9fb, 0x1d2a4d), adaptive(0x2449b8, 0x9db8ff)),
+        (adaptive(0xf6e6d2, 0x3a2a17), adaptive(0x8a4d0e, 0xf0bd76)),
+        (adaptive(0xdff0e6, 0x173226), adaptive(0x26704a, 0x7fdaa5)),
+        (adaptive(0xf3e1ea, 0x3a1d2b), adaptive(0x93305f, 0xf1a2c6)),
+        (adaptive(0xe8e3f6, 0x26203f), adaptive(0x5b3fa8, 0xbba8f5)),
+    ]
 }
 
 /// Nonisolated, as SwiftUI resolves a color off the main thread too while it animates (#138).
