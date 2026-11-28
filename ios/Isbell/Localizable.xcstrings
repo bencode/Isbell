@@ -224,6 +224,16 @@
         }
       }
     },
+    "Agents send them with `isbell message send`.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agent 用 `isbell message send` 发。"
+          }
+        }
+      }
+    },
     "Answer in the terminal": {
       "localizations": {
         "zh-Hans": {
@@ -344,6 +354,26 @@
         }
       }
     },
+    "Finding the session…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在找这个会话…"
+          }
+        }
+      }
+    },
+    "For you · %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要你处理 · %lld"
+          }
+        }
+      }
+    },
     "Goal": {
       "localizations": {
         "zh-Hans": {
@@ -394,6 +424,26 @@
         }
       }
     },
+    "Inbox": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收件箱"
+          }
+        }
+      }
+    },
+    "Its project keeps no record of it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它的项目里没有这个会话的记录。"
+          }
+        }
+      }
+    },
     "Lead": {
       "localizations": {
         "zh-Hans": {
@@ -434,12 +484,32 @@
         }
       }
     },
+    "Messages · %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息 · %lld"
+          }
+        }
+      }
+    },
     "No goals yet": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "还没有目标"
+          }
+        }
+      }
+    },
+    "No messages yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有消息"
           }
         }
       }
@@ -464,12 +534,22 @@
         }
       }
     },
-    "Output": {
+    "Open file": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "产出"
+            "value": "打开"
+          }
+        }
+      }
+    },
+    "Output · %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "产出 · %lld"
           }
         }
       }
@@ -524,6 +604,16 @@
         }
       }
     },
+    "Recent · %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 · %lld"
+          }
+        }
+      }
+    },
     "Something went wrong · %@": {
       "localizations": {
         "zh-Hans": {
@@ -570,6 +660,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tasks"
+          }
+        }
+      }
+    },
+    "The session can't be found": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个会话"
           }
         }
       }
@@ -630,6 +730,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "子目标"
+          }
+        }
+      }
+    },
+    "Unpin": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消钉住"
           }
         }
       }

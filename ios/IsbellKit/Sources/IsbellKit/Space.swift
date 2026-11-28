@@ -42,6 +42,8 @@ public final class Space {
     public private(set) var roles: [String: Roles] = [:]
     /// Each machine's goals and tasks, as its roles.
     public private(set) var goals: [String: Goals] = [:]
+    /// Each machine's messages, as its roles.
+    public private(set) var messages: [String: Messages] = [:]
     /// The repository root of each directory reported, by `dirKey(mid, cwd)`.
     public private(set) var repos: [String: String] = [:]
     /// Where each machine's recorded sessions ran, by machine id.
@@ -206,6 +208,7 @@ public final class Space {
         runs = runs.filter { online.contains($0.key) }
         roles = roles.filter { online.contains($0.key) }
         goals = goals.filter { online.contains($0.key) }
+        messages = messages.filter { online.contains($0.key) }
         bookReads = bookReads.filter { online.contains($0.key) }
         loaded = true
         machines.forEach { findRepos($0.id) }
@@ -244,6 +247,7 @@ public final class Space {
             runs[mid] = nil
             roles[mid] = nil
             goals[mid] = nil
+            messages[mid] = nil
             bookReads[mid] = nil
             links.drop(mid)
         }
@@ -330,6 +334,7 @@ public final class Space {
         defer { booksReading.remove(mid) }
         await pull(mid, rolesPath, parseRoles) { self.roles[mid] = $0 }
         await pull(mid, goalsPath, parseGoals) { self.goals[mid] = $0 }
+        await pull(mid, messagesPath, parseMessages) { self.messages[mid] = $0 }
     }
 
     /// Reads the book at `path` on machine `mid`, and `keep`s it when it changed. A book that is gone

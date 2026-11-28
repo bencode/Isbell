@@ -1,5 +1,5 @@
-// What the Tasks pages share: a task's line and a goal's, the marks they carry, and what they are read
-// from. As web/src/shell/mobile/tasks/parts.tsx.
+// What the Tasks pages share: a task's line and a goal's, the marks they carry, the files they put
+// out, and what they are read from. As web/src/shell/mobile/tasks/parts.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -177,6 +177,38 @@ struct Meter: View {
                         .frame(width: progress.total > 0 ? 40 * CGFloat(progress.done) / CGFloat(progress.total) : 0)
                 }
             Text(verbatim: "\(progress.done)/\(progress.total)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The path a `file:` link names.
+func filePath(_ link: String) -> String? {
+    guard case .file(let path)? = parseLink(link) else { return nil }
+    return path
+}
+
+/// The deepest of machine `mid`'s projects that `path` is, or is in.
+func projectHolding(_ projects: [Project], mid: String, path: String) -> Project? {
+    projects
+        .filter { $0.mid == mid && !$0.path.isEmpty && (path == $0.path || path.hasPrefix($0.path + "/")) }
+        .max { $0.path.count < $1.path.count }
+}
+
+/// How a file is shown: from the deepest of the machine's projects holding it, else whole; and the
+/// route to read it, while that project's machine is online.
+func fileAt(_ projects: [Project], mid: String, path: String) -> (label: String, route: FileRoute?) {
+    guard let project = projectHolding(projects, mid: mid, path: path), project.path != path else { return (path, nil) }
+    let rel = String(path.dropFirst(project.path.count + 1))
+    return (rel, project.online ? FileRoute(mid: mid, path: path, rel: rel) : nil)
+}
+
+/// A file a task or a message put out.
+struct FileLabel: View {
+    let text: String
+
+    var body: some View {
+        Label { Text(verbatim: text).font(.caption.monospaced()).lineLimit(2) } icon: {
+            Image(systemName: "doc.text").foregroundStyle(Palette.accent)
         }
     }
 }

@@ -1,6 +1,6 @@
 // A task's page: where it stands, who follows it, what it is for and when it is done, what it put
-// out, and the sessions that worked on it. As web/src/shell/mobile/tasks/task-page.tsx; the
-// messages about it come with the inbox.
+// out, the messages about it, and the sessions that worked on it. As
+// web/src/shell/mobile/tasks/task-page.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -35,7 +35,11 @@ struct TaskPage: View {
 
     private func page(_ task: TaskEntry, _ goal: GoalEntry?) -> some View {
         let agent = task.owner.flatMap { store.roleAgents[roleKey(route.mid, $0)] }
-        let output = task.link.flatMap(filePath)
+        let book = store.space.messages[route.mid].map { [(mid: route.mid, book: $0)] } ?? []
+        let messages = feed(book).filter { $0.message.task == task.id }
+        // What it put out: its own file, and those its messages are about, each once.
+        let files = ([task.link] + messages.map { $0.message.link }).compactMap { $0.flatMap(filePath) }
+        let output = files.enumerated().filter { files.firstIndex(of: $0.element) == $0.offset }.map { $0.element }
         return List {
             Group {
                 Section {
@@ -60,13 +64,27 @@ struct TaskPage: View {
                     }
                     if let outcome = task.outcome { LabeledContent("Done when") { Text(verbatim: outcome) } }
                     if let text = task.text { LabeledContent("Notes") { Text(verbatim: text) } }
-                    if let link = task.link, output == nil {
+                    if let link = task.link, filePath(link) == nil {
                         LabeledContent("Link") { Text(verbatim: link).font(.caption.monospaced()).textSelection(.enabled) }
                     }
                     LabeledContent("Times") { Text(verbatim: times(task)) }
                 }
-                if let output {
-                    Section("Output") { OutputRow(mid: route.mid, path: output) }
+                if !output.isEmpty {
+                    Section("Output · \(output.count)") {
+                        ForEach(output, id: \.self) { path in
+                            let file = fileAt(store.projects, mid: route.mid, path: path)
+                            if let open = file.route {
+                                NavigationLink(value: open) { FileLabel(text: file.label) }
+                            } else {
+                                FileLabel(text: file.label)
+                            }
+                        }
+                    }
+                }
+                if !messages.isEmpty {
+                    Section("Messages · \(messages.count)") {
+                        ForEach(messages) { MessageRow(posted: $0, named: false) }
+                    }
                 }
                 if !task.sessions.isEmpty {
                     Section("Worked on by") {
@@ -103,34 +121,5 @@ struct TaskPage: View {
         return [String(localized: "Added \(bookDay(task.createdAt))"),
                 task.startedAt.map { String(localized: "Started \(bookDay($0))") }, ended]
             .compactMap { $0 }.joined(separator: " · ")
-    }
-}
-
-/// The path a `file:` link names.
-private func filePath(_ link: String) -> String? {
-    link.hasPrefix("file:") ? String(link.dropFirst("file:".count)) : nil
-}
-
-/// A file a task put out: opened to read where it is in one of the machine's projects; elsewhere,
-/// only where it is.
-private struct OutputRow: View {
-    @Environment(SpaceStore.self) private var store
-    let mid: String
-    let path: String
-
-    var body: some View {
-        // The deepest project holding it.
-        let project = store.projects
-            .filter { $0.mid == mid && !$0.path.isEmpty && path.hasPrefix($0.path + "/") }
-            .max { $0.path.count < $1.path.count }
-        let rel = project.map { String(path.dropFirst($0.path.count + 1)) }
-        let label = Label { Text(verbatim: rel ?? path).font(.caption.monospaced()) } icon: {
-            Image(systemName: "doc.text").foregroundStyle(Palette.accent)
-        }
-        if let rel, project?.online == true {
-            NavigationLink(value: FileRoute(mid: mid, path: path, rel: rel)) { label }
-        } else {
-            label
-        }
     }
 }
