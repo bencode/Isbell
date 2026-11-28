@@ -76,6 +76,17 @@ public func roleOf(_ book: Roles, run: Run) -> RoleOf? {
     return RoleOf(name: role.name, lead: lead)
 }
 
+/// What a new agent is told first: to name itself, `name` if given, and join `lead`'s team if given.
+/// As `nameYourself` in web/src/model/roles.ts.
+public func nameYourself(_ name: String?, lead: String?) -> String {
+    "Name yourself\(name.map { " \($0)" } ?? "")\(lead.map { " and join \($0)" } ?? ""), as isbell-tools says."
+}
+
+/// Work handed to a role from the phone. As `newTask` in web/src/model/roles.ts.
+public func newTask(_ text: String) -> String {
+    "New task: \(text.trimmingCharacters(in: .whitespacesAndNewlines))\n\nTake it as isbell-tools says under \"Take work from the user\"."
+}
+
 /// Where an agent stands, the most urgent first.
 public enum Lane: Sendable, CaseIterable {
     case asking, running, finished, standing

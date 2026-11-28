@@ -1,7 +1,8 @@
 // Starting an agent in a project: which of the machine's start templates, which project, with what was
-// used last chosen already. Started, it is put away and the session opens; started by a command herdr
-// did not see an agent come up from, its terminal shows what the command said. As
-// web/src/shell/mobile/new-session.tsx.
+// used last chosen already; the name it takes, if the user has one, and the team on that machine it
+// joins. Once it can take a message it is told first to name itself so, as isbell-tools says; then
+// it is put away and the session opens. Started by a command herdr did not see an agent come up from,
+// its terminal shows what the command said. As web/src/shell/mobile/new-session.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -15,6 +16,9 @@ struct NewSessionSheet: View {
     /// A template's name.
     @State private var chosen: String?
     @State private var query = ""
+    @State private var named = ""
+    /// The `roleKey` of the lead whose team it joins.
+    @State private var joining: String?
     @State private var starting = false
     @State private var error: CallError?
     /// What each machine's file said, by machine id, read as the sheet shows its projects.
@@ -51,6 +55,11 @@ struct NewSessionSheet: View {
         let groups = store.space.machines
             .map { m in (m, shown.filter { p in p.mid == m.id && !recent.contains(p) }) }
             .filter { !$0.1.isEmpty }
+        // The roles of one machine's book: a lead on another is none to this one.
+        let teams = store.runningChoices.filter { $0.placed.session.mid == project?.mid }
+        let team = teams.first { $0.key == joining }
+        let trimmed = named.trimmingCharacters(in: .whitespacesAndNewlines)
+        let say = nameYourself(trimmed.isEmpty ? nil : trimmed, lead: team?.name)
         NavigationStack {
             List {
                 Group {
@@ -66,6 +75,24 @@ struct NewSessionSheet: View {
                         if let project, templates.contains(where: { !can($0) }) {
                             Text("Custom commands need isbell 0.8.0 or newer on \(project.machine).")
                         }
+                    }
+                    Section("Name") {
+                        TextField("Optional: it picks one itself", text: $named)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onChange(of: named) {
+                                // A role's name is at most 64 bytes.
+                                var cut = named
+                                while cut.utf8.count > 64 { cut.removeLast() }
+                                if cut != named { named = cut }
+                            }
+                    }
+                    Section {
+                        RolePicker(choices: teams, selection: $joining, none: "Don't join", named: false)
+                    } header: {
+                        Text("Join a team")
+                    } footer: {
+                        SaidBox(label: Text("Says first:"), text: say).padding(.top, 8)
                     }
                     if !recent.isEmpty {
                         Section("Recent") { ForEach(recent) { row($0, picked: $0 == project, where: true) } }
@@ -88,8 +115,8 @@ struct NewSessionSheet: View {
             }
             .searchable(text: $query, prompt: Text("Find a project"))
             .disabled(starting || unrecognized != nil)
-            .safeAreaInset(edge: .bottom) { footer(project, template) }
-            .navigationTitle("New session")
+            .safeAreaInset(edge: .bottom) { footer(project, template, say) }
+            .navigationTitle("New agent")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -154,7 +181,7 @@ struct NewSessionSheet: View {
         .buttonStyle(.plain)
     }
 
-    private func footer(_ project: Project?, _ template: StartTemplate?) -> some View {
+    private func footer(_ project: Project?, _ template: StartTemplate?, _ say: String) -> some View {
         VStack(spacing: 8) {
             if let error {
                 Text(verbatim: error.msg).font(.footnote).foregroundStyle(.red)
@@ -172,7 +199,7 @@ struct NewSessionSheet: View {
                 .buttonStyle(.borderedProminent)
             } else {
                 Button {
-                    if let project, let template { Task { await start(project, template) } }
+                    if let project, let template { Task { await start(project, template, say: say) } }
                 } label: {
                     Group {
                         if starting {
@@ -196,7 +223,7 @@ struct NewSessionSheet: View {
         .background(.bar)
     }
 
-    private func start(_ project: Project, _ template: StartTemplate) async {
+    private func start(_ project: Project, _ template: StartTemplate, say: String) async {
         // A second tap can come before the button shows it is disabled.
         guard !starting else { return }
         starting = true
@@ -216,6 +243,12 @@ struct NewSessionSheet: View {
                 starting = false
                 unrecognized = Unrecognized(paneId: started.paneId, template: template, project: project)
                 return
+            }
+            // It runs whether or not this reaches it: the session opens either way, to say it again.
+            do throws(CallError) {
+                try await prompt(store.call, mid: project.mid, paneId: started.paneId, text: say)
+            } catch {
+                logger.warning("could not send \(started.paneId) its first line: \(error.msg)")
             }
             dismiss()
             onStarted(SessionRoute(mid: project.mid, paneId: started.paneId, starting: true))

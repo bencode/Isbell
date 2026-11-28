@@ -274,6 +274,16 @@
         }
       }
     },
+    "Asking you · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在问你 · %@"
+          }
+        }
+      }
+    },
     "Attach": {
       "localizations": {
         "zh-Hans": {
@@ -290,6 +300,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "进行中"
+          }
+        }
+      }
+    },
+    "Don't join": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不加入"
           }
         }
       }
@@ -414,6 +434,36 @@
         }
       }
     },
+    "Hand to": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交给谁"
+          }
+        }
+      }
+    },
+    "Hand to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交给%@"
+          }
+        }
+      }
+    },
+    "Handing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在交…"
+          }
+        }
+      }
+    },
     "Inactive": {
       "localizations": {
         "zh-Hans": {
@@ -440,6 +490,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "它的项目里没有这个会话的记录。"
+          }
+        }
+      }
+    },
+    "Its task · T%lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它在做的任务 · T%lld"
+          }
+        }
+      }
+    },
+    "Join a team": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入团队"
           }
         }
       }
@@ -494,6 +564,36 @@
         }
       }
     },
+    "New agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新 agent"
+          }
+        }
+      }
+    },
+    "New task": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新任务"
+          }
+        }
+      }
+    },
+    "No agent has a role yet: start one from Agents first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有有角色的 agent：先去 Agents 新建一个。"
+          }
+        }
+      }
+    },
     "No goals yet": {
       "localizations": {
         "zh-Hans": {
@@ -540,6 +640,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开"
+          }
+        }
+      }
+    },
+    "Optional: it picks one itself": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可不填，它自己取"
           }
         }
       }
@@ -610,6 +720,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 · %lld"
+          }
+        }
+      }
+    },
+    "Says first:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动后替你发："
+          }
+        }
+      }
+    },
+    "Sent to %@:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发给%@："
           }
         }
       }
@@ -740,6 +870,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消钉住"
+          }
+        }
+      }
+    },
+    "What to do": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要做什么"
           }
         }
       }

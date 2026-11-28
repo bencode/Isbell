@@ -1,7 +1,7 @@
-// What a live session's long press, or its page's menu, does: opens its terminal, its files or its
-// info, or ends it once confirmed. The list holds them rather than the card, which is made anew as its
-// session moves between lanes, and would take a terminal shown from it away. As
-// web/src/features/session/end-pane-dialog.tsx.
+// What a live session's long press, or its page's menu, does: opens the task its role is doing, its
+// terminal, its files or its info, or ends it once confirmed. The list holds them rather than the card,
+// which is made anew as its session moves between lanes, and would take a terminal shown from it away.
+// As web/src/features/session/end-pane-dialog.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -10,6 +10,7 @@ import os
 @MainActor
 @Observable
 final class SessionActions {
+    var task: TaskRoute?
     var terminal: Placed?
     var files: FilesRoute?
     var info: Placed?
@@ -24,16 +25,30 @@ extension View {
 
 /// The long press menu of a live session, in a list under `sessionActions()`.
 struct SessionMenu: View {
+    @Environment(SpaceStore.self) private var store
     @Environment(SessionActions.self) private var actions
     let placed: Placed
 
     var body: some View {
+        if let doing {
+            Button("Its task · T\(doing.task.id)", systemImage: "checklist") {
+                actions.task = TaskRoute(mid: doing.mid, id: doing.task.id)
+            }
+        }
         Button("Open terminal", systemImage: "apple.terminal") { actions.terminal = placed }
         Button("Files", systemImage: "folder") {
             actions.files = FilesRoute(projectId: placed.project.id, at: placed.session.cwd)
         }
         Button("Session info", systemImage: "info.circle") { actions.info = placed }
         Button("End session", systemImage: "xmark.circle", role: .destructive) { actions.ending = placed }
+    }
+
+    /// The most pressing task its role is doing, in its machine's book.
+    private var doing: ShelvedTask? {
+        guard let role = store.space.roleOf(placed)?.name.lowercased() else { return nil }
+        return taskBoard(store.shelves, dayStart: 0).doing.first {
+            $0.mid == placed.session.mid && $0.task.owner?.lowercased() == role
+        }
     }
 }
 
@@ -47,6 +62,7 @@ private struct SessionActionsHost: ViewModifier {
             .environment(actions)
             .fullScreenCover(item: $actions.terminal) { TerminalScreen(placed: $0) }
             .navigationDestination(item: $actions.files) { FilesView(route: $0) }
+            .navigationDestination(item: $actions.task) { TaskPage(route: $0) }
             .sheet(item: $actions.info) { SessionInfoSheet(placed: $0).presentationDetents([.medium, .large]) }
             .confirmationDialog("End this session?", isPresented: isSet($actions.ending), titleVisibility: .visible,
                                 presenting: actions.ending) { placed in
