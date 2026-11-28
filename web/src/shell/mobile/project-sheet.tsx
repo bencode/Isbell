@@ -1,13 +1,13 @@
-// Whose sessions are listed on a phone: the project beside the search, and a sheet from the bottom to
-// find another, by machine. Those of a machine offline cannot be read, so cannot be picked.
+// Which project a phone's tab shows: the project, and a sheet from the bottom to find another, by
+// machine. Those of a machine offline cannot be read, so cannot be picked.
 
 import { Dialog } from '@base-ui/react/dialog'
 import { Check, ChevronDown } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useI18n } from '../../../core/i18n'
-import { Marked } from '../../../features/session/session-row'
-import type { Project } from '../../../model/projects'
-import { SearchField } from '../files/search'
+import { useI18n } from '../../core/i18n'
+import { Marked } from '../../features/session/session-row'
+import type { Project } from '../../model/projects'
+import { SearchField } from './files/search'
 
 type Props = { projects: Project[]; current: Project; onPick: (project: Project) => void }
 

@@ -36,8 +36,6 @@ export type Layout = {
   wrap: boolean
   /** The same on a phone, where they wrap unless told otherwise. */
   wrapOnPhone: boolean
-  /** The project whose sessions a phone last listed. */
-  sessionsProject: string | null
   /** The root whose files the phone's Files tab last showed, by its key. */
   filesTab: string | null
   /** Which sessions the right column shows. */
@@ -98,7 +96,6 @@ const DEFAULTS: Local = {
     filesAt: {},
     wrap: false,
     wrapOnPhone: true,
-    sessionsProject: null,
     filesTab: null,
     activeFilter: 'all',
     idleOpen: false,
@@ -264,9 +261,6 @@ export const toggleWrap = () => updateLocal(l => ({ layout: { ...l.layout, wrap:
 
 export const toggleWrapOnPhone = () =>
   updateLocal(l => ({ layout: { ...l.layout, wrapOnPhone: !l.layout.wrapOnPhone } }))
-
-export const setSessionsProject = (sessionsProject: string) =>
-  updateLocal(l => ({ layout: { ...l.layout, sessionsProject } }))
 
 export const setFilesTab = (filesTab: string) => updateLocal(l => ({ layout: { ...l.layout, filesTab } }))
 

@@ -13,7 +13,7 @@ import { latestOnline, type Project } from '../../../model/projects'
 import { machineOf, projectsSettled } from '../../../model/space'
 import { PhoneBar } from '../bar'
 import { MoreMenu } from '../more-menu'
-import { ProjectSheet } from '../sessions/project-sheet'
+import { ProjectSheet } from '../project-sheet'
 import { TabBar, TabTitle } from '../tab-bar'
 import { FilesTree } from './tree'
 
