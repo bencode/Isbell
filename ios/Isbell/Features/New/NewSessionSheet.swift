@@ -33,10 +33,8 @@ struct NewSessionSheet: View {
         let project: Project
     }
 
-    /// `preset`: a project chosen already (`Project.id`), from its page.
-    init(preset: String? = nil, onStarted: @escaping (SessionRoute) -> Void) {
+    init(onStarted: @escaping (SessionRoute) -> Void) {
         self.onStarted = onStarted
-        _picked = State(initialValue: preset)
     }
 
     var body: some View {

@@ -78,16 +78,6 @@
         }
       }
     },
-    "%lld found": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "找到 %lld 个"
-          }
-        }
-      }
-    },
     "%lld machines online": {
       "localizations": {
         "en": {
@@ -674,16 +664,6 @@
         }
       }
     },
-    "Past sessions": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "历史会话"
-          }
-        }
-      }
-    },
     "Period": {
       "localizations": {
         "zh-Hans": {
@@ -1260,16 +1240,6 @@
         }
       }
     },
-    "Find a session": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查找会话"
-          }
-        }
-      }
-    },
     "Find a worktree": {
       "localizations": {
         "zh-Hans": {
@@ -1286,16 +1256,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜分支或目录…"
-          }
-        }
-      }
-    },
-    "History": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "历史"
           }
         }
       }
@@ -1523,16 +1483,6 @@
         }
       }
     },
-    "New session": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建会话"
-          }
-        }
-      }
-    },
     "No conversation recorded": {
       "localizations": {
         "zh-Hans": {
@@ -1583,16 +1533,6 @@
         }
       }
     },
-    "No sessions match": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有匹配的会话"
-          }
-        }
-      }
-    },
     "No sessions running": {
       "localizations": {
         "zh-Hans": {
@@ -1629,16 +1569,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未尝试"
-          }
-        }
-      }
-    },
-    "Nothing running here": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这里没有在跑的会话"
           }
         }
       }
@@ -1823,16 +1753,6 @@
         }
       }
     },
-    "Reading older sessions…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在读更早的会话…"
-          }
-        }
-      }
-    },
     "Recent": {
       "localizations": {
         "zh-Hans": {
@@ -1969,16 +1889,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在装了 herdr 的机器上运行两行命令"
-          }
-        }
-      }
-    },
-    "Running": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "运行中"
           }
         }
       }
@@ -2149,16 +2059,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "启动方式"
-          }
-        }
-      }
-    },
-    "Started with other %@ settings; may not resume": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用另一套 %@ 配置启动，可能恢复不了"
           }
         }
       }

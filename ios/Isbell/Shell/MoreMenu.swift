@@ -1,18 +1,16 @@
-// What a tab keeps behind ⋯ at the top: the sessions that ended, each machine's info, and the settings.
+// What a tab keeps behind ⋯ at the top: each machine's info, and the settings.
 
 import SwiftUI
 
 extension View {
-    /// `sessions` opens the page of past sessions in the tab.
-    func moreMenu(sessions: @escaping () -> Void) -> some View {
-        modifier(MoreMenu(sessions: sessions))
+    func moreMenu() -> some View {
+        modifier(MoreMenu())
     }
 }
 
 private struct MoreMenu: ViewModifier {
     @Environment(SpaceStore.self) private var store
     @Environment(\.colorScheme) private var scheme
-    let sessions: () -> Void
     @State private var shown: ShownMachine?
     @State private var settings = false
 
@@ -25,7 +23,6 @@ private struct MoreMenu: ViewModifier {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
-                        Button("Past sessions", systemImage: "clock.arrow.circlepath", action: sessions)
                         Menu("Machines", systemImage: "desktopcomputer") {
                             ForEach(store.space.machines) { entry in
                                 Button {

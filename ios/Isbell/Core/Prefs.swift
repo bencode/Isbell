@@ -38,7 +38,6 @@ final class Prefs {
     private(set) var openDirs: [String: [String]]
     /// The project the Files tab shows, and the one past sessions are listed of: `Project.id`s.
     var filesProject: String? { didSet { defaults.set(filesProject, forKey: Key.filesProject) } }
-    var sessionsProject: String? { didSet { defaults.set(sessionsProject, forKey: Key.sessionsProject) } }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -51,7 +50,6 @@ final class Prefs {
         static let lastAgent = "lastAgent"
         static let openDirs = "openDirs"
         static let filesProject = "filesProject"
-        static let sessionsProject = "sessionsProject"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -64,7 +62,6 @@ final class Prefs {
         lastAgent = defaults.string(forKey: Key.lastAgent)
         openDirs = Self.decoded(defaults, Key.openDirs) ?? [:]
         filesProject = defaults.string(forKey: Key.filesProject)
-        sessionsProject = defaults.string(forKey: Key.sessionsProject)
     }
 
     /// Session `id` is looked at under the status it has had since `since`.
@@ -111,7 +108,6 @@ final class Prefs {
         recentProjects = []
         openDirs = [:]
         filesProject = nil
-        sessionsProject = nil
         defaults.removeObject(forKey: Key.openDirs)
         defaults.removeObject(forKey: Key.seen)
         defaults.removeObject(forKey: Key.keptPaths)

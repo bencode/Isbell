@@ -183,6 +183,23 @@ func resumeBlock(_ record: SessionRecord, project: Project?, caps: Caps?) -> Tex
     return nil
 }
 
+/// The pane of each session the project's agents run now, by `sessionKey`; one whose agent cannot say
+/// is left out.
+func runningSessions(_ call: Caller, project: Project) async -> [String: String] {
+    var found: [String: String] = [:]
+    for s in project.sessions {
+        guard let kind = s.kind, chatAgents.contains(kind) else { continue }
+        do throws(CallError) {
+            if let id = try await agentNote(call, mid: s.mid, paneId: s.paneId).session {
+                found[sessionKey(agent: kind, id: id)] = s.paneId
+            }
+        } catch {
+            logger.warning("cannot tell which session \(s.paneId) runs: \(error.msg)")
+        }
+    }
+    return found
+}
+
 /// `cwd` as the project's own path shows it, where it is in the project.
 private func shown(_ cwd: String, in project: Project) -> String {
     cwd == project.path || cwd.hasPrefix("\(project.path)/") ? project.display + cwd.dropFirst(project.path.count) : cwd

@@ -51,7 +51,7 @@ struct AgentsView: View {
                     Button("New agent", systemImage: "plus") { creating = true }.disabled(!store.space.loaded)
                 }
             }
-            .moreMenu { path.append(SessionsRoute()) }
+            .moreMenu()
             .sheet(isPresented: $creating) { NewSessionSheet { path.append($0) } }
         }
     }

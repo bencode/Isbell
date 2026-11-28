@@ -55,7 +55,7 @@ struct InboxView: View {
             }
             .navigationTitle("Inbox")
             .sessionDestinations(path: $path)
-            .moreMenu { path.append(SessionsRoute()) }
+            .moreMenu()
         }
     }
 }
