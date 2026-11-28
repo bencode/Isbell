@@ -8,6 +8,7 @@ import SwiftUI
 struct TasksView: View {
     @Environment(SpaceStore.self) private var store
     @State private var path = NavigationPath()
+    @State private var creating = false
 
     var body: some View {
         let shelves = store.shelves
@@ -42,7 +43,13 @@ struct TasksView: View {
             .overlay { placeholder(shelves) }
             .navigationTitle("Tasks")
             .sessionDestinations(path: $path)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New task", systemImage: "plus") { creating = true }.disabled(!store.space.loaded)
+                }
+            }
             .moreMenu { path.append(SessionsRoute()) }
+            .sheet(isPresented: $creating) { NewTaskSheet { path.append($0) } }
         }
     }
 

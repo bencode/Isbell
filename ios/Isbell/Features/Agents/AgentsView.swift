@@ -48,7 +48,7 @@ struct AgentsView: View {
             .sessionDestinations(path: $path)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("New session", systemImage: "plus") { creating = true }.disabled(!store.space.loaded)
+                    Button("New agent", systemImage: "plus") { creating = true }.disabled(!store.space.loaded)
                 }
             }
             .moreMenu { path.append(SessionsRoute()) }

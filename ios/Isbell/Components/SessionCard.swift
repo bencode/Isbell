@@ -88,7 +88,7 @@ private struct MemberRow: View {
 }
 
 /// Marks the agent a team is led by.
-private struct LeadMark: View {
+struct LeadMark: View {
     var body: some View {
         Text("Lead")
             .font(.system(size: 10, weight: .semibold))
