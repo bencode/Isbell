@@ -1,6 +1,6 @@
 ---
 name: isbell-tools
-description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), and work toward the user's goals and tasks. Use when the user or your lead asks you to name yourself, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, and whenever a message starting with [agent-talk] arrives.
+description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, and bring a role back by resuming its session. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, and whenever a message starting with [agent-talk] arrives.
 ---
 
 # Isbell tools
@@ -8,7 +8,8 @@ description: Work with Isbell on this Mac - name yourself (a role, whose past se
 `isbell` keeps three books on this Mac, in `~/.isbell`, for the user to read from a browser or
 their iPhone: **roles** (`roles.json`), **messages** (`messages.json`), and **goals and tasks**
 (`goals.json`). You write them with the commands below; nothing else does. They work on this Mac
-only: no network, no space key. `agent-send`, in this skill's directory, talks to the other agents.
+only: no network, no space key. `agent-send`, in this skill's directory, talks to the other agents,
+and `role-resume` brings a role back.
 
 - Run them from your own session: they tell who you are from the variables your agent gives its
   commands (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID`).
@@ -55,6 +56,31 @@ isbell role name Euler
   `~/.codex/sessions/*/*/*/rollout-*-<id>.jsonl`, pi in `~/.pi/agent/sessions/*/*_<id>.jsonl`
   (under `home` instead when it is given). Read the end of the latest, not whole files.
 - `live` in `role list` says where a role runs now: its herdr `pane`, and its `herdr` name.
+
+## Bring a role back
+
+When the user or your lead asks you to bring a role back, run `role-resume <name>` from this
+skill's directory. It resumes the role's latest session on this Mac, in a new pane, where it ran
+and by the command it was started with, then tells it to take its name back and join its lead.
+
+```sh
+<this skill's directory>/role-resume 狄仁杰
+```
+
+- **By what it did**: when the user describes the work rather than the role, `isbell role list`
+  shows the roles, and reading the memory of the likely ones (as in **Name yourself**) tells which.
+  Say which role and session you found, and resume it once the user agrees.
+- **A team**: `isbell role team <lead>` lists it. Bring the lead back first, then the others in the
+  order listed, for each to find its lead running. Ask the user before bringing back several.
+- It reaches this Mac's Isbell gateway over the network: in Codex's sandbox, ask to run it outside.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | Resumed | Tell the user where: it prints the pane |
+| 2 | Usage error, not in a herdr pane, or no role of that name | Check the name with `isbell role list` |
+| 3 | An agent runs the role now | Talk to it with `agent-send` instead |
+| 4 | Resumed, but it did not get ready to be told its name | Tell the user; its pane stays |
+| 5 | It cannot be resumed here, or isbell failed | Tell the user what it said |
 
 ## Talk to another agent
 
@@ -109,7 +135,7 @@ wrote, by its role where it has one.
 | 2 | Usage error, not in a herdr pane, or the target is you | Fix the command |
 | 3 | The other agent is waiting for the user | Do not answer for the user; tell the user it is waiting for them |
 | 4 | Timed out; the message may have been delivered | Check with `herdr agent read <target>` before sending again |
-| 5 | The agent is gone, no agent runs that role now, or herdr failed | Report the error; a role must be resumed by the user, not by you |
+| 5 | The agent is gone, no agent runs that role now, or herdr failed | Report the error; bring the role back with `role-resume` only when asked |
 
 ### Limits
 
