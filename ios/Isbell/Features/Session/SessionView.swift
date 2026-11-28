@@ -12,6 +12,8 @@ struct SessionRoute: Hashable {
     let paneId: String
     /// Just started: until its agent is made out, the pane is not a session yet.
     var starting = false
+    /// The message it was opened from, pinned over the conversation.
+    var message: Int64? = nil
 }
 
 struct SessionView: View {
@@ -29,6 +31,7 @@ struct SessionView: View {
     @State private var terminal = false
     /// The session as last placed: once it was, the page no longer waits for it.
     @State private var last: Placed?
+    @State private var unpinned = false
 
     /// The record is followed again when the status changes, and only while the app is in front.
     private struct FollowKey: Hashable {
@@ -50,6 +53,11 @@ struct SessionView: View {
         Group {
             if let placed {
                 content(placed)
+                    .safeAreaInset(edge: .top) {
+                        if let id = route.message, !unpinned {
+                            PinnedMessage(mid: route.mid, id: id) { withAnimation { unpinned = true } }
+                        }
+                    }
                     .chatPaths(placed.project, cwd: placed.session.cwd)
                     .toolbar {
                         ToolbarItem(placement: .principal) { heading(placed) }

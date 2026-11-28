@@ -41,7 +41,6 @@ struct TasksView: View {
             .refreshable { await store.space.refreshBooks() }
             .overlay { placeholder(shelves) }
             .navigationTitle("Tasks")
-            .taskDestinations()
             .sessionDestinations(path: $path)
             .moreMenu { path.append(SessionsRoute()) }
         }
@@ -66,14 +65,5 @@ struct TasksView: View {
                 "No goals yet", systemImage: "checklist",
                 description: Text("Agents add them with `isbell goal add`."))
         }
-    }
-}
-
-extension View {
-    /// The pages of tasks and goals, and the files they put out.
-    func taskDestinations() -> some View {
-        navigationDestination(for: TaskRoute.self) { TaskPage(route: $0) }
-            .navigationDestination(for: GoalRoute.self) { GoalPage(route: $0) }
-            .navigationDestination(for: FileRoute.self) { FileView(route: $0) }
     }
 }
