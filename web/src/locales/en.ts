@@ -400,6 +400,8 @@ export const en = {
   'share.leftDays': '{d}d {h}h left',
   'share.note': 'Changing how long it lasts keeps the link. Stopping ends it at once.',
   'share.stop': 'Stop sharing',
+  'share.open': 'Open in browser',
+  'share.send': 'Send…',
   'sharedWithMe.title': 'Shared with me',
   'sharedWithMe.more': 'More',
   'sharedWithMe.remove': 'Remove',

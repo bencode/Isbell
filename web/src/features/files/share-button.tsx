@@ -1,9 +1,10 @@
 // Sharing a file by link, from its bar: first what the link opens and for how long, then the link,
-// how long it has left, and how to stop it. While shared, the mark stays in the bar.
+// how long it has left, and how to stop it. While shared, the mark stays in the bar. A phone shows the
+// same panel in a sheet of its own.
 
 import { Popover } from '@base-ui/react/popover'
 import { Copy, Share2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { IconButton, SMALL_ICON } from '../../components/icon-button'
 import { Segmented } from '../../components/segmented'
 import { errorText, type T, useI18n } from '../../core/i18n'
@@ -26,15 +27,21 @@ export type ShareTarget = { mid: string; root: FilesRoot; rel: string }
 /** What starting a share, or asking for its link, answers. */
 type Started = { id: string; key: string; entry: string; expiresAt: number }
 
-export function ShareButton({ mid, root, rel }: ShareTarget) {
+/** The file's path and its share, if it has one; undefined where its machine cannot share. */
+export function useShareOf({ mid, root, rel }: ShareTarget) {
+  const state = useSpaceView().machines.find(m => m.state.machine.id === mid)?.state
+  if (!state?.caps.methods.includes('isbell.share.start')) return undefined
+  const path = join(root.path, rel)
+  return { path, share: state.shares?.find(s => s.path === path) }
+}
+
+export function ShareButton(target: ShareTarget) {
   const t = useI18n()
   const [open, setOpen] = useState(false)
   const [lasts, setLasts] = useState<Lasts>(DEFAULT_LASTS)
-  const state = useSpaceView().machines.find(m => m.state.machine.id === mid)?.state
-  if (!state?.caps.methods.includes('isbell.share.start')) return null
-  const path = join(root.path, rel)
-  const share = state.shares?.find(s => s.path === path)
-  const panel = { mid, path, root: root.path, lasts, setLasts }
+  const of = useShareOf(target)
+  if (!of) return null
+  const { share } = of
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
@@ -57,15 +64,40 @@ export function ShareButton({ mid, root, rel }: ShareTarget) {
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
           <Popover.Popup className="flex w-[340px] flex-col gap-2.5 rounded-xl border border-line-strong bg-raised p-3.5 text-sm text-text shadow-lg outline-none">
-            {share ? (
-              <Sharing key={share.id} {...panel} share={share} onStopped={() => setOpen(false)} />
-            ) : (
-              <Start {...panel} shown={root.display} />
-            )}
+            <SharePanel
+              mid={target.mid}
+              root={target.root}
+              {...of}
+              lasts={lasts}
+              setLasts={setLasts}
+              onStopped={() => setOpen(false)}
+            />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
+  )
+}
+
+type SharePanelProps = {
+  mid: string
+  root: FilesRoot
+  path: string
+  share: Share | undefined
+  lasts: Lasts
+  setLasts: (lasts: Lasts) => void
+  onStopped: () => void
+  /** What follows the link, once it is known. */
+  more?: (link: string) => ReactNode
+}
+
+/** Sharing the file at `path`, or, while it is shared, its link and how to stop it. */
+export function SharePanel({ root, share, onStopped, more, ...rest }: SharePanelProps) {
+  const panel = { ...rest, root: root.path }
+  return share ? (
+    <Sharing key={share.id} {...panel} share={share} onStopped={onStopped} {...(more ? { more } : {})} />
+  ) : (
+    <Start {...panel} shown={root.display} />
   )
 }
 
@@ -134,8 +166,8 @@ function Start(props: Panel & { shown: string }) {
   )
 }
 
-function Sharing(props: Panel & { share: Share; onStopped: () => void }) {
-  const { mid, share, onStopped } = props
+function Sharing(props: Panel & Pick<SharePanelProps, 'onStopped' | 'more'> & { share: Share }) {
+  const { mid, share, onStopped, more } = props
   const t = useI18n()
   const space = useSpace()
   const now = useNow()
@@ -197,6 +229,7 @@ function Sharing(props: Panel & { share: Share; onStopped: () => void }) {
           {t(copied ? 'copied' : 'copy')}
         </button>
       </div>
+      {link && more ? more(link) : null}
       <LastsPicker value={props.lasts} onChange={start} />
       <p className={NOTE}>{t('share.note')}</p>
       {shown ? <p className="m-0 text-[13px] text-danger">{errorText(t, shown)}</p> : null}
