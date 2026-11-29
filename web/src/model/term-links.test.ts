@@ -12,10 +12,11 @@ const project: FilesRoot = {
 }
 const paths = (text: string) => mentions(text, [project], project.path)
 
-/** A row as xterm lays it out: a wide character takes its cell and an empty one after it. */
+/** A row as xterm lays it out: a wide character (Chinese, full-width punctuation, an emoji) takes its
+ * cell and an empty one after it. */
 const row = (text: string, cols: number): Cell[] => {
   const cells = [...text].flatMap(c =>
-    /\p{Script=Han}/u.test(c)
+    /[\p{Script=Han}\u3000-\u303f\uff00-\uff60\p{Extended_Pictographic}]/u.test(c)
       ? [
           { chars: c, width: 2 },
           { chars: '', width: 0 },
@@ -58,5 +59,27 @@ it('runs a web address on past the indent an agent wraps it with, but not a path
     ['https://a.co/x?q=1', { x: 4, y: 1 }, { x: 7, y: 2 }],
     ['a.ts', { x: 13, y: 2 }, { x: 16, y: 2 }],
     ['b.ts', { x: 3, y: 3 }, { x: 6, y: 3 }],
+  ])
+})
+
+it('finds each web address whole after Chinese, full-width punctuation, an emoji or a word, across rows', () => {
+  // 看 and ： fill two cells each, as 🎉 does: the second address starts on the twentieth cell and
+  // runs on into the next row, as the third does into the last.
+  const screen = [
+    row('看https://a.co/1 ：h', 20),
+    row('ttps://b.co 🎉https:', 20),
+    row('//c.co ok https://d', 20),
+  ]
+  const { rows, firstY } = lineAround(y => screen[y - 1], 2)
+  const found = lineLinks(rows, firstY).map(({ target, start, end }) => [
+    target.kind === 'url' ? target.url : '',
+    start,
+    end,
+  ])
+  expect(found).toEqual([
+    ['https://a.co/1', { x: 3, y: 1 }, { x: 16, y: 1 }],
+    ['https://b.co', { x: 20, y: 1 }, { x: 11, y: 2 }],
+    ['https://c.co', { x: 15, y: 2 }, { x: 6, y: 3 }],
+    ['https://d', { x: 11, y: 3 }, { x: 19, y: 3 }],
   ])
 })
