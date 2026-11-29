@@ -394,6 +394,8 @@ export const zh: Record<Key, string> = {
   'share.leftDays': '还剩 {d} 天 {h} 小时',
   'share.note': '改有效期链接不变；停止后链接立刻失效。',
   'share.stop': '停止分享',
+  'share.open': '在浏览器打开',
+  'share.send': '发送…',
   'sharedWithMe.title': '分享给我的',
   'sharedWithMe.more': '更多',
   'sharedWithMe.remove': '移除',

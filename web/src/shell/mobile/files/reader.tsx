@@ -32,6 +32,7 @@ import type { Project } from '../../../model/projects'
 import { projectFilesHref } from '../../../utils/hrefs'
 import { useObjectUrl } from '../../../utils/object-url'
 import { BackButton, BarTitle, PhoneBar, TAP } from '../bar'
+import { PhoneShare } from './share-sheet'
 
 const MarkdownRenderer = lazy(() =>
   import('../../../components/renderers/markdown').then(m => ({ default: m.MarkdownRenderer })),
@@ -105,6 +106,7 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
       <PhoneBar>
         <BackButton />
         <BarTitle title={name} where={where} />
+        <PhoneShare mid={mid} root={root} rel={rel} name={name} />
         <DropdownMenu
           trigger={
             <button type="button" aria-label={t('mobile.more')} className={TAP}>

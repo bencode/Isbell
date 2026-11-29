@@ -1,7 +1,7 @@
 // The tree of a project's directory or worktree on a phone, its folders opening in place and
 // scrolling with the page; or, while a search is typed, the files found.
 
-import { ChevronDown, ChevronRight, Folder, FolderOpen, RotateCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, FolderOpen, RotateCw, Search } from 'lucide-react'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { errorText, useI18n } from '../../../core/i18n'
@@ -51,6 +51,7 @@ export function FilesTree({ project, roots, root, dir, start, end, picker, onRoo
   const [round, setRound] = useState(0)
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
+  const [searching, setSearching] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), PAUSE_MS)
     return () => clearTimeout(timer)
@@ -83,19 +84,48 @@ export function FilesTree({ project, roots, root, dir, start, end, picker, onRoo
     roots.length > 1 ? (
       <WorktreeSheet project={project} roots={roots} root={root} {...(onRoot ? { onPick: onRoot } : {})} />
     ) : null
-  const search = <SearchField value={text} onChange={setText} placeholder={t('files.search')} />
-  const under = picker ? (
-    <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2">
-      <div className="flex min-w-0 items-center gap-1.5">
-        {picker}
-        {worktrees}
-      </div>
-      <div className="flex">{search}</div>
-    </div>
-  ) : (
-    <div className="flex items-center gap-1.5 border-t border-line px-2.5 py-2">
-      {worktrees}
-      {search}
+  // With a project and a worktree to pick as well, the search waits behind a button until it is wanted.
+  const folded = Boolean(picker && worktrees)
+  const finding = searching || text !== ''
+  const search = (
+    <SearchField value={text} onChange={setText} placeholder={t('files.search')} autoFocus={folded} />
+  )
+  const under = (
+    <div className="flex min-w-0 items-center gap-1.5 border-t border-line px-2.5 py-2">
+      {!folded ? (
+        <>
+          {picker}
+          {worktrees}
+          {search}
+        </>
+      ) : finding ? (
+        <>
+          {search}
+          <button
+            type="button"
+            onClick={() => {
+              setText('')
+              setSearching(false)
+            }}
+            className="h-11 flex-none cursor-pointer border-0 bg-transparent px-1.5 text-[15px] text-accent"
+          >
+            {t('cancel')}
+          </button>
+        </>
+      ) : (
+        <>
+          {picker}
+          {worktrees}
+          <button
+            type="button"
+            onClick={() => setSearching(true)}
+            aria-label={t('files.search')}
+            className={`${TAP} ml-auto`}
+          >
+            <Search size={19} />
+          </button>
+        </>
+      )}
     </div>
   )
   return (
