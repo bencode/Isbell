@@ -186,3 +186,10 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+/* xterm fits each character to its cells by the width it measures with the character repeated, and
+   Chrome sets full-width punctuation side by side at half width: a lone ： came out wider than its two
+   cells, pushing the rest of the row off the cells its links and selection are on. */
+.xterm {
+  text-spacing-trim: space-all;
+}
