@@ -25,6 +25,8 @@ private enum NetKind: String {
 @Observable
 final class SpaceStore {
     static let relayURL = URL(string: "wss://isbell.fmap.dev/v1/ws")!
+    /// Where the web app is served, which opens the links of shares.
+    static let webURL = URL(string: "https://isbell.fmap.dev")!
     private static let refreshEvery: Duration = .seconds(15)
 
     let space: Space

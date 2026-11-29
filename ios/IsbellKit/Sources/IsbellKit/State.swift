@@ -49,6 +49,15 @@ public struct Agent: Sendable, Equatable, Decodable {
     public var title: String?
 }
 
+/// A file shared by link, as the gateway reports it.
+public struct FileShare: Sendable, Equatable, Decodable {
+    public var id: String
+    /// The file, absolute.
+    public var path: String
+    /// Milliseconds on the gateway's clock.
+    public var expiresAt: UInt64
+}
+
 public struct MachineState: Sendable, Equatable, Decodable {
     public var machine: MachineInfo
     /// The gateway process: a higher boot means it restarted.
@@ -57,6 +66,8 @@ public struct MachineState: Sendable, Equatable, Decodable {
     public var herdr: HerdrState
     public var caps: Caps
     public var agents: [Agent]
+    /// The files shared by link; nil from a gateway that cannot share.
+    public var shares: [FileShare]?
 
     /// A state from the relay, if it has the shape this client reads.
     public static func read(_ value: JSON) -> MachineState? {
