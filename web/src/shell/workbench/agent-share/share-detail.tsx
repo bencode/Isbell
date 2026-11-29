@@ -5,6 +5,7 @@ import { Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/button'
 import { changeShare, setPanes, shareLink, stopShare } from '../../../core/agent-shares'
+import { useRoleOf } from '../../../core/books'
 import { errorText, useI18n } from '../../../core/i18n'
 import { useProjects, useSpace, useSpaceView } from '../../../core/space'
 import { LastsPicker, left } from '../../../features/files/share-button'
@@ -117,8 +118,8 @@ export function ShareDetail({ share, justMade }: { share: AgentShare; justMade: 
   )
 }
 
-/** The agents running, by machine, each ticked when the share shows it. A machine that cannot share
- * its agents is shown, greyed. */
+/** The agents running, by machine, each by its role and title, ticked when the share shows it. A
+ * machine that cannot share its agents is shown, greyed. */
 function Picks({
   share,
   busy,
@@ -130,12 +131,18 @@ function Picks({
 }) {
   const t = useI18n()
   const { machines } = useSpaceView()
+  const roleFor = useRoleOf()
   const placed: Placed[] = useProjects()
     .filter(p => p.online)
     .flatMap(project => project.sessions.map(session => ({ session, project })))
   const groups = machines
     .filter(m => m.online)
-    .map(m => ({ m, list: placed.filter(p => p.session.mid === m.state.machine.id) }))
+    .map(m => ({
+      m,
+      list: placed
+        .filter(p => p.session.mid === m.state.machine.id)
+        .map(p => ({ ...p, role: roleFor(p)?.name })),
+    }))
     .filter(g => g.list.length)
   if (!groups.length)
     return <p className="m-0 px-3.5 py-3 text-[13px] text-muted">{t('agentShare.noAgents')}</p>
@@ -153,7 +160,7 @@ function Picks({
               {m.state.machine.name}
               {able ? null : <span className="font-normal text-warn">{t('agentShare.old')}</span>}
             </h4>
-            {list.map(({ session, project }) => (
+            {list.map(({ session, project, role }) => (
               <label
                 key={session.paneId}
                 className={`grid grid-cols-[16px_6px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[7px] px-2 py-[5px] text-[13px] ${able ? 'cursor-pointer hover:bg-hover' : ''}`}
@@ -169,7 +176,10 @@ function Picks({
                   aria-hidden
                   className={`size-1.5 rounded-full ${(session.status && STATUS_DOTS[session.status]) || 'bg-line-strong'}`}
                 />
-                <span className="truncate">{session.title ?? session.name}</span>
+                <span className="truncate">
+                  {role ? <span className="mr-1.5 font-semibold">{role}</span> : null}
+                  {session.title ?? session.name}
+                </span>
                 <span className="truncate text-[11.5px] text-faint">{project.name}</span>
               </label>
             ))}
