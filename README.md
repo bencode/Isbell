@@ -1,13 +1,16 @@
 # Isbell
 
-Run AI coding agents on your own Macs. Watch them, answer them and read what they write, from any
+Run AI coding agents on your own machines. Watch them, answer them and read what they write, from any
 browser or your iPhone.
 
-![Isbell in a browser: projects and files on the left, a session's chat in the middle, and every running session on the right](docs/workbench.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/workbench-dark.png">
+  <img src="docs/workbench.png" alt="Isbell in a browser: projects on the left, an agent asking a question in the middle, and every agent on every machine on the right">
+</picture>
 
 An agent can work for an hour and then stop to ask you one question. Isbell is for that moment.
-Your agents keep running on your own Macs, inside [herdr](https://herdr.dev), the terminal workspace
-Isbell connects to; Isbell does not replace them or run any model. Your Macs open no port, and the
+Your agents keep running on your own machines, inside [herdr](https://herdr.dev), the terminal workspace
+Isbell connects to; Isbell does not replace them or run any model. Your machines open no port, and the
 server stores none of your data.
 
 Status: early development. The public server at `isbell.fmap.dev` is provided as is, with no
@@ -51,13 +54,17 @@ machines, so keep it to yourself. For another Mac, paste the same text to the ag
 
 ## On your iPhone
 
-<img src="docs/phone.png" alt="Isbell on an iPhone: the sessions asking first, then those just finished and those running" width="280">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/phone-dark.png">
+  <img src="docs/phone.png" alt="The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat" width="720">
+</picture>
 
 A layout of its own: every session, the ones asking first; chat and terminal; files; your tasks and
 messages; and a push when an agent asks, finishes or sends you something, even with Isbell closed.
 
-Open <https://isbell.fmap.dev> in Safari, then Share → Add to Home Screen. Open Isbell from the Home
-Screen, paste your key, and turn on **Push to this iPhone** in Settings.
+The iPhone app is on its way to the App Store. Until then, the web app does the same from your Home
+Screen: open <https://isbell.fmap.dev> in Safari, then Share → Add to Home Screen. Open Isbell from
+the Home Screen, paste your key, and turn on **Push to this iPhone** in Settings.
 
 ## CLI
 
