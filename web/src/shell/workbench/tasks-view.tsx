@@ -1,14 +1,14 @@
-// The right column's Tasks, from each machine's goals book: what is being done now on any of them,
-// then each machine's goals as a tree, under its name once more than one has goals, with the tasks
-// not ended under them in the order to do them. A goal or a machine folds away, and the goals ended
-// wait folded at the end; each stays as it was left.
+// The right column's Tasks, from each machine's goals book, in two tabs, the one last chosen shown:
+// Now, what is being done on any of them; Goals, each machine's goals as a tree, under its name once
+// more than one has goals, with the tasks not ended under them in the order to do them. A goal or a
+// machine folds away, and the goals ended wait folded at the end; each stays as it was left.
 
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { type Shelf, useGoalShelves, useRunningRoles } from '../../core/books'
 import { useI18n } from '../../core/i18n'
-import { toggleTaskKey, useLocal } from '../../core/prefs'
+import { setTasksTab, toggleTaskKey, useLocal } from '../../core/prefs'
 import {
   ended,
   type Goal,
@@ -63,7 +63,7 @@ export function TasksView() {
   const now = useNow()
   const shelves = useGoalShelves()
   const agents = useRunningRoles()
-  const toggles = useLocal().layout.taskToggles
+  const { taskToggles: toggles, tasksTab } = useLocal().layout
   const { pathname } = useLocation()
   const { open: peekAt } = usePeek()
 
@@ -154,11 +154,62 @@ export function TasksView() {
     )
   }
 
-  const heading = 'm-0 px-1 pt-2.5 pb-0.5 text-[11.5px] font-semibold text-faint'
+  const doingNow = nowTasks(items, startOfDay(now))
+  const tabs = [
+    { value: 'now', label: t('tasks.now'), count: doingNow.length },
+    {
+      value: 'goals',
+      label: t('tasks.goals'),
+      count: shelves.flatMap(s => s.book.goals).filter(g => !ended(g.state)).length,
+    },
+  ] as const
+  const goalTrees = () =>
+    shelves.map(shelf => {
+      const key = `machine:${shelf.mid}`
+      const open = !(named && toggles.includes(key))
+      return (
+        <section key={shelf.mid} className="flex flex-none flex-col pb-2">
+          {named ? (
+            <MachineHeading
+              name={shelf.name}
+              count={shelf.book.tasks.filter(task => !ended(task.state)).length}
+              asking={0}
+              open={open}
+              onToggle={() => toggleTaskKey(key)}
+            />
+          ) : null}
+          {open ? (
+            <>
+              {tree(shelf, openTree(shelf.book), 0)}
+              {endedGoals(shelf)}
+            </>
+          ) : null}
+        </section>
+      )
+    })
+  const body =
+    tasksTab === 'goals' ? (
+      goalTrees()
+    ) : doingNow.length ? (
+      doingNow.map(({ shelf, task }) => row('now', shelf, task))
+    ) : (
+      <p className="m-0 px-1 py-2 text-[13px] text-muted">{t('tasks.nothingNow')}</p>
+    )
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto px-2 pt-1.5 pb-3.5">
-      <div className="flex items-center px-1 pb-1 text-xs text-muted">
-        {t('tasks.summary', { doing: count('doing'), todo: count('todo') })}
+      <div className="flex items-center gap-0.5 pb-1">
+        {tabs.map(({ value, label, count }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tasksTab === value}
+            onClick={() => setTasksTab(value)}
+            className={`inline-flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-md border-0 px-2 text-xs whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${tasksTab === value ? 'bg-selected font-medium text-text' : 'bg-transparent text-muted hover:bg-hover'}`}
+          >
+            {label}
+            <span className="font-normal text-faint">{count}</span>
+          </button>
+        ))}
         {/* Opened again, the tab is shown where it stands. */}
         <Link
           to={{ pathname, search: withTab('', GOALS_TAB) }}
@@ -168,32 +219,10 @@ export function TasksView() {
           <ArrowUpRight size={11} />
         </Link>
       </div>
-      <h3 className={heading}>{t('tasks.now')}</h3>
-      {nowTasks(items, startOfDay(now)).map(({ shelf, task }) => row('now', shelf, task))}
-      <h3 className={heading}>{t('tasks.goals')}</h3>
-      {shelves.map(shelf => {
-        const key = `machine:${shelf.mid}`
-        const open = !(named && toggles.includes(key))
-        return (
-          <section key={shelf.mid} className="flex flex-none flex-col pb-2">
-            {named ? (
-              <MachineHeading
-                name={shelf.name}
-                count={shelf.book.tasks.filter(task => !ended(task.state)).length}
-                asking={0}
-                open={open}
-                onToggle={() => toggleTaskKey(key)}
-              />
-            ) : null}
-            {open ? (
-              <>
-                {tree(shelf, openTree(shelf.book), 0)}
-                {endedGoals(shelf)}
-              </>
-            ) : null}
-          </section>
-        )
-      })}
+      <p className="m-0 px-1 pb-1 text-xs text-muted">
+        {t('tasks.summary', { doing: count('doing'), todo: count('todo') })}
+      </p>
+      {body}
     </div>
   )
 }
