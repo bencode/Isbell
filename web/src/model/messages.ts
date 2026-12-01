@@ -1,6 +1,6 @@
 // What agents tell the user on a machine (`isbell message`, crates/isbell/src/book/messages.rs): one
-// message a matter, followed up with replies, its kind telling whether it still asks for them; the
-// latest active first. Read only here.
+// message a matter, followed up with replies, its kind telling whether it still asks for them; kept
+// the latest active first, shown in `feed`'s order. Read only here.
 
 export const messagesPath = '~/.isbell/messages.json'
 

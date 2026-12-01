@@ -33,7 +33,7 @@ export function MessagesView() {
   if (!posted.length) return <p className="m-0 px-3.5 py-2 text-xs text-muted">{t('messages.none')}</p>
 
   const named = new Set(posted.map(p => p.mid)).size > 1
-  const asking = posted.filter(({ message }) => asksYou(message)).length
+  const forYou = posted.filter(({ message }) => asksYou(message)).length
   const projectAt = (mid: string, path: string) => projectHolding(projects, mid, path)
   const projectName = (p: (typeof projects)[number]) => (p.configured ? p.name : p.display)
   /** A session: looked at while it runs; else its record, in the project `dir` is in. */
@@ -71,7 +71,7 @@ export function MessagesView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto px-2 pt-1.5 pb-3.5">
       <p className="m-0 px-1 pb-1.5 text-xs text-muted">
-        {t('messages.summary', { ask: asking, n: posted.length })}
+        {t('messages.summary', { forYou, n: posted.length })}
       </p>
       {posted.map(({ mid, message }) => {
         const key = `${mid}:${message.id}`

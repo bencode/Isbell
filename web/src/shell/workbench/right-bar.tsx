@@ -22,8 +22,8 @@ export function RightBar({ onToggle }: { onToggle: (view: RightView) => void }) 
   const t = useI18n()
   const open = useLocal().layout.rightViews
   const asking = lanes(useProjects()).asking.length
-  const asks = useMessageFeed().filter(({ message }) => asksYou(message)).length
-  const counts: Record<RightView, number> = { agents: asking, tasks: 0, messages: asks }
+  const forYou = useMessageFeed().filter(({ message }) => asksYou(message)).length
+  const counts: Record<RightView, number> = { agents: asking, tasks: 0, messages: forYou }
   return (
     <nav
       aria-label={t('workbench.rightBar')}
