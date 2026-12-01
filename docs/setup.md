@@ -12,7 +12,7 @@ For the agent doing the setup. Isbell lets its user reach the agents on their Ma
 ## Checklist
 
 - [ ] `uname -sm` is `Darwin arm64`. Otherwise stop: the installer is for Macs with Apple silicon;
-      the README says how to build from source.
+      [install.md](install.md#from-source) says how to build from source.
 - [ ] Install or upgrade: `curl -fsSL https://isbell.fmap.dev/install.sh | sh`. Make sure
       `~/.local/bin` is on the user's `PATH`.
 - [ ] herdr is installed: `command -v herdr` in a login shell. If not, with the user's yes:
