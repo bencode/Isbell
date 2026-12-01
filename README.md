@@ -56,14 +56,15 @@ machines, so keep it to yourself. For another Mac, paste the same text to the ag
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/phone-dark.png">
-  <img src="docs/phone.png" alt="Isbell on an iPhone: a push from an agent asking, then the agents asking first, those just finished and those running" width="300">
+  <img src="docs/phone.png" alt="The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat" width="720">
 </picture>
 
 A layout of its own: every session, the ones asking first; chat and terminal; files; your tasks and
 messages; and a push when an agent asks, finishes or sends you something, even with Isbell closed.
 
-Open <https://isbell.fmap.dev> in Safari, then Share → Add to Home Screen. Open Isbell from the Home
-Screen, paste your key, and turn on **Push to this iPhone** in Settings.
+The iPhone app is on its way to the App Store. Until then, the web app does the same from your Home
+Screen: open <https://isbell.fmap.dev> in Safari, then Share → Add to Home Screen. Open Isbell from
+the Home Screen, paste your key, and turn on **Push to this iPhone** in Settings.
 
 ## CLI
 
