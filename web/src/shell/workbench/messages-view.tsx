@@ -1,7 +1,7 @@
-// The right column's Messages, from each machine's messages book: one list, the latest active first,
-// a reply bringing its message up. A message opens in place; at its foot, who sent it (looked at
-// while it runs, its record opened once it ended), what it links to and the task it is about, with
-// the machine once more than one has messages.
+// The right column's Messages, from each machine's messages book: one list, questions, then warnings,
+// then the rest, each the latest active first, a reply bringing its message up. A message opens in
+// place; at its foot, who sent it (looked at while it runs, its record opened once it ended), what it
+// links to and the task it is about, with the machine once more than one has messages.
 
 import { useState } from 'react'
 import { useGoalShelves, useMessageFeed, useRunningSession } from '../../core/books'
@@ -9,7 +9,7 @@ import { useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
 import { AGENT_NAMES } from '../../features/session/session-row'
 import { projectHolding } from '../../model/files/worktrees'
-import { type Link, parseLink } from '../../model/messages'
+import { asksYou, type Link, parseLink } from '../../model/messages'
 import { closedTabId, withTab } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
 import { useNow } from '../../utils/time'
@@ -33,7 +33,7 @@ export function MessagesView() {
   if (!posted.length) return <p className="m-0 px-3.5 py-2 text-xs text-muted">{t('messages.none')}</p>
 
   const named = new Set(posted.map(p => p.mid)).size > 1
-  const asking = posted.filter(({ message }) => message.kind === 'ask').length
+  const asking = posted.filter(({ message }) => asksYou(message)).length
   const projectAt = (mid: string, path: string) => projectHolding(projects, mid, path)
   const projectName = (p: (typeof projects)[number]) => (p.configured ? p.name : p.display)
   /** A session: looked at while it runs; else its record, in the project `dir` is in. */

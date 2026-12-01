@@ -141,7 +141,7 @@ export const en = {
   'tasks.peek': 'Look at {name}',
   'tasks.all': 'All tasks',
   'workbench.messages': 'Messages',
-  'messages.summary': '{ask} asking · {n} in all',
+  'messages.summary': '{ask} for you · {n} in all',
   'messages.none': 'No messages yet. Agents send them with isbell message send.',
   'messages.earlier': '{n} earlier replies',
   'messages.ended': 'Ended: open what it did',

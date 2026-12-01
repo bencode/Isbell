@@ -8,6 +8,7 @@ import { useMessageFeed } from '../../core/books'
 import { type Key, useI18n } from '../../core/i18n'
 import { type RightView, useLocal } from '../../core/prefs'
 import { useProjects } from '../../core/space'
+import { asksYou } from '../../model/messages'
 import { lanes } from '../../model/projects'
 
 const VIEWS: { view: RightView; Icon: LucideIcon; label: Key }[] = [
@@ -21,7 +22,7 @@ export function RightBar({ onToggle }: { onToggle: (view: RightView) => void }) 
   const t = useI18n()
   const open = useLocal().layout.rightViews
   const asking = lanes(useProjects()).asking.length
-  const asks = useMessageFeed().filter(({ message }) => message.kind === 'ask').length
+  const asks = useMessageFeed().filter(({ message }) => asksYou(message)).length
   const counts: Record<RightView, number> = { agents: asking, tasks: 0, messages: asks }
   return (
     <nav

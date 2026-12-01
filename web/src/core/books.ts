@@ -166,7 +166,7 @@ export function useRunningRoles(): ReadonlyMap<string, Placed> {
 /** A message, with the machine it is on. */
 export type Posted = { mid: string; name: string; message: Message }
 
-/** The messages of the machines online, as one list: the latest active first. */
+/** The messages of the machines online, as one list, in `feed`'s order. */
 export function useMessageFeed(): Posted[] {
   const books = useBooks()
   return feed(
