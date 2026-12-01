@@ -132,6 +132,7 @@ export const en = {
   'tasks.summary': '{doing} doing · {todo} to do',
   'tasks.now': 'Now',
   'tasks.goals': 'Goals',
+  'tasks.nothingNow': 'Nothing under way.',
   'tasks.ended': 'Ended {n}',
   'tasks.none': 'No goals yet. Agents add them with isbell goal add.',
   'tasks.outcome': 'Done when',

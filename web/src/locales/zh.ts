@@ -133,6 +133,7 @@ export const zh: Record<Key, string> = {
   'tasks.summary': '{doing} 进行中 · {todo} 待办',
   'tasks.now': 'Now',
   'tasks.goals': 'Goals',
+  'tasks.nothingNow': '没有进行中的任务。',
   'tasks.ended': '已结束 {n}',
   'tasks.none': '还没有目标。agent 用 isbell goal add 添加。',
   'tasks.outcome': '完成标准',

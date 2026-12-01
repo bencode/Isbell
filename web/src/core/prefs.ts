@@ -48,6 +48,8 @@ export type Layout = {
   /** What the right column's Tasks has turned from how it stands at first: machines (`machine:<mid>`)
    * and goals (`goal:<mid>:<id>`) folded, a machine's ended goals (`ended:<mid>`) shown. */
   taskToggles: string[]
+  /** Which the right column's Tasks shows: what is being done now, or the goals. */
+  tasksTab: 'now' | 'goals'
   /** Whether a project's list shows all its open sessions standing by, not only the latest. */
   earlierOpen: boolean
   /** Whether a project's list shows the sessions hidden from it. */
@@ -101,6 +103,7 @@ const DEFAULTS: Local = {
     idleOpen: false,
     agentFolds: [],
     taskToggles: [],
+    tasksTab: 'now',
     earlierOpen: false,
     hiddenShown: false,
     agentSharesOpen: false,
@@ -209,6 +212,9 @@ export const toggleTaskKey = (key: string) =>
       },
     }
   })
+
+export const setTasksTab = (tasksTab: Layout['tasksTab']) =>
+  updateLocal(l => ({ layout: { ...l.layout, tasksTab } }))
 
 export const toggleRail = () => updateLocal(l => ({ layout: { ...l.layout, rail: !l.layout.rail } }))
 
