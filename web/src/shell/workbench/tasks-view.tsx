@@ -156,11 +156,11 @@ export function TasksView() {
 
   const doingNow = nowTasks(items, startOfDay(now))
   const tabs = [
-    { value: 'now', label: t('tasks.now'), count: doingNow.length },
+    { value: 'now', label: t('tasks.now'), n: doingNow.length },
     {
       value: 'goals',
       label: t('tasks.goals'),
-      count: shelves.flatMap(s => s.book.goals).filter(g => !ended(g.state)).length,
+      n: shelves.flatMap(s => s.book.goals).filter(g => !ended(g.state)).length,
     },
   ] as const
   const goalTrees = () =>
@@ -198,7 +198,7 @@ export function TasksView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto px-2 pt-1.5 pb-3.5">
       <div className="flex items-center gap-0.5 pb-1">
-        {tabs.map(({ value, label, count }) => (
+        {tabs.map(({ value, label, n }) => (
           <button
             key={value}
             type="button"
@@ -207,7 +207,7 @@ export function TasksView() {
             className={`inline-flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-md border-0 px-2 text-xs whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${tasksTab === value ? 'bg-selected font-medium text-text' : 'bg-transparent text-muted hover:bg-hover'}`}
           >
             {label}
-            <span className="font-normal text-faint">{count}</span>
+            <span className="font-normal text-faint">{n}</span>
           </button>
         ))}
         {/* Opened again, the tab is shown where it stands. */}
