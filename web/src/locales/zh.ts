@@ -143,7 +143,7 @@ export const zh: Record<Key, string> = {
   'tasks.peek': '看看 {name}',
   'tasks.all': '全部任务',
   'workbench.messages': 'Messages',
-  'messages.summary': '{ask} 在问你 · 共 {n} 条',
+  'messages.summary': '{forYou} 要你处理 · 共 {n} 条',
   'messages.none': '还没有消息。agent 用 isbell message send 发。',
   'messages.earlier': '还有 {n} 条更早的回复',
   'messages.ended': '已结束，打开它的会话记录',

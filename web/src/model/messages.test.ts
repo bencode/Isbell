@@ -58,6 +58,20 @@ test('the messages of every machine, the latest active first: a reply brings one
   expect(feed(items).map(({ mid, message }) => `${mid}/M${message.id}`)).toEqual(['a/M1', 'a/M3', 'b/M2'])
 })
 
+test('questions first, then warnings, then the rest, each the latest active first', () => {
+  const items = (
+    [
+      [1, 'done', 60],
+      [2, 'warn', 10],
+      [3, 'ask', 20],
+      [4, 'info', 50],
+      [5, 'ask', 30],
+      [6, 'warn', 40],
+    ] as const
+  ).map(([id, kind, time]) => ({ message: { ...message(id, time), kind } }))
+  expect(feed(items).map(({ message }) => message.id)).toEqual([5, 3, 6, 2, 1, 4])
+})
+
 test.each([
   ['session:pi:01a1-ba21', { kind: 'session', agent: 'pi', id: '01a1-ba21' }],
   ['file:/w/notes.md', { kind: 'file', path: '/w/notes.md' }],

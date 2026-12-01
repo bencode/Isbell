@@ -1,6 +1,6 @@
 // What agents tell the user on a machine (`isbell message`, crates/isbell/src/book/messages.rs): one
-// message a matter, followed up with replies, its kind telling whether it still asks for them; the
-// latest active first. Read only here.
+// message a matter, followed up with replies, its kind telling whether it still asks for them; kept
+// the latest active first, shown in `feed`'s order. Read only here.
 
 export const messagesPath = '~/.isbell/messages.json'
 
@@ -87,9 +87,15 @@ export const lastActive = (m: Message) => m.replies.at(-1)?.time ?? m.time
 /** Whether it waits on the user: a question, or a warning. */
 export const asksYou = (m: Message) => m.kind === 'ask' || m.kind === 'warn'
 
-/** The messages of every machine as one list, the latest active first. */
+/** How soon the user should see it: a question, then a warning, then the rest. */
+const URGENCY: Record<MessageKind, number> = { ask: 0, warn: 1, info: 2, done: 2 }
+
+/** The messages of every machine as one list: by urgency, then the latest active first. */
 export const feed = <T extends { message: Message }>(items: T[]): T[] =>
-  [...items].sort((a, b) => lastActive(b.message) - lastActive(a.message))
+  [...items].sort(
+    (a, b) =>
+      URGENCY[a.message.kind] - URGENCY[b.message.kind] || lastActive(b.message) - lastActive(a.message),
+  )
 
 export type Link = { kind: 'session'; agent: string; id: string } | { kind: 'file' | 'project'; path: string }
 
