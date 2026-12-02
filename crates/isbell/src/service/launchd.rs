@@ -9,22 +9,9 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use crate::env_path;
+use super::Status;
 
 const LABEL: &str = "dev.fmap.isbell.gateway";
-
-#[derive(Debug, Serialize)]
-pub struct Files {
-    pub plist: PathBuf,
-    pub log: PathBuf,
-}
-
-#[derive(Debug, Serialize)]
-pub struct Status {
-    pub installed: bool,
-    pub running: bool,
-    pub pid: Option<u32>,
-}
 
 /// What launchd runs; see launchd.plist(5).
 #[derive(Serialize)]
@@ -50,37 +37,37 @@ struct KeepAlive {
     successful_exit: bool,
 }
 
-/// Writes the service for `exe` with `path_env` as its PATH, and (re)starts it.
-pub fn install(exe: &Path, path_env: &OsStr) -> Result<Files> {
-    let home = home()?;
-    let files = files(&home);
-    for dir in [files.plist.parent(), files.log.parent()].into_iter().flatten() {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    }
+pub(super) fn file(home: &Path) -> PathBuf {
+    home.join("Library/LaunchAgents").join(format!("{LABEL}.plist"))
+}
+
+/// Writes the service to `plist` for `exe` with `path_env` as its PATH, logging to `log`, and
+/// (re)starts it.
+pub(super) fn install(
+    exe: &Path,
+    path_env: &OsStr,
+    home: &Path,
+    plist: &Path,
+    log: &Path,
+) -> Result<()> {
     if loaded()? {
         launchctl(&["bootout", &target()])?;
     }
-    let agent = agent(exe, path_env, &home, &files.log);
-    plist::to_file_xml(&files.plist, &agent).context("cannot write the service file")?;
-    launchctl(&["bootstrap", &domain(), &files.plist.to_string_lossy()])?;
-    Ok(files)
+    plist::to_file_xml(plist, &agent(exe, path_env, home, log))
+        .context("cannot write the service file")?;
+    launchctl(&["bootstrap", &domain(), &plist.to_string_lossy()])
 }
 
-/// Stops the service and removes it; false when it was not installed.
-pub fn uninstall() -> Result<bool> {
+/// Stops the service, when it is loaded.
+pub(super) fn stop() -> Result<()> {
     if loaded()? {
         launchctl(&["bootout", &target()])?;
     }
-    let plist = files(&home()?).plist;
-    match std::fs::remove_file(&plist) {
-        Ok(()) => Ok(true),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(err) => Err(err).with_context(|| format!("cannot remove {}", plist.display())),
-    }
+    Ok(())
 }
 
-pub fn status() -> Result<Status> {
-    let installed = files(&home()?).plist.exists();
+pub(super) fn status(file: &Path) -> Result<Status> {
+    let installed = file.exists();
     let printed = print()?;
     let pid = match printed.status.success() {
         true => pid(&String::from_utf8_lossy(&printed.stdout)),
@@ -101,17 +88,6 @@ fn agent(exe: &Path, path_env: &OsStr, home: &Path, log: &Path) -> Agent {
         standard_out_path: log.to_owned(),
         standard_error_path: log.to_owned(),
     }
-}
-
-fn files(home: &Path) -> Files {
-    Files {
-        plist: home.join("Library/LaunchAgents").join(format!("{LABEL}.plist")),
-        log: home.join("Library/Logs/isbell/gateway.log"),
-    }
-}
-
-fn home() -> Result<PathBuf> {
-    env_path("HOME").context("HOME is not set")
 }
 
 /// This user's login session, where user agents run.

@@ -18,13 +18,14 @@ guarantee of availability; you can [run your own](docs/self-hosting.md).
 
 ## Get started
 
-You need a Mac with Apple silicon ([other systems](docs/install.md#from-source)) and an agent:
-Claude Code, Codex and pi are fully supported; any other works through the terminal.
+You need a Mac with Apple silicon or a Linux machine, x86_64 or arm64
+([other systems](docs/install.md#from-source)), and an agent: Claude Code, Codex and pi are fully
+supported; any other works through the terminal.
 
-Paste this to the agent on your Mac:
+Paste this to the agent on your machine:
 
 ```text
-Set up Isbell on this Mac: read https://raw.githubusercontent.com/bencode/Isbell/main/docs/setup.md and follow it.
+Set up Isbell on this machine: read https://raw.githubusercontent.com/bencode/Isbell/main/docs/setup.md and follow it.
 ```
 
 It installs `isbell` (and herdr, if you agree) and runs the gateway. It never sees your space key.
@@ -35,7 +36,7 @@ Then:
 3. Run `herdr` and start your agents in it: Isbell only sees what runs there.
 
 The key is the only credential for your space: anyone who has it can reach the agents on your
-machines, so keep it to yourself. For another Mac, paste the same text to the agent there, and run
+machines, so keep it to yourself. For another machine, paste the same text to the agent there, and run
 `isbell space join <key>` yourself when it asks. To do it all by hand: [docs/install.md](docs/install.md).
 
 ## What it does

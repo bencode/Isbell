@@ -13,9 +13,13 @@ herdr's own installer when herdr is missing. Then:
 4. On each other machine: `isbell space join <key>`, then `isbell gateway install`.
 
 - `isbell space show` prints the key again on any machine in the space.
-- `gateway install` makes a launchd user agent: started at login, restarted after a failure, logging
-  to `~/Library/Logs/isbell/gateway.log`. It keeps the `PATH` of the shell it ran in, so herdr and
-  the agents are found; run it again after changing `PATH`.
+- `gateway install` makes a service that is started at login and restarted after a failure. It
+  keeps the `PATH` of the shell it ran in, so herdr and the agents are found; run it again after
+  changing `PATH`.
+  - On a Mac, a launchd user agent, logging to `~/Library/Logs/isbell/gateway.log`.
+  - On Linux, a systemd user unit, `~/.config/systemd/user/isbell-gateway.service`, logging to
+    `~/.local/state/isbell/gateway.log`. Like any user unit, it stops when you log out and waits for
+    you to log in after a boot, unless you linger: `sudo loginctl enable-linger $USER`.
 - `gateway status` and `gateway uninstall` check and remove it.
 
 ## Upgrade and uninstall
@@ -27,7 +31,8 @@ herdr's own installer when herdr is missing. Then:
 
 ## From source
 
-On other systems, or to run `main`, with Rust (<https://rustup.rs>) and herdr installed:
+On other systems, such as an Intel Mac or Windows through WSL, or to run `main`, with Rust
+(<https://rustup.rs>) and herdr installed:
 
 ```bash
 cargo install --git https://github.com/bencode/Isbell --locked isbell

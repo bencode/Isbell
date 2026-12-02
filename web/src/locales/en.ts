@@ -261,7 +261,7 @@ export const en = {
   'upgrade.failed': 'The update did not go through.',
   'upgrade.notRestarted': 'Installed, but the gateway was not restarted.',
   'upgrade.timeout':
-    'The machine did not come back within 3 minutes. See ~/Library/Logs/isbell/upgrade.log there.',
+    'The machine did not come back within 3 minutes. See upgrade.log there, in ~/Library/Logs/isbell on a Mac or ~/.local/state/isbell on Linux.',
   'upgrade.manual': "This machine's isbell cannot be updated from here yet. On it, run:",
   'upgrade.manualAfter': 'Or, on that machine, run:',
   'facts.hostname': 'Hostname',
@@ -320,7 +320,7 @@ export const en = {
   'join.new': 'New to Isbell?',
   'join.what':
     'Isbell opens the AI agents you run in herdr on your own machines from any browser: chat with them, answer what they ask, or take over their terminal.',
-  'join.install': 'Install isbell (and herdr, if it is missing) on a Mac with Apple silicon.',
+  'join.install': 'Install isbell (and herdr, if it is missing) on a Mac with Apple silicon or on Linux.',
   'join.readme': 'How to install',
   'join.init': 'Create your space; it prints the key.',
   'join.gateway': "Let your browser reach that machine's agents.",
@@ -395,7 +395,7 @@ export const en = {
   'landing.start.title': 'Three steps, one of them for your agent.',
   'landing.start.agent': 'Let your agent set it up',
   'landing.start.agentText':
-    'Paste this to the agent on your Mac. It installs Isbell and runs it, without ever seeing your key.',
+    'Paste this to the agent on your machine. It installs Isbell and runs it, without ever seeing your key.',
   'landing.start.key': 'Copy your key',
   'landing.start.keyText':
     "In your own terminal, run isbell space show. The key is your space's only credential: keep it to yourself.",
@@ -403,7 +403,7 @@ export const en = {
   'landing.start.pasteText':
     'Then start your agents in herdr. They show up here, and on any machine you add to the same space.',
   'landing.start.systems':
-    'Ready-made for Macs with Apple silicon today. Linux, and Windows through WSL, *build from source*: it is all Rust, though not yet tried there.',
+    'Ready-made for Macs with Apple silicon and for Linux, x86_64 or arm64. Windows, through WSL, and other systems *build from source*.',
   'landing.foot.how': 'How it works',
   'landing.foot.self': 'Self-hosting',
   'landing.foot.status': 'Early development · provided as is',
