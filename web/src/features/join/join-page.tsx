@@ -1,7 +1,7 @@
 // Joining a space: paste the key, or open a link carrying it as #k=…
 
 import { SquareTerminal } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Button } from '../../components/button'
 import { Command } from '../../components/command'
 import { type Key, uiLabels, useI18n } from '../../core/i18n'
@@ -35,28 +35,14 @@ export function Join({
   onJoined: () => void
 }) {
   const t = useI18n()
-  const [key, setKey] = useState(initial ?? '')
-  const [problem, setProblem] = useState<Key | null>(rejected ? 'join.rejected' : null)
-
-  const join = () => {
-    try {
-      const id = parseKey(key)
-      updateLocal(() => ({ key: id.key }))
-      onJoined()
-    } catch (err) {
-      if (!(err instanceof KeyError)) throw err
-      setProblem(REASON[err.reason])
-    }
-  }
-
   return (
     <div className="flex h-full flex-col items-center gap-4 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <form
-        className="mt-auto flex w-[min(480px,100%)] flex-col gap-4 rounded-xl border border-line bg-raised p-6"
-        onSubmit={e => {
-          e.preventDefault()
-          join()
-        }}
+      <JoinForm
+        rejected={rejected}
+        initial={initial}
+        onJoined={onJoined}
+        autoFocus
+        className="mt-auto w-[min(480px,100%)] rounded-xl border border-line bg-raised p-6"
       >
         <span className="flex items-center gap-2 font-bold">
           <SquareTerminal size={20} className="text-accent" aria-hidden="true" />
@@ -64,37 +50,82 @@ export function Join({
         </span>
         <h1 className="m-0 text-xl font-semibold">{t('join.title')}</h1>
         <p className="m-0 text-muted">{t('join.body')}</p>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold">{t('join.key')}</span>
-          <input
-            // biome-ignore lint/a11y/noAutofocus: joining is the only thing to do here.
-            autoFocus
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            value={key}
-            onChange={e => {
-              setKey(e.target.value)
-              setProblem(null)
-            }}
-            placeholder="isbk1-…"
-            spellCheck={false}
-            className="h-[38px] rounded-lg border border-line bg-bg px-3 font-mono text-[13px] text-text outline-none focus:outline-2 focus:outline-accent"
-          />
-        </label>
-        {problem ? (
-          <p className="m-0 text-danger">{t(problem)}</p>
-        ) : (
-          <p className="m-0 text-[13px] text-muted">{t('join.save')}</p>
-        )}
-        <div className="flex justify-end">
-          <Button type="submit" variant="primary" disabled={!key.trim()}>
-            {t('join.go')}
-          </Button>
-        </div>
-      </form>
+      </JoinForm>
       <NewHere />
     </div>
+  )
+}
+
+/** The key, checked, then kept: joining is the app seeing it in this browser's local settings. */
+export function JoinForm({
+  rejected = false,
+  initial = null,
+  onJoined,
+  autoFocus = false,
+  className = '',
+  children,
+}: {
+  rejected?: boolean
+  initial?: string | null
+  onJoined?: () => void
+  /** Only where joining is the only thing to do on the page. */
+  autoFocus?: boolean
+  className?: string
+  children?: ReactNode
+}) {
+  const t = useI18n()
+  const [key, setKey] = useState(initial ?? '')
+  const [problem, setProblem] = useState<Key | null>(rejected ? 'join.rejected' : null)
+
+  const join = () => {
+    try {
+      const id = parseKey(key)
+      updateLocal(() => ({ key: id.key }))
+      onJoined?.()
+    } catch (err) {
+      if (!(err instanceof KeyError)) throw err
+      setProblem(REASON[err.reason])
+    }
+  }
+
+  return (
+    <form
+      className={`flex flex-col gap-4 ${className}`}
+      onSubmit={e => {
+        e.preventDefault()
+        join()
+      }}
+    >
+      {children}
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-semibold">{t('join.key')}</span>
+        <input
+          // biome-ignore lint/a11y/noAutofocus: given only where joining is the only thing to do.
+          autoFocus={autoFocus}
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          value={key}
+          onChange={e => {
+            setKey(e.target.value)
+            setProblem(null)
+          }}
+          placeholder="isbk1-…"
+          spellCheck={false}
+          className="h-[38px] rounded-lg border border-line bg-bg px-3 font-mono text-[13px] text-text outline-none focus:outline-2 focus:outline-accent"
+        />
+      </label>
+      {problem ? (
+        <p className="m-0 text-danger">{t(problem)}</p>
+      ) : (
+        <p className="m-0 text-[13px] text-muted">{t('join.save')}</p>
+      )}
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" disabled={!key.trim()}>
+          {t('join.go')}
+        </Button>
+      </div>
+    </form>
   )
 }
 
@@ -109,7 +140,12 @@ function NewHere() {
       <ol className="m-0 flex list-decimal flex-col gap-2.5 pl-5 marker:text-faint">
         <li>
           {t('join.install')}{' '}
-          <a href={`${REPO}#install`} target="_blank" rel="noreferrer" className="text-accent">
+          <a
+            href={`${REPO}/blob/main/docs/install.md`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent"
+          >
             {t('join.readme')}
           </a>
           <div className="mt-1.5">
