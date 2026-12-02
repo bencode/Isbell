@@ -4,8 +4,8 @@ Run AI coding agents on your own machines. Watch them, answer them and read what
 browser or your iPhone.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/workbench-dark.png">
-  <img src="docs/workbench.png" alt="Isbell in a browser: projects on the left, an agent asking a question in the middle, and every agent on every machine on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="web/public/landing/workbench-dark.png">
+  <img src="web/public/landing/workbench.png" alt="Isbell in a browser: projects on the left, an agent asking a question in the middle, and every agent on every machine on the right">
 </picture>
 
 An agent can work for an hour and then stop to ask you one question. Isbell is for that moment.
@@ -55,8 +55,8 @@ machines, so keep it to yourself. For another Mac, paste the same text to the ag
 ## On your iPhone
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/phone-dark.png">
-  <img src="docs/phone.png" alt="The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat" width="720">
+  <source media="(prefers-color-scheme: dark)" srcset="web/public/landing/phone-dark.png">
+  <img src="web/public/landing/phone.png" alt="The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat" width="720">
 </picture>
 
 A layout of its own: every session, the ones asking first; chat and terminal; files; your tasks and
