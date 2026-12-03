@@ -13,21 +13,19 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './styles.css'
 
-// A share link stands apart from the app, for someone who has no space here; so does the page that
-// joins an agent share, which the app then shows; and the page about Isbell at a link of its own, for
-// someone who has a space here as much as for someone who has none.
+// A share's link, of a file or of agents, stands apart from the app, for someone who has no space
+// here; so does the page about Isbell at a link of its own, for someone who has a space here as much
+// as for someone who has none.
 const ABOUT_PATH = '/about'
 const { pathname } = window.location
 const SharePage = lazy(() => import('./shell/share/share-page').then(m => ({ default: m.SharePage })))
-const JoinAgentsPage = lazy(() =>
-  import('./shell/share/join-agents-page').then(m => ({ default: m.JoinAgentsPage })),
-)
+const AgentsPage = lazy(() => import('./shell/share/agents-page').then(m => ({ default: m.AgentsPage })))
 const Landing = lazy(() => import('./shell/landing/landing').then(m => ({ default: m.Landing })))
 const apart =
   pathname === SHARE_PATH ? (
     <SharePage />
   ) : pathname === AGENTS_PATH ? (
-    <JoinAgentsPage />
+    <AgentsPage />
   ) : pathname === ABOUT_PATH ? (
     <Landing about />
   ) : null
