@@ -4,12 +4,12 @@
 // standing by is a line.
 
 import { SquareTerminal } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, type To } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { useCardNote } from '../../features/session/use-agent-note'
 import { toolLine } from '../../model/agent-note'
-import { type Placed, placedTitle, placedWhere } from '../../model/projects'
+import { type Placed, placedTitle, placedWhere, type Session } from '../../model/projects'
 import { sessionHref } from '../../utils/hrefs'
 import { since } from '../../utils/time'
 
@@ -29,7 +29,18 @@ function useDoing({ placed, role }: Named) {
   return role ? { text: placedTitle(placed) } : undefined
 }
 
-export function AgentCard({ agent, now, members = [] }: { agent: Named; now: number; members?: Named[] }) {
+type CardProps = {
+  agent: Named
+  now: number
+  members?: Named[]
+  /** Where it opens, in its chat or its terminal: its session's page, unless the place says. */
+  hrefOf?: (session: Session, terminal: boolean) => To
+}
+
+const sessionPage = (session: Session, terminal: boolean) =>
+  sessionHref(session.mid, session.paneId, terminal)
+
+export function AgentCard({ agent, now, members = [], hrefOf = sessionPage }: CardProps) {
   const t = useI18n()
   const { session } = agent.placed
   const doing = useDoing(agent)
@@ -45,7 +56,7 @@ export function AgentCard({ agent, now, members = [] }: { agent: Named; now: num
         <div className="flex min-w-0 flex-1 flex-col gap-px">
           <div className="flex min-w-0 items-center gap-1.5">
             <Link
-              to={sessionHref(session.mid, session.paneId)}
+              to={hrefOf(session, false)}
               className="min-w-0 truncate text-[15px] leading-snug font-semibold text-text no-underline after:absolute after:inset-0 after:content-['']"
             >
               {nameOf(agent)}
@@ -71,7 +82,7 @@ export function AgentCard({ agent, now, members = [] }: { agent: Named; now: num
       </div>
       {blocked ? (
         <Link
-          to={sessionHref(session.mid, session.paneId, true)}
+          to={hrefOf(session, true)}
           className="relative z-[1] mx-3 mb-3 flex h-11 items-center justify-center gap-[7px] rounded-[10px] border border-ask-line bg-raised text-[14.5px] font-semibold text-text no-underline active:bg-hover"
         >
           <SquareTerminal size={16} />
