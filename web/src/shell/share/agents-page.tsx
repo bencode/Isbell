@@ -72,13 +72,14 @@ function Desk({ agents, projects, joining }: Shown) {
   const t = useI18n()
   const now = useNow()
   const [looked, setLooked] = useState<Looked>()
-  // One taken back, or none looked at yet: the first of them.
-  const current =
-    agents.find(p => p.session.mid === looked?.mid && p.session.paneId === looked.paneId) ?? agents[0]
-  const { mid = '', paneId = '' } = current?.session ?? {}
+  // One taken back, or none looked at yet: the first of them, which then stays as the list's order
+  // changes with how they stand.
+  const kept = agents.find(p => p.session.mid === looked?.mid && p.session.paneId === looked.paneId)
+  const { mid = '', paneId = '' } = (kept ?? agents[0])?.session ?? {}
+  if (!kept && agents.length) setLooked({ mid, paneId, terminal: false })
   const found = locate(projects, mid, paneId)
   if (!found) return null
-  const terminal = looked?.mid === mid && looked.paneId === paneId && looked.terminal
+  const terminal = kept !== undefined && looked?.terminal === true
 
   const session = (
     <SessionView

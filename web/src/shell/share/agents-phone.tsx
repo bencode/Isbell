@@ -3,7 +3,7 @@
 // page. The one opened is in the address, for back to go to the list.
 
 import { Ellipsis } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { DropdownMenu } from '../../components/menu'
 import { Segmented } from '../../components/segmented'
@@ -31,9 +31,18 @@ const OPENED = 'agent'
 const openedKey = (session: Session) => paneKey(session.mid, session.paneId)
 
 export function PhoneShared({ agents, projects, joining }: Shown) {
-  const { search } = useLocation()
+  const navigate = useNavigate()
+  const { search, hash } = useLocation()
   const opened = new URLSearchParams(search).get(OPENED)
   const only = agents.length === 1 ? agents[0] : undefined
+  // The only one is in the address too, to stay open once another is shared.
+  const onlyKey = only && openedKey(only.session)
+  useEffect(() => {
+    if (!onlyKey || opened === onlyKey) return
+    const params = new URLSearchParams(search)
+    params.set(OPENED, onlyKey)
+    void navigate({ search: params.toString(), hash }, { replace: true })
+  }, [onlyKey, opened, search, hash, navigate])
   // One taken back since it was opened leaves the list.
   const placed = only ?? agents.find(p => openedKey(p.session) === opened)
   if (!placed) return <List agents={agents} />
