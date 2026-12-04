@@ -262,7 +262,8 @@ export const zh: Record<Key, string> = {
   'upgrade.latest': '这仍是最新的 release。',
   'upgrade.failed': '没有更新成功。',
   'upgrade.notRestarted': '装好了，但 gateway 没有重启。',
-  'upgrade.timeout': '3 分钟内机器没有回来。请在那台机器上看 ~/Library/Logs/isbell/upgrade.log。',
+  'upgrade.timeout':
+    '3 分钟内机器没有回来。请在那台机器上看 upgrade.log：Mac 在 ~/Library/Logs/isbell，Linux 在 ~/.local/state/isbell。',
   'upgrade.manual': '这台机器的 isbell 还不能从这里更新。在它上面运行：',
   'upgrade.manualAfter': '也可以在那台机器上运行：',
   'facts.hostname': '主机名',
@@ -318,7 +319,7 @@ export const zh: Record<Key, string> = {
   'join.new': '第一次用 Isbell？',
   'join.what':
     'Isbell 让你在任何浏览器里使用自己机器上、跑在 herdr 里的 AI agent：和它们对话、回答它们的提问，或者直接接管终端。',
-  'join.install': '在 Apple 芯片的 Mac 上安装 isbell（缺少 herdr 时会一起装上）。',
+  'join.install': '在 Apple 芯片的 Mac 或 Linux 上安装 isbell（缺少 herdr 时会一起装上）。',
   'join.readme': '安装说明',
   'join.init': '创建你的空间，它会打印出密钥。',
   'join.gateway': '让浏览器能连到这台机器上的 agent。',
@@ -387,14 +388,14 @@ export const zh: Record<Key, string> = {
   'landing.start.eyebrow': '开始使用',
   'landing.start.title': '三步，其中一步交给 agent。',
   'landing.start.agent': '让 agent 帮你装',
-  'landing.start.agentText': '把这句话发给你 Mac 上的 agent。它会安装并运行 Isbell，全程看不到你的密钥。',
+  'landing.start.agentText': '把这句话发给你机器上的 agent。它会安装并运行 Isbell，全程看不到你的密钥。',
   'landing.start.key': '复制你的密钥',
   'landing.start.keyText': '在你自己的终端里运行 isbell space show。密钥是你这个空间唯一的凭证，不要给别人。',
   'landing.start.paste': '粘贴到这里',
   'landing.start.pasteText':
     '然后在 herdr 里启动 agent。它们会出现在这里，加入同一个空间的其他机器上的也会。',
   'landing.start.systems':
-    '目前只有 Apple silicon 的 Mac 有现成安装包。Linux 和 Windows（通过 WSL）可以*从源码构建*：全是 Rust 写的，只是还没在那里试过。',
+    'Apple silicon 的 Mac 和 Linux（x86_64、arm64）都有现成安装包。Windows（通过 WSL）和其他系统可以*从源码构建*。',
   'landing.foot.how': '工作原理',
   'landing.foot.self': '自托管',
   'landing.foot.status': '早期开发中 · 按现状提供',

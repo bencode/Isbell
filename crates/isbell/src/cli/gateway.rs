@@ -14,7 +14,8 @@ use crate::service;
 pub enum GatewayCmd {
     /// Run the gateway in the foreground.
     Run,
-    /// Run the gateway as a login service (macOS): now, at every login, and again after a failure.
+    /// Run the gateway as a login service (launchd on macOS, systemd on Linux): now, at every login,
+    /// and again after a failure.
     Install,
     /// Stop the service and remove it; the herdr server keeps running.
     Uninstall,
@@ -23,8 +24,11 @@ pub enum GatewayCmd {
 }
 
 pub async fn run(ctx: Ctx, cmd: GatewayCmd) -> Result<(), CliError> {
-    if !matches!(cmd, GatewayCmd::Run) && !cfg!(target_os = "macos") {
-        return Err(CliError::new("unsupported", "the gateway service needs macOS (launchd)"));
+    if !matches!(cmd, GatewayCmd::Run) && !service::SUPPORTED {
+        return Err(CliError::new(
+            "unsupported",
+            "the gateway service needs macOS (launchd) or Linux (systemd); elsewhere, run `isbell gateway run` under a supervisor of your own",
+        ));
     }
     match cmd {
         GatewayCmd::Run => run_gateway(ctx).await,
@@ -77,9 +81,19 @@ fn install(ctx: &Ctx) -> Result<(), CliError> {
         true => ctx.out.json(&files),
         false => println!(
             "gateway service installed and started\n  {}\n  log: {}",
-            files.plist.display(),
+            files.file.display(),
             files.log.display()
         ),
+    }
+    // On standard error, which leaves the JSON alone.
+    match service::stops_at_logout() {
+        Ok(true) => eprintln!(
+            "It runs while you are logged in. To keep it running after you log out, and start it at boot:\n  sudo loginctl enable-linger $USER"
+        ),
+        Ok(false) => {}
+        Err(err) => {
+            eprintln!("cannot tell whether the service keeps running after you log out: {err:#}")
+        }
     }
     Ok(())
 }

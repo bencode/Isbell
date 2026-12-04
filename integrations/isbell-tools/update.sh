@@ -29,13 +29,17 @@ fi
 url=https://isbell.fmap.dev/releases/v$want
 asset=isbell-tools.tar.gz
 fetch() { curl -fsSL --connect-timeout 15 --speed-limit 1024 --speed-time 30 "$1" -o "$2"; }
+# Linux has sha256sum; a Mac, and many Linux systems too, shasum.
+sha256_check() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1"; else shasum -a 256 -c "$1"; fi
+}
 
 # Beside the skill, so the moves that swap it stay on one disk.
 tmp=$(mktemp -d "$dir.update.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fetch "$url/$asset" "$tmp/$asset" || fail "no $asset for isbell $want at $url: upgrade isbell"
 fetch "$url/$asset.sha256" "$tmp/$asset.sha256" || fail "cannot download $url/$asset.sha256"
-(cd "$tmp" && shasum -a 256 -c "$asset.sha256" >/dev/null 2>&1) || fail "the download does not match its checksum"
+(cd "$tmp" && sha256_check "$asset.sha256" >/dev/null 2>&1) || fail "the download does not match its checksum"
 tar -xzf "$tmp/$asset" -C "$tmp"
 [ -f "$tmp/isbell-tools/SKILL.md" ] || fail "$asset holds no isbell-tools/SKILL.md"
 

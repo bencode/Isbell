@@ -1,33 +1,71 @@
-# A tag v<version> builds isbell for Apple silicon Macs and publishes it as a GitHub release, with
-# the isbell-tools skill of that version, which is then mirrored to isbell.fmap.dev/releases for
-# install.sh and the skill's update.sh to download (docs/development.md). The asset names carry no
-# version, so a version's directory, or latest, finds them.
+# A tag v<version> builds isbell for Apple silicon Macs and for Linux (x86_64 and arm64, static with
+# musl, for any distribution) and publishes them as a GitHub release, with the isbell-tools skill of
+# that version, which is then mirrored to isbell.fmap.dev/releases for install.sh and the skill's
+# update.sh to download (docs/development.md). The asset names carry no version, so a version's
+# directory, or latest, finds them. A pull request that changes this file builds them too, without
+# publishing, to see them build before a tag does.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
 
 permissions:
   contents: write
 
 jobs:
-  macos-arm64:
-    runs-on: macos-latest
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check the tag names the crate's version
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "isbell") | .version')
           test "${GITHUB_REF_NAME#v}" = "$version" || { echo "tag $GITHUB_REF_NAME, crate $version"; exit 1; }
 
-      - run: cargo build --release --locked -p isbell
+      # ring, the one dependency with C in it, builds for musl with musl-gcc.
+      - name: Add musl
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup target add ${{ matrix.target }}
+
+      - run: cargo build --release --locked -p isbell --target ${{ matrix.target }}
 
       - name: Package
         run: |
-          tar -C target/release -czf isbell-aarch64-apple-darwin.tar.gz isbell
-          shasum -a 256 isbell-aarch64-apple-darwin.tar.gz > isbell-aarch64-apple-darwin.tar.gz.sha256
+          asset=isbell-${{ matrix.target }}.tar.gz
+          tar -C target/${{ matrix.target }}/release -czf "$asset" isbell
+          shasum -a 256 "$asset" > "$asset.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isbell-${{ matrix.target }}
+          path: isbell-${{ matrix.target }}.tar.gz*
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
 
       # VERSION, only in the package, tells the skill which isbell it goes with: a checkout has none.
       - name: Package the skill
@@ -40,7 +78,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" --generate-notes \
-            isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-apple-darwin.tar.gz.sha256 \
-            isbell-tools.tar.gz isbell-tools.tar.gz.sha256
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes isbell-*.tar.gz isbell-*.tar.gz.sha256

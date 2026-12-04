@@ -15,7 +15,7 @@ import { Switchboard } from './switchboard'
 const REPO = 'https://github.com/bencode/Isbell'
 const DOCS = `${REPO}/blob/main/docs`
 const SETUP =
-  'Set up Isbell on this Mac: read https://raw.githubusercontent.com/bencode/Isbell/main/docs/setup.md and follow it.'
+  'Set up Isbell on this machine: read https://raw.githubusercontent.com/bencode/Isbell/main/docs/setup.md and follow it.'
 
 /** The page's copy marks its emphasis with *stars*; each starred part comes out as `mark`. */
 const rich = (text: string, mark: (part: string, key: number) => ReactNode) =>
