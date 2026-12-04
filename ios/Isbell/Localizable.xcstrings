@@ -261,12 +261,32 @@
         }
       }
     },
+    "Show it in Files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在文件中查看"
+          }
+        }
+      }
+    },
     "Something went wrong · %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "出错了 · %@"
+          }
+        }
+      }
+    },
+    "That is a directory": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是一个目录"
           }
         }
       }

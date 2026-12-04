@@ -1,8 +1,9 @@
 // The paths an agent mentions in what it says, found in the text so they can be opened. A word is a
 // path only when it reads unmistakably as one, and only one leading into the project, or another of
-// its worktrees, counts; whether the file is there is left to opening it.
+// its worktrees, counts; whether the file is there is left to opening it. A link's address is
+// already meant as one: any path in it that leads into them counts.
 
-import { resolveLink } from './paths'
+import { decode, resolveLink } from './paths'
 import { type FilesRoot, rootHolding } from './worktrees'
 
 /** `root`: the key of the root the path leads into; `rel`, where it leads in it. */
@@ -13,30 +14,53 @@ export type Piece = string | Mention
 // path in English or Chinese.
 const SEPARATOR = /([\s"'`()[\]{}<>,;，。；：、（）「」《》“”‘’]+)/
 const TRAILING = /[.:!?]+$/
-const LINE = /(?::\d+){1,2}$/
+// A path written up against other words, with no space between: a label and its colon, or Chinese,
+// before it; Chinese after its name. A colon before digits is a line's, before '//' an address's.
+// Chinese before a '/' may be a directory's name: it is left out only where the path is then an
+// absolute one leading into a root.
+const LEAD = /^(?:[^/]*:(?!\d|\/\/)|\P{ASCII}+(?=[!-.0-~]))/u
+const BEFORE_ABSOLUTE = /^\P{ASCII}+(?=\/)/u
+const TAIL = /\P{ASCII}[^/.]*$/u
+// A line, or a range of lines, after a path: `:12`, `:12:3`, or as GitHub writes it, `#L12-L20`.
+const LINE = /(?::\d+){1,2}$|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/
 const EXTENSION = /\.[A-Za-z][A-Za-z\d]{0,7}$/
 // A word without a '/' is a file only with an extension that is plainly one.
 const KNOWN =
   /^[\w.-]*\w\.(?:tsx?|jsx?|mjs|cjs|json|mdx?|py|rs|go|java|kt|swift|c|h|cpp|hpp|cs|rb|php|sh|zsh|toml|ya?ml|lock|css|scss|html|sql|txt|csv|vue|svelte|png|jpe?g|gif|webp|avif|svg)$/
+// Files known by a name with no extension.
+const NAMED =
+  /^(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Justfile|Rakefile|Gemfile|Procfile|Brewfile|Vagrantfile|Jenkinsfile|LICENSE|CODEOWNERS)$/
 // Library names such as Node.js read as files otherwise.
 const LIBRARY = /^[A-Z][a-z]+\.js$/
+// A `file:` URL on this machine, before the path it names.
+const FILE_URL = /^file:\/\/(?:localhost)?(?=\/)/i
 
 /** `text` cut into plain runs and the paths in it that lead into one of `roots`, as read from `cwd`. */
 export function mentions(text: string, roots: FilesRoot[], cwd: string): Piece[] {
   return text
     .split(SEPARATOR)
-    .flatMap(word => {
-      const tail = TRAILING.exec(word)?.[0] ?? ''
-      const body = word.slice(0, word.length - tail.length)
-      const at = mentionOf(body, roots, cwd)
-      return at ? [at, tail] : [word]
-    })
+    .flatMap(word => inWord(word, roots, cwd) ?? [word])
     .reduce<Piece[]>((acc, piece) => {
       const last = acc.at(-1)
       if (typeof piece === 'string' && typeof last === 'string') acc[acc.length - 1] = last + piece
       else if (piece !== '') acc.push(piece)
       return acc
     }, [])
+}
+
+/** The path in `word` and the words around it, where there is one. */
+function inWord(word: string, roots: FilesRoot[], cwd: string): Piece[] | undefined {
+  const trailing = TRAILING.exec(word)?.[0] ?? ''
+  const rest = word.slice(0, word.length - trailing.length)
+  const tail = TAIL.exec(rest)
+  // Chinese after a name with an extension, and a line, if any.
+  const after = tail && EXTENSION.test(rest.slice(0, tail.index).replace(LINE, '')) ? tail[0] : ''
+  const body = rest.slice(0, rest.length - after.length)
+  for (const lead of [BEFORE_ABSOLUTE.exec(body)?.[0], LEAD.exec(body)?.[0] ?? '']) {
+    const at = lead === undefined ? undefined : mentionOf(body.slice(lead.length), roots, cwd)
+    if (at) return [lead ?? '', at, after + trailing]
+  }
+  return undefined
 }
 
 function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | undefined {
@@ -47,11 +71,26 @@ function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | und
   return at?.rel ? { text, root: at.root.key, rel: at.rel, dir } : undefined
 }
 
+/** Where a link's address leads, written as a path or a `file:` URL, when it leads into one of
+ * `roots`. Unlike a path in words, it needs no extension: one with none may be a directory, which
+ * opening it tells. */
+export function linked(href: string, roots: FilesRoot[], cwd: string): Mention | undefined {
+  const bare = href
+    .replace(FILE_URL, '')
+    .replace(LINE, '')
+    .replace(/[?#].*$/, '')
+  if (!bare || /^[a-z][a-z\d+.-]*:/i.test(bare)) return undefined
+  // An address is written with its spaces and its Chinese escaped; a relative one is read so anyway.
+  const path = /^~?\//.test(bare) ? decode(bare) : bare
+  const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
+  return at?.rel ? { text: href, root: at.root.key, rel: at.rel, dir: bare.endsWith('/') } : undefined
+}
+
 function looksLikePath(path: string) {
   if (!path || path.includes('://')) return false
-  if (!path.includes('/')) return KNOWN.test(path) && !LIBRARY.test(path)
+  if (!path.includes('/')) return (KNOWN.test(path) && !LIBRARY.test(path)) || NAMED.test(path)
   const name = path.slice(path.lastIndexOf('/') + 1)
-  return EXTENSION.test(name) || path.endsWith('/') || /^(?:\.{1,2}|~)?\//.test(path)
+  return EXTENSION.test(name) || NAMED.test(name) || path.endsWith('/') || /^(?:\.{1,2}|~)?\//.test(path)
 }
 
 /** The root `path` leads into and where in it, or undefined when it leads outside them all. */

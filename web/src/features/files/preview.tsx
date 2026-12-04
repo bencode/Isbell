@@ -3,6 +3,7 @@
 // a way to download it. The files a document shows beside itself are read for it as it asks.
 
 import { type ComponentType, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { errorText, useI18n } from '../../core/i18n'
 import { useFreshFile } from '../../core/remote-files'
 import { useSpace } from '../../core/space'
@@ -11,6 +12,7 @@ import { decodeText, type FileKind, formatSize, imageType, kindOf } from '../../
 import { dirOf, join, nameOf } from '../../model/files/paths'
 import { type FileRead, PREVIEW_MAX, read } from '../../model/files/remote'
 import type { FilesRoot } from '../../model/files/worktrees'
+import { CallError } from '../../model/streams'
 import { CodeFile } from './code-file'
 import { FilePage, type FileShell, type FileViewProps, Notice, Reading } from './file-page'
 import { HtmlFile } from './html-file'
@@ -33,9 +35,11 @@ type Props = {
   hrefOf: (rel: string) => string
   /** Where a file opens alone in a tab of its own, where it can. */
   apartOf?: (rel: string) => string
+  /** Where a directory opened as a file, as a link with no extension may, is shown, where it can be. */
+  folderOf?: (rel: string) => string
 }
 
-export function Preview({ mid, root, rel, hrefOf, apartOf }: Props) {
+export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf }: Props) {
   const t = useI18n()
   const { openStream } = useSpace()
   const path = join(root.path, rel)
@@ -83,7 +87,14 @@ export function Preview({ mid, root, rel, hrefOf, apartOf }: Props) {
   }
   return (
     <FilePage shell={shell}>
-      {error ? (
+      {folderOf && error instanceof CallError && error.code === 'not_a_file' ? (
+        <div className="m-6 flex flex-col items-start gap-2">
+          <p className="m-0 text-muted">{t('files.isDir')}</p>
+          <Link to={folderOf(rel)} className="text-accent hover:underline">
+            {t('files.showDir')}
+          </Link>
+        </div>
+      ) : error ? (
         <p className="m-6 text-danger">{errorText(t, error)}</p>
       ) : !data ? (
         <Reading />

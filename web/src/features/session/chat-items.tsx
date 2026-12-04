@@ -90,12 +90,10 @@ function ChatText({ text }: { text: string }) {
   const link = useCallback(
     (href: string): MarkdownLink => {
       if (/^https?:\/\//.test(href)) return { kind: 'external' }
-      const [found] = mentions?.find(href) ?? []
-      if (typeof found === 'object' && found.text === href) {
-        const to = mentions?.href(found) ?? ''
-        return { kind: 'internal', href: to, open: () => navigate(to) }
-      }
-      return { kind: 'inert' }
+      const found = mentions?.link(href)
+      if (!found) return { kind: 'inert' }
+      const to = mentions?.href(found) ?? ''
+      return { kind: 'internal', href: to, open: () => navigate(to) }
     },
     [mentions, navigate],
   )

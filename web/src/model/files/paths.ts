@@ -49,7 +49,8 @@ export function resolveLink(fileRel: string, href: string): Link {
   return resolved.length ? { kind: 'file', rel: resolved.join('/') } : { kind: 'inert' }
 }
 
-const decode = (s: string) => {
+/** `s` with its escapes undone; a stray '%' is kept as it is. */
+export const decode = (s: string) => {
   try {
     return decodeURIComponent(s)
   } catch (err) {
