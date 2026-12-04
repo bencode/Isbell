@@ -39,6 +39,13 @@
     .cm-editor:not(.cm-focused) :is(.cm-activeLine, .cm-activeLineGutter) {
       background: transparent;
     }
+    // The lines it was opened at; after the line being read, to stay marked where that is one of them.
+    .cm-editor :is(.cm-line, .cm-gutterElement).cm-marked {
+      background: color-mix(in oklch, var(--accent) 14%, transparent);
+    }
+    .cm-editor .cm-gutterElement.cm-marked {
+      color: var(--accent);
+    }
     // As specific as CodeMirror's own, which is light only.
     .cm-scroller .cm-selectionLayer .cm-selectionBackground,
     .cm-editor.cm-focused .cm-scroller .cm-selectionLayer .cm-selectionBackground {

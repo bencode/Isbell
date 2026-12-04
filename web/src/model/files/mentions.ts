@@ -3,26 +3,25 @@
 // its worktrees, counts; whether the file is there is left to opening it. A link's address is
 // already meant as one: any path in it that leads into them counts.
 
+import { LINE, type Lines, linesAfter } from './lines'
 import { decode, resolveLink } from './paths'
 import { type FilesRoot, rootHolding } from './worktrees'
 
-/** `root`: the key of the root the path leads into; `rel`, where it leads in it. */
-export type Mention = { text: string; root: string; rel: string; dir: boolean }
+/** `root`: the key of the root the path leads into; `rel`, where it leads in it; `line`, the lines
+ * written after it, if any. */
+export type Mention = { text: string; root: string; rel: string; dir: boolean; line?: Lines }
 export type Piece = string | Mention
 
 // What words are cut at, the separators kept: spaces, quotes, brackets and the punctuation around a
 // path in English or Chinese.
 const SEPARATOR = /([\s"'`()[\]{}<>,;，。；：、（）「」《》“”‘’]+)/
 const TRAILING = /[.:!?]+$/
-// A path written up against other words, with no space between: a label and its colon, or Chinese,
-// before it; Chinese after its name. A colon before digits is a line's, before '//' an address's.
-// Chinese before a '/' may be a directory's name: it is left out only where the path is then an
-// absolute one leading into a root.
-const LEAD = /^(?:[^/]*:(?!\d|\/\/)|\P{ASCII}+(?=[!-.0-~]))/u
-const BEFORE_ABSOLUTE = /^\P{ASCII}+(?=\/)/u
+// A path is often written up against other words, with no space between. Before it: a label and its
+// colon (one before digits is a line's, before '//' an address's), then Chinese. After it: Chinese,
+// once its name has an extension.
+const LABEL = /^[^/]*:(?!\d|\/\/)/
+const CHINESE = /^\P{ASCII}+/u
 const TAIL = /\P{ASCII}[^/.]*$/u
-// A line, or a range of lines, after a path: `:12`, `:12:3`, or as GitHub writes it, `#L12-L20`.
-const LINE = /(?::\d+){1,2}$|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/
 const EXTENSION = /\.[A-Za-z][A-Za-z\d]{0,7}$/
 // A word without a '/' is a file only with an extension that is plainly one.
 const KNOWN =
@@ -48,17 +47,25 @@ export function mentions(text: string, roots: FilesRoot[], cwd: string): Piece[]
     }, [])
 }
 
-/** The path in `word` and the words around it, where there is one. */
+/** The path in `word` and the words around it, where there is one, read in steps: the punctuation
+ * that ends it, Chinese after the name, a label before it, then Chinese before it. Chinese before a
+ * '/' may be a directory's name: it is kept unless what follows is an absolute path into a root. */
 function inWord(word: string, roots: FilesRoot[], cwd: string): Piece[] | undefined {
   const trailing = TRAILING.exec(word)?.[0] ?? ''
   const rest = word.slice(0, word.length - trailing.length)
   const tail = TAIL.exec(rest)
-  // Chinese after a name with an extension, and a line, if any.
   const after = tail && EXTENSION.test(rest.slice(0, tail.index).replace(LINE, '')) ? tail[0] : ''
   const body = rest.slice(0, rest.length - after.length)
-  for (const lead of [BEFORE_ABSOLUTE.exec(body)?.[0], LEAD.exec(body)?.[0] ?? '']) {
-    const at = lead === undefined ? undefined : mentionOf(body.slice(lead.length), roots, cwd)
-    if (at) return [lead ?? '', at, after + trailing]
+  const label = LABEL.exec(body)?.[0] ?? ''
+  const chinese = CHINESE.exec(body.slice(label.length))?.[0] ?? ''
+  const leads = !chinese
+    ? [label]
+    : body.startsWith('/', label.length + chinese.length)
+      ? [label + chinese, label]
+      : [label + chinese]
+  for (const lead of leads) {
+    const at = mentionOf(body.slice(lead.length), roots, cwd)
+    if (at) return [lead, at, after + trailing]
   }
   return undefined
 }
@@ -68,22 +75,28 @@ function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | und
   if (!looksLikePath(path)) return undefined
   const dir = path.endsWith('/')
   const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
-  return at?.rel ? { text, root: at.root.key, rel: at.rel, dir } : undefined
+  return at?.rel ? { text, root: at.root.key, rel: at.rel, dir, ...withLine(text) } : undefined
 }
 
 /** Where a link's address leads, written as a path or a `file:` URL, when it leads into one of
  * `roots`. Unlike a path in words, it needs no extension: one with none may be a directory, which
  * opening it tells. */
 export function linked(href: string, roots: FilesRoot[], cwd: string): Mention | undefined {
-  const bare = href
-    .replace(FILE_URL, '')
-    .replace(LINE, '')
-    .replace(/[?#].*$/, '')
+  const address = href.replace(FILE_URL, '')
+  const bare = address.replace(LINE, '').replace(/[?#].*$/, '')
   if (!bare || /^[a-z][a-z\d+.-]*:/i.test(bare)) return undefined
   // An address is written with its spaces and its Chinese escaped; a relative one is read so anyway.
   const path = /^~?\//.test(bare) ? decode(bare) : bare
   const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
-  return at?.rel ? { text: href, root: at.root.key, rel: at.rel, dir: bare.endsWith('/') } : undefined
+  return at?.rel
+    ? { text: href, root: at.root.key, rel: at.rel, dir: bare.endsWith('/'), ...withLine(address) }
+    : undefined
+}
+
+/** The lines written at the end of `text`, as a mention's own, where there are any. */
+function withLine(text: string): { line?: Lines } {
+  const line = linesAfter(text)
+  return line ? { line } : {}
 }
 
 function looksLikePath(path: string) {

@@ -4,13 +4,17 @@
 import { Fragment, useContext } from 'react'
 import { Link } from 'react-router'
 import { useFilesRoots } from '../../core/worktrees'
+import { lineParam } from '../../model/files/lines'
 import { linked, type Mention, mentions } from '../../model/files/mentions'
 import { projectFilesHref } from '../../utils/hrefs'
 import { keyed } from '../../utils/keyed'
 import { PathRoot } from './context'
 
-/** Where a path mentioned leads. */
-const mentionHref = (m: Mention) => projectFilesHref(m.root, m.dir ? `${m.rel}/` : m.rel)
+/** Where a path mentioned leads: a file at the lines written after it, if any. */
+const mentionHref = (m: Mention) =>
+  m.dir
+    ? projectFilesHref(m.root, `${m.rel}/`)
+    : `${projectFilesHref(m.root, m.rel)}${m.line ? `?line=${lineParam(m.line)}` : ''}`
 
 /** How a reply finds the paths in its words and its links' addresses, and where each leads; null
  * where its project is not known. */

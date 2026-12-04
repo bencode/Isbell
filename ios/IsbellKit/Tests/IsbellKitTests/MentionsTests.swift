@@ -1,3 +1,7 @@
+// The paths an agent writes, checked against the cases web/src/model/files/mention-cases.json gives
+// both ends.
+
+import Foundation
 import Testing
 
 @testable import IsbellKit
@@ -10,34 +14,63 @@ private func worktree(_ path: String, _ branch: String) -> FilesRoot {
               branch: branch, own: false)
 }
 
-private func found(_ text: String, cwd: String = project.path, roots: [FilesRoot] = [project]) -> [String] {
-    mentions(text, roots: roots, cwd: cwd).compactMap {
-        guard case .path(let m) = $0 else { return nil }
-        return m.rel + (m.dir ? "/" : "")
-    }
+struct WordCase: Decodable, Sendable, CustomTestStringConvertible {
+    let text: String
+    let cwd: String?
+    let found: String
+    var testDescription: String { text }
 }
 
-@Test func findsPathsWithADirectoryAndAnExtensionAsWrittenAroundThem() {
-    #expect(found("Changed `web/src/model/projects.ts`, see docs/setup.md.") == ["web/src/model/projects.ts", "docs/setup.md"])
-    #expect(found("改好了：web/src/a.ts 里的") == ["web/src/a.ts"])
+struct LinkCase: Decodable, Sendable, CustomTestStringConvertible {
+    let href: String
+    let cwd: String?
+    let to: String?
+    var testDescription: String { href }
 }
 
-@Test func keepsTheTextWholeAndLeavesTheLineOutOfThePath() {
+private struct Cases: Decodable {
+    let words: [WordCase]
+    let links: [LinkCase]
+}
+
+private let cases: Cases = {
+    let root = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+    let data = try! Data(contentsOf: root.appending(path: "web/src/model/files/mention-cases.json"))
+    return try! JSONDecoder().decode(Cases.self, from: data)
+}()
+
+/// A mention as the cases write it: [rel], [rel/] for a directory, [rel:from-to] with its lines.
+private func written(_ m: Mention) -> String {
+    "[\(m.rel)\(m.dir ? "/" : "")\(m.line.map { ":\($0.from)-\($0.to)" } ?? "")]"
+}
+
+@Test(arguments: cases.words)
+func findsThePathsInWordsAsTheCasesSay(_ c: WordCase) {
+    let pieces = mentions(c.text, roots: [project], cwd: c.cwd ?? project.path)
+    let found = pieces.map { piece in
+        switch piece {
+        case .text(let text): text
+        case .path(let m): written(m)
+        }
+    }.joined()
+    #expect(found == c.found)
+}
+
+@Test(arguments: cases.links)
+func leadsALinkWhereTheCasesSay(_ c: LinkCase) {
+    #expect(linked(c.href, roots: [project], cwd: c.cwd ?? project.path).map(written) == c.to)
+}
+
+@Test func keepsTheTextWholeAndTheLineApartFromThePath() {
     #expect(mentions("at src/a.ts:12:3.", roots: [project], cwd: project.path) == [
-        .text("at "), .path(Mention(text: "src/a.ts:12:3", root: "app-1", rel: "src/a.ts", dir: false)), .text("."),
+        .text("at "), .path(Mention(text: "src/a.ts:12:3", root: "app-1", rel: "src/a.ts", dir: false, line: Lines(12, 12))),
+        .text("."),
     ])
-}
-
-@Test func readsRelativePathsFromTheAgentDirectoryAndNoneAboveTheRootOrFromOutsideIt() {
-    let cwd = "\(project.path)/web"
-    #expect(found("./src/a.ts and ../README.md", cwd: cwd) == ["web/src/a.ts", "README.md"])
-    #expect(found("../../other/x.ts", cwd: cwd) == [])
-    #expect(found("src/a.ts", cwd: "/Users/me/work/other") == [])
-}
-
-@Test func takesAbsolutePathsInsideTheProjectOnly() {
-    #expect(found("/Users/me/work/app/src/a.ts and ~/work/app/b.md") == ["src/a.ts", "b.md"])
-    #expect(found("/Users/me/work/other/a.ts and /etc/hosts") == [])
+    #expect(mentions("src/a.ts", roots: [project], cwd: project.path) == [
+        .path(Mention(text: "src/a.ts", root: "app-1", rel: "src/a.ts", dir: false)),
+    ])
 }
 
 @Test func leadsIntoTheOtherWorktreesTooTheDeepestWhereTheyNest() {
@@ -50,65 +83,20 @@ private func found(_ text: String, cwd: String = project.path, roots: [FilesRoot
     #expect(at == ["app-1@feat:a.ts", "app-1@fix:b.md", "app-1:c.ts"])
 }
 
-@Test func takesABareNameOnlyWithAPlainFileExtension() {
-    #expect(found("Ran calc.py and edited package.json") == ["calc.py", "package.json"])
-    #expect(found("isbell.fmap.dev runs 0.2.0 on Node.js, e.g. now") == [])
+@Test func readsLinesWithTheirColumnsLeftOutAndInOrder() {
+    #expect(linesAfter("a.ts:42:7") == Lines(42, 42))
+    #expect(linesAfter("a.ts#L3C1-L9C4") == Lines(3, 9))
+    #expect(linesAfter("a.ts#L9-L3") == Lines(3, 9))
+    #expect(linesAfter("a.ts:0") == nil)
+    #expect(linesAfter("a.ts") == nil)
 }
 
-@Test func leavesOutAddressesAndWordsJoinedByASlash() {
-    #expect(found("see https://isbell.fmap.dev/a.html; read/write and/or") == [])
-}
-
-@Test func marksAPathEndingInASlashAsADirectory() {
-    #expect(found("look in web/src/") == ["web/src/"])
-}
-
-@Test func leavesOutALabelOrChineseWrittenUpAgainstAPath() {
-    #expect(mentions("路径:src/a.ts:12的第3行", roots: [project], cwd: project.path) == [
-        .text("路径:"), .path(Mention(text: "src/a.ts:12", root: "app-1", rel: "src/a.ts", dir: false)), .text("的第3行"),
-    ])
-    #expect(found("修改了web/src/a.ts文件, see:docs/setup.md and 目录:web/src/") == ["web/src/a.ts", "docs/setup.md", "web/src/"])
-    #expect(found("见~/work/app/b.md 和 /Users/me/work/app/c.ts里") == ["b.md", "c.ts"])
-    #expect(found("见/Users/me/work/app/c.ts 和 src/a.ts#L12的") == ["c.ts", "src/a.ts"])
-}
-
-@Test func keepsChineseNamesOfFilesAndDirectoriesWhole() {
-    #expect(found("docs/设计.md 和 设计/说明.md") == ["docs/设计.md", "设计/说明.md"])
-    #expect(found("see:https://isbell.fmap.dev/a.html") == [])
-}
-
-@Test func leavesOutALineWrittenAsGitHubWritesIt() {
-    #expect(found("see src/a.ts#L12 and src/b.ts#L3-L9") == ["src/a.ts", "src/b.ts"])
-}
-
-@Test func takesAFileKnownByANameWithNoExtension() {
-    #expect(found("deploy/Dockerfile, Makefile and ./LICENSE") == ["deploy/Dockerfile", "Makefile", "LICENSE"])
-}
-
-private func to(_ href: String, cwd: String = project.path) -> String? {
-    linked(href, roots: [project], cwd: cwd).map { $0.rel + ($0.dir ? "/" : "") }
-}
-
-@Test func linkedReadsAnAddressAsAPathWithOrWithoutAnExtension() {
-    #expect(to("src/a.ts") == "src/a.ts")
-    #expect(to("src/a.ts#L42") == "src/a.ts")
-    #expect(to("src/a.ts:42") == "src/a.ts")
-    #expect(to("web/src") == "web/src")
-    #expect(to("web/src/") == "web/src/")
-    #expect(to("./b.md", cwd: "\(project.path)/docs") == "docs/b.md")
-}
-
-@Test func linkedReadsAbsolutePathsAndFileURLsTheirEscapesUndone() {
-    #expect(to("/Users/me/work/app/docs/%E8%AE%BE%E8%AE%A1.md") == "docs/设计.md")
-    #expect(to("~/work/app/my%20file.md") == "my file.md")
-    #expect(to("file:///Users/me/work/app/src/a.ts#L3") == "src/a.ts")
-    #expect(to("file://localhost/Users/me/work/app/src/a.ts") == "src/a.ts")
-}
-
-@Test func linkedLeadsNowhereOutsideTheProjectNorToOtherSchemesOrAnchors() {
-    #expect(to("/tmp/x.png") == nil)
-    #expect(to("file:///etc/hosts") == nil)
-    #expect(to("mailto:a@b.c") == nil)
-    #expect(to("#heading") == nil)
-    #expect(to("../x.ts") == nil)
+@Test func writesLinesIntoALinkAndReadsThemBack() {
+    #expect(Lines(42, 42)?.param == "42")
+    #expect(Lines(3, 9)?.param == "3-9")
+    #expect(Lines(param: "3-9") == Lines(3, 9))
+    #expect(Lines(param: "42") == Lines(42, 42))
+    #expect(Lines(param: nil) == nil)
+    #expect(Lines(param: "x") == nil)
+    #expect(Lines(param: "0") == nil)
 }

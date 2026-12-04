@@ -1,0 +1,78 @@
+{
+  "about": "How the paths an agent writes are found, shared by web/src/model/files/mentions.test.ts and ios/IsbellKit/Tests/IsbellKitTests/MentionsTests.swift. The project is /Users/me/work/app (~/work/app), read from its root unless `cwd` says otherwise. In `found`, a path found is written [rel], [rel/] for a directory, [rel:from-to] with its lines; the words around it as they are.",
+  "words": [
+    {
+      "text": "Changed `web/src/a.ts`, see docs/setup.md.",
+      "found": "Changed `[web/src/a.ts]`, see [docs/setup.md]."
+    },
+    { "text": "改好了：web/src/a.ts 里的", "found": "改好了：[web/src/a.ts] 里的" },
+    { "text": "look in web/src/", "found": "look in [web/src/]" },
+    { "text": "Ran calc.py and edited package.json", "found": "Ran [calc.py] and edited [package.json]" },
+    {
+      "text": "deploy/Dockerfile, Makefile and ./LICENSE",
+      "found": "[deploy/Dockerfile], [Makefile] and [LICENSE]"
+    },
+
+    {
+      "text": "isbell.fmap.dev runs 0.2.0 on Node.js, e.g. now",
+      "found": "isbell.fmap.dev runs 0.2.0 on Node.js, e.g. now"
+    },
+    {
+      "text": "see https://isbell.fmap.dev/a.html; read/write and/or",
+      "found": "see https://isbell.fmap.dev/a.html; read/write and/or"
+    },
+    { "text": "see:https://isbell.fmap.dev/a.html", "found": "see:https://isbell.fmap.dev/a.html" },
+
+    {
+      "text": "./src/a.ts and ../README.md",
+      "cwd": "/Users/me/work/app/web",
+      "found": "[web/src/a.ts] and [README.md]"
+    },
+    { "text": "../../other/x.ts", "cwd": "/Users/me/work/app/web", "found": "../../other/x.ts" },
+    { "text": "src/a.ts", "cwd": "/Users/me/work/other", "found": "src/a.ts" },
+    { "text": "/Users/me/work/app/src/a.ts and ~/work/app/b.md", "found": "[src/a.ts] and [b.md]" },
+    {
+      "text": "/Users/me/work/other/a.ts and /etc/hosts",
+      "found": "/Users/me/work/other/a.ts and /etc/hosts"
+    },
+
+    { "text": "at src/a.ts:12:3.", "found": "at [src/a.ts:12-12]." },
+    { "text": "web/src/a.ts:3:", "found": "[web/src/a.ts:3-3]:" },
+    { "text": "see src/a.ts#L12 and src/b.ts#L3-L9", "found": "see [src/a.ts:12-12] and [src/b.ts:3-9]" },
+    { "text": "src/a.ts#L9-3", "found": "[src/a.ts:3-9]" },
+
+    { "text": "纯文本路径:web/src/a.ts", "found": "纯文本路径:[web/src/a.ts]" },
+    { "text": "see:docs/setup.md and 目录:web/src/", "found": "see:[docs/setup.md] and 目录:[web/src/]" },
+    { "text": "Note: see web/src/a.ts:3.", "found": "Note: see [web/src/a.ts:3-3]." },
+    { "text": "修改了web/src/a.ts文件", "found": "修改了[web/src/a.ts]文件" },
+    { "text": "(见web/src/a.ts)", "found": "(见[web/src/a.ts])" },
+    { "text": "见~/work/app/b.md 和 /Users/me/work/app/c.ts里", "found": "见[b.md] 和 [c.ts]里" },
+    { "text": "见/Users/me/work/app/c.ts 和 src/a.ts#L12的", "found": "见[c.ts] 和 [src/a.ts:12-12]的" },
+    { "text": "路径:src/a.ts:12的第3行", "found": "路径:[src/a.ts:12-12]的第3行" },
+    { "text": "中文紧贴:见web/src/a.ts:37的函数", "found": "中文紧贴:见[web/src/a.ts:37-37]的函数" },
+    { "text": "说明:见/Users/me/work/app/c.ts", "found": "说明:见[c.ts]" },
+    { "text": "文件：web/src/a.ts#L3，", "found": "文件：[web/src/a.ts:3-3]，" },
+
+    { "text": "docs/设计.md 和 设计/说明.md", "found": "[docs/设计.md] 和 [设计/说明.md]" },
+    { "text": "目录:设计/说明.md", "found": "目录:[设计/说明.md]" },
+    { "text": "见设计/说明.md", "found": "[见设计/说明.md]" }
+  ],
+  "links": [
+    { "href": "src/a.ts", "to": "[src/a.ts]" },
+    { "href": "src/a.ts#L42", "to": "[src/a.ts:42-42]" },
+    { "href": "src/a.ts:42", "to": "[src/a.ts:42-42]" },
+    { "href": "src/a.ts#L3-L9", "to": "[src/a.ts:3-9]" },
+    { "href": "web/src", "to": "[web/src]" },
+    { "href": "web/src/", "to": "[web/src/]" },
+    { "href": "./b.md", "cwd": "/Users/me/work/app/docs", "to": "[docs/b.md]" },
+    { "href": "/Users/me/work/app/docs/%E8%AE%BE%E8%AE%A1.md", "to": "[docs/设计.md]" },
+    { "href": "~/work/app/my%20file.md", "to": "[my file.md]" },
+    { "href": "file:///Users/me/work/app/src/a.ts#L3", "to": "[src/a.ts:3-3]" },
+    { "href": "file://localhost/Users/me/work/app/src/a.ts", "to": "[src/a.ts]" },
+    { "href": "/tmp/x.png", "to": null },
+    { "href": "file:///etc/hosts", "to": null },
+    { "href": "mailto:a@b.c", "to": null },
+    { "href": "#heading", "to": null },
+    { "href": "../x.ts", "to": null }
+  ]
+}
