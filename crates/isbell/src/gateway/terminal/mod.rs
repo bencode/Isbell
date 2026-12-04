@@ -55,7 +55,8 @@ fn herdr_error(msg: impl Into<String>) -> RpcError {
 }
 
 /// Starts the session (creating a shell workspace first for `new`) and waits for its first frame,
-/// so a bad target fails the open instead of a stream that ends at once.
+/// so a bad target fails the open instead of a stream that ends at once. `pointer` says the stream
+/// takes clicks and the wheel; a gateway before it would drop its link at one.
 pub async fn open(herdr: &Herdr, p: Value) -> Result<(Session, Value), RpcError> {
     let req: TerminalRequest = serde_json::from_value(p).map_err(RpcError::bad_request)?;
     if req.cols == 0 || req.rows == 0 {
@@ -74,7 +75,7 @@ pub async fn open(herdr: &Herdr, p: Value) -> Result<(Session, Value), RpcError>
     if let (Err(_), Some(pane)) = (&started, &created) {
         workspace::close_pane(herdr, pane, "terminal attach").await;
     }
-    started.map(|session| (session, json!({"paneId": created})))
+    started.map(|session| (session, json!({"paneId": created, "pointer": true})))
 }
 
 async fn new_shell(herdr: &Herdr, cwd: &str) -> Result<String, RpcError> {

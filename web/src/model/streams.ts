@@ -28,7 +28,7 @@ export type StreamEvents = {
 
 export type Stream = {
   send: (
-    k: 'input' | 'resize' | 'ping' | 'chunk',
+    k: 'input' | 'resize' | 'ping' | 'chunk' | 'pointer',
     size?: { cols: number; rows: number },
     body?: Uint8Array,
   ) => void

@@ -8,7 +8,6 @@ import { usePaneSession } from '../../core/session-records'
 import { useSpaceView } from '../../core/space'
 import { useFilesRoots } from '../../core/worktrees'
 import { sharedWithMe } from '../../model/agent-share'
-import { CHAT_AGENTS } from '../../model/agents'
 import { rootHolding } from '../../model/files/worktrees'
 import { type Found, paneKey } from '../../model/projects'
 import { machineOf, type Via } from '../../model/space'
@@ -100,7 +99,6 @@ export function SessionView({
                     paneId={paneId}
                     machine={project.machine}
                     onVia={setVia}
-                    sendsWheel={CHAT_AGENTS.includes(agent?.kind ?? '')}
                     shown={shown === 'terminal'}
                   />
                 </PathRoot>

@@ -10,7 +10,7 @@ import type { Mention } from '../../model/files/mentions'
 import type { Via } from '../../model/space'
 import { type BarKey, barKeyBytes } from '../../model/term-keys'
 import { type Cell, type FindPaths, lineAround, lineLinks } from '../../model/term-links'
-import { cellAt, turnWheel, wheelReport } from '../../model/term-wheel'
+import { cellAt, isClick, modifiersOf, type Position, turnWheel } from '../../model/term-pointer'
 import { openTerminal, type Terminal } from '../../model/terminal'
 import { COARSE } from '../../utils/phone'
 import { useMentions } from './mention-text'
@@ -105,6 +105,9 @@ function termLinks(term: XTerm, links: RefObject<Links | null>): ILinkProvider {
   }
 }
 
+const within = ({ x, y }: { x: number; y: number }, box: DOMRect) =>
+  x >= box.left && x < box.right && y >= box.top && y < box.bottom
+
 /** Follows one finger drawn over `el`: `drag` gets how far up it went since it last moved, in pixels,
  * and where it is now, and says whether it took the move, for the page not to follow it as well. Two
  * fingers are a pinch, and a tap moves nothing, so it still brings up the keyboard or opens a link.
@@ -130,23 +133,17 @@ function followFinger(el: HTMLElement, drag: (up: number, point: { x: number; y:
 }
 
 /** `takesKeys`: whether it takes the keys as it opens and shows; on a phone that would bring up the
- * keyboard, which waits to be asked for. `sendsWheel`: whether the wheel, and a finger drawn up or
- * down, go to the program in the pane, which may change while it stays attached. */
+ * keyboard, which waits to be asked for. */
 export function useTerminal(
   el: RefObject<HTMLDivElement | null>,
   mid: string,
   paneId: string,
   takesKeys = true,
-  sendsWheel = false,
 ) {
   const space = useSpace()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<TerminalState>({ phase: 'opening' })
   const xterm = useRef<XTerm | null>(null)
-  const wheelGoesOn = useRef(sendsWheel)
-  useEffect(() => {
-    wheelGoesOn.current = sendsWheel
-  }, [sendsWheel])
   const mentioned = useMentions()
   const navigate = useNavigate()
   const links = useRef<Links | null>(null)
@@ -229,26 +226,62 @@ export function useTerminal(
 
     const typed = term.onData(s => live?.input(utf8.encode(s)))
     const binary = term.onBinary(s => live?.input(Uint8Array.from(s, c => c.charCodeAt(0))))
+    // Clicks and the wheel go to herdr, which knows what the program in the pane takes. A gateway
+    // that does not take them leaves the wheel to the page, and a click to xterm, as before. The
+    // cells are laid in xterm's screen, which leaves room for a scrollbar beside it in the box.
+    const cells = () => (term.element?.querySelector('.xterm-screen') ?? host).getBoundingClientRect()
+    const cell = (point: { x: number; y: number }) => cellAt(point, cells(), term)
     let turned = 0
-    const turn = (wheel: Pick<WheelEvent, 'deltaY' | 'deltaMode'>, point: { x: number; y: number }) => {
-      const box = host.getBoundingClientRect()
-      const { notches, left } = turnWheel(turned, wheel, box.height / term.rows, term.rows)
+    const turn = (
+      wheel: Pick<WheelEvent, 'deltaY' | 'deltaMode'>,
+      point: { x: number; y: number },
+      keys = 0,
+    ) => {
+      const { notches, left } = turnWheel(turned, wheel, cells().height / term.rows, term.rows)
       turned = left
-      const { col, row } = cellAt(point, box, term)
-      if (notches) live?.input(utf8.encode(wheelReport(notches, col, row)))
+      if (!notches) return
+      const direction = notches < 0 ? 'up' : 'down'
+      live?.pointer?.({
+        type: 'scroll',
+        direction,
+        lines: Math.abs(notches),
+        ...cell(point),
+        modifiers: keys,
+      })
     }
     term.attachCustomWheelEventHandler(event => {
       // A pinch arrives as a wheel with Ctrl held.
-      if (!wheelGoesOn.current || event.ctrlKey) return true
-      turn(event, { x: event.clientX, y: event.clientY })
+      if (!live?.pointer || event.ctrlKey) return true
+      turn(event, { x: event.clientX, y: event.clientY }, modifiersOf(event))
       return false
     })
     // A finger drawn down turns the wheel up, as far as it went, as it moves a page. xterm follows the
     // finger too, with no history of its own to scroll, and so tells a drag from a tap.
     const unfollow = followFinger(host, (up, point) => {
-      if (wheelGoesOn.current) turn({ deltaY: up, deltaMode: WheelEvent.DOM_DELTA_PIXEL }, point)
-      return wheelGoesOn.current
+      if (live?.pointer) turn({ deltaY: up, deltaMode: WheelEvent.DOM_DELTA_PIXEL }, point)
+      return !!live?.pointer
     })
+    // xterm still selects, and opens a link; a press let go where it began is a click as well. A tap
+    // on a phone arrives as one too.
+    let pressed: Position | undefined
+    const press = (event: MouseEvent) => {
+      const point = { x: event.clientX, y: event.clientY }
+      pressed = event.button === 0 && within(point, cells()) ? cell(point) : undefined
+    }
+    const release = (event: MouseEvent) => {
+      const down = pressed
+      pressed = undefined
+      const send = live?.pointer
+      if (!down || !send || event.button !== 0) return
+      const up = cell({ x: event.clientX, y: event.clientY })
+      if (!isClick(down, up, term.hasSelection(), event.metaKey || event.ctrlKey)) return
+      const modifiers = modifiersOf(event)
+      send({ type: 'mouse', action: 'down', ...up, modifiers })
+      send({ type: 'mouse', action: 'up', ...up, modifiers })
+    }
+    host.addEventListener('mousedown', press, true)
+    // xterm takes the release on the page, so as not to lose one let go outside.
+    window.addEventListener('mouseup', release, true)
     let settle: ReturnType<typeof setTimeout> | undefined
     // Shown again after hiding behind the chat, it takes the keys, as it does on opening.
     let shown = true
@@ -272,6 +305,8 @@ export function useTerminal(
       clearTimeout(settle)
       observer.disconnect()
       unfollow()
+      host.removeEventListener('mousedown', press, true)
+      window.removeEventListener('mouseup', release, true)
       typed.dispose()
       binary.dispose()
       linking.dispose()
