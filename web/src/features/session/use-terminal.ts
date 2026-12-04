@@ -2,7 +2,13 @@
 // running.
 
 import { FitAddon } from '@xterm/addon-fit'
-import { type IBufferLine, type ILinkProvider, type ITheme, Terminal as XTerm } from '@xterm/xterm'
+import {
+  type IBufferLine,
+  type ILinkHandler,
+  type ILinkProvider,
+  type ITheme,
+  Terminal as XTerm,
+} from '@xterm/xterm'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useSpace } from '../../core/space'
@@ -66,7 +72,18 @@ const NIGHT: ITheme = {
 const MIN_CONTRAST = 3
 
 /** How the paths on the screen are found, and opened, where the pane's project is known. */
-type Links = { find: FindPaths; open: (mention: Mention) => void }
+type Links = {
+  find: FindPaths
+  /** Where a link's address leads in the project, if it does. */
+  link: (href: string) => Mention | undefined
+  open: (mention: Mention) => void
+}
+
+/** A link opens at a tap on a phone or a tablet, elsewhere with ⌘ or Ctrl held, so that a click or
+ * a double click still selects. */
+const asked = (event: MouseEvent) => COARSE || event.metaKey || event.ctrlKey
+
+const openAddress = (url: string) => window.open(url, '_blank', 'noopener,noreferrer')
 
 const cellsOf = (line: IBufferLine, cols: number): Cell[] =>
   Array.from({ length: cols }, (_, x) => {
@@ -95,8 +112,8 @@ function termLinks(term: XTerm, links: RefObject<Links | null>): ILinkProvider {
           range: { start, end },
           text: target.text,
           activate: event => {
-            if (!(COARSE || event.metaKey || event.ctrlKey)) return
-            if (target.kind === 'url') window.open(target.url, '_blank', 'noopener,noreferrer')
+            if (!asked(event)) return
+            if (target.kind === 'url') openAddress(target.url)
             else links.current?.open(target.mention)
           },
         })),
@@ -107,6 +124,22 @@ function termLinks(term: XTerm, links: RefObject<Links | null>): ILinkProvider {
 
 const within = ({ x, y }: { x: number; y: number }, box: DOMRect) =>
   x >= box.left && x < box.right && y >= box.top && y < box.bottom
+
+/** The links a program writes around its text (OSC 8), as Claude Code does around an address, open
+ * as those found on the screen do: a path, or a file: link, into the project; a web address in a new
+ * tab; anything else nowhere. xterm's own asks first, then opens an empty tab to send to the address,
+ * which some browsers leave empty. */
+function writtenLinks(links: RefObject<Links | null>): ILinkHandler {
+  return {
+    allowNonHttpProtocols: true,
+    activate: (event, uri) => {
+      if (!asked(event)) return
+      const mention = links.current?.link(uri)
+      if (mention) links.current?.open(mention)
+      else if (/^https?:\/\//i.test(uri)) openAddress(uri)
+    },
+  }
+}
 
 /** Follows one finger drawn over `el`: `drag` gets how far up it went since it last moved, in pixels,
  * and where it is now, and says whether it took the move, for the page not to follow it as well. Two
@@ -148,7 +181,11 @@ export function useTerminal(
   const navigate = useNavigate()
   const links = useRef<Links | null>(null)
   useEffect(() => {
-    links.current = mentioned && { find: mentioned.find, open: m => navigate(mentioned.href(m)) }
+    links.current = mentioned && {
+      find: mentioned.find,
+      link: mentioned.link,
+      open: m => navigate(mentioned.href(m)),
+    }
   }, [mentioned, navigate])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is how Reconnect re-attaches; `attach` reads only what is listed, and refs.
@@ -185,6 +222,7 @@ export function useTerminal(
       cursorBlink: true,
       minimumContrastRatio: MIN_CONTRAST,
       theme: { ...NIGHT, background: getComputedStyle(host).backgroundColor },
+      linkHandler: writtenLinks(links),
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
