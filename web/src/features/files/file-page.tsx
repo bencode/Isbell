@@ -9,6 +9,7 @@ import { Button } from '../../components/button'
 import { IconButton, SMALL_ICON } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { formatSize } from '../../model/files/content'
+import { type Lines, lineParam } from '../../model/files/lines'
 import type { FileRead } from '../../model/files/remote'
 import { since, useNow } from '../../utils/time'
 import { ShareButton, type ShareTarget } from './share-button'
@@ -47,6 +48,8 @@ export type FileViewProps = {
   asset: (rel: string) => Promise<Blob>
   /** The file alone in a browser tab of its own, where it can be. */
   apartHref?: string | undefined
+  /** The lines it is opened at, marked and scrolled to where it is read as source. */
+  lines?: Lines | undefined
 }
 
 export function FilePage({
@@ -105,16 +108,31 @@ function Crumb({ shell: { name, dir, where, file } }: { shell: FileShell }) {
 
 /** Scroll positions by the scope a tab gives, for this browser tab's life. */
 const scrolls = new Map<string, number>()
+/** The lines last jumped to in each scope, as `lineParam` writes them. */
+const jumped = new Map<string, string>()
 
 /** Where the views in it keep their scroll: a tab's. */
 export const ScrollScope = createContext<string | null>(null)
 
 /** The scroll of the tab the view is in: where it was when last shown (read each time the view
- * shows, as an Activity shows it again), and where it is now. */
+ * shows, as an Activity shows it again), and where it is now. `jump`: whether the view, showing,
+ * goes to `lines` rather than back to where it was: when the tab is first opened at them, and until
+ * its reader scrolls, so a tab shown again stays where they left it. */
 export function useTabScroll() {
   const key = useContext(ScrollScope)
   if (key === null) throw new Error('A ScrollScope is required.')
-  return { at: () => scrolls.get(key) ?? 0, onScroll: (top: number) => scrolls.set(key, top) }
+  return {
+    at: () => scrolls.get(key) ?? 0,
+    onScroll: (top: number) => scrolls.set(key, top),
+    jump: (lines: Lines) => {
+      const at = lineParam(lines)
+      if (jumped.get(key) !== at) {
+        jumped.set(key, at)
+        scrolls.delete(key)
+      }
+      return !scrolls.has(key)
+    },
+  }
 }
 
 export function Reading() {

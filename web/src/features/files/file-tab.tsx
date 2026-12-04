@@ -1,11 +1,13 @@
-// What a file tab shows: the file read, its links leading into the project's files, and its scroll
-// kept for the tab.
+// What a file tab shows: the file read, its links leading into the project's files, the lines it was
+// opened at, and its scroll kept for the tab.
 
 import { useCallback } from 'react'
 import type { Params } from 'react-router'
 import { useI18n } from '../../core/i18n'
 import { useSpaceView } from '../../core/space'
+import { useTabQuery } from '../../core/tabs'
 import { useRootOf } from '../../core/worktrees'
+import { linesFrom } from '../../model/files/lines'
 import { machineOf } from '../../model/space'
 import { pageHref, projectFilesHref } from '../../utils/hrefs'
 import { ScrollScope } from './file-page'
@@ -20,6 +22,7 @@ export function FileTabPane({ id, params: { key = '', '*': rel = '' } }: { id: s
   const hrefOf = useCallback((to: string) => projectFilesHref(key, to), [key])
   const apartOf = useCallback((to: string) => pageHref(key, to), [key])
   const folderOf = useCallback((to: string) => projectFilesHref(key, `${to}/`), [key])
+  const lines = linesFrom(new URLSearchParams(useTabQuery(id)).get('line'))
   const note = filesNote(t, { project, root, settled, machine: project && machineOf(machines, project.mid) })
   if (note || !project || !root) return <p className="m-6 text-muted">{note}</p>
   return (
@@ -32,6 +35,7 @@ export function FileTabPane({ id, params: { key = '', '*': rel = '' } }: { id: s
           hrefOf={hrefOf}
           apartOf={apartOf}
           folderOf={folderOf}
+          lines={lines}
         />
       </div>
     </ScrollScope>

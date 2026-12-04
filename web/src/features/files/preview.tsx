@@ -9,6 +9,7 @@ import { useFreshFile } from '../../core/remote-files'
 import { useSpace } from '../../core/space'
 import { assetReader } from '../../model/files/assets'
 import { decodeText, type FileKind, formatSize, imageType, kindOf } from '../../model/files/content'
+import type { Lines } from '../../model/files/lines'
 import { dirOf, join, nameOf } from '../../model/files/paths'
 import { type FileRead, PREVIEW_MAX, read } from '../../model/files/remote'
 import type { FilesRoot } from '../../model/files/worktrees'
@@ -37,9 +38,11 @@ type Props = {
   apartOf?: (rel: string) => string
   /** Where a directory opened as a file, as a link with no extension may, is shown, where it can be. */
   folderOf?: (rel: string) => string
+  /** The lines it is opened at, if any. */
+  lines?: Lines | undefined
 }
 
-export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf }: Props) {
+export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines }: Props) {
   const t = useI18n()
   const { openStream } = useSpace()
   const path = join(root.path, rel)
@@ -82,7 +85,15 @@ export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf }: Props) {
   if (text !== null) {
     const View = VIEWS[kindOf(rel)]
     return (
-      <View shell={shell} text={text} rel={rel} hrefOf={hrefOf} asset={asset} apartHref={apartOf?.(rel)} />
+      <View
+        shell={shell}
+        text={text}
+        rel={rel}
+        hrefOf={hrefOf}
+        asset={asset}
+        apartHref={apartOf?.(rel)}
+        lines={lines}
+      />
     )
   }
   return (

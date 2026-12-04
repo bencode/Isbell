@@ -6,12 +6,14 @@
 
 import Foundation
 
-/// `root`: the key of the root the path leads into; `rel`, where it leads in it.
+/// `root`: the key of the root the path leads into; `rel`, where it leads in it; `line`, the lines
+/// written after it, if any.
 public struct Mention: Sendable, Equatable {
     public var text: String
     public var root: String
     public var rel: String
     public var dir: Bool
+    public var line: Lines? = nil
 }
 
 public enum MentionPiece: Sendable, Equatable {
@@ -23,15 +25,12 @@ public enum MentionPiece: Sendable, Equatable {
 // path in English or Chinese.
 private nonisolated(unsafe) let separator = #/[\s"'`()\[\]{}<>,;，。；：、（）「」《》“”‘’]+/#
 private nonisolated(unsafe) let trailing = #/[.:!?]+$/#
-// A path written up against other words, with no space between: a label and its colon, or Chinese,
-// before it; Chinese after its name. A colon before digits is a line's, before '//' an address's.
-// Chinese before a '/' may be a directory's name: it is left out only where the path is then an
-// absolute one leading into a root.
-private nonisolated(unsafe) let lead = #/^(?:[^\/]*:(?!\d|\/\/)|[^\x{0}-\x{7F}\/]+(?=[!-.0-~]))/#.asciiOnlyDigits()
-private nonisolated(unsafe) let beforeAbsolute = #/^[^\x{0}-\x{7F}]+(?=\/)/#
+// A path is often written up against other words, with no space between. Before it: a label and its
+// colon (one before digits is a line's, before '//' an address's), then Chinese. After it: Chinese,
+// once its name has an extension.
+private nonisolated(unsafe) let label = #/^[^\/]*:(?!\d|\/\/)/#.asciiOnlyDigits()
+private nonisolated(unsafe) let chinese = #/^[^\x{0}-\x{7F}]+/#
 private nonisolated(unsafe) let tail = #/[^\x{0}-\x{7F}][^\/.]*$/#
-// A line, or a range of lines, after a path: `:12`, `:12:3`, or as GitHub writes it, `#L12-L20`.
-private nonisolated(unsafe) let line = #/(?::\d+){1,2}$|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/#.asciiOnlyDigits()
 private nonisolated(unsafe) let fileExtension = #/\.[A-Za-z][A-Za-z\d]{0,7}$/#.asciiOnlyDigits()
 // A word without a '/' is a file only with an extension that is plainly one.
 private nonisolated(unsafe) let known =
@@ -68,44 +67,51 @@ public func mentions(_ text: String, roots: [FilesRoot], cwd: String) -> [Mentio
     return pieces
 }
 
-/// The path in `word` and the words around it, where there is one.
+/// The path in `word` and the words around it, where there is one, read in steps: the punctuation
+/// that ends it, Chinese after the name, a label before it, then Chinese before it. Chinese before a
+/// '/' may be a directory's name: it is kept unless what follows is an absolute path into a root.
 private func inWord(_ word: Substring, roots: [FilesRoot], cwd: String) -> [MentionPiece]? {
     let ending = word.firstMatch(of: trailing).map { String($0.output) } ?? ""
     let rest = word.dropLast(ending.count)
-    // Chinese after a name with an extension, and a line, if any.
     let after = rest.firstMatch(of: tail).flatMap { tail in
-        rest[..<tail.range.lowerBound].replacing(line, with: "").firstMatch(of: fileExtension) != nil
+        rest[..<tail.range.lowerBound].replacing(lineSuffix, with: "").firstMatch(of: fileExtension) != nil
             ? String(tail.output) : nil
     } ?? ""
-    let body = rest.dropLast(after.count)
-    for before in [body.firstMatch(of: beforeAbsolute).map { String($0.output) },
-                   body.firstMatch(of: lead).map { String($0.output) } ?? ""] {
-        guard let before, let at = mentionOf(String(body.dropFirst(before.count)), roots: roots, cwd: cwd) else { continue }
-        return [.text(before), .path(at), .text(after + ending)]
+    let body = String(rest.dropLast(after.count))
+    let labeled = body.firstMatch(of: label).map { String($0.output) } ?? ""
+    let unlabeled = body.dropFirst(labeled.count)
+    let written = unlabeled.firstMatch(of: chinese).map { String($0.output) } ?? ""
+    let leads = written.isEmpty ? [labeled]
+        : unlabeled.dropFirst(written.count).hasPrefix("/") ? [labeled + written, labeled]
+        : [labeled + written]
+    for lead in leads {
+        guard let at = mentionOf(String(body.dropFirst(lead.count)), roots: roots, cwd: cwd) else { continue }
+        return [.text(lead), .path(at), .text(after + ending)]
     }
     return nil
 }
 
 private func mentionOf(_ text: String, roots: [FilesRoot], cwd: String) -> Mention? {
-    let path = text.replacing(line, with: "")
+    let path = text.replacing(lineSuffix, with: "")
     guard looksLikePath(path) else { return nil }
     let dir = path.hasSuffix("/")
     let bare = String(path.reversed().drop { $0 == "/" }.reversed())
     guard let at = resolve(bare, roots: roots, cwd: cwd), !at.rel.isEmpty else { return nil }
-    return Mention(text: text, root: at.root.key, rel: at.rel, dir: dir)
+    return Mention(text: text, root: at.root.key, rel: at.rel, dir: dir, line: linesAfter(text))
 }
 
 /// Where a link's address leads, written as a path or a `file:` URL, when it leads into one of
 /// `roots`. Unlike a path in words, it needs no extension: one with none may be a directory, which
 /// opening it tells.
 public func linked(_ href: String, roots: [FilesRoot], cwd: String) -> Mention? {
-    let bare = String(href.replacing(fileURL, with: "").replacing(line, with: "").prefix { $0 != "?" && $0 != "#" })
+    let address = href.replacing(fileURL, with: "")
+    let bare = String(address.replacing(lineSuffix, with: "").prefix { $0 != "?" && $0 != "#" })
     if bare.isEmpty || bare.firstMatch(of: scheme) != nil { return nil }
     // An address is written with its spaces and its Chinese escaped; a relative one is read so anyway.
     let path = bare.hasPrefix("/") || bare.hasPrefix("~/") ? bare.removingPercentEncoding ?? bare : bare
     let trimmed = String(path.reversed().drop { $0 == "/" }.reversed())
     guard let at = resolve(trimmed, roots: roots, cwd: cwd), !at.rel.isEmpty else { return nil }
-    return Mention(text: href, root: at.root.key, rel: at.rel, dir: bare.hasSuffix("/"))
+    return Mention(text: href, root: at.root.key, rel: at.rel, dir: bare.hasSuffix("/"), line: linesAfter(address))
 }
 
 // A `file:` URL on this machine, before the path it names.

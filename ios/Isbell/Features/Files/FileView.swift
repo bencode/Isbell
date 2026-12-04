@@ -17,6 +17,8 @@ struct FileRoute: Hashable {
     var branch: String? = nil
     /// The project it was opened from, where it may be a directory: a link with no extension.
     var projectId: String? = nil
+    /// The lines it was opened at, marked and scrolled to where it reads as code.
+    var line: Lines? = nil
 
     /// The folder it was opened in.
     var root: String {
@@ -87,7 +89,7 @@ struct FileView: View {
         case .page(let page):
             if let assets { PageFile(rel: route.rel, first: page, assets: assets).id(version) }
         case .text(let text):
-            CodeText(text: text, language: codeLanguage(name)).id(version)
+            CodeText(text: text, language: codeLanguage(name), line: route.line).id(version)
         case .image(let image):
             VStack(spacing: 8) {
                 ZoomImage(image: image).id(version)

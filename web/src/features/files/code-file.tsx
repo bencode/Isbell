@@ -6,6 +6,7 @@ import { IconButton, SMALL_ICON } from '../../components/icon-button'
 import type { CodeRendererHandle } from '../../components/renderers/code'
 import { type Key, useI18n } from '../../core/i18n'
 import { toggleWrap, useLocal } from '../../core/prefs'
+import type { Lines } from '../../model/files/lines'
 import { FilePage, type FileViewProps, Reading, TOOL_ON, useTabScroll } from './file-page'
 
 // CodeMirror loads with the first file shown as source; each grammar with its first file.
@@ -31,12 +32,15 @@ export function SourceView({
   text,
   name,
   wrap,
+  lines,
   ref,
 }: {
   text: string
   name: string
   /** Whether long lines wrap, where not the reader's setting. */
   wrap?: boolean
+  /** The lines marked, and scrolled to as the text is first shown at them. */
+  lines?: Lines | undefined
   ref: RefObject<CodeRendererHandle | null>
 }) {
   const t = useI18n()
@@ -58,6 +62,7 @@ export function SourceView({
         wrap={wrap ?? wrapped}
         labels={labels}
         scroll={scroll}
+        lines={lines}
       />
     </Suspense>
   )
@@ -85,11 +90,11 @@ export function SourceTools({ source }: { source: RefObject<CodeRendererHandle |
   )
 }
 
-export function CodeFile({ shell, text }: FileViewProps) {
+export function CodeFile({ shell, text, lines }: FileViewProps) {
   const source = useRef<CodeRendererHandle>(null)
   return (
     <FilePage shell={shell} tools={<SourceTools source={source} />}>
-      <SourceView ref={source} text={text} name={shell.name} />
+      <SourceView ref={source} text={text} name={shell.name} lines={lines} />
     </FilePage>
   )
 }
