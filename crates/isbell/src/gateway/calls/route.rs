@@ -130,6 +130,7 @@ pub fn route(frame: Frame) -> Inbound {
             (DataKind::Resize, Some(cols @ 1..), Some(rows @ 1..)) => {
                 input(id, Input::Resize(cols, rows))
             }
+            (DataKind::Pointer, ..) => input(id, Input::Pointer(frame.body.unwrap_or_default())),
             (DataKind::Ping, ..) => input(id, Input::Ping),
             (DataKind::Chunk, ..) => input(id, Input::Chunk(frame.body.unwrap_or_default())),
             (DataKind::Resize | DataKind::Frame, ..) => Inbound::Ignore("invalid stream frame"),
@@ -211,6 +212,10 @@ mod tests {
         assert_eq!(
             route(data(DataKind::Resize, Some(100), Some(30), None)),
             input(Input::Resize(100, 30))
+        );
+        assert_eq!(
+            route(data(DataKind::Pointer, None, None, Some(b"{}"))),
+            input(Input::Pointer(b"{}".to_vec()))
         );
         assert_eq!(route(data(DataKind::Ping, None, None, None)), input(Input::Ping));
         let end = Header::End { id: 2, e: None, mid: None, from: None, to: None };

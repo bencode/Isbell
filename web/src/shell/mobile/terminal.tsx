@@ -57,14 +57,11 @@ export function PhoneTerminal({
   mid,
   paneId,
   onVia,
-  sendsWheel,
 }: {
   bar: ReactNode
   mid: string
   paneId: string
   onVia: (via: Via | undefined) => void
-  /** Whether a finger drawn over it turns the agent's wheel; a shell would print it. */
-  sendsWheel: boolean
 }) {
   const t = useI18n()
   useLockedPage()
@@ -72,7 +69,7 @@ export function PhoneTerminal({
   // The home indicator is under the page only while the keyboard is down.
   const keyboard = !!area?.keyboard
   const box = useRef<HTMLDivElement>(null)
-  const { state, reconnect, press, toggleKeyboard, paste } = useTerminal(box, mid, paneId, false, sendsWheel)
+  const { state, reconnect, press, toggleKeyboard, paste } = useTerminal(box, mid, paneId, false)
   // What is said is pasted at the cursor; Enter sends it.
   const voice = useVoice(paste)
   const waiting = useReattach(state.phase, state.error !== undefined, reconnect)

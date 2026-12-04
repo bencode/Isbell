@@ -9,6 +9,8 @@ pub enum Input {
     /// Keystrokes for a terminal.
     Bytes(Vec<u8>),
     Resize(u16, u16),
+    /// A click or a turn of the wheel in a terminal, as the caller sent it.
+    Pointer(Vec<u8>),
     Ping,
     /// A piece of a byte stream (a file being written).
     Chunk(Vec<u8>),

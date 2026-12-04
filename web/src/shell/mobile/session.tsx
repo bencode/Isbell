@@ -26,7 +26,6 @@ import { EndPane } from '../../features/session/end-pane-dialog'
 import { PaneFacts } from '../../features/session/session-parts'
 import type { View } from '../../features/session/subbar'
 import { useFoundPane } from '../../features/session/use-found-pane'
-import { CHAT_AGENTS } from '../../model/agents'
 import { rootHolding } from '../../model/files/worktrees'
 import { type Found, placedTitle, placedWhere } from '../../model/projects'
 import type { Via } from '../../model/space'
@@ -210,13 +209,7 @@ export function PhonePanes({
       {shown === 'terminal' ? (
         <Suspense fallback={<Loading />}>
           <PathRoot value={{ project, cwd }}>
-            <PhoneTerminal
-              bar={terminalBar}
-              mid={mid}
-              paneId={paneId}
-              onVia={onVia}
-              sendsWheel={CHAT_AGENTS.includes(agent?.kind ?? '')}
-            />
+            <PhoneTerminal bar={terminalBar} mid={mid} paneId={paneId} onVia={onVia} />
           </PathRoot>
         </Suspense>
       ) : null}
