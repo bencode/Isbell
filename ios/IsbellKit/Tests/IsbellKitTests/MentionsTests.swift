@@ -62,3 +62,53 @@ private func found(_ text: String, cwd: String = project.path, roots: [FilesRoot
 @Test func marksAPathEndingInASlashAsADirectory() {
     #expect(found("look in web/src/") == ["web/src/"])
 }
+
+@Test func leavesOutALabelOrChineseWrittenUpAgainstAPath() {
+    #expect(mentions("路径:src/a.ts:12的第3行", roots: [project], cwd: project.path) == [
+        .text("路径:"), .path(Mention(text: "src/a.ts:12", root: "app-1", rel: "src/a.ts", dir: false)), .text("的第3行"),
+    ])
+    #expect(found("修改了web/src/a.ts文件, see:docs/setup.md and 目录:web/src/") == ["web/src/a.ts", "docs/setup.md", "web/src/"])
+    #expect(found("见~/work/app/b.md 和 /Users/me/work/app/c.ts里") == ["b.md", "c.ts"])
+    #expect(found("见/Users/me/work/app/c.ts 和 src/a.ts#L12的") == ["c.ts", "src/a.ts"])
+}
+
+@Test func keepsChineseNamesOfFilesAndDirectoriesWhole() {
+    #expect(found("docs/设计.md 和 设计/说明.md") == ["docs/设计.md", "设计/说明.md"])
+    #expect(found("see:https://isbell.fmap.dev/a.html") == [])
+}
+
+@Test func leavesOutALineWrittenAsGitHubWritesIt() {
+    #expect(found("see src/a.ts#L12 and src/b.ts#L3-L9") == ["src/a.ts", "src/b.ts"])
+}
+
+@Test func takesAFileKnownByANameWithNoExtension() {
+    #expect(found("deploy/Dockerfile, Makefile and ./LICENSE") == ["deploy/Dockerfile", "Makefile", "LICENSE"])
+}
+
+private func to(_ href: String, cwd: String = project.path) -> String? {
+    linked(href, roots: [project], cwd: cwd).map { $0.rel + ($0.dir ? "/" : "") }
+}
+
+@Test func linkedReadsAnAddressAsAPathWithOrWithoutAnExtension() {
+    #expect(to("src/a.ts") == "src/a.ts")
+    #expect(to("src/a.ts#L42") == "src/a.ts")
+    #expect(to("src/a.ts:42") == "src/a.ts")
+    #expect(to("web/src") == "web/src")
+    #expect(to("web/src/") == "web/src/")
+    #expect(to("./b.md", cwd: "\(project.path)/docs") == "docs/b.md")
+}
+
+@Test func linkedReadsAbsolutePathsAndFileURLsTheirEscapesUndone() {
+    #expect(to("/Users/me/work/app/docs/%E8%AE%BE%E8%AE%A1.md") == "docs/设计.md")
+    #expect(to("~/work/app/my%20file.md") == "my file.md")
+    #expect(to("file:///Users/me/work/app/src/a.ts#L3") == "src/a.ts")
+    #expect(to("file://localhost/Users/me/work/app/src/a.ts") == "src/a.ts")
+}
+
+@Test func linkedLeadsNowhereOutsideTheProjectNorToOtherSchemesOrAnchors() {
+    #expect(to("/tmp/x.png") == nil)
+    #expect(to("file:///etc/hosts") == nil)
+    #expect(to("mailto:a@b.c") == nil)
+    #expect(to("#heading") == nil)
+    #expect(to("../x.ts") == nil)
+}

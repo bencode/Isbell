@@ -61,6 +61,8 @@ export const en = {
   'files.download': 'Download',
   'files.tooLarge': 'Larger than {limit}, so not shown. Download it to open.',
   'files.binary': 'Not text, so not shown. Download it to open.',
+  'files.isDir': 'That is a directory.',
+  'files.showDir': 'Show it in Files',
   'files.openApart': 'Open in a new tab',
   'files.sandboxed':
     'Runs apart from this page: its scripts run but cannot reach it. Files beside it load from the machine.',

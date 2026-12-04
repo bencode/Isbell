@@ -24,7 +24,9 @@ struct ChatPaths {
     /// Makes links of the paths in `text`, but in code blocks; a link whose address is a path opens it.
     fileprivate func link(_ text: inout AttributedString) {
         let found = text.runs.flatMap { run -> [(Range<AttributedString.Index>, URL)] in
-            if let href = run.link { return whole(href.absoluteString).flatMap(pathURL).map { [(run.range, $0)] } ?? [] }
+            if let href = run.link {
+                return IsbellKit.linked(href.absoluteString, roots: roots, cwd: cwd).flatMap(pathURL).map { [(run.range, $0)] } ?? []
+            }
             guard run.presentationIntent?.components.contains(where: { if case .codeBlock = $0.kind { true } else { false } }) != true
             else { return [] }
             var at = run.range.lowerBound
@@ -125,7 +127,7 @@ private struct ChatPathsHost: ViewModifier {
         guard let project, let key = value("root"), let rel = value("rel"),
               let root = roots.first(where: { $0.key == key }) else { return nil }
         let path = joinPath(root.path, rel)
-        return value("dir") == nil ? .file(FileRoute(mid: project.mid, path: path, rel: rel))
+        return value("dir") == nil ? .file(FileRoute(mid: project.mid, path: path, rel: rel, projectId: project.id))
             : .folder(FilesRoute(projectId: project.id, at: path))
     }
 

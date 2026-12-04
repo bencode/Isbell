@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mentions } from './mentions'
+import { linked, mentions } from './mentions'
 import type { FilesRoot } from './worktrees'
 
 const project: FilesRoot = {
@@ -73,7 +73,71 @@ describe('mentions', () => {
     expect(found('see https://isbell.fmap.dev/a.html; read/write and/or')).toEqual([])
   })
 
+  it('leaves out a label or Chinese written up against a path', () => {
+    const pieces = mentions('路径:src/a.ts:12的第3行', [project], project.path)
+    expect(pieces).toEqual([
+      '路径:',
+      { text: 'src/a.ts:12', root: 'app-1', rel: 'src/a.ts', dir: false },
+      '的第3行',
+    ])
+    expect(found('修改了web/src/a.ts文件, see:docs/setup.md and 目录:web/src/')).toEqual([
+      'web/src/a.ts',
+      'docs/setup.md',
+      'web/src/',
+    ])
+    expect(found('见~/work/app/b.md 和 /Users/me/work/app/c.ts里')).toEqual(['b.md', 'c.ts'])
+    expect(found('见/Users/me/work/app/c.ts 和 src/a.ts#L12的')).toEqual(['c.ts', 'src/a.ts'])
+  })
+
+  it('keeps Chinese names of files and directories whole', () => {
+    expect(found('docs/设计.md 和 设计/说明.md')).toEqual(['docs/设计.md', '设计/说明.md'])
+    expect(found('see:https://isbell.fmap.dev/a.html')).toEqual([])
+  })
+
   it('marks a path ending in a slash as a directory', () => {
     expect(found('look in web/src/')).toEqual(['web/src/'])
+  })
+
+  it('leaves out a line written as GitHub writes it', () => {
+    expect(found('see src/a.ts#L12 and src/b.ts#L3-L9')).toEqual(['src/a.ts', 'src/b.ts'])
+  })
+
+  it('takes a file known by a name with no extension', () => {
+    expect(found('deploy/Dockerfile, Makefile and ./LICENSE')).toEqual([
+      'deploy/Dockerfile',
+      'Makefile',
+      'LICENSE',
+    ])
+  })
+})
+
+describe('linked', () => {
+  const to = (href: string, cwd = project.path) => {
+    const at = linked(href, [project], cwd)
+    return at && `${at.rel}${at.dir ? '/' : ''}`
+  }
+
+  it('reads an address as a path, with or without an extension', () => {
+    expect(to('src/a.ts')).toBe('src/a.ts')
+    expect(to('src/a.ts#L42')).toBe('src/a.ts')
+    expect(to('src/a.ts:42')).toBe('src/a.ts')
+    expect(to('web/src')).toBe('web/src')
+    expect(to('web/src/')).toBe('web/src/')
+    expect(to('./b.md', `${project.path}/docs`)).toBe('docs/b.md')
+  })
+
+  it('reads absolute paths and file URLs on this machine, their escapes undone', () => {
+    expect(to('/Users/me/work/app/docs/%E8%AE%BE%E8%AE%A1.md')).toBe('docs/设计.md')
+    expect(to('~/work/app/my%20file.md')).toBe('my file.md')
+    expect(to('file:///Users/me/work/app/src/a.ts#L3')).toBe('src/a.ts')
+    expect(to('file://localhost/Users/me/work/app/src/a.ts')).toBe('src/a.ts')
+  })
+
+  it('leads nowhere outside the project, nor to other schemes or anchors', () => {
+    expect(to('/tmp/x.png')).toBeUndefined()
+    expect(to('file:///etc/hosts')).toBeUndefined()
+    expect(to('mailto:a@b.c')).toBeUndefined()
+    expect(to('#heading')).toBeUndefined()
+    expect(to('../x.ts')).toBeUndefined()
   })
 })

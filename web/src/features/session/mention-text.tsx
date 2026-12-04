@@ -4,7 +4,7 @@
 import { Fragment, useContext } from 'react'
 import { Link } from 'react-router'
 import { useFilesRoots } from '../../core/worktrees'
-import { type Mention, mentions } from '../../model/files/mentions'
+import { linked, type Mention, mentions } from '../../model/files/mentions'
 import { projectFilesHref } from '../../utils/hrefs'
 import { keyed } from '../../utils/keyed'
 import { PathRoot } from './context'
@@ -12,14 +12,18 @@ import { PathRoot } from './context'
 /** Where a path mentioned leads. */
 const mentionHref = (m: Mention) => projectFilesHref(m.root, m.dir ? `${m.rel}/` : m.rel)
 
-/** How a reply finds the paths in its words, and where each leads; null where its project is not
- * known. */
+/** How a reply finds the paths in its words and its links' addresses, and where each leads; null
+ * where its project is not known. */
 export function useMentions() {
   const root = useContext(PathRoot)
   // Paths may lead into the project's other worktrees too, where they can be opened.
   const { roots } = useFilesRoots(root?.project)
   if (!root) return null
-  return { find: (text: string) => mentions(text, roots, root.cwd), href: mentionHref }
+  return {
+    find: (text: string) => mentions(text, roots, root.cwd),
+    link: (href: string) => linked(href, roots, root.cwd),
+    href: mentionHref,
+  }
 }
 
 export function MentionText({ text }: { text: string }) {

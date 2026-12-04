@@ -63,6 +63,8 @@ export const zh: Record<Key, string> = {
   'files.download': '下载',
   'files.tooLarge': '超过 {limit}，不预览。下载后打开。',
   'files.binary': '不是文本，不预览。下载后打开。',
+  'files.isDir': '这是一个目录。',
+  'files.showDir': '在文件中查看',
   'files.openApart': '在新标签打开',
   'files.sandboxed': '在本页之外运行：脚本能跑，但碰不到本页。它旁边的文件从机器上读取。',
   'files.image': '[图片：{alt}]',
