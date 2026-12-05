@@ -18,6 +18,8 @@ pub const RELAY_IDLE: Duration = Duration::from_secs(45);
 /// A relay that takes no frame for this long is as gone as a silent one.
 const WRITE_WITHIN: Duration = Duration::from_secs(30);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(15);
+/// A relay that does not finish the TCP, TLS and WebSocket handshakes in this long is not there.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
 pub enum RelayError {
@@ -39,6 +41,8 @@ pub enum RelayError {
     Idle,
     #[error("relay took no frame for too long")]
     Stalled,
+    #[error("relay did not answer the connection in time")]
+    Unanswered,
 }
 
 impl From<FrameError> for RelayError {
@@ -64,7 +68,9 @@ pub async fn connect(
     machine: Option<MachineInfo>,
 ) -> Result<RelayConn, RelayError> {
     let expected = origin_of(url).ok_or_else(|| RelayError::Url(url.to_owned()))?;
-    let (ws, _) = connect_async(url).await?;
+    let (ws, _) = tokio::time::timeout(CONNECT_TIMEOUT, connect_async(url))
+        .await
+        .map_err(|_| RelayError::Unanswered)??;
     let (sink, stream) = ws.split();
     let (mut sink, mut stream) = (FrameSink(sink), FrameStream(stream));
 
@@ -143,7 +149,9 @@ pub fn origin_of(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::origin_of;
+    use isbell_proto::identity::Identity;
+
+    use super::{RelayError, connect, origin_of};
 
     #[test]
     fn origin_keeps_scheme_host_and_port_only() {
@@ -165,5 +173,16 @@ mod tests {
     #[test]
     fn tls_has_exactly_one_crypto_backend() {
         let _ = rustls::ClientConfig::builder();
+    }
+
+    /// A relay that takes the TCP connection but never answers the handshake fails the connect,
+    /// for the gateway to try again, rather than holding it forever.
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_handshake_times_out() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v1/ws", listener.local_addr().unwrap());
+        let _held = tokio::spawn(async move { listener.accept().await });
+        let answer = connect(&url, &Identity::generate(), None).await;
+        assert!(matches!(answer, Err(RelayError::Unanswered)), "{:?}", answer.err());
     }
 }

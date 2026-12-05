@@ -42,3 +42,5 @@ webrtc.workspace = true
 [dev-dependencies]
 isbell-relay.workspace = true
 tempfile.workspace = true
+# A paused clock, for timeouts to pass at once in tests.
+tokio = { workspace = true, features = ["test-util"] }
