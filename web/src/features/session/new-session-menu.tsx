@@ -11,7 +11,14 @@ import { useTemplates } from '../../core/start-templates'
 import { launchAgent, openShell, startAgent } from '../../model/herdr'
 import type { Project } from '../../model/projects'
 import { machineOf, type Space } from '../../model/space'
-import { newArgs, plain, type StartTemplate, startCall, usable } from '../../model/start-templates'
+import {
+  newArgs,
+  plain,
+  promptArgs,
+  type StartTemplate,
+  startCall,
+  usable,
+} from '../../model/start-templates'
 
 const SMALL = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true }
 /** The shell's key among the choices: no template has an empty name. */
@@ -35,7 +42,10 @@ export async function startIn(
     return { paneId, shell: true }
   }
   // Each agent takes its first prompt as its last argument, however it is started.
-  const args = [...newArgs(choice.template.agent), ...(choice.say ? [choice.say] : [])]
+  const args = [
+    ...newArgs(choice.template.agent),
+    ...(choice.say ? promptArgs(choice.template.agent, choice.say) : []),
+  ]
   const call = startCall(choice.template, path, args)
   if (call.method === 'isbell.agent.start')
     return { paneId: (await startAgent(space.call, mid, call.p)).paneId, shell: false }

@@ -148,3 +148,47 @@ private func asked(_ id: String, _ text: String) -> ChatTurn {
     let shot = Sent(text: "look\n/tmp/isbell-uploads/0123abcd/a.png", at: 1, after: .notRead)
     #expect(unrecorded([shot], turns: [asked("a", "look")]).isEmpty)
 }
+
+@Test func agysTurnsStripRequestShellUnwrapArgsAndAlignGenericResults() {
+    #expect(readsRecord("agy"))
+    let turns = read("agy", agyLines)
+    #expect(turns.count == 2)
+    let (first, second) = (turns[0], turns[1])
+    #expect(first.id == "step 1")
+    #expect(first.you == Asked(text: "Fix the test in a.ts"))
+    #expect(first.model == "gemini-4-neon-high")
+    #expect(first.took == 10_000)
+    #expect(first.items == [
+        .thinking("Inspect the file first.", ms: nil),
+        .tool(ToolItem(id: "2:0", name: "Read", target: "/w/a.ts", output: "1: export const x = 1", error: false, done: true)),
+        .tool(ToolItem(id: "2:1", name: "Bash", target: "pnpm test", output: "FAIL a.test.ts", error: true, done: true)),
+        .tool(ToolItem(id: "5:0", name: "Edit", target: "/w/a.ts", output: "Applied edit.", error: false, edit: EditCount(add: 1, del: 2), done: true)),
+        .tool(ToolItem(id: "5:1", name: "Write", target: "/w/b.ts", output: "Created file.", error: false, edit: EditCount(add: 3, del: 0), done: true)),
+        .text("Fixed **a.ts**."),
+    ])
+    #expect(second.you == Asked(text: "truncated prompt"))
+    #expect(second.items == [
+        .tool(ToolItem(id: "11:0", name: "Edit", target: "/w/multi.ts", output: "Applied 2 edits.", error: false, edit: EditCount(add: 3, del: 3), done: true)),
+        .tool(ToolItem(id: "11:1", name: "WebSearch", target: "isbell agy", error: false, done: false)),
+        .note(.failed, text: "API error: broken pipe"),
+        .note(.interrupted, text: nil),
+    ])
+}
+
+private let agyLines = #"""
+{"step_index": 0, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": "2026-12-05T15:00:00Z", "content": "orphan"}
+{"step_index": 1, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "created_at": "2026-12-05T15:00:01Z", "content": "<USER_REQUEST>\nFix the test in a.ts\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnow\n</ADDITIONAL_METADATA>"}
+{"step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-05T15:00:02Z", "model": "gemini-4-neon-high", "thinking": "Inspect the file first.\n", "tool_calls": [{"name": "read_file", "args": {"Path": "\"/w/a.ts\""}}, {"name": "run_command", "args": {"CommandLine": "\"pnpm test\\n--run\""}}]}
+{"step_index": 3, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": "2026-12-05T15:00:03Z", "content": "Created At: 2026-12-05T23:00:02+08:00\nCompleted At: 2026-12-05T23:00:03+08:00\n1: export const x = 1"}
+{"step_index": 4, "source": "MODEL", "type": "GENERIC", "status": "ERROR", "error": "exit status 1", "created_at": "2026-12-05T15:00:04Z", "content": "Created At: 2026-12-05T23:00:03+08:00\nCompleted At: 2026-12-05T23:00:04+08:00\nFAIL a.test.ts"}
+{"step_index": 5, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-05T15:00:05Z", "model": "gemini-4-neon-high", "tool_calls": [{"name": "edit_file", "args": {"Path": "\"/w/a.ts\"", "Target": "\"const x = 1\\nconst y = 2\"", "Replacement": "\"const x = 2\""}}, {"name": "write_file", "args": {"Path": "\"/w/b.ts\"", "Content": "\"line1\\nline2\\nline3\""}}]}
+{"step_index": 6, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": "2026-12-05T15:00:06Z", "content": "Applied edit."}
+{"step_index": 7, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": "2026-12-05T15:00:07Z", "content": "Created file."}
+{"step_index": 8, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE", "created_at": "2026-12-05T15:00:08Z", "content": "internal"}
+{"step_index": 9, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-05T15:00:11Z", "model": "gemini-4-neon-high", "content": "Fixed **a.ts**."}
+{"step_index": 10, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "created_at": "2026-12-05T15:00:20Z", "content": "<USER_REQUEST>\ntruncated prompt"}
+{"step_index": 11, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-05T15:00:21Z", "tool_calls": [{"name": "edit_file", "args": {"Path": "\"/w/multi.ts\"", "Edits": "[{\"Target\":\"a\\nb\",\"Replacement\":\"c\"},{\"Target\":\"d\",\"Replacement\":\"e\\nf\"}]"}}, {"name": "search_web", "args": {"query": "\"isbell agy\""}}]}
+{"step_index": 12, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": "2026-12-05T15:00:22Z", "content": "Applied 2 edits."}
+{"step_index": 13, "source": "SYSTEM", "type": "ERROR_MESSAGE", "status": "DONE", "created_at": "2026-12-05T15:00:23Z", "error": "API error: broken pipe"}
+{"step_index": 14, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "CANCELED", "created_at": "2026-12-05T15:00:24Z"}
+"""#

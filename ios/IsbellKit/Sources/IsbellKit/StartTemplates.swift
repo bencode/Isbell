@@ -7,7 +7,7 @@ import Foundation
 import os
 
 /// The agents Isbell is built for, as web/src/model/agents.ts: any other runs in a terminal.
-public let chatAgents = ["claude", "codex", "pi"]
+public let chatAgents = ["claude", "codex", "pi", "agy"]
 
 public let templatesPath = "~/.isbell/templates.json"
 /// What a gateway serves to start an agent by a command of the user's own.

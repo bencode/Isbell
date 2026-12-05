@@ -103,7 +103,7 @@ pub fn clears(l: &Loop, run: &Run) -> bool {
 /// model as a message.
 pub fn clear_command(kind: &str) -> Option<&'static str> {
     match kind {
-        "claude" | "codex" => Some("/clear"),
+        "claude" | "codex" | "agy" => Some("/clear"),
         "pi" => Some("/new"),
         _ => None,
     }
@@ -229,5 +229,14 @@ mod tests {
         let cleared = after(failed, Outcome::Sent, true, 4, None);
         assert_eq!(cleared.runs_since_clear, 1);
         assert!(!clears(&l, &cleared));
+    }
+
+    #[test]
+    fn clear_command_matches_each_chat_agent() {
+        assert_eq!(clear_command("claude"), Some("/clear"));
+        assert_eq!(clear_command("codex"), Some("/clear"));
+        assert_eq!(clear_command("agy"), Some("/clear"));
+        assert_eq!(clear_command("pi"), Some("/new"));
+        assert_eq!(clear_command("other"), None);
     }
 }

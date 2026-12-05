@@ -41,6 +41,7 @@ RESUME = {
     "claude": lambda sid: ["--resume", sid],
     "codex": lambda sid: ["resume", sid],
     "pi": lambda sid: ["--tui-mode", "regular", "--session", sid],
+    "agy": lambda sid: ["--resume", sid],
 }
 
 SANDBOX_HINT = (

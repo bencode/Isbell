@@ -3,7 +3,9 @@
 
 import Foundation
 
-private let readers: [String: @Sendable ([JSON]) -> [Entry]] = ["claude": claudeEntries, "codex": codexEntries, "pi": piEntries]
+private let readers: [String: @Sendable ([JSON]) -> [Entry]] = [
+    "claude": claudeEntries, "codex": codexEntries, "pi": piEntries, "agy": agyEntries,
+]
 
 /// Whether the chat can be read from this kind of agent's record.
 public func readsRecord(_ kind: String?) -> Bool { kind.map { readers[$0] != nil } ?? false }
