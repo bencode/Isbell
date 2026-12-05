@@ -41,7 +41,7 @@ export async function startIn(
     await space.refreshShells(mid)
     return { paneId, shell: true }
   }
-  // Each agent takes its first prompt as its last argument, however it is started.
+  // Each agent takes its first prompt at the end, as its CLI expects (agy with `-i`).
   const args = [
     ...newArgs(choice.template.agent),
     ...(choice.say ? promptArgs(choice.template.agent, choice.say) : []),

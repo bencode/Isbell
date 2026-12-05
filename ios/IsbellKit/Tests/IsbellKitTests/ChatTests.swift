@@ -173,6 +173,14 @@ private func asked(_ id: String, _ text: String) -> ChatTurn {
         .note(.failed, text: "API error: broken pipe"),
         .note(.interrupted, text: nil),
     ])
+
+    let literal = read("agy", #"""
+    {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "created_at": "2026-12-05T15:00:05Z", "content": "<USER_REQUEST>\nCheck </USER_REQUEST> handling\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnow\n</ADDITIONAL_METADATA>"}
+    {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-05T15:00:05Z", "content": "OK"}
+    """#)
+    #expect(literal.count == 1)
+    #expect(literal[0].you?.text == "Check </USER_REQUEST> handling")
+    #expect(literal[0].took == nil)
 }
 
 private let agyLines = #"""

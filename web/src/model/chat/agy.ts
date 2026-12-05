@@ -8,7 +8,7 @@ import type { Entry } from './types'
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 
-const USER_REQUEST = /<USER_REQUEST>\r?\n?([\s\S]*?)\r?\n?<\/USER_REQUEST>/
+const USER_REQUEST = /^\s*<USER_REQUEST>\r?\n?([\s\S]*)\r?\n?<\/USER_REQUEST>/
 const USER_REQUEST_OPEN = /^\s*<USER_REQUEST>\r?\n?/
 const STEP_TIMESTAMPS = /^(?:(?:Created|Completed) At: [^\r\n]*\r?\n)+/
 
@@ -135,7 +135,7 @@ export function agyEntries(lines: unknown[]): Entry[] {
         out.push({ kind: 'item', at, item: { kind: 'note', note: 'failed', ...(err ? { text: err } : {}) } })
       }
       if (calls.length === 0 && status === 'DONE') {
-        const took = turnStartAt > 0 && at >= turnStartAt ? at - turnStartAt : undefined
+        const took = turnStartAt > 0 && at > turnStartAt ? at - turnStartAt : undefined
         out.push(took !== undefined ? { kind: 'end', took } : { kind: 'end' })
       }
       continue

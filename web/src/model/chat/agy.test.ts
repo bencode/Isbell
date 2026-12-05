@@ -244,3 +244,28 @@ test('agy turns: multi-edit diff counts, truncated USER_REQUEST, in-flight tool,
     { kind: 'note', note: 'interrupted' },
   ])
 })
+
+test('agy turns: preserves literal </USER_REQUEST> inside prompt and omits zero-second duration', () => {
+  const lines = [
+    {
+      step_index: 0,
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
+      status: 'DONE',
+      created_at: at(5),
+      content:
+        '<USER_REQUEST>\nCheck </USER_REQUEST> handling in agy.ts\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnow\n</ADDITIONAL_METADATA>',
+    },
+    {
+      step_index: 1,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: at(5),
+      content: 'Looks good.',
+    },
+  ]
+  const [turn] = read(lines)
+  expect(turn?.you?.text).toBe('Check </USER_REQUEST> handling in agy.ts')
+  expect(turn?.took).toBeUndefined()
+})

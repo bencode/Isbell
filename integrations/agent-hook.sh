@@ -234,7 +234,7 @@ def tokens(e):
         return {**CLEAR_TOOL, **CLEAR_WAIT}
     return None
 
-USER_REQ = re.compile(r"<USER_REQUEST>\r?\n?([\s\S]*?)\r?\n?</USER_REQUEST>")
+USER_REQ = re.compile(r"^\s*<USER_REQUEST>\r?\n?([\s\S]*)\r?\n?</USER_REQUEST>")
 AGY_EVENT_MAP = {
     "SessionStart": "SessionStart",
     "PreInvocation": "UserPromptSubmit",

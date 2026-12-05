@@ -15,7 +15,7 @@ private let tools: [String: String] = [
 ]
 
 private func unwrapRequest(_ raw: String) -> String {
-    if let match = raw.firstMatch(of: /<USER_REQUEST>\r?\n?([\s\S]*?)\r?\n?<\/USER_REQUEST>/) {
+    if let match = raw.firstMatch(of: /^\s*<USER_REQUEST>\r?\n?([\s\S]*)\r?\n?<\/USER_REQUEST>/) {
         return String(match.1)
     }
     return raw.replacing(/^\s*<USER_REQUEST>\r?\n?/, with: "")
@@ -114,7 +114,7 @@ func agyEntries(_ lines: [JSON]) -> [Entry] {
                 out.append(.item(at: at, .note(.failed, text: err.isEmpty ? nil : err)))
             }
             if calls.isEmpty && status == "DONE" {
-                let took: Int64? = turnStartAt > 0 && at >= turnStartAt ? at - turnStartAt : nil
+                let took: Int64? = turnStartAt > 0 && at > turnStartAt ? at - turnStartAt : nil
                 out.append(.end(took: took))
             }
 
