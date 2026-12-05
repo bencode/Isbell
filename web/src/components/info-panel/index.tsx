@@ -11,7 +11,9 @@ export type InfoGroup = {
 
 type HandCommand = { label: string; text: string; note?: string; copy: CopyLabels }
 
-/** Facts in groups, each a titled list of label and value; `command`, how to reach it by hand. */
+/** Facts in groups, each a titled list of label and value; `command`, how to reach it by hand. A
+ * value breaks anywhere: the list is a grid, which a word longer than its column would widen past
+ * the panel. */
 export function InfoFacts({ groups, command }: { groups: InfoGroup[]; command?: HandCommand }) {
   return (
     <>
@@ -24,7 +26,7 @@ export function InfoFacts({ groups, command }: { groups: InfoGroup[]; command?: 
             {group.rows.map(row => (
               <div key={row.label} className="contents">
                 <dt className="text-muted">{row.label}</dt>
-                <dd className={`m-0 ${row.mono ? 'font-mono break-all' : 'break-words'}`}>
+                <dd className={`m-0 ${row.mono ? 'font-mono break-all' : 'wrap-anywhere'}`}>
                   {row.value}
                   {row.note ? <span className="font-sans text-muted"> · {row.note}</span> : null}
                 </dd>

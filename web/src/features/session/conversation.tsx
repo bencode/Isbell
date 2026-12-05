@@ -148,7 +148,10 @@ function Turn({
   )
 }
 
-/** What was asked, on the right: its images, then its words. */
+/** What was asked, on the right: its images, then its words. The words break anywhere: a bubble is
+ * as wide as its longest word that cannot break, an address say. `break-words` breaks it only once
+ * that width is set, which is by it: wider than the chat and set to the right, the bubble went off
+ * a phone's screen on the left. */
 function You({ asked, at }: { asked: Asked; at: number }) {
   const t = useI18n()
   const mid = useContext(PathRoot)?.project.mid
@@ -168,7 +171,7 @@ function You({ asked, at }: { asked: Asked; at: number }) {
         </div>
       ) : null}
       {asked.text.trim() ? (
-        <div className="rounded-[14px_14px_4px_14px] bg-accent-soft px-[13px] py-[9px] leading-[1.6] break-words whitespace-pre-wrap">
+        <div className="rounded-[14px_14px_4px_14px] bg-accent-soft px-[13px] py-[9px] leading-[1.6] wrap-anywhere whitespace-pre-wrap">
           <MentionText text={asked.text} />
         </div>
       ) : null}

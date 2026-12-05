@@ -24,11 +24,12 @@ const dateTime = (t: T, ms: number) =>
     minute: '2-digit',
   })
 
+/** A fact's label and value; the value breaks anywhere, as the list is a grid. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <dt className="text-faint">{label}</dt>
-      <dd className="m-0 min-w-0 break-words">{children}</dd>
+      <dd className="m-0 min-w-0 wrap-anywhere">{children}</dd>
     </>
   )
 }
