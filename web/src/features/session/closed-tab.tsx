@@ -92,7 +92,7 @@ export function ClosedTabPane({
           <div className="mx-auto flex w-full max-w-[760px] flex-col px-[22px] pt-[18px] pb-7">
             <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
               {actions}
-              <span className="text-[12.5px] text-faint">
+              <span className="min-w-0 text-[12.5px] wrap-anywhere text-faint">
                 <span className="font-mono">{where}</span> · {when}
               </span>
             </div>

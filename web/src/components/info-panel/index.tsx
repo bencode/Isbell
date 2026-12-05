@@ -26,7 +26,7 @@ export function InfoFacts({ groups, command }: { groups: InfoGroup[]; command?: 
             {group.rows.map(row => (
               <div key={row.label} className="contents">
                 <dt className="text-muted">{row.label}</dt>
-                <dd className={`m-0 ${row.mono ? 'font-mono break-all' : 'wrap-anywhere'}`}>
+                <dd className={`m-0 min-w-0 ${row.mono ? 'font-mono break-all' : 'wrap-anywhere'}`}>
                   {row.value}
                   {row.note ? <span className="font-sans text-muted"> · {row.note}</span> : null}
                 </dd>

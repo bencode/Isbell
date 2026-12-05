@@ -77,7 +77,7 @@ function Thinking({ text, ms }: { text: string; ms: number | undefined }) {
 function Note({ note, text }: { note: 'interrupted' | 'failed' | 'compacted'; text: string | undefined }) {
   const t = useI18n()
   return (
-    <p className={`m-0 text-[12.5px] ${note === 'failed' ? 'text-danger' : 'text-faint'}`}>
+    <p className={`m-0 text-[12.5px] wrap-anywhere ${note === 'failed' ? 'text-danger' : 'text-faint'}`}>
       {t(`chat.${note}`)}
       {text ? ` · ${text}` : ''}
     </p>
