@@ -51,10 +51,75 @@ pub fn command(input: Input) -> Command {
         Input::Resize(cols, rows) => {
             Command::Write(json!({"type": "terminal.resize", "cols": cols, "rows": rows}))
         }
+        Input::Pointer(body) => match pointer_line(&body) {
+            Ok(line) => Command::Write(line),
+            Err(err) => {
+                tracing::debug!(%err, "ignoring a pointer event");
+                Command::Nothing
+            }
+        },
         Input::Credit(n) => Command::Grant(n),
         Input::Ping | Input::Chunk(_) => Command::Nothing,
         Input::Close => Command::Release,
     }
+}
+
+/// A click or a turn of the wheel, at a cell counted from 0. herdr encodes it as the program in the
+/// pane asked, or drops a click it did not ask for, or scrolls its own history.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Pointer {
+    Mouse {
+        action: MouseAction,
+        column: u16,
+        row: u16,
+        #[serde(default)]
+        modifiers: u8,
+    },
+    Scroll {
+        direction: Direction,
+        lines: u16,
+        column: u16,
+        row: u16,
+        #[serde(default)]
+        modifiers: u8,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum MouseAction {
+    Down,
+    Up,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Direction {
+    Up,
+    Down,
+}
+
+/// herdr's line for a pointer event, as `terminal.mouse` or `terminal.scroll`.
+fn pointer_line(body: &[u8]) -> Result<Value, String> {
+    let pointer: Pointer = serde_json::from_slice(body).map_err(|err| err.to_string())?;
+    Ok(match pointer {
+        Pointer::Mouse { action, column, row, modifiers } => {
+            let action = match action {
+                MouseAction::Down => "down",
+                MouseAction::Up => "up",
+            };
+            json!({"type": "terminal.mouse", "action": action, "button": "left", "column": column, "row": row, "modifiers": modifiers})
+        }
+        Pointer::Scroll { lines: 0, .. } => return Err("a scroll of no lines".into()),
+        Pointer::Scroll { direction, lines, column, row, modifiers } => {
+            let direction = match direction {
+                Direction::Up => "up",
+                Direction::Down => "down",
+            };
+            json!({"type": "terminal.scroll", "direction": direction, "lines": lines, "column": column, "row": row, "modifiers": modifiers})
+        }
+    })
 }
 
 pub fn release_command() -> Value {
@@ -322,6 +387,32 @@ mod tests {
             Command::Write(json!({"type": "terminal.resize", "cols": 100, "rows": 30}))
         );
         assert_eq!(command(Input::Credit(5)), Command::Grant(5));
+        assert_eq!(
+            command(Input::Pointer(
+                br#"{"type":"mouse","action":"down","column":12,"row":5,"modifiers":2}"#.to_vec()
+            )),
+            Command::Write(json!({
+                "type": "terminal.mouse", "action": "down", "button": "left",
+                "column": 12, "row": 5, "modifiers": 2
+            }))
+        );
+        assert_eq!(
+            command(Input::Pointer(
+                br#"{"type":"scroll","direction":"up","lines":3,"column":0,"row":7}"#.to_vec()
+            )),
+            Command::Write(json!({
+                "type": "terminal.scroll", "direction": "up", "lines": 3,
+                "column": 0, "row": 7, "modifiers": 0
+            }))
+        );
+        for bad in [
+            &br#"{"type":"scroll","direction":"up","lines":0,"column":0,"row":0}"#[..],
+            br#"{"type":"mouse","action":"drag","column":0,"row":0}"#,
+            br#"{"type":"mouse","action":"up","column":-1,"row":0}"#,
+            b"not json",
+        ] {
+            assert_eq!(command(Input::Pointer(bad.to_vec())), Command::Nothing, "{bad:?}");
+        }
         assert_eq!(command(Input::Ping), Command::Nothing);
         assert_eq!(command(Input::Close), Command::Release);
     }

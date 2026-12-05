@@ -42,11 +42,12 @@ export function BarTitle({ title, where }: { title: ReactNode; where: ReactNode 
   )
 }
 
-export function BackButton() {
+/** `onClick`: where back is, when it is not where the page came from. */
+export function BackButton({ onClick }: { onClick?: () => void }) {
   const t = useI18n()
   const back = useBack()
   return (
-    <button type="button" onClick={back} aria-label={t('mobile.back')} className={TAP}>
+    <button type="button" onClick={onClick ?? back} aria-label={t('mobile.back')} className={TAP}>
       <ChevronLeft size={22} />
     </button>
   )

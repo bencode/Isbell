@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Bring a role back: resume its latest session on this Mac, where it ran and as it was started.
+
+The role's latest session (`isbell role show`) is resumed in a new pane of herdr, through this
+machine's Isbell gateway (`isbell agent launch`): by the command it was started with, as the agent
+hook recorded it (`reclaude`, `cc_glm && claude`), else by its agent's own name. The resumed session
+is then told to take its name back and join its lead, as isbell-tools says.
+
+Run it from an agent in a herdr pane: only there does isbell see which roles run now.
+
+Exit codes: 0 resumed; 2 usage, not in a herdr pane, or no role of that name; 3 an agent runs the
+role now; 4 it was resumed, but did not get ready to be told its name in time, so its pane stays;
+5 it cannot be resumed here, or isbell failed.
+"""
+
+import argparse
+import glob
+import json
+import os
+import socket
+import subprocess
+import sys
+
+CALL_TIMEOUT_S = 30
+# Launching waits for herdr to see the agent come up.
+START_TIMEOUT_S = 180
+READY_TIMEOUT_MS = 60_000
+
+EXIT_USAGE = 2
+EXIT_RUNNING = 3
+EXIT_TIMEOUT = 4
+EXIT_FAILED = 5
+
+# What isbell exits with for a command it does not have: one from before `agent launch`.
+ISBELL_USAGE = 2
+
+SAY = "You are resumed: take your name back, and join your lead if it runs, as isbell-tools says."
+
+# How each agent resumes a session, as `resumeArgs` in the App and the web.
+RESUME = {
+    "claude": lambda sid: ["--resume", sid],
+    "codex": lambda sid: ["resume", sid],
+    "pi": lambda sid: ["--tui-mode", "regular", "--session", sid],
+}
+
+SANDBOX_HINT = (
+    " If a sandbox kept isbell off the network, run this command again through your approval"
+    " flow, outside the sandbox."
+)
+
+
+class Stop(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def isbell_error(done):
+    """The error isbell gives as JSON on the last line of stderr, after any warnings."""
+    lines = done.stderr.strip().splitlines()
+    try:
+        return json.loads(lines[-1])
+    except (IndexError, json.JSONDecodeError):
+        return {"code": "failed", "message": done.stderr.strip() or f"exit {done.returncode}"}
+
+
+def isbell(args, timeout_s=CALL_TIMEOUT_S, expected=()):
+    """What isbell prints as JSON; None for an error whose code is in `expected`."""
+    try:
+        done = subprocess.run(
+            ["isbell", "--json", *args], capture_output=True, text=True, timeout=timeout_s
+        )
+    except FileNotFoundError:
+        raise Stop(EXIT_FAILED, "isbell is not on PATH") from None
+    except subprocess.TimeoutExpired:
+        raise Stop(EXIT_FAILED, f"isbell {args[0]} {args[1]} did not answer in time") from None
+    if done.returncode == ISBELL_USAGE:
+        reason = done.stderr.strip()
+        raise Stop(EXIT_FAILED, f"this isbell is too old: {reason}; run isbell upgrade")
+    if done.returncode != 0:
+        error = isbell_error(done)
+        if error.get("code") in expected:
+            return None
+        hint = SANDBOX_HINT if "not permitted" in str(error.get("message")) else ""
+        raise Stop(EXIT_FAILED, f"isbell: {error.get('code')}: {error.get('message')}{hint}")
+    return json.loads(done.stdout) if done.stdout.strip() else None
+
+
+def launch_of(session):
+    """The command Isbell launched the session by, as the agent hook recorded it; None for one
+    started by the agent's own name."""
+    name = f"{session['agent']}-{session['id']}.json"
+    for path in glob.glob(os.path.expanduser(f"~/.isbell/sessions/*/sessions/{name}")):
+        with open(path, encoding="utf-8") as f:
+            launch = json.load(f).get("launch")
+        if launch:
+            return launch
+    return None
+
+
+def this_machine():
+    """This Mac's name in the space."""
+    host = socket.gethostname()
+    machines = isbell(["machine", "list"]) or []
+    names = [
+        m["state"]["machine"]["name"]
+        for m in machines
+        if m.get("online") and m["state"]["machine"].get("hostname") == host
+    ]
+    if len(names) != 1:
+        raise Stop(EXIT_FAILED, f"cannot tell which machine of the space is this one ({host})")
+    return names[0]
+
+
+def resume(name):
+    role = isbell(["role", "show", name, "--limit", "1"], expected=("not_found",))
+    if role is None:
+        raise Stop(EXIT_USAGE, f"no role is named {name}; isbell role list shows them")
+    live = role.get("live")
+    if live:
+        raise Stop(EXIT_RUNNING, f"{role['name']} runs now, in pane {live['pane']}")
+    sessions = role.get("sessions") or []
+    if not sessions:
+        raise Stop(EXIT_FAILED, f"{role['name']} has no session to resume")
+    session = sessions[0]
+    args = RESUME.get(session["agent"])
+    if args is None:
+        raise Stop(EXIT_FAILED, f"{session['agent']} sessions cannot be resumed")
+    launch = launch_of(session)
+    if session.get("home") and not launch:
+        raise Stop(
+            EXIT_FAILED,
+            f"{role['name']}'s session was started by hand with its own home ({session['home']});"
+            " the user has to resume it",
+        )
+    machine = this_machine()
+    agent = session["agent"]
+    command = launch or agent
+    started = isbell(
+        ["agent", "launch", machine, "--cwd", session["dir"], "--kind", agent,
+         "--command", command, "--", *args(session["id"])],
+        timeout_s=START_TIMEOUT_S,
+    )
+    pane = started["paneId"]
+    if started.get("recognized") is False:
+        raise Stop(EXIT_FAILED, f"{command} did not bring {agent} up; pane {pane} shows why")
+    tell(f"{machine}/{pane}")
+    print(f"resumed {role['name']} in {machine}/{pane}")
+
+
+def tell(target):
+    """Tells the resumed session its name, once it takes a message."""
+    waited = isbell(
+        ["agent", "wait", target, "--until", "idle", "--until", "done", "--until", "blocked",
+         "--timeout", str(READY_TIMEOUT_MS)],
+        timeout_s=READY_TIMEOUT_MS / 1000 + CALL_TIMEOUT_S,
+        expected=("timeout",),
+    )
+    if waited is None:
+        raise Stop(EXIT_TIMEOUT, f"resumed in {target}, but did not get ready to be told its name")
+    isbell(["agent", "prompt", target, SAY])
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        prog="role-resume",
+        description="Resume a role's latest session on this Mac, and have it take its name back.",
+    )
+    parser.add_argument("name", help="the role, as isbell role list names it")
+    return parser.parse_args(argv)
+
+
+def main(argv):
+    args = parse_args(argv)
+    if not os.environ.get("HERDR_PANE_ID"):
+        print("role-resume: not running inside a herdr pane, where isbell sees which roles run",
+              file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        resume(args.name)
+    except Stop as stop:
+        print(f"role-resume: {stop.message}", file=sys.stderr)
+        return stop.status
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

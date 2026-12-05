@@ -24,7 +24,9 @@ struct ChatPaths {
     /// Makes links of the paths in `text`, but in code blocks; a link whose address is a path opens it.
     fileprivate func link(_ text: inout AttributedString) {
         let found = text.runs.flatMap { run -> [(Range<AttributedString.Index>, URL)] in
-            if let href = run.link { return whole(href.absoluteString).flatMap(pathURL).map { [(run.range, $0)] } ?? [] }
+            if let href = run.link {
+                return IsbellKit.linked(href.absoluteString, roots: roots, cwd: cwd).flatMap(pathURL).map { [(run.range, $0)] } ?? []
+            }
             guard run.presentationIntent?.components.contains(where: { if case .codeBlock = $0.kind { true } else { false } }) != true
             else { return [] }
             var at = run.range.lowerBound
@@ -72,12 +74,13 @@ struct PathsMarkdown: MarkupParser {
 
 private let scheme = "isbell-path"
 
-/// Where a mention leads, as a link that keeps it: `isbell-path:?root=<key>&rel=<rel>[&dir=1]`.
+/// Where a mention leads, as a link that keeps it: `isbell-path:?root=<key>&rel=<rel>[&dir=1][&line=3-9]`.
 func pathURL(_ mention: Mention) -> URL? {
     var url = URLComponents()
     url.scheme = scheme
     url.queryItems = [URLQueryItem(name: "root", value: mention.root), URLQueryItem(name: "rel", value: mention.rel)]
         + (mention.dir ? [URLQueryItem(name: "dir", value: "1")] : [])
+        + (mention.dir ? [] : mention.line.map { [URLQueryItem(name: "line", value: $0.param)] } ?? [])
     return url.url
 }
 
@@ -125,7 +128,8 @@ private struct ChatPathsHost: ViewModifier {
         guard let project, let key = value("root"), let rel = value("rel"),
               let root = roots.first(where: { $0.key == key }) else { return nil }
         let path = joinPath(root.path, rel)
-        return value("dir") == nil ? .file(FileRoute(mid: project.mid, path: path, rel: rel))
+        return value("dir") == nil
+            ? .file(FileRoute(mid: project.mid, path: path, rel: rel, projectId: project.id, line: Lines(param: value("line"))))
             : .folder(FilesRoute(projectId: project.id, at: path))
     }
 

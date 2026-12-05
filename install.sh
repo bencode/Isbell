@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs isbell on a Mac with Apple silicon, or upgrades it; the same command does both:
+# Installs isbell on a Mac with Apple silicon or on Linux (x86_64 or arm64), or upgrades it; the same
+# command does both:
 #
 #   curl -fsSL https://isbell.fmap.dev/install.sh | sh
 #
@@ -7,8 +8,8 @@
 set -eu
 
 REPO=bencode/Isbell
-ASSET=isbell-aarch64-apple-darwin.tar.gz
 LABEL=dev.fmap.isbell.gateway
+UNIT=isbell-gateway.service
 BIN_DIR=$HOME/.local/bin
 BIN=$BIN_DIR/isbell
 
@@ -18,20 +19,30 @@ fail() {
   exit 1
 }
 
-[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
-  fail "only Macs with Apple silicon are supported for now; elsewhere, build from source (see https://github.com/$REPO#from-source)"
+# Linux's builds are static (musl), for any distribution.
+case "$(uname -s) $(uname -m)" in
+"Darwin arm64") TARGET=aarch64-apple-darwin ;;
+"Linux x86_64") TARGET=x86_64-unknown-linux-musl ;;
+"Linux aarch64" | "Linux arm64") TARGET=aarch64-unknown-linux-musl ;;
+*) fail "there is no ready-made isbell for $(uname -sm); build it from source (see https://github.com/$REPO/blob/main/docs/install.md#from-source)" ;;
+esac
+ASSET=isbell-$TARGET.tar.gz
 
 # The releases, mirrored here from GitHub's, which many networks reach too slowly to download from.
 url=https://isbell.fmap.dev/releases/${ISBELL_VERSION:-latest}
 # Fails rather than hangs where the network does not get through: no connection in 15 s, or under
 # 1 KB/s for 30 s.
 fetch() { curl -fsSL --connect-timeout 15 --speed-limit 1024 --speed-time 30 "$1" -o "$2"; }
+# Linux has sha256sum; a Mac, and many Linux systems too, shasum.
+sha256_check() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1"; else shasum -a 256 -c "$1"; fi
+}
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fetch "$url/$ASSET" "$tmp/$ASSET" || fail "cannot download $url/$ASSET"
 fetch "$url/$ASSET.sha256" "$tmp/$ASSET.sha256" || fail "cannot download $url/$ASSET.sha256"
-(cd "$tmp" && shasum -a 256 -c "$ASSET.sha256" >/dev/null 2>&1) || fail "the download does not match its checksum"
+(cd "$tmp" && sha256_check "$ASSET.sha256" >/dev/null 2>&1) || fail "the download does not match its checksum"
 tar -xzf "$tmp/$ASSET" -C "$tmp"
 
 # Copied beside the old one first, so the move that replaces it is atomic.
@@ -49,12 +60,22 @@ else
   say "Upgraded $before -> $after at $BIN"
 fi
 
-# A gateway service runs the binary it was installed with; restart it when that is this one.
-plist=$HOME/Library/LaunchAgents/$LABEL.plist
-if [ -f "$plist" ]; then
-  runs=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)
+# A gateway service runs the binary it was installed with; restart it when that is this one. The
+# service is a launchd agent on a Mac, a systemd user unit on Linux (see `isbell gateway install`).
+runs=
+if [ "$TARGET" = aarch64-apple-darwin ]; then
+  service=$HOME/Library/LaunchAgents/$LABEL.plist
+  [ -f "$service" ] && runs=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$service" 2>/dev/null || true)
+  restart() { launchctl kickstart -k "gui/$(id -u)/$LABEL"; }
+else
+  service=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT
+  # ExecStart="<binary>" gateway run
+  [ -f "$service" ] && runs=$(sed -n 's/^ExecStart="\(.*\)" gateway run$/\1/p' "$service")
+  restart() { systemctl --user restart "$UNIT"; }
+fi
+if [ -f "$service" ]; then
   if [ "$runs" = "$BIN" ]; then
-    if launchctl kickstart -k "gui/$(id -u)/$LABEL"; then
+    if restart; then
       say "Restarted the gateway"
     else
       say "Could not restart the gateway; run: $BIN gateway install"
@@ -83,9 +104,14 @@ fi
 case ":$PATH:" in
 *":$BIN_DIR:"*) ;;
 *)
+  case ${SHELL:-} in
+  */zsh) rc='~/.zshrc' ;;
+  */bash) rc='~/.bashrc' ;;
+  *) rc='~/.profile' ;;
+  esac
   say ""
-  say "$BIN_DIR is not on your PATH. To add it:"
-  say "  echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.zshrc && exec zsh"
+  say "$BIN_DIR is not on your PATH. To add it, then open a new terminal:"
+  say "  echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> $rc"
   ;;
 esac
 

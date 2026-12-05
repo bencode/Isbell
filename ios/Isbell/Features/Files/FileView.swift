@@ -15,6 +15,10 @@ struct FileRoute: Hashable {
     let rel: String
     /// The branch of the worktree it was opened in, where that is known.
     var branch: String? = nil
+    /// The project it was opened from, where it may be a directory: a link with no extension.
+    var projectId: String? = nil
+    /// The lines it was opened at, marked and scrolled to where it reads as code.
+    var line: Lines? = nil
 
     /// The folder it was opened in.
     var root: String {
@@ -42,6 +46,8 @@ struct FileView: View {
     @State private var assets: FileAssets?
     /// A file a link in it goes to, opened.
     @State private var link: FileRoute?
+    /// It is a directory, shown in Files.
+    @State private var folder: FilesRoute?
 
     private enum Shown {
         case markdown(String)
@@ -71,6 +77,7 @@ struct FileView: View {
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
             .navigationDestination(item: $link) { FileView(route: $0) }
+            .navigationDestination(item: $folder) { FilesView(route: $0) }
             // Each time it shows: on coming back to its tab, as when it first does.
             .task { await load(fresh: false) }
             .onChange(of: phase) { _, now in
@@ -85,7 +92,7 @@ struct FileView: View {
         case .page(let page):
             if let assets { PageFile(rel: route.rel, first: page, assets: assets).id(version) }
         case .text(let text):
-            CodeText(text: text, language: codeLanguage(name)).id(version)
+            CodeText(text: text, language: codeLanguage(name), line: route.line).id(version)
         case .image(let image):
             VStack(spacing: 8) {
                 ZoomImage(image: image).id(version)
@@ -98,7 +105,13 @@ struct FileView: View {
             ContentUnavailableView("No preview", systemImage: "doc",
                                    description: Text(Int64(read?.size ?? 0), format: .byteCount(style: .file)))
         case nil:
-            if let error {
+            if let error, error.code == "not_a_file", let projectId = route.projectId {
+                ContentUnavailableView {
+                    Label("That is a directory", systemImage: "folder")
+                } actions: {
+                    Button("Show it in Files") { folder = FilesRoute(projectId: projectId, at: route.path) }
+                }
+            } else if let error {
                 ContentUnavailableView("The file can't be read", systemImage: "doc.questionmark",
                                        description: Text(verbatim: error.msg))
             } else {

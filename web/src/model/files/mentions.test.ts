@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mentions } from './mentions'
+import cases from './mention-cases.json' with { type: 'json' }
+import { linked, type Mention, mentions } from './mentions'
 import type { FilesRoot } from './worktrees'
 
 const project: FilesRoot = {
@@ -16,37 +17,25 @@ const worktree = (path: string, branch: string): FilesRoot => ({
   branch,
   own: false,
 })
-const found = (text: string, cwd = project.path, roots = [project]) =>
-  mentions(text, roots, cwd).flatMap(p => (typeof p === 'string' ? [] : [p.rel + (p.dir ? '/' : '')]))
+
+/** A mention as the cases write it: [rel], [rel/] for a directory, [rel:from-to] with its lines. */
+const written = (m: Mention) => `[${m.rel}${m.dir ? '/' : ''}${m.line ? `:${m.line.from}-${m.line.to}` : ''}]`
 
 describe('mentions', () => {
-  it('finds paths with a directory and an extension, as written around them', () => {
-    expect(found('Changed `web/src/model/projects.ts`, see docs/setup.md.')).toEqual([
-      'web/src/model/projects.ts',
-      'docs/setup.md',
-    ])
-    expect(found('改好了：web/src/a.ts 里的')).toEqual(['web/src/a.ts'])
+  it.each(cases.words)('finds in $text: $found', ({ text, cwd, found }) => {
+    const pieces = mentions(text, [project], cwd ?? project.path)
+    expect(pieces.map(p => (typeof p === 'string' ? p : written(p))).join('')).toBe(found)
   })
 
-  it('keeps the text whole and leaves the line out of the path', () => {
-    const pieces = mentions('at src/a.ts:12:3.', [project], project.path)
-    expect(pieces).toEqual([
+  it('keeps the text whole, and the line apart from the path', () => {
+    expect(mentions('at src/a.ts:12:3.', [project], project.path)).toEqual([
       'at ',
-      { text: 'src/a.ts:12:3', root: 'app-1', rel: 'src/a.ts', dir: false },
+      { text: 'src/a.ts:12:3', root: 'app-1', rel: 'src/a.ts', dir: false, line: { from: 12, to: 12 } },
       '.',
     ])
-  })
-
-  it('reads relative paths from the agent directory, and none above the root or from outside it', () => {
-    const cwd = `${project.path}/web`
-    expect(found('./src/a.ts and ../README.md', cwd)).toEqual(['web/src/a.ts', 'README.md'])
-    expect(found('../../other/x.ts', cwd)).toEqual([])
-    expect(found('src/a.ts', '/Users/me/work/other')).toEqual([])
-  })
-
-  it('takes absolute paths inside the project only', () => {
-    expect(found('/Users/me/work/app/src/a.ts and ~/work/app/b.md')).toEqual(['src/a.ts', 'b.md'])
-    expect(found('/Users/me/work/other/a.ts and /etc/hosts')).toEqual([])
+    expect(mentions('src/a.ts', [project], project.path)).toEqual([
+      { text: 'src/a.ts', root: 'app-1', rel: 'src/a.ts', dir: false },
+    ])
   })
 
   it('leads into the other worktrees too, the deepest where they nest', () => {
@@ -63,17 +52,11 @@ describe('mentions', () => {
       'app-1:c.ts',
     ])
   })
+})
 
-  it('takes a bare name only with a plain file extension', () => {
-    expect(found('Ran calc.py and edited package.json')).toEqual(['calc.py', 'package.json'])
-    expect(found('isbell.fmap.dev runs 0.2.0 on Node.js, e.g. now')).toEqual([])
-  })
-
-  it('leaves out addresses and words joined by a slash', () => {
-    expect(found('see https://isbell.fmap.dev/a.html; read/write and/or')).toEqual([])
-  })
-
-  it('marks a path ending in a slash as a directory', () => {
-    expect(found('look in web/src/')).toEqual(['web/src/'])
+describe('linked', () => {
+  it.each(cases.links)('leads $href to $to', ({ href, cwd, to }) => {
+    const at = linked(href, [project], cwd ?? project.path)
+    expect(at ? written(at) : null).toBe(to)
   })
 })

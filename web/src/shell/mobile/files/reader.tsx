@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useLocation } from 'react-router'
 import { DropdownMenu, type MenuItem } from '../../../components/menu'
 import type { CodeRendererHandle } from '../../../components/renderers/code'
 import { HtmlRenderer } from '../../../components/renderers/html'
@@ -22,9 +23,10 @@ import { useFile } from '../../../core/remote-files'
 import { useSpace } from '../../../core/space'
 import { SourceView } from '../../../features/files/code-file'
 import { Reading, ScrollScope, useTabScroll } from '../../../features/files/file-page'
-import { useMarkdownParts } from '../../../features/files/markdown-parts'
+import { useDiagramLabels, useMarkdownParts } from '../../../features/files/markdown-parts'
 import { assetReader } from '../../../model/files/assets'
 import { decodeText, type FileKind, formatSize, imageType, kindOf } from '../../../model/files/content'
+import { type Lines, linesFrom } from '../../../model/files/lines'
 import { dirOf, join, nameOf } from '../../../model/files/paths'
 import { PREVIEW_MAX, read } from '../../../model/files/remote'
 import type { FilesRoot } from '../../../model/files/worktrees'
@@ -32,6 +34,7 @@ import type { Project } from '../../../model/projects'
 import { projectFilesHref } from '../../../utils/hrefs'
 import { useObjectUrl } from '../../../utils/object-url'
 import { BackButton, BarTitle, PhoneBar, TAP } from '../bar'
+import { PhoneShare } from './share-sheet'
 
 const MarkdownRenderer = lazy(() =>
   import('../../../components/renderers/markdown').then(m => ({ default: m.MarkdownRenderer })),
@@ -72,6 +75,7 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
   )
   const hrefOf = useCallback((to: string) => projectFilesHref(key, to), [key])
   const kind = kindOf(rel)
+  const lines = linesFrom(new URLSearchParams(useLocation().search).get('line'))
   const name = nameOf(rel)
   const where = [dirOf(rel).replace(/\/$/, ''), root.own ? project.name : root.branch]
     .filter(Boolean)
@@ -105,6 +109,7 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
       <PhoneBar>
         <BackButton />
         <BarTitle title={name} where={where} />
+        <PhoneShare mid={mid} root={root} rel={rel} name={name} />
         <DropdownMenu
           trigger={
             <button type="button" aria-label={t('mobile.more')} className={TAP}>
@@ -115,8 +120,9 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
         />
       </PhoneBar>
       <main className="min-w-0 flex-1">
-        {/* The views ask for a scroll to keep; here the page scrolls, so they have none. */}
-        <ScrollScope value="phone-file">
+        {/* The views ask for a scroll to keep; here the page scrolls, so they have none. Each file
+            has its own, so that the lines one is opened at are gone to. */}
+        <ScrollScope value={`phone-file:${key}/${rel}`}>
           {error ? (
             <p className="m-6 text-danger">{errorText(t, error)}</p>
           ) : !data ? (
@@ -124,7 +130,15 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
           ) : type && data.bytes ? (
             <Picture name={name} bytes={data.bytes} type={type} size={data.size} />
           ) : text !== null ? (
-            <View name={name} text={text} rel={rel} hrefOf={hrefOf} asset={asset} wrap={wrapOnPhone} />
+            <View
+              name={name}
+              text={text}
+              rel={rel}
+              hrefOf={hrefOf}
+              asset={asset}
+              wrap={wrapOnPhone}
+              lines={lines}
+            />
           ) : (
             <div className={`${BELOW_BAR} flex flex-col items-center justify-center gap-1 px-6 text-center`}>
               <b className="max-w-full truncate text-[15px] font-medium">{name}</b>
@@ -145,6 +159,7 @@ type ViewProps = {
   hrefOf: (rel: string) => string
   asset: (rel: string) => Promise<Blob>
   wrap: boolean
+  lines: Lines | undefined
 }
 
 function Markdown({ text, rel, hrefOf, asset }: ViewProps) {
@@ -166,20 +181,17 @@ function Markdown({ text, rel, hrefOf, asset }: ViewProps) {
   )
 }
 
-function Source({ name, text, wrap }: ViewProps) {
+function Source({ name, text, wrap, lines }: ViewProps) {
   const source = useRef<CodeRendererHandle>(null)
-  return <SourceView ref={source} text={text} name={name} wrap={wrap} />
+  return <SourceView ref={source} text={text} name={name} wrap={wrap} lines={lines} />
 }
 
 function Diagram({ text }: ViewProps) {
-  const t = useI18n()
+  const labels = useDiagramLabels()
   return (
     <div className={`${BELOW_BAR} flex flex-col`}>
       <Suspense fallback={<Reading />}>
-        <MermaidRenderer
-          source={text}
-          labels={{ drawing: t('files.drawing'), failed: t('files.diagramFailed') }}
-        />
+        <MermaidRenderer source={text} labels={labels} />
       </Suspense>
     </div>
   )

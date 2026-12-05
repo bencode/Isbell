@@ -106,6 +106,9 @@ pub enum DataKind {
     Ping,
     /// A piece of a byte stream (a file), in either direction.
     Chunk,
+    /// A click or a turn of the wheel in a terminal, as JSON: where, in cells, and not how a program
+    /// would read it, which herdr knows and the caller does not.
+    Pointer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

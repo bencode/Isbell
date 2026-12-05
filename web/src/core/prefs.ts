@@ -18,9 +18,14 @@ export type Prefs = {
   lang: 'system' | 'en' | 'zh'
 }
 
+/** A view the right column can show, opened from the bar at its edge. */
+export type RightView = 'agents' | 'tasks' | 'messages'
+
 export type Layout = {
   /** The projects column shrunk to a rail of tiles. */
   rail: boolean
+  /** The views open in the right column, in their order; none, and the column is folded away. */
+  rightViews: RightView[]
   /** The folders open in each files tree (relative to its root), by root key: a project's own key
    * for its directory, or another worktree's. */
   files: Record<string, string[]>
@@ -31,18 +36,26 @@ export type Layout = {
   wrap: boolean
   /** The same on a phone, where they wrap unless told otherwise. */
   wrapOnPhone: boolean
-  /** The project whose sessions a phone last listed. */
-  sessionsProject: string | null
+  /** The root whose files the phone's Files tab last showed, by its key. */
+  filesTab: string | null
   /** Which sessions the right column shows. */
   activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
-  /** Whether those standing by are unfolded there. */
+  /** Whether those standing by are unfolded on the phone's home. */
   idleOpen: boolean
-  /** Whether those that finished before the latest are unfolded there. */
-  finishedOpen: boolean
+  /** What the right column's Agents has folded: machines by id (`machine:<mid>`), teams by their
+   * machine and their lead's role (`team:<mid>:<role in lower case>`), which outlives its sessions. */
+  agentFolds: string[]
+  /** What the right column's Tasks has turned from how it stands at first: machines (`machine:<mid>`)
+   * and goals (`goal:<mid>:<id>`) folded, a machine's ended goals (`ended:<mid>`) shown. */
+  taskToggles: string[]
+  /** Which the right column's Tasks shows: what is being done now, or the goals. */
+  tasksTab: 'now' | 'goals'
   /** Whether a project's list shows all its open sessions standing by, not only the latest. */
   earlierOpen: boolean
   /** Whether a project's list shows the sessions hidden from it. */
   hiddenShown: boolean
+  /** Whether the right column's Agents shows the user's agent shares over its list. */
+  agentSharesOpen: boolean
 }
 
 /** How documents read in the files view. */
@@ -69,6 +82,8 @@ export type Local = {
   lastAgent: string | null
   /** What each machine last listed as its projects, by machine id, for while it is offline. */
   projectPaths: Record<string, string[]>
+  /** The keys of the agent shares joined here, whose agents the right column's Agents shows. */
+  sharesJoined: string[]
 }
 
 const DEFAULTS: Local = {
@@ -78,16 +93,20 @@ const DEFAULTS: Local = {
   terminalViews: {},
   layout: {
     rail: false,
+    rightViews: ['agents'],
     files: {},
     filesAt: {},
     wrap: false,
     wrapOnPhone: true,
-    sessionsProject: null,
+    filesTab: null,
     activeFilter: 'all',
     idleOpen: false,
-    finishedOpen: false,
+    agentFolds: [],
+    taskToggles: [],
+    tasksTab: 'now',
     earlierOpen: false,
     hiddenShown: false,
+    agentSharesOpen: false,
   },
   reader: { ...DEFAULT_APPEARANCE, outline: true },
   projectTabs: {},
@@ -95,6 +114,7 @@ const DEFAULTS: Local = {
   lastProject: null,
   lastAgent: null,
   projectPaths: {},
+  sharesJoined: [],
 }
 
 const FIELDS = Object.keys(DEFAULTS) as (keyof Local)[]
@@ -160,10 +180,52 @@ export const toggleEarlier = () =>
 export const toggleHiddenShown = () =>
   updateLocal(l => ({ layout: { ...l.layout, hiddenShown: !l.layout.hiddenShown } }))
 
-export const toggleFinished = () =>
-  updateLocal(l => ({ layout: { ...l.layout, finishedOpen: !l.layout.finishedOpen } }))
+export const joinShare = (key: string) =>
+  updateLocal(l => ({
+    sharesJoined: l.sharesJoined.includes(key) ? l.sharesJoined : [...l.sharesJoined, key],
+  }))
+
+export const leaveShare = (key: string) =>
+  updateLocal(l => ({ sharesJoined: l.sharesJoined.filter(k => k !== key) }))
+
+export const setAgentSharesOpen = (agentSharesOpen: boolean) =>
+  updateLocal(l => ({ layout: { ...l.layout, agentSharesOpen } }))
+
+export const toggleAgentFold = (key: string) =>
+  updateLocal(l => {
+    const folds = l.layout.agentFolds
+    return {
+      layout: {
+        ...l.layout,
+        agentFolds: folds.includes(key) ? folds.filter(k => k !== key) : [...folds, key],
+      },
+    }
+  })
+
+export const toggleTaskKey = (key: string) =>
+  updateLocal(l => {
+    const keys = l.layout.taskToggles
+    return {
+      layout: {
+        ...l.layout,
+        taskToggles: keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key],
+      },
+    }
+  })
+
+export const setTasksTab = (tasksTab: Layout['tasksTab']) =>
+  updateLocal(l => ({ layout: { ...l.layout, tasksTab } }))
 
 export const toggleRail = () => updateLocal(l => ({ layout: { ...l.layout, rail: !l.layout.rail } }))
+
+export const RIGHT_VIEWS: RightView[] = ['agents', 'tasks', 'messages']
+
+/** `open` with `view` opened or closed; open ones keep their order. */
+export const toggledViews = (open: RightView[], view: RightView) =>
+  RIGHT_VIEWS.filter(v => (v === view ? !open.includes(v) : open.includes(v)))
+
+export const setRightViews = (rightViews: RightView[]) =>
+  updateLocal(l => ({ layout: { ...l.layout, rightViews } }))
 
 const withOpenDirs = (project: string, change: (dirs: string[]) => string[]) =>
   updateLocal(l => ({
@@ -206,8 +268,7 @@ export const toggleWrap = () => updateLocal(l => ({ layout: { ...l.layout, wrap:
 export const toggleWrapOnPhone = () =>
   updateLocal(l => ({ layout: { ...l.layout, wrapOnPhone: !l.layout.wrapOnPhone } }))
 
-export const setSessionsProject = (sessionsProject: string) =>
-  updateLocal(l => ({ layout: { ...l.layout, sessionsProject } }))
+export const setFilesTab = (filesTab: string) => updateLocal(l => ({ layout: { ...l.layout, filesTab } }))
 
 export const setReader = (change: Partial<Reader>) =>
   updateLocal(l => ({ reader: { ...l.reader, ...change } }))

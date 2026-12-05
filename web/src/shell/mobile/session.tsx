@@ -1,8 +1,18 @@
 // A session's page on a phone: the bar that names it and switches between its chat, which scrolls
-// with the page, and its terminal, which is laid over it and attached only while shown.
+// with the page, and its terminal, which is laid over it and attached only while shown. Opened from a
+// message, the chat has it pinned under the bar.
 
 import { Ellipsis } from 'lucide-react'
-import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import {
+  Activity,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { Modal } from '../../components/dialog'
 import { DropdownMenu } from '../../components/menu'
@@ -24,6 +34,7 @@ import { projectFilesHref } from '../../utils/hrefs'
 import { Loading } from '../loading'
 import { BackButton, PhoneBar, TAP } from './bar'
 import { PhoneChat } from './chat'
+import { PIN, Pinned } from './inbox/pinned'
 
 // With xterm, which a chat alone does not need.
 const PhoneTerminal = lazy(() => import('./terminal').then(m => ({ default: m.PhoneTerminal })))
@@ -60,7 +71,6 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   const { search } = useLocation()
   const { project, pane } = found
   const agent = 'session' in pane ? pane.session : undefined
-  const ran = usePaneSession(mid, paneId, agent?.kind, agent?.status)
   const placed = agent && { session: agent, project }
   // A pane just started is listed as a shell until its agent is made out.
   const shown: View = agent && !showsTerminal(search) ? 'chat' : 'terminal'
@@ -86,9 +96,15 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   const [info, setInfo] = useState(false)
   const [ending, setEnding] = useState(false)
   const [via, setVia] = useState<Via>()
+  const pinAt = new URLSearchParams(search).get(PIN)
+  const unpin = () => {
+    const params = new URLSearchParams(search)
+    params.delete(PIN)
+    navigate({ search: params.toString() }, { replace: true })
+  }
 
-  const bar = (
-    <PhoneBar>
+  const barWith = (under?: ReactNode) => (
+    <PhoneBar under={under}>
       <BackButton />
       <div className="min-w-0 flex-1">
         <b className="block truncate text-[14.5px] leading-tight font-semibold">
@@ -130,23 +146,17 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   )
 
   return (
-    <ShowTerminal value={showTerminal}>
-      {shown === 'terminal' ? (
-        <Suspense fallback={<Loading />}>
-          <PathRoot value={{ project, cwd }}>
-            <PhoneTerminal bar={bar} mid={mid} paneId={paneId} onVia={setVia} />
-          </PathRoot>
-        </Suspense>
-      ) : null}
-      {/* Kept behind the terminal: a reply half written, what was just sent, and its place. */}
-      {agent ? (
-        <Activity mode={shown === 'chat' ? 'visible' : 'hidden'}>
-          <div className="flex min-h-dvh flex-col">
-            {bar}
-            <PhoneChat project={project} session={agent} ran={ran} />
-          </div>
-        </Activity>
-      ) : null}
+    <>
+      <PhonePanes
+        mid={mid}
+        paneId={paneId}
+        found={found}
+        shown={shown}
+        showTerminal={showTerminal}
+        chatBar={barWith(pinAt ? <Pinned key={pinAt} mid={mid} id={Number(pinAt)} onClose={unpin} /> : null)}
+        terminalBar={barWith()}
+        onVia={setVia}
+      />
       <Modal open={info} onOpenChange={setInfo} title={t('session.info')} closeLabel={t('close')}>
         {info ? (
           <PaneFacts mid={mid} project={project} pane={pane} via={shown === 'terminal' ? via : 'calls'} />
@@ -163,6 +173,55 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
         agent={!!agent}
         onEnded={() => navigate('/', { replace: true })}
       />
+    </>
+  )
+}
+
+type PanesProps = {
+  mid: string
+  paneId: string
+  found: Found
+  shown: View
+  showTerminal: () => void
+  chatBar: ReactNode
+  terminalBar: ReactNode
+  onVia: (via: Via | undefined) => void
+}
+
+/** A session's chat and its terminal on a phone, wherever it is looked at: the terminal laid over the
+ * page while shown, the chat kept behind it. The place gives the bars over them. */
+export function PhonePanes({
+  mid,
+  paneId,
+  found,
+  shown,
+  showTerminal,
+  chatBar,
+  terminalBar,
+  onVia,
+}: PanesProps) {
+  const { project, pane } = found
+  const agent = 'session' in pane ? pane.session : undefined
+  const ran = usePaneSession(mid, paneId, agent?.kind, agent?.status)
+  const cwd = ('session' in pane ? pane.session.cwd : pane.shell.cwd) ?? project.path
+  return (
+    <ShowTerminal value={showTerminal}>
+      {shown === 'terminal' ? (
+        <Suspense fallback={<Loading />}>
+          <PathRoot value={{ project, cwd }}>
+            <PhoneTerminal bar={terminalBar} mid={mid} paneId={paneId} onVia={onVia} />
+          </PathRoot>
+        </Suspense>
+      ) : null}
+      {/* Kept behind the terminal: a reply half written, what was just sent, and its place. */}
+      {agent ? (
+        <Activity mode={shown === 'chat' ? 'visible' : 'hidden'}>
+          <div className="flex min-h-dvh flex-col">
+            {chatBar}
+            <PhoneChat project={project} session={agent} ran={ran} />
+          </div>
+        </Activity>
+      ) : null}
     </ShowTerminal>
   )
 }
