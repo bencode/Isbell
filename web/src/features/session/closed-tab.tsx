@@ -24,11 +24,12 @@ const dateTime = (t: T, ms: number) =>
     minute: '2-digit',
   })
 
+/** A fact's label and value; the value breaks anywhere, as the list is a grid. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <dt className="text-faint">{label}</dt>
-      <dd className="m-0 min-w-0 break-words">{children}</dd>
+      <dd className="m-0 min-w-0 wrap-anywhere">{children}</dd>
     </>
   )
 }
@@ -91,7 +92,7 @@ export function ClosedTabPane({
           <div className="mx-auto flex w-full max-w-[760px] flex-col px-[22px] pt-[18px] pb-7">
             <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
               {actions}
-              <span className="text-[12.5px] text-faint">
+              <span className="min-w-0 text-[12.5px] wrap-anywhere text-faint">
                 <span className="font-mono">{where}</span> · {when}
               </span>
             </div>

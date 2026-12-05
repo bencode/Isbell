@@ -54,6 +54,8 @@ function Chevron({ open }: { open: boolean }) {
   return <ChevronRight size={13} className={`flex-none transition-transform ${open ? 'rotate-90' : ''}`} />
 }
 
+/** What the agent thought, folded until opened. Its words break anywhere: a path it names can be
+ * longer than the chat is wide, and would widen the page. */
 function Thinking({ text, ms }: { text: string; ms: number | undefined }) {
   const t = useI18n()
   const [open, setOpen] = useState(false)
@@ -64,7 +66,7 @@ function Thinking({ text, ms }: { text: string; ms: number | undefined }) {
         {ms === undefined ? t('chat.thought') : t('chat.thoughtFor', { time: duration(ms) })}
       </button>
       {open ? (
-        <p className="m-0 border-l-2 border-line py-0.5 pl-3 text-[13px] leading-[1.65] whitespace-pre-wrap text-muted italic">
+        <p className="m-0 border-l-2 border-line py-0.5 pl-3 text-[13px] leading-[1.65] wrap-anywhere whitespace-pre-wrap text-muted italic">
           {text}
         </p>
       ) : null}
@@ -75,7 +77,7 @@ function Thinking({ text, ms }: { text: string; ms: number | undefined }) {
 function Note({ note, text }: { note: 'interrupted' | 'failed' | 'compacted'; text: string | undefined }) {
   const t = useI18n()
   return (
-    <p className={`m-0 text-[12.5px] ${note === 'failed' ? 'text-danger' : 'text-faint'}`}>
+    <p className={`m-0 text-[12.5px] wrap-anywhere ${note === 'failed' ? 'text-danger' : 'text-faint'}`}>
       {t(`chat.${note}`)}
       {text ? ` · ${text}` : ''}
     </p>
