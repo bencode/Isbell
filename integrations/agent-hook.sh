@@ -1,28 +1,32 @@
 #!/bin/sh
-# Isbell's hook for Claude Code, Codex and pi: records each session in ~/.isbell/sessions, wherever
-# it runs, so Isbell can list it and resume it once its pane is gone; and tells herdr, for the pane
-# the agent runs in, what the turn was asked, the tool it runs, the tool it asks leave to run, and
-# its permission mode, so Isbell's board can show them.
+# Isbell's hook for Claude Code, Codex, pi and agy: records each session in ~/.isbell/sessions,
+# wherever it runs, so Isbell can list it and resume it once its pane is gone; and tells herdr, for
+# the pane the agent runs in, what the turn was asked, the tool it runs, the tool it asks leave to
+# run, and its permission mode, so Isbell's board can show them.
 #
-#   sh agent-hook.sh install   claude|codex|pi [--config-dir DIR]   register it with the agent
-#   sh agent-hook.sh uninstall claude|codex|pi [--config-dir DIR]   remove it
-#   sh agent-hook.sh status    claude|codex|pi [--config-dir DIR]   say whether it is registered and current
+#   sh agent-hook.sh install   claude|codex|pi|agy [--config-dir DIR]   register it with the agent
+#   sh agent-hook.sh uninstall claude|codex|pi|agy [--config-dir DIR]   remove it
+#   sh agent-hook.sh status    claude|codex|pi|agy [--config-dir DIR]   say whether it is registered and current
 #
 # Claude Code: DIR/settings.json, DIR being CLAUDE_CONFIG_DIR, else ~/.claude.
 # Codex: DIR/hooks.json, DIR being CODEX_HOME, else ~/.codex.
 # pi: DIR/extensions/isbell-agent-hook.ts, DIR being PI_CODING_AGENT_DIR, else ~/.pi/agent.
-# The agent runs it as `sh <path> report claude|codex|pi`; pi's extension tells it pi's events as
-# Claude Code tells its hooks.
+# agy: DIR/hooks.json, DIR being AGY_CONFIG_DIR, else ~/.gemini/config.
+# The agent runs it as `sh <path> report claude|codex|pi|agy`; pi's extension tells it pi's events
+# as Claude Code tells its hooks, and agy's camelCase payloads are normalized here.
 #
 # Every agent runs the one installed copy, which a newer isbell's gateway replaces with its own when
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=6
+ISBELL_HOOK_VERSION=7
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
 EVENTS="SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop"
+# agy's PreToolUse requires a permission decision (no passthrough), so only non-gating events are
+# registered; live tool calls are read from the transcript.
+AGY_EVENTS="SessionStart PreInvocation Stop"
 
 REPORT=$(cat <<'PY'
 import fcntl, hashlib, json, os, re, socket, subprocess, sys, time
@@ -230,54 +234,152 @@ def tokens(e):
         return {**CLEAR_TOOL, **CLEAR_WAIT}
     return None
 
+USER_REQ = re.compile(r"^\s*<USER_REQUEST>\r?\n?([\s\S]*)\r?\n?</USER_REQUEST>")
+AGY_EVENT_MAP = {
+    "SessionStart": "SessionStart",
+    "PreInvocation": "UserPromptSubmit",
+    "Stop": "Stop",
+}
+
+def unwrap_user_request(s):
+    if not isinstance(s, str):
+        return ""
+    m = USER_REQ.search(s)
+    if m:
+        return m.group(1)
+    return re.sub(r"^\s*<USER_REQUEST>\r?\n?", "", s)
+
+def prefer_full_transcript(path):
+    """agy writes a truncated transcript.jsonl beside an untruncated transcript_full.jsonl."""
+    if not isinstance(path, str) or not path.startswith("/"):
+        return None
+    if os.path.basename(path) == "transcript.jsonl":
+        full = os.path.join(os.path.dirname(path), "transcript_full.jsonl")
+        if os.path.exists(full):
+            return full
+    return path
+
+def normalize_agy(e):
+    if not isinstance(e, dict):
+        return {}
+    event = AGY_EVENT_MAP.get(e.get("hookEventName"))
+    cwd = e.get("cwd")
+    if not (isinstance(cwd, str) and cwd.startswith("/")):
+        ws = e.get("workspacePaths")
+        cwd = ws[0] if isinstance(ws, list) and ws and isinstance(ws[0], str) else None
+    out = {
+        "hook_event_name": event,
+        "session_id": e.get("conversationId"),
+        "cwd": cwd,
+        "transcript_path": prefer_full_transcript(e.get("transcriptPath")),
+    }
+    if event == "UserPromptSubmit":
+        out["prompt"] = unwrap_user_request(e.get("lastUserInput") or "")
+    return out
+
 def in_herdr():
     env = os.environ.get
     return env("HERDR_ENV") == "1" and bool(env("HERDR_PANE_ID")) and bool(env("HERDR_SOCKET_PATH"))
 
 try:
-    e = json.load(sys.stdin)
+    try:
+        e = json.load(sys.stdin)
+    except ValueError as err:
+        print("isbell hook: %s" % err, file=sys.stderr)
+        sys.exit(0)
+
+    if AGENT == "agy":
+        e = normalize_agy(e)
+
+    try:
+        record(e)
+    except Exception as err:
+        # Never in the agent's way: the session is missing from Isbell's list, and its hook output says why.
+        print("isbell hook: cannot record the session: %s" % err, file=sys.stderr)
+
+    try:
+        # A subagent's events would stand in for what the session itself is doing.
+        skip = not in_herdr() or e.get("agent_id") or (AGENT == "codex" and in_codex_daemon())
+        found = None if skip else tokens(e)
+        if found is not None:
+            # Which agent reported, so what one leaves in a pane says nothing of the next there.
+            found["isbell_agent"] = AGENT
+            # Which session runs in the pane, so Isbell's list can lead to it rather than start it again.
+            found["isbell_session"] = e.get("session_id")
+            mode = e.get("permission_mode")
+            if mode:
+                found["isbell_mode"] = mode
+            request = {
+                "id": "isbell:%s:%d" % (AGENT, time.time_ns()),
+                "method": "pane.report_metadata",
+                "params": {
+                    "pane_id": os.environ["HERDR_PANE_ID"],
+                    "source": "isbell:" + AGENT,
+                    "seq": time.time_ns(),
+                    "tokens": {k: (v or None) for k, v in found.items()},
+                },
+            }
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(0.5)
+                client.connect(os.environ["HERDR_SOCKET_PATH"])
+                client.sendall((json.dumps(request) + "\n").encode())
+                answer = json.loads(client.recv(65536) or b"{}")
+            if "error" in answer:
+                print("isbell hook: herdr refused the report: %s" % answer["error"], file=sys.stderr)
+    except Exception as err:
+        # Never in the agent's way: the board shows less, and the agent's hook output says why.
+        print("isbell hook: %s" % err, file=sys.stderr)
+finally:
+    if AGENT == "agy":
+        print("{}")
+PY
+)
+
+AGY_HOOKS=$(cat <<'PY'
+import json, os, sys
+
+action, path, installed, events = sys.argv[1:4] + [sys.argv[4].split()]
+ours = lambda h: isinstance(h, dict) and "/.isbell/hooks/agent-hook.sh" in h.get("command", "")
+
+try:
+    with open(path) as f:
+        cfg = json.load(f)
+except FileNotFoundError:
+    cfg = {}
 except ValueError as err:
-    print("isbell hook: %s" % err, file=sys.stderr)
-    sys.exit(0)
+    sys.exit("cannot read %s: %s" % (path, err))
+
+if not isinstance(cfg, dict):
+    sys.exit("cannot read %s: expected a JSON object" % path)
+
+if action == "status":
+    spec = cfg.get("isbell")
+    spec = spec if isinstance(spec, dict) else {}
+    have = [e for e in events if any(ours(h) for h in (spec.get(e) or []))]
+    print("registered for %d of %d events in %s" % (len(have), len(events), path))
+    sys.exit(0 if len(have) == len(events) else 1)
+
+if action == "install":
+    command = "sh '%s' report agy" % installed
+    cfg["isbell"] = {
+        event: [{"type": "command", "command": command, "timeout": 5}]
+        for event in events
+    }
+else:
+    cfg.pop("isbell", None)
 
 try:
-    record(e)
-except Exception as err:
-    # Never in the agent's way: the session is missing from Isbell's list, and its hook output says why.
-    print("isbell hook: cannot record the session: %s" % err, file=sys.stderr)
-
-try:
-    # A subagent's events would stand in for what the session itself is doing.
-    skip = not in_herdr() or e.get("agent_id") or (AGENT == "codex" and in_codex_daemon())
-    found = None if skip else tokens(e)
-    if found is not None:
-        # Which agent reported, so what one leaves in a pane says nothing of the next there.
-        found["isbell_agent"] = AGENT
-        # Which session runs in the pane, so Isbell's list can lead to it rather than start it again.
-        found["isbell_session"] = e.get("session_id")
-        mode = e.get("permission_mode")
-        if mode:
-            found["isbell_mode"] = mode
-        request = {
-            "id": "isbell:%s:%d" % (AGENT, time.time_ns()),
-            "method": "pane.report_metadata",
-            "params": {
-                "pane_id": os.environ["HERDR_PANE_ID"],
-                "source": "isbell:" + AGENT,
-                "seq": time.time_ns(),
-                "tokens": {k: (v or None) for k, v in found.items()},
-            },
-        }
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(0.5)
-            client.connect(os.environ["HERDR_SOCKET_PATH"])
-            client.sendall((json.dumps(request) + "\n").encode())
-            answer = json.loads(client.recv(65536) or b"{}")
-        if "error" in answer:
-            print("isbell hook: herdr refused the report: %s" % answer["error"], file=sys.stderr)
-except Exception as err:
-    # Never in the agent's way: the board shows less, and the agent's hook output says why.
-    print("isbell hook: %s" % err, file=sys.stderr)
+    mode = os.stat(path).st_mode & 0o777
+except FileNotFoundError:
+    mode = 0o600
+os.makedirs(os.path.dirname(path), exist_ok=True)
+tmp = path + ".isbell-tmp"
+with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    json.dump(cfg, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+os.chmod(tmp, mode)
+os.replace(tmp, path)
+print("%s %s" % ("registered in" if action == "install" else "removed from", path))
 PY
 )
 
@@ -409,7 +511,8 @@ config_file() {
     claude) file=settings.json default="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" ;;
     codex) file=hooks.json default="${CODEX_HOME:-$HOME/.codex}" ;;
     pi) file=extensions/isbell-agent-hook.ts default="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" ;;
-    *) fail "name the agent: claude, codex or pi" ;;
+    agy) file=hooks.json default="${AGY_CONFIG_DIR:-$HOME/.gemini/config}" ;;
+    *) fail "name the agent: claude, codex, pi or agy" ;;
   esac
   case "${2:-}" in
     --config-dir) [ -n "${3:-}" ] || fail "--config-dir needs a directory"; echo "$3/$file" ;;
@@ -423,7 +526,10 @@ action="${1:-}"
 agent="${1:-}"
 case "$action" in
   report)
-    command -v python3 >/dev/null 2>&1 || exit 0
+    if ! command -v python3 >/dev/null 2>&1; then
+      [ "$agent" = agy ] && echo '{}'
+      exit 0
+    fi
     python3 -c "$REPORT" "$agent"
     exit 0
     ;;
@@ -439,6 +545,8 @@ case "$action" in
       mkdir -p "$(dirname "$path")" || fail "cannot create $(dirname "$path")"
       pi_extension >"$path.tmp" && mv "$path.tmp" "$path" || fail "cannot write $path"
       echo "registered in $path"
+    elif [ "$agent" = agy ]; then
+      python3 -c "$AGY_HOOKS" install "$path" "$INSTALLED" "$AGY_EVENTS" || exit 1
     else
       python3 -c "$SETTINGS" install "$path" "$INSTALLED" "$agent" "$EVENTS" || exit 1
     fi
@@ -446,6 +554,9 @@ case "$action" in
     if [ "$agent" = pi ]; then
       echo "pi sessions started from now on report; running ones do once restarted. For its status on"
       echo "the board, herdr's own integration: herdr integration install pi."
+    elif [ "$agent" = agy ]; then
+      echo "agy sessions started from now on report; running ones do once restarted. For its status on"
+      echo "the board, herdr's own integration: herdr integration install antigravity-cli."
     elif [ "$agent" = codex ]; then
       echo "Codex asks to trust the new hooks when it next starts: choose Trust all. They report from"
       echo "Codex started with --no-daemon, as Isbell starts it; its shared daemon runs them outside the pane."
@@ -460,6 +571,8 @@ case "$action" in
     if [ "$agent" = pi ]; then
       rm -f "$path" || fail "cannot remove $path"
       echo "removed from $(dirname "$path")"
+    elif [ "$agent" = agy ]; then
+      python3 -c "$AGY_HOOKS" uninstall "$path" "$INSTALLED" "$AGY_EVENTS" || exit 1
     else
       python3 -c "$SETTINGS" uninstall "$path" "$INSTALLED" "$agent" "$EVENTS" || exit 1
     fi
@@ -476,12 +589,14 @@ case "$action" in
     fi
     if [ "$agent" = pi ]; then
       [ -f "$path" ] && echo "registered in $path" || { echo "not registered in $path"; exit 1; }
+    elif [ "$agent" = agy ]; then
+      python3 -c "$AGY_HOOKS" status "$path" "$INSTALLED" "$AGY_EVENTS"
     else
       python3 -c "$SETTINGS" status "$path" "$INSTALLED" "$agent" "$EVENTS"
     fi
     ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
     [ -n "$action" ] && exit 1
     ;;
 esac

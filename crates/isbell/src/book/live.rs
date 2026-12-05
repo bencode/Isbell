@@ -109,4 +109,22 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn agy_pane_counts_from_hook_or_herdr_session() {
+        let list = json!({"agents": [
+            {"pane_id": "w1:p1", "agent": "agy", "tokens": {"isbell_agent": "agy", "isbell_session": "a1"}},
+            {"pane_id": "w1:p2", "agent": "agy", "tokens": null,
+             "agent_session": {"agent": "agy", "kind": "id", "source": "herdr:agy", "value": "a2"}},
+        ]});
+        let live: Vec<_> =
+            of_list(&list).into_iter().map(|l| (l.agent, l.session, l.pane)).collect();
+        assert_eq!(
+            live,
+            [
+                (Agent::Agy, "a1".to_owned(), "w1:p1".to_owned()),
+                (Agent::Agy, "a2".to_owned(), "w1:p2".to_owned()),
+            ]
+        );
+    }
 }

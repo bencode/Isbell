@@ -1,6 +1,7 @@
 // A record's entries told into turns: each question starts one, and a tool's result goes to the
 // call it answers.
 
+import { agyEntries } from './agy'
 import { claudeEntries } from './claude'
 import { codexEntries } from './codex'
 import { piEntries } from './pi'
@@ -10,6 +11,7 @@ const READERS: Readonly<Record<string, (lines: unknown[]) => Entry[]>> = {
   claude: claudeEntries,
   codex: codexEntries,
   pi: piEntries,
+  agy: agyEntries,
 }
 
 /** Whether the chat can be read from this kind of agent's record. */
