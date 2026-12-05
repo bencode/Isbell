@@ -4,7 +4,7 @@
 
 import { Check, Copy } from 'lucide-react'
 import { Children, isValidElement, type ReactNode, useMemo, useState } from 'react'
-import ReactMarkdown, { type Components, type Options } from 'react-markdown'
+import ReactMarkdown, { type Components, defaultUrlTransform, type Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import type { MarkdownLink } from './blocks'
@@ -16,6 +16,9 @@ export type { MarkdownLink } from './blocks'
 export type MessageLabels = { copy: string; copied: string }
 
 const REHYPE: Options['rehypePlugins'] = [[rehypeHighlight, { detect: false, languages, plainText: PLAIN }]]
+// A `file:` address names a file on the agent's machine, which the caller may open; the rest are
+// kept to the safe ones.
+const urlTransform = (url: string) => (/^file:/i.test(url) ? url : defaultUrlTransform(url))
 
 /** The words in a node and those inside it, as they read. */
 function textOf(node: ReactNode): string {
@@ -64,7 +67,13 @@ export function MessageMarkdown({
   }, [link, words, labels])
   const rendered = useMemo(
     () => (
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={REHYPE} components={components} skipHtml>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={REHYPE}
+        components={components}
+        urlTransform={urlTransform}
+        skipHtml
+      >
         {text}
       </ReactMarkdown>
     ),

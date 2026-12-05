@@ -7,7 +7,7 @@ import type { MachineInfo } from './state'
 
 export type RpcError = { code: string; msg: string }
 
-export type DataKind = 'frame' | 'input' | 'resize' | 'ping' | 'chunk'
+export type DataKind = 'frame' | 'input' | 'resize' | 'ping' | 'chunk' | 'pointer'
 
 type Routed = { mid?: string; from?: string; to?: string }
 

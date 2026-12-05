@@ -19,18 +19,29 @@ if (PHONE) {
   history.scrollRestoration = 'manual'
 }
 
-// Each shell is loaded only where it is used.
+// Each shell is loaded only where it is used, and so is the page that tells a newcomer what Isbell is.
 const Shell = lazy(() =>
   PHONE
     ? import('./mobile/routes').then(m => ({ default: m.MobileRoutes }))
     : import('./workbench/routes').then(m => ({ default: m.WorkbenchRoutes })),
 )
+const Landing = lazy(() => import('./landing/landing').then(m => ({ default: m.Landing })))
+
+/** Opened from the Home Screen: someone who installed Isbell knows what it is. */
+const INSTALLED = matchMedia('(display-mode: standalone)').matches
 
 export function App() {
   const { key } = useLocal()
   // A key from a link is offered on the join page rather than trusted silently.
   const [linked, setLinked] = useState(takeKeyFromLink)
   const [rejected, setRejected] = useState(false)
+  // Without a key in hand, the page about Isbell, with a place for the key at its end.
+  if (!key && !linked && !rejected && !INSTALLED)
+    return (
+      <Suspense fallback={<Loading />}>
+        <Landing />
+      </Suspense>
+    )
   if (!key || linked)
     return (
       <Join

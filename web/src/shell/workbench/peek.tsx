@@ -4,12 +4,13 @@
 
 import { Dialog } from '@base-ui/react/dialog'
 import { FolderPlus, Maximize2, SkipForward, X } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { IconButton } from '../../components/icon-button'
 import { errorText, useI18n } from '../../core/i18n'
 import { lastInTerminal } from '../../core/prefs'
-import { useProjects, useSpace, useSpaceView } from '../../core/space'
+import { useSharedSpaces, useSharedSpacesReady } from '../../core/shared-spaces'
+import { ProvideSpace, useProjects, useSpace, useSpaceView } from '../../core/space'
 import {
   type Found,
   lanes,
@@ -22,9 +23,39 @@ import {
 } from '../../model/projects'
 import { projectsSettled } from '../../model/space'
 import { type Peek as Peeked, peekOf, sessionTabId, tabOf, withPeek } from '../../model/tabs'
+import { MAC } from '../../utils/command-key'
 import { isTab, sessionTabHref } from './tab-kinds'
 
 const SMALL = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true }
+const OPEN_KEY = MAC ? '⌥↩' : 'Alt+Enter'
+
+/** ⌥↩ (Alt+Enter) opens what is looked at in its tab, from anywhere in the drawer, the terminal too:
+ * caught on the way down. The ⌥ let go after it is no tap of the voice key. */
+function useOpenKey(open: () => void) {
+  const latest = useRef(open)
+  latest.current = open
+  useEffect(() => {
+    let held = false
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      held = true
+      latest.current()
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt' || !held) return
+      held = false
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    return () => {
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+    }
+  }, [])
+}
 
 /** One that asks opens where it is answered; the rest as they were last viewed. */
 export const opensInTerminal = ({ mid, paneId, status }: Session) =>
@@ -42,10 +73,12 @@ export function usePeek() {
     (to: Peeked | null) => navigate({ pathname, search: withPeek(search, to) }, { replace: true }),
     [navigate, pathname, search],
   )
-  /** Looks at a session; the tab on screen keeps its view unless the terminal is asked for. */
-  const open = ({ session: { mid, paneId }, project }: Placed, terminal?: boolean) => {
-    if (tabOf(search, isTab) !== sessionTabId(mid, paneId))
-      go({ mid, paneId, terminal: terminal ?? lastInTerminal(paneKey(mid, paneId)) })
+  /** Looks at a session; the tab on screen keeps its view unless the terminal is asked for. One in
+   * the share whose space has the sid `space` has no tab, and is always looked at here. */
+  const open = ({ session: { mid, paneId }, project }: Placed, terminal?: boolean, space?: string) => {
+    const view = terminal ?? lastInTerminal(paneKey(mid, paneId))
+    if (space) go({ mid, paneId, terminal: view, space })
+    else if (tabOf(search, isTab) !== sessionTabId(mid, paneId)) go({ mid, paneId, terminal: view })
     else if (terminal) navigate(sessionTabHref(project.key, mid, paneId, true), { replace: true })
     else if (peekOf(search)) go(null)
   }
@@ -83,6 +116,21 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
   const { mid, paneId } = peek
   const next = nextNeeding(lanes(useProjects()), peek)?.session
   const other = next && !(next.mid === mid && next.paneId === paneId) ? next : undefined
+  // One shared with the user has no tab, and its machine none of the user's projects.
+  const own = !peek.space
+  const openTab = () => {
+    if (own) navigate(sessionTabHref(found.project.key, mid, paneId, peek.terminal))
+  }
+  useOpenKey(openTab)
+  const close = (
+    <Dialog.Close
+      render={
+        <IconButton label={t('peek.close')} size="small">
+          <X {...SMALL} />
+        </IconButton>
+      }
+    />
+  )
   return (
     <SessionView
       mid={mid}
@@ -94,42 +142,57 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
       onDraft={() => undefined}
       onEnded={() => go(null)}
       actions={
-        <>
-          {found.project.configured ? null : <AddAsProject project={found.project} />}
-          <IconButton
-            label={t('peek.next')}
-            size="small"
-            disabled={!other}
-            onClick={() =>
-              other && go({ mid: other.mid, paneId: other.paneId, terminal: opensInTerminal(other) })
-            }
-          >
-            <SkipForward {...SMALL} />
-          </IconButton>
-          <IconButton
-            label={t('peek.open')}
-            size="small"
-            onClick={() => navigate(sessionTabHref(found.project.key, mid, paneId, peek.terminal))}
-          >
-            <Maximize2 {...SMALL} />
-          </IconButton>
-          <Dialog.Close
-            render={
-              <IconButton label={t('peek.close')} size="small">
-                <X {...SMALL} />
-              </IconButton>
-            }
-          />
-        </>
+        own ? (
+          <>
+            {found.project.configured ? null : <AddAsProject project={found.project} />}
+            <IconButton
+              label={t('peek.next')}
+              size="small"
+              disabled={!other}
+              onClick={() =>
+                other && go({ mid: other.mid, paneId: other.paneId, terminal: opensInTerminal(other) })
+              }
+            >
+              <SkipForward {...SMALL} />
+            </IconButton>
+            <IconButton label={`${t('peek.open')} (${OPEN_KEY})`} size="small" onClick={openTab}>
+              <Maximize2 {...SMALL} />
+            </IconButton>
+            {close}
+          </>
+        ) : (
+          close
+        )
       }
     />
   )
 }
 
-/** `container`: the workspace, which it covers. */
+/** `container`: the workspace, which it covers. One looked at in a share given to the user is seen
+ * through the share's space; with the share gone, so is the drawer. */
 export function Peek({ container }: { container: HTMLElement | null }) {
-  const t = useI18n()
   const { peek, go } = usePeek()
+  const shared = useSharedSpaces().find(s => s.sid === peek?.space)
+  const ready = useSharedSpacesReady()
+  const lost = !!peek?.space && ready && !shared
+  useEffect(() => {
+    if (lost) go(null)
+  }, [lost, go])
+  if (lost) return null
+  const drawer = <Drawer container={container} peek={peek} go={go} />
+  return shared ? <ProvideSpace space={shared.space}>{drawer}</ProvideSpace> : drawer
+}
+
+function Drawer({
+  container,
+  peek,
+  go,
+}: {
+  container: HTMLElement | null
+  peek: Peeked | null
+  go: (to: Peeked | null) => void
+}) {
+  const t = useI18n()
   const projects = useProjects()
   const settled = projectsSettled(useSpaceView())
   const found = peek ? locate(projects, peek.mid, peek.paneId) : undefined
@@ -163,7 +226,7 @@ export function Peek({ container }: { container: HTMLElement | null }) {
         >
           {peek && found ? (
             <Suspense>
-              <Looking key={`${peek.mid}/${peek.paneId}`} peek={peek} found={found} go={go} />
+              <Looking key={`${peek.space}/${peek.mid}/${peek.paneId}`} peek={peek} found={found} go={go} />
             </Suspense>
           ) : null}
         </Dialog.Popup>

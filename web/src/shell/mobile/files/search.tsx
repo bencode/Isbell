@@ -15,10 +15,12 @@ export function SearchField({
   value,
   onChange,
   placeholder,
+  autoFocus = false,
 }: {
   value: string
   onChange: (value: string) => void
   placeholder: string
+  autoFocus?: boolean
 }) {
   const t = useI18n()
   return (
@@ -32,6 +34,8 @@ export function SearchField({
         maxLength={200}
         placeholder={placeholder}
         aria-label={placeholder}
+        // biome-ignore lint/a11y/noAutofocus: given only where it opens on a tap meant to type in it
+        autoFocus={autoFocus}
         // At 16px iOS does not zoom the page in on it.
         className="min-w-0 flex-1 border-0 bg-transparent text-base outline-none [&::-webkit-search-cancel-button]:hidden"
       />

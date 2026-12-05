@@ -19,7 +19,7 @@ pub async fn upgrade() -> Result<Value, RpcError> {
         |what: &str, err: std::io::Error| RpcError::new("upgrade_failed", format!("{what}: {err}"));
     let home =
         env_path("HOME").ok_or_else(|| RpcError::new("upgrade_failed", "HOME is not set"))?;
-    let dir = home.join("Library/Logs/isbell");
+    let dir = crate::service::log_dir(&home);
     std::fs::create_dir_all(&dir).map_err(|err| failed("cannot create the log directory", err))?;
     let path = dir.join("upgrade.log");
     let log = File::create(&path).map_err(|err| failed("cannot write upgrade.log", err))?;

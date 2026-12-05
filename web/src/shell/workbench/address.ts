@@ -25,16 +25,19 @@ export const projectOf = (pathname: string) => {
 /** The root's key and the path under it, on an address of a project's files. */
 export const filesOf = (pathname: string) => paramsOf('/p/:key/files/*', pathname)
 
-/** The address to go to instead of this one in a project, if any: a file's, to its tab; one naming no
- * tab, to the tab shown (`useTabRoute`) with its own part of the address, while any is open. */
+/** The address to go to instead of this one in a project, if any: a file's, to its tab, the lines it
+ * is opened at (`?line=`) as the tab's own part of the address; one naming no tab, to the tab shown
+ * (`useTabRoute`) with its own part of the address, while any is open. */
 export function addressTo(
-  { pathname }: Address,
+  { pathname, search }: Address,
   active: string | null,
   shown: { id: string; query: string } | undefined,
 ) {
   const { key, '*': rel } = filesOf(pathname) ?? {}
   if (key && rel && !rel.endsWith('/')) {
-    return `${projectFilesHref(key, dirOf(rel))}${withTab('', fileTabId(key, rel))}`
+    const line = new URLSearchParams(search).get('line')
+    const query = line ? new URLSearchParams({ line }).toString() : ''
+    return `${projectFilesHref(key, dirOf(rel))}${withTab(query, fileTabId(key, rel))}`
   }
   return active === null && shown ? `${pathname}${withTab(shown.query, shown.id)}` : undefined
 }

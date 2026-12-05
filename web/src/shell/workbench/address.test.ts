@@ -13,6 +13,12 @@ describe('addressTo', () => {
     )
   })
 
+  test('the lines a file is opened at go with its tab', () => {
+    expect(addressTo(at('/p/k/files/src/a.ts', '?line=3-9'), null, undefined)).toBe(
+      '/p/k/files/src/?line=3-9&tab=file/k/src/a.ts',
+    )
+  })
+
   test('an address of a directory stays', () => {
     expect(addressTo(at('/p/k/files/docs/'), null, undefined)).toBeUndefined()
     expect(addressTo(at('/p/k/files'), null, undefined)).toBeUndefined()
