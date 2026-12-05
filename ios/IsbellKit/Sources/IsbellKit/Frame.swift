@@ -22,7 +22,7 @@ public struct RpcError: Sendable, Equatable {
 }
 
 public enum DataKind: String, Sendable {
-    case frame, input, resize, ping, chunk
+    case frame, input, resize, ping, chunk, pointer
 }
 
 /// Which machine or connection a routed frame is for or from; written as mid, from, to.
