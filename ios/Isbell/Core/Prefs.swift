@@ -36,6 +36,8 @@ final class Prefs {
     private(set) var lastAgent: String?
     /// The folders left open in each tree of files, by `FilesRoot.key`, from the root.
     private(set) var openDirs: [String: [String]]
+    /// The project the Files tab shows, and the one past sessions are listed of: `Project.id`s.
+    var filesProject: String? { didSet { defaults.set(filesProject, forKey: Key.filesProject) } }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -47,6 +49,7 @@ final class Prefs {
         static let recentProjects = "recentProjects"
         static let lastAgent = "lastAgent"
         static let openDirs = "openDirs"
+        static let filesProject = "filesProject"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -58,6 +61,7 @@ final class Prefs {
         recentProjects = defaults.stringArray(forKey: Key.recentProjects) ?? []
         lastAgent = defaults.string(forKey: Key.lastAgent)
         openDirs = Self.decoded(defaults, Key.openDirs) ?? [:]
+        filesProject = defaults.string(forKey: Key.filesProject)
     }
 
     /// Session `id` is looked at under the status it has had since `since`.
@@ -103,6 +107,7 @@ final class Prefs {
         keptPaths = [:]
         recentProjects = []
         openDirs = [:]
+        filesProject = nil
         defaults.removeObject(forKey: Key.openDirs)
         defaults.removeObject(forKey: Key.seen)
         defaults.removeObject(forKey: Key.keptPaths)

@@ -1,0 +1,259 @@
+// The roles agents take on each machine (`isbell role`), read from the book there, and the agents
+// placed by them as teams: a lead, and the agents reporting to it set in under it. As
+// web/src/model/roles.ts and the Agents tab of web/src/shell/mobile/home.tsx; this client only reads it.
+
+import Foundation
+
+public let rolesPath = "~/.isbell/roles.json"
+
+private let version: Int64 = 1
+
+/// An agent's session: which agent, and its id, as a pane says it runs.
+public struct Run: Sendable, Equatable {
+    public var agent: String
+    public var id: String
+}
+
+/// A role in the book, by its id there.
+public struct RoleEntry: Sendable, Equatable {
+    public var id: Int64
+    public var name: String
+    /// The role it reports to.
+    public var lead: Int64?
+}
+
+/// A session that took a role.
+public struct RoleSession: Sendable, Equatable {
+    public var role: Int64
+    public var agent: String
+    public var id: String
+}
+
+/// One machine's roles; what else the CLI writes in it is left unread.
+public struct Roles: Sendable, Equatable {
+    public var roles: [RoleEntry]
+    public var sessions: [RoleSession]
+}
+
+/// The role a session took, and its lead's, by name.
+public struct RoleOf: Sendable, Equatable {
+    public var name: String
+    public var lead: String?
+}
+
+/// The roles in `text`; nil when it is no such book, or any entry in it is not one.
+public func parseRoles(_ text: String) -> Roles? {
+    let file: JSON
+    do {
+        file = try JSONDecoder().decode(JSON.self, from: Data(text.utf8))
+    } catch {
+        return nil
+    }
+    guard case .int(version)? = file["version"], case .array(let roleEntries)? = file["roles"],
+          case .array(let sessionEntries)? = file["sessions"] else { return nil }
+    let roles = roleEntries.compactMap { entry -> RoleEntry? in
+        guard case .int(let id)? = entry["id"], let name = entry["name"]?.string else { return nil }
+        switch entry["lead"] {
+        case nil: return RoleEntry(id: id, name: name)
+        case .int(let lead)?: return RoleEntry(id: id, name: name, lead: lead)
+        default: return nil
+        }
+    }
+    let sessions = sessionEntries.compactMap { entry -> RoleSession? in
+        guard case .int(let role)? = entry["role"], let agent = entry["agent"]?.string,
+              let id = entry["id"]?.string else { return nil }
+        return RoleSession(role: role, agent: agent, id: id)
+    }
+    guard roles.count == roleEntries.count, sessions.count == sessionEntries.count else { return nil }
+    return Roles(roles: roles, sessions: sessions)
+}
+
+/// The role `run` took in `book`, if any.
+public func roleOf(_ book: Roles, run: Run) -> RoleOf? {
+    guard let session = book.sessions.first(where: { $0.agent == run.agent && $0.id == run.id }),
+          let role = book.roles.first(where: { $0.id == session.role }) else { return nil }
+    let lead = role.lead.flatMap { id in book.roles.first { $0.id == id }?.name }
+    return RoleOf(name: role.name, lead: lead)
+}
+
+/// What a new agent is told first: to name itself, `name` if given, and join `lead`'s team if given.
+/// As `nameYourself` in web/src/model/roles.ts.
+public func nameYourself(_ name: String?, lead: String?) -> String {
+    "Name yourself\(name.map { " \($0)" } ?? "")\(lead.map { " and join \($0)" } ?? ""), as isbell-tools says."
+}
+
+/// Work handed to a role from the phone. As `newTask` in web/src/model/roles.ts.
+public func newTask(_ text: String, skills: [String] = []) -> String {
+    [
+        "New task: \(text.trimmingCharacters(in: .whitespacesAndNewlines))",
+        formatSkillDirective(skills),
+        #"Take it as isbell-tools says under "Take work from the user"."#,
+    ]
+    .compactMap(\.self)
+    .joined(separator: "\n\n")
+}
+
+/// Where an agent stands, the most urgent first.
+public enum Lane: Sendable, CaseIterable {
+    case asking, running, finished, standing
+}
+
+/// A role is a name in one machine's book, whatever its case.
+public func roleKey(_ machine: String, _ name: String) -> String { "\(machine)\n\(name.lowercased())" }
+
+/// An agent, by its key, on the machine whose book its role is in.
+struct Member: Equatable {
+    var key: String
+    var machine: String
+    var lane: Lane
+    var role: RoleOf? = nil
+}
+
+/// Where an agent goes: the lane of its team, its team (by its lead's key), set in under the lead or
+/// not, and the agent it reports to in the team.
+struct Placing: Equatable {
+    var key: String
+    var lane: Lane
+    var team: String
+    var depth: Int
+    var under: String? = nil
+}
+
+/// As Jun has them: an agent comes with the running agent it reports to, directly or through others,
+/// as a team under the most urgent lane of any in it. The one at the top leads; the others are set in
+/// one level. One whose lead runs no agent comes alone. Each machine keeps its own roles, so a team
+/// is all on one machine.
+func teams(_ members: [Member]) -> [Placing] {
+    // A role runs in one agent at most, so its name finds that agent.
+    let running = Dictionary(
+        members.compactMap { m in m.role.map { (roleKey(m.machine, $0.name), m) } }) { first, _ in first }
+    let leadOf = { (m: Member) in m.role?.lead.flatMap { running[roleKey(m.machine, $0)] } }
+    let topOf = { (m: Member) -> Member in
+        var seen: Set = [m.key]
+        var top = m
+        while let up = leadOf(top), !seen.contains(up.key) {
+            seen.insert(up.key)
+            top = up
+        }
+        return top
+    }
+    let teamOf = Dictionary(members.map { ($0.key, topOf($0).key) }) { first, _ in first }
+    let rank = { (lane: Lane) in Lane.allCases.firstIndex(of: lane) ?? 0 }
+    let laneOf = members.reduce(into: [String: Lane]()) { lanes, m in
+        let team = teamOf[m.key] ?? m.key
+        if lanes[team].map({ rank(m.lane) < rank($0) }) ?? true { lanes[team] = m.lane }
+    }
+    return members.map { m in
+        let team = teamOf[m.key] ?? m.key
+        let lane = laneOf[team] ?? m.lane
+        return team == m.key
+            ? Placing(key: m.key, lane: lane, team: team, depth: 0)
+            : Placing(key: m.key, lane: lane, team: team, depth: 1, under: leadOf(m)?.key ?? team)
+    }
+}
+
+/// `keys`, in their order, with each team brought together where its first one is: its lead, then
+/// each one after the one it reports to.
+func clustered(_ keys: [String], _ placings: [String: Placing]) -> [String] {
+    let teamOf = { (key: String) in placings[key]?.team ?? key }
+    let reports = keys.reduce(into: [String: [String]]()) { reports, key in
+        if let under = placings[key]?.under { reports[under, default: []].append(key) }
+    }
+    // Each once, even from a book whose leads go round, which the CLI never writes.
+    var placed = Set<String>()
+    func below(_ key: String) -> [String] {
+        guard placed.insert(key).inserted else { return [] }
+        return [key] + (reports[key] ?? []).flatMap(below)
+    }
+    var teamsSeen = Set<String>()
+    let order = keys.map(teamOf).filter { teamsSeen.insert($0).inserted }.flatMap(below)
+    return order.filter(keys.contains) + keys.filter { !placed.contains($0) }
+}
+
+/// The agents of each lane, in the lanes' order, with the roles they took: what `teams` places.
+func membersOf(_ byLane: [Lane: [Placed]], _ roleFor: (Placed) -> RoleOf?) -> [Member] {
+    Lane.allCases.flatMap { lane in
+        (byLane[lane] ?? []).map { Member(key: $0.id, machine: $0.session.mid, lane: lane, role: roleFor($0)) }
+    }
+}
+
+/// The agents of `placed` that took a role, by `roleKey` of it: the one running each role.
+public func runningRoles(_ placed: [Placed], roleFor: (Placed) -> RoleOf?) -> [String: Placed] {
+    Dictionary(placed.compactMap { p in roleFor(p).map { (roleKey(p.session.mid, $0.name), p) } }) { first, _ in first }
+}
+
+/// An agent as listed, by its role's name if it took one.
+public struct Named: Sendable, Equatable, Identifiable {
+    public var placed: Placed
+    public var role: String?
+    public var id: String { placed.id }
+}
+
+/// A team as listed: its lead, unless that stays elsewhere for now, and the others in it.
+public struct AgentBlock: Sendable, Equatable, Identifiable {
+    public var team: String
+    public var lead: Named?
+    public var members: [Named]
+    public var id: String { team }
+}
+
+/// `list` cut where its teams change.
+func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [AgentBlock] {
+    list.reduce(into: [AgentBlock]()) { cut, named in
+        let placing = placings[named.id]
+        let team = placing?.team ?? named.id
+        if cut.last?.team != team { cut.append(AgentBlock(team: team, lead: nil, members: [])) }
+        if (placing?.depth ?? 0) > 0 {
+            cut[cut.count - 1].members.append(named)
+        } else {
+            cut[cut.count - 1].lead = named
+        }
+    }
+}
+
+/// How long an agent standing by stays still before it is put aside, in milliseconds.
+public let staleAfter: UInt64 = 24 * 60 * 60 * 1000
+
+public struct AgentSection: Sendable, Equatable, Identifiable {
+    public var lane: Lane
+    public var blocks: [AgentBlock]
+    public var count: Int { blocks.reduce(0) { $0 + ($1.lead == nil ? 0 : 1) + $1.members.count } }
+    public var id: Lane { lane }
+}
+
+/// What the Agents tab lists: the lanes that are not empty, each with its agents in teams, and those
+/// standing by, the ones still for `staleAfter` apart.
+public struct AgentBoard: Sendable, Equatable {
+    public var sections: [AgentSection]
+    public var recent: [Named]
+    public var stale: [Named]
+}
+
+/// The agents of `lanes`, placed by the roles `roleFor` finds them in; `now` on the gateway's clock.
+/// A team stands in the most urgent lane of any in it.
+public func agentBoard(_ lanes: Lanes, roleFor: (Placed) -> RoleOf?, now: UInt64) -> AgentBoard {
+    let byLane: [Lane: [Placed]] = [
+        .asking: lanes.asking,
+        .running: lanes.running,
+        // Just finished, the latest first.
+        .finished: lanes.finished.reversed(),
+        .standing: lanes.standing,
+    ]
+    let members = membersOf(byLane, roleFor)
+    let placings = Dictionary(teams(members).map { ($0.key, $0) }) { first, _ in first }
+    let placed = Dictionary(byLane.values.flatMap { $0 }.map { ($0.id, $0) }) { first, _ in first }
+    let roles = Dictionary(members.compactMap { m in m.role.map { (m.key, $0.name) } }) { first, _ in first }
+    let inLane = { (lane: Lane) -> [Named] in
+        clustered(members.filter { (placings[$0.key]?.lane ?? $0.lane) == lane }.map(\.key), placings)
+            .compactMap { key in placed[key].map { Named(placed: $0, role: roles[key]) } }
+    }
+    let standing = inLane(.standing)
+    let still = { (n: Named) in now >= n.placed.session.statusSince && now - n.placed.session.statusSince >= staleAfter }
+    return AgentBoard(
+        sections: [Lane.asking, .running, .finished].compactMap { lane in
+            let list = inLane(lane)
+            return list.isEmpty ? nil : AgentSection(lane: lane, blocks: teamBlocks(list, placings))
+        },
+        recent: standing.filter { !still($0) },
+        stale: standing.filter(still))
+}

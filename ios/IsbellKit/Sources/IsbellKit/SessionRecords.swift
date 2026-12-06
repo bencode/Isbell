@@ -160,20 +160,6 @@ public func mergeMonths(_ lists: [[SessionRecord]], seen: Set<String>) -> [Sessi
     return lists.joined().filter { kept.insert($0.key).inserted }.sorted { $0.started > $1.started }
 }
 
-/// Whether what the session was asked, or where it ran, holds `needle` (lower case).
-public func matches(_ s: SessionRecord, _ needle: String) -> Bool {
-    [s.first, s.last, s.cwd].contains { $0.lowercased().contains(needle) }
-}
-
-private let beforeMatch = 10
-
-/// `text` from just before `needle` (lower case), so that a row as wide as it is shows the match.
-public func excerpt(_ text: String, _ needle: String) -> String {
-    guard let at = text.range(of: needle, options: .caseInsensitive)?.lowerBound else { return text }
-    let offset = text.distance(from: text.startIndex, to: at)
-    return offset <= beforeMatch ? text : "…" + text.dropFirst(offset - beforeMatch)
-}
-
 /// How the agent resumes session `id`, after its own command; nil for an agent Isbell cannot. pi,
 /// resumed into the chat, runs in its regular mode, which leaves the conversation for it to read.
 public func resumeArgs(agent: String, id: String) -> [String]? {
@@ -199,18 +185,6 @@ private let ownSessions = [
 public func keptElsewhere(_ record: SessionRecord) -> Bool {
     guard record.launch == nil, let transcript = record.transcript, let own = ownSessions[record.agent] else { return false }
     return !transcript.contains(own)
-}
-
-/// The items in the order given, in runs of one local day.
-public func byDay<T>(_ items: [T], at: (T) -> Int64, calendar: Calendar = .current) -> [[T]] {
-    func date(_ item: T) -> Date { Date(timeIntervalSince1970: Double(at(item)) / 1000) }
-    return items.reduce(into: [[T]]()) { days, item in
-        if let first = days.last?.first, calendar.isDate(date(first), inSameDayAs: date(item)) {
-            days[days.count - 1].append(item)
-        } else {
-            days.append([item])
-        }
-    }
 }
 
 private let readMax = 4 << 20

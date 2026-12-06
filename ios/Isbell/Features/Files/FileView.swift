@@ -72,7 +72,10 @@ struct FileView: View {
             .navigationSubtitle(Text(verbatim: [dirOf(route.rel), route.branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarVisibility(.hidden, for: .tabBar)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { FileShareButton(route: route) }
+                ToolbarItem(placement: .topBarTrailing) { menu }
+            }
             .navigationDestination(item: $link) { FileView(route: $0) }
             .navigationDestination(item: $folder) { FilesView(route: $0) }
             // Each time it shows: on coming back to its tab, as when it first does.
@@ -122,7 +125,9 @@ struct FileView: View {
             Button("Copy path", systemImage: "doc.on.doc") { UIPasteboard.general.string = route.path }
             Button("Reload", systemImage: "arrow.clockwise") { Task { await load(fresh: true) } }
             if let bytes = read?.bytes {
-                ShareLink(item: SharedFile(name: name, data: bytes), preview: SharePreview(name))
+                ShareLink(item: SharedFile(name: name, data: bytes), preview: SharePreview(name)) {
+                    Label("Send file", systemImage: "square.and.arrow.up")
+                }
             }
         }
     }

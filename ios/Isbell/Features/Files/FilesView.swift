@@ -15,6 +15,8 @@ struct FilesRoute: Hashable {
 struct FilesView: View {
     @Environment(SpaceStore.self) private var store
     let route: FilesRoute
+    /// The root of the Files tab, which keeps the tab bar, rather than a page pushed over a tab.
+    var asTab = false
     /// Its own directory alone until the machine says which worktrees there are.
     @State private var roots: [FilesRoot]?
     @State private var rootKey: String?
@@ -44,10 +46,10 @@ struct FilesView: View {
             .navigationTitle(project?.name ?? "")
             .navigationSubtitle(Text(verbatim: root?.branch ?? ""))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarVisibility(.hidden, for: .tabBar)
+            .toolbarVisibility(asTab ? .automatic : .hidden, for: .tabBar)
             .toolbarTitleMenu { worktreeMenu(all, current: root, project: project) }
             // With the tab bar hidden, the search has no place but the bottom bar.
-            .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+            .toolbar { if !asTab { DefaultToolbarItem(kind: .search, placement: .bottomBar) } }
             .searchable(text: $text, prompt: Text("Find a file"))
             .task(id: text) {
                 if await pause(.milliseconds(300)) { query = text.trimmingCharacters(in: .whitespaces) }

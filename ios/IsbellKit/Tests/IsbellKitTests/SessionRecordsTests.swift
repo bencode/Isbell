@@ -83,16 +83,6 @@ private func record(_ id: String, last: String = "x", updated: Int64) -> Session
     #expect(merged.map { [$0.id, $0.last] } == [["s2", "b"], ["s1", "a"]])
 }
 
-@Test func sessionsAreGroupedByTheLocalDayInTheOrderGiven() {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
-    let at = { (d: Int, h: Int) in
-        Int64(calendar.date(from: DateComponents(year: 2026, month: 11, day: d, hour: h))!.timeIntervalSince1970 * 1000)
-    }
-    let times = [at(7, 18), at(7, 9), at(6, 23), at(5, 1)]
-    #expect(byDay(times, at: { $0 }, calendar: calendar).map(\.count) == [2, 1, 1])
-}
-
 @Test func aMonthsSessionsAreReadLineByLineTheLatestFirst() {
     let line = { (id: String, started: Int64, launch: JSON?) -> String in
         var e: [String: JSON] = ["agent": .string("claude"), "id": .string(id), "cwd": .string("/srv/a"),
@@ -113,14 +103,4 @@ private func record(_ id: String, last: String = "x", updated: Int64) -> Session
     }
     let merged = mergeMonths([[begun("s1", 1), begun("s3", 9)], [begun("s1", 1), begun("s2", 5)]], seen: ["claude/s3"])
     #expect(merged.map(\.id) == ["s2", "s1"])
-}
-
-@Test func aSessionIsFoundByWhatItWasAskedOrWhereItRanAndShownFromJustBefore() {
-    let s = SessionRecord(agent: "claude", id: "s1", cwd: "/srv/storefront", first: "Fix the Checkout", last: "and test",
-                          started: 1, updated: 2)
-    #expect(matches(s, "checkout"))
-    #expect(matches(s, "storefront"))
-    #expect(!matches(s, "payments"))
-    #expect(excerpt("short one", "one") == "short one")
-    #expect(excerpt("a long line that ends with the checkout", "checkout") == "… with the checkout")
 }

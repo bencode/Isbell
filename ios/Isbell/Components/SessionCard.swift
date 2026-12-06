@@ -1,6 +1,7 @@
-// A live session in a list, opening its page: a card for one that asks, has finished or works, a
-// line for one standing by. A card reads what herdr knows of its agent: once for each status, and
-// every 5 s while it works.
+// A live session in a list, opening its page: a card for one that asks, has finished or works, with
+// those of its team under it when it leads one; a line for one standing by. Each is called by the role
+// it took, else by its session, and says what it does now from what herdr knows of its agent: read
+// once for each status, and every 5 s while it works.
 // As web/src/shell/mobile/card.tsx and features/session/use-agent-note.ts.
 
 import IsbellKit
@@ -8,10 +9,104 @@ import SwiftUI
 import os
 
 struct SessionCard: View {
+    let placed: Placed
+    /// Where it runs, short of what the screen already says.
+    let place: String
+    var role: String? = nil
+    /// Those of its team, when it leads one.
+    var members: [Named] = []
+
+    private var session: Session { placed.session }
+    private var asking: Bool { session.status == .blocked }
+    private var ground: Color { asking ? Palette.ask : Palette.raised }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavigationLink(value: SessionRoute(mid: session.mid, paneId: session.paneId)) { head }
+                .buttonStyle(.plain)
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
+                .contextMenu { SessionMenu(placed: placed) }
+            ForEach(members) { member in
+                Divider().padding(.leading, 52)
+                MemberRow(member: member, ground: ground)
+            }
+        }
+        .background(ground, in: .rect(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(asking ? Palette.askLine : Palette.line, lineWidth: 0.5)
+        }
+    }
+
+    private var head: some View {
+        let name = role ?? placedTitle(placed)
+        return HStack(alignment: .top, spacing: 10) {
+            RoleAvatar(name: name, status: session.status, ground: ground)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(verbatim: name).font(.callout.weight(.semibold)).lineLimit(1)
+                    if !members.isEmpty { LeadMark() }
+                    Spacer(minLength: 8)
+                    Elapsed(since: session.statusSince).font(.caption.monospaced()).foregroundStyle(.tertiary)
+                }
+                DoingLine(placed: placed, role: role)
+                Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect(cornerRadius: 12))
+    }
+}
+
+/// One of a lead's team, under its card.
+private struct MemberRow: View {
+    let member: Named
+    let ground: Color
+
+    var body: some View {
+        let placed = member.placed
+        let name = member.role ?? placedTitle(placed)
+        NavigationLink(value: SessionRoute(mid: placed.session.mid, paneId: placed.session.paneId)) {
+            HStack(spacing: 10) {
+                RoleAvatar(name: name, status: placed.session.status, size: 22, ground: ground)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    DoingLine(placed: placed, role: member.role, lines: 1)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.leading, 34)
+            .padding(.trailing, 12)
+            .padding(.vertical, 8)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu { SessionMenu(placed: placed) }
+    }
+}
+
+/// Marks the agent a team is led by.
+struct LeadMark: View {
+    var body: some View {
+        Text("Lead")
+            .font(.system(size: 10, weight: .semibold))
+            .textCase(.uppercase)
+            .foregroundStyle(Palette.accent)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Palette.accentSoft, in: .rect(cornerRadius: 5))
+    }
+}
+
+/// What the agent does now, the first that holds: the tool it waits on or uses, that it waits for an
+/// answer, what it asked once done, or, called by its role, the task its session is titled with.
+private struct DoingLine: View {
     @Environment(SpaceStore.self) private var store
     let placed: Placed
-    /// The first line: where it runs, short of what the screen already says.
-    let place: String
+    let role: String?
+    var lines = 2
     @State private var read: NoteRead?
 
     private struct NoteRead {
@@ -30,65 +125,24 @@ struct SessionCard: View {
     private var note: AgentNote? { read?.since == session.statusSince ? read?.note : nil }
 
     var body: some View {
-        NavigationLink(value: SessionRoute(mid: session.mid, paneId: session.paneId)) { card }
-            .buttonStyle(.plain)
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
-            .contextMenu { SessionMenu(placed: placed) }
+        line
             .task(id: NoteKey(id: session.id, status: session.status, since: session.statusSince)) {
                 await readNotes()
             }
     }
 
-    private var card: some View {
+    @ViewBuilder private var line: some View {
         let asking = session.status == .blocked
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 7) {
-                StatusDot(status: session.status)
-                Text(place).lineLimit(1)
-                Spacer(minLength: 8)
-                Elapsed(since: session.statusSince).font(.caption.monospaced()).foregroundStyle(.tertiary)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            Text(placedTitle(placed))
-                .font(.callout.weight(.semibold))
-                .lineLimit(2)
-            noteLine
+        if let tool = asking ? note?.asking : session.status == .working ? note?.doing : nil {
+            Text(toolLine(tool)).font(.caption.monospaced()).lineLimit(1)
+                .foregroundStyle(asking ? AnyShapeStyle(Palette.warn) : AnyShapeStyle(.secondary))
+        } else if asking {
+            Text("Waiting for your answer").font(.footnote).foregroundStyle(Palette.warn)
+        } else if session.status == .done, let asked = note?.asked {
+            Text(asked).font(.footnote).foregroundStyle(.secondary).lineLimit(lines)
+        } else if role != nil {
+            Text(verbatim: placedTitle(placed)).font(.footnote).foregroundStyle(.secondary).lineLimit(lines)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(asking ? Palette.ask : Palette.raised,
-                    in: .rect(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(asking ? Palette.askLine : Palette.line, lineWidth: 0.5)
-        }
-        .contentShape(.rect(cornerRadius: 12))
-    }
-
-    /// The tool it waits on or is using, or what it was asked once it finished.
-    @ViewBuilder private var noteLine: some View {
-        switch session.status {
-        case .blocked:
-            if let asking = note?.asking {
-                toolText(asking)
-            } else {
-                Text("Waiting for your answer").font(.footnote).foregroundStyle(.secondary)
-            }
-        case .working:
-            if let doing = note?.doing { toolText(doing) }
-        case .done:
-            if let asked = note?.asked {
-                Text(asked).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-            }
-        case .idle, .unknown:
-            EmptyView()
-        }
-    }
-
-    private func toolText(_ use: ToolUse) -> some View {
-        Text(toolLine(use)).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
     }
 
     private func readNotes() async {
@@ -108,6 +162,7 @@ struct SessionCard: View {
 /// A session standing by, in a line.
 struct StandingRow: View {
     let placed: Placed
+    var role: String? = nil
 
     var body: some View {
         NavigationLink(value: SessionRoute(mid: placed.session.mid, paneId: placed.session.paneId)) { row }
@@ -116,10 +171,11 @@ struct StandingRow: View {
     }
 
     private var row: some View {
-        HStack(spacing: 8) {
-            StatusDot(status: placed.session.status)
+        let name = role ?? placedTitle(placed)
+        return HStack(spacing: 10) {
+            RoleAvatar(name: name, status: placed.session.status, size: 22, ground: Palette.bg)
             VStack(alignment: .leading, spacing: 1) {
-                Text(placedTitle(placed)).lineLimit(1)
+                Text(verbatim: name).lineLimit(1)
                 Text(placedWhere(placed)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)

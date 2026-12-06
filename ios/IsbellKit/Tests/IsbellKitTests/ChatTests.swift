@@ -136,6 +136,12 @@ private func asked(_ id: String, _ text: String) -> ChatTurn {
     #expect(unrecorded([hi], turns: [asked("a", "hello"), asked("b", "hi")]).isEmpty)
 }
 
+@Test func mergedSendsInsideOneTurnAreBothRecorded() {
+    let first = Sent(text: "one", at: 1, after: .turn("a"))
+    let second = Sent(text: "two", at: 2, after: .turn("a"))
+    #expect(unrecorded([first, second], turns: [asked("a", "prev"), asked("b", "one\ntwo")]).isEmpty)
+}
+
 @Test func eachTurnTakesOneSentInOrder() {
     let one = Sent(text: "one", at: 1, after: .start)
     let two = Sent(text: "two", at: 2, after: .start)
