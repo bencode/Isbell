@@ -5,10 +5,13 @@
 import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { SkillPicker } from '../../../components/skill-picker'
 import { errorText, useI18n } from '../../../core/i18n'
+import { useMachineSkills } from '../../../core/skills'
 import { useSpace } from '../../../core/space'
 import { prompt } from '../../../model/herdr'
 import { newTask } from '../../../model/roles'
+import { skillsForDispatch } from '../../../model/skills'
 import { sessionHref } from '../../../utils/hrefs'
 import { PhoneBar, TAP, useBack } from '../bar'
 import { RolePicker, Said, useRunningChoices } from '../role-picker'
@@ -25,11 +28,17 @@ export function PhoneNewTask() {
   const free = choices.filter(c => c.placed.session.status !== 'blocked')
   const [picked, setPicked] = useState<string>()
   const [text, setText] = useState('')
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
 
   const to = free.find(c => c.key === picked) ?? free.find(c => c.members) ?? free[0]
-  const said = newTask(text)
+  const toProject = to?.placed.project.path
+  const { skills } = useMachineSkills(to?.placed.session.mid, toProject ? [toProject] : [], Boolean(to))
+  const availableSkills = skillsForDispatch(skills, toProject)
+  const availableNames = new Set(availableSkills.map(s => s.name))
+  const validSkills = selectedSkills.filter(name => availableNames.has(name))
+  const said = newTask(text, validSkills)
   const ready = !!to && !!text.trim() && !sending
 
   const send = async () => {
@@ -77,6 +86,24 @@ export function PhoneNewTask() {
             rows={4}
             className="block w-full resize-none rounded-[10px] border border-line bg-raised px-3 py-2.5 text-[15px] text-text outline-none focus:border-accent"
           />
+          {availableSkills.length ? (
+            <div className="mt-2.5">
+              <SkillPicker
+                skills={availableSkills}
+                selected={validSkills}
+                onChange={setSelectedSkills}
+                disabled={sending}
+                labels={{
+                  add: t('skills.add'),
+                  search: t('skills.search'),
+                  project: t('skills.project'),
+                  global: t('skills.global'),
+                  noMatch: t('skills.noMatch'),
+                  remove: name => t('skills.remove', { name }),
+                }}
+              />
+            </div>
+          ) : null}
         </div>
         {to ? <Said label={t('mobile.sentTo', { name: to.name })} text={said} /> : null}
       </main>

@@ -11,6 +11,9 @@ const keyPart = (key: string) => encodeURIComponent(key).replace(/%40|%3A/g, dec
 /** A project's files, at `rel` under the root `key` names (the project's own, or a worktree's). */
 export const projectFilesHref = (key: string, rel = '') => `/p/${keyPart(key)}/files${tail(rel)}`
 
+/** A project's skills column, showing project skills first then the machine's global skills. */
+export const projectSkillsHref = (key: string) => `/p/${keyPart(key)}/skills`
+
 /** The page at `rel` under the root `key` names, on its own in the window. */
 export const pageHref = (key: string, rel: string) => `/v/${keyPart(key)}${tail(rel)}`
 

@@ -233,6 +233,19 @@ describe('prompt builders', () => {
       'Re M12: No\n\nHold off\n\ntomorrow\n\nFollow isbell-tools under "Tell the user".',
     )
   })
+
+  test('appends explicit skill directive when skills are selected', () => {
+    const task = makeTask({ id: 8, title: 'Ship choices' })
+    expect(taskChoicePrompt(task, { label: 'Review' }, undefined, ['bcd-review'])).toBe(
+      'Task T8 (Ship choices): Review\n\nUse skill: bcd-review.\n\nFollow isbell-tools under "Work on a task".',
+    )
+    expect(taskWorkPrompt(task, 'start', ['implementation-design', 'mermaid'])).toBe(
+      'Work on T8 (Ship choices): start\n\nUse skills: implementation-design, mermaid.\n\nFollow isbell-tools under "Work on a task".',
+    )
+    expect(
+      messageChoicePrompt({ id: 12, title: 'Approve?' }, { label: 'Yes' }, undefined, ['bcd-review']),
+    ).toBe('Re M12 (Approve?): Yes\n\nUse skill: bcd-review.\n\nFollow isbell-tools under "Tell the user".')
+  })
 })
 
 describe('buildCandidates', () => {

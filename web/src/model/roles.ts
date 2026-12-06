@@ -3,6 +3,7 @@
 
 import type { Run } from './herdr'
 import { type Placed, placedKey } from './projects'
+import { formatSkillDirective } from './skills'
 
 export const rolesPath = '~/.isbell/roles.json'
 
@@ -169,5 +170,11 @@ export const nameYourself = (name?: string, lead?: string) =>
   `Name yourself${name ? ` ${name}` : ''}${lead ? ` and join ${lead}` : ''}, as isbell-tools says.`
 
 /** Work handed to a role from the phone. */
-export const newTask = (text: string) =>
-  `New task: ${text.trim()}\n\nTake it as isbell-tools says under "Take work from the user".`
+export const newTask = (text: string, skills?: readonly string[]) =>
+  [
+    `New task: ${text.trim()}`,
+    formatSkillDirective(skills ?? []),
+    'Take it as isbell-tools says under "Take work from the user".',
+  ]
+    .filter(Boolean)
+    .join('\n\n')

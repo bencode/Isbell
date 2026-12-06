@@ -4,6 +4,8 @@
 import { ArrowRight, Check } from 'lucide-react'
 import { useState } from 'react'
 import type { Choice, TargetCandidate } from '../../model/choices'
+import type { SkillEntry } from '../../model/skills'
+import { SkillPicker, type SkillPickerLabels } from '../skill-picker'
 import { StatusDot } from '../status-dot'
 
 export type ChoiceListLabels = {
@@ -22,8 +24,8 @@ export type ChoiceListProps = {
   targets: readonly TargetCandidate[]
   selectedKey: string | undefined
   onSelectTarget: (key: string) => void
-  /** Called with the picked choice, or `null` for the fallback action. */
-  onPick: (choice: Choice | null, note: string) => void
+  /** Called with the picked choice (or `null` for the fallback action), optional note, and selected skills. */
+  onPick: (choice: Choice | null, note: string, skills: string[]) => void
   /** When set, locks this batch of choices as already dispatched until refreshed or reset. */
   pickedText?: string | undefined
   onResetPicked?: (() => void) | undefined
@@ -31,6 +33,8 @@ export type ChoiceListProps = {
   error?: string | undefined
   compact?: boolean
   showNote?: boolean
+  availableSkills?: readonly SkillEntry[] | undefined
+  skillLabels?: SkillPickerLabels | undefined
   labels: ChoiceListLabels
 }
 
@@ -47,13 +51,19 @@ export function ChoiceList({
   error,
   compact = false,
   showNote = false,
+  availableSkills,
+  skillLabels,
   labels,
 }: ChoiceListProps) {
   const [note, setNote] = useState('')
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([])
   const target = targets.find(c => c.key === selectedKey) ?? targets[0]
   const disabled = sending || !target
   const hasItems = choices.length > 0 || fallbackLabel !== undefined
   if (!hasItems) return null
+
+  const availableNames = availableSkills ? new Set(availableSkills.map(s => s.name)) : null
+  const validSkills = availableNames ? selectedSkills.filter(name => availableNames.has(name)) : []
 
   if (pickedText) {
     return (
@@ -81,7 +91,7 @@ export function ChoiceList({
 
   const trigger = (choice: Choice | null) => {
     if (disabled) return
-    onPick(choice, note)
+    onPick(choice, note, validSkills)
   }
 
   return (
@@ -126,6 +136,17 @@ export function ChoiceList({
               ? 'w-full rounded-md border border-line bg-bg px-2 py-1 text-xs text-text outline-none placeholder:text-faint focus:border-accent disabled:opacity-50'
               : 'w-full rounded-[9px] border border-line bg-raised px-3 py-2 text-[14px] text-text outline-none placeholder:text-faint focus:border-accent disabled:opacity-50'
           }
+        />
+      ) : null}
+
+      {availableSkills?.length && skillLabels ? (
+        <SkillPicker
+          skills={availableSkills}
+          selected={validSkills}
+          onChange={setSelectedSkills}
+          disabled={sending}
+          compact={compact}
+          labels={skillLabels}
         />
       ) : null}
 
