@@ -81,6 +81,11 @@ struct ChoiceListView: View {
         let resolved = resolveChoiceSkills(recommended: parsedActive.skills, available: availableSkills, ready: skillsReady)
         let hasEdit = edits[editKey] != nil
         let activeSkills = (hasEdit ? (edits[editKey] ?? []) : resolved.valid).filter { availableSet.contains($0) }
+        // While skills are still loading (or unsupported on an older gateway), preserve recommended
+        // skills on send so stripping the trailing directive never silently drops them.
+        let dispatchSkills = (!skillsReady && !hasEdit)
+            ? parsedActive.skills.filter { $0.lowercased() != systemSkill }
+            : activeSkills
         let isModified = hasEdit && activeSkills != resolved.valid
         let showSkillsSection = !availableSkills.isEmpty || !resolved.missing.isEmpty
         let disabled = sending || activeTarget == nil
@@ -115,7 +120,7 @@ struct ChoiceListView: View {
                     .disabled(sending)
             }
 
-            footer(activeChoice: activeChoice, activeSkills: activeSkills, disabled: disabled)
+            footer(activeChoice: activeChoice, dispatchSkills: dispatchSkills, disabled: disabled)
 
             if let error {
                 Text(verbatim: error)
@@ -241,17 +246,17 @@ struct ChoiceListView: View {
     }
 
     @ViewBuilder
-    private func footer(activeChoice: Choice?, activeSkills: [String], disabled: Bool) -> some View {
+    private func footer(activeChoice: Choice?, dispatchSkills: [String], disabled: Bool) -> some View {
         if compact {
             HStack(spacing: 8) {
                 targetControl
                 Spacer(minLength: 4)
-                sendButton(activeChoice: activeChoice, activeSkills: activeSkills, disabled: disabled, fullWidth: false)
+                sendButton(activeChoice: activeChoice, dispatchSkills: dispatchSkills, disabled: disabled, fullWidth: false)
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 targetControl
-                sendButton(activeChoice: activeChoice, activeSkills: activeSkills, disabled: disabled, fullWidth: true)
+                sendButton(activeChoice: activeChoice, dispatchSkills: dispatchSkills, disabled: disabled, fullWidth: true)
             }
         }
     }
@@ -307,10 +312,10 @@ struct ChoiceListView: View {
         }
     }
 
-    private func sendButton(activeChoice: Choice?, activeSkills: [String], disabled: Bool, fullWidth: Bool) -> some View {
+    private func sendButton(activeChoice: Choice?, dispatchSkills: [String], disabled: Bool, fullWidth: Bool) -> some View {
         Button {
             guard !disabled else { return }
-            onPick(activeChoice, note, activeSkills)
+            onPick(activeChoice, note, dispatchSkills)
         } label: {
             Group {
                 if sending {
@@ -318,8 +323,10 @@ struct ChoiceListView: View {
                 } else if let target = activeTarget {
                     if let fallbackLabel, activeChoice == nil {
                         Text(fallbackLabel)
-                    } else {
+                    } else if fullWidth {
                         Text("Send to \(target.label)")
+                    } else {
+                        Text("Send")
                     }
                 } else {
                     Text("Send")

@@ -130,8 +130,7 @@ final class SpaceStore {
               entry.online,
               supportsSkills(entry.state.caps.methods)
         else { return nil }
-        let normalized = normalizedProjects(projects).joined(separator: "\0")
-        return "\(mid)\0\(entry.state.boot)\0\(normalized)"
+        return makeSkillsKey(mid: mid, boot: entry.state.boot, projects: projects)
     }
 
     /// Current cached skill state for machine `mid` and `projects` (read-only; trigger via `ensureSkills`).
@@ -142,11 +141,15 @@ final class SpaceStore {
         guard supportsSkills(entry.state.caps.methods) else {
             return MachineSkillsState(skills: [], status: .unsupported, error: nil)
         }
-        let key = "\(mid)\0\(entry.state.boot)\0\(normalizedProjects(projects).joined(separator: "\0"))"
+        let key = makeSkillsKey(mid: mid, boot: entry.state.boot, projects: projects)
         guard let cached = skillsCache[key] else {
             return MachineSkillsState(skills: [], status: .loading, error: nil)
         }
         return MachineSkillsState(skills: cached.skills, status: cached.status, error: cached.error)
+    }
+
+    private func makeSkillsKey(mid: String, boot: UInt64, projects: [String]) -> String {
+        "\(mid)\0\(boot)\0\(normalizedProjects(projects).joined(separator: "\0"))"
     }
 
     /// On-demand skill fetch with 60 s TTL and in-flight deduplication.

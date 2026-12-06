@@ -29,7 +29,7 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
             usedWidth = max(usedWidth, x)
         }
-        return CGSize(width: proposal.width ?? usedWidth, height: y + rowHeight)
+        return CGSize(width: maxWidth.isFinite ? maxWidth : usedWidth, height: y + rowHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
