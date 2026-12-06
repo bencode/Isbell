@@ -93,6 +93,7 @@ export function PhoneNewTask() {
                 selected={validSkills}
                 onChange={setSelectedSkills}
                 disabled={sending}
+                presentation="sheet"
                 labels={{
                   add: t('skills.add'),
                   search: t('skills.search'),
@@ -100,6 +101,9 @@ export function PhoneNewTask() {
                   global: t('skills.global'),
                   noMatch: t('skills.noMatch'),
                   remove: name => t('skills.remove', { name }),
+                  recommended: t('skills.recommended'),
+                  sheetTitle: t('skills.sheetTitle'),
+                  done: t('skills.done'),
                 }}
               />
             </div>

@@ -5,9 +5,11 @@ import {
   choiceScopeKey,
   choicesFingerprint,
   effectiveChoices,
+  extractChoicePromptSkills,
   messageChoicePrompt,
   parseChoices,
   pickTarget,
+  resolveChoiceSkills,
   type TargetCandidate,
   taskChoicePrompt,
   taskWorkPrompt,
@@ -245,6 +247,64 @@ describe('prompt builders', () => {
     expect(
       messageChoicePrompt({ id: 12, title: 'Approve?' }, { label: 'Yes' }, undefined, ['bcd-review']),
     ).toBe('Re M12 (Approve?): Yes\n\nUse skill: bcd-review.\n\nFollow isbell-tools under "Tell the user".')
+  })
+
+  test('strips trailing Use skill(s) directive from choice.prompt so user edits are authoritative', () => {
+    const task = makeTask({ id: 12, title: 'AI course' })
+    const choice = {
+      label: 'Clarify scope',
+      prompt: 'Ask focused questions.\nUse skills: grill-me, course-outline.',
+    }
+    expect(taskChoicePrompt(task, choice, undefined, [])).toBe(
+      'Task T12 (AI course): Clarify scope\n\nAsk focused questions.\n\nFollow isbell-tools under "Work on a task".',
+    )
+    expect(taskChoicePrompt(task, choice, undefined, ['course-outline', 'impeccable'])).toBe(
+      'Task T12 (AI course): Clarify scope\n\nAsk focused questions.\n\nUse skills: course-outline, impeccable.\n\nFollow isbell-tools under "Work on a task".',
+    )
+    expect(
+      messageChoicePrompt(
+        { id: 4, title: 'PR ready' },
+        { label: 'Review', prompt: 'Use skill: bcd-review.' },
+        undefined,
+        ['bcd-review'],
+      ),
+    ).toBe('Re M4 (PR ready): Review\n\nUse skill: bcd-review.\n\nFollow isbell-tools under "Tell the user".')
+  })
+})
+
+describe('extractChoicePromptSkills & resolveChoiceSkills', () => {
+  test('extracts trailing single and plural skill directives and ignores mid-text mentions', () => {
+    expect(extractChoicePromptSkills(undefined)).toEqual({ body: undefined, skills: [] })
+    expect(extractChoicePromptSkills('Use skill: bcd-review.')).toEqual({
+      body: undefined,
+      skills: ['bcd-review'],
+    })
+    expect(
+      extractChoicePromptSkills('Draft outline.\n\nUse skills: implementation-design, mermaid, MERMAID.'),
+    ).toEqual({
+      body: 'Draft outline.',
+      skills: ['implementation-design', 'mermaid'],
+    })
+    expect(extractChoicePromptSkills('Read Use skill: foo in docs, then refactor.')).toEqual({
+      body: 'Read Use skill: foo in docs, then refactor.',
+      skills: [],
+    })
+    expect(extractChoicePromptSkills('Use skill: bcd-review before merging PR.')).toEqual({
+      body: 'Use skill: bcd-review before merging PR.',
+      skills: [],
+    })
+  })
+
+  test('resolves against available skills, skips isbell-tools, and suppresses missing until ready', () => {
+    const available = [{ name: 'grill-me' }, { name: 'course-outline' }]
+    expect(resolveChoiceSkills(['GRILL-ME', 'unknown', 'isbell-tools'], available, false)).toEqual({
+      valid: ['grill-me'],
+      missing: [],
+    })
+    expect(resolveChoiceSkills(['GRILL-ME', 'unknown', 'unknown', 'isbell-tools'], available, true)).toEqual({
+      valid: ['grill-me'],
+      missing: ['unknown'],
+    })
   })
 })
 

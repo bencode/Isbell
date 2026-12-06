@@ -64,7 +64,7 @@ function MessageChoices({
       : eff.message.from?.dir
         ? projectHolding(projects, mid, eff.message.from.dir)?.project.path
         : undefined
-  const { skills } = useMachineSkills(mid, project ? [project] : [])
+  const { skills, status: skillsStatus } = useMachineSkills(mid, project ? [project] : [])
   const availableSkills = skillsForDispatch(skills, project)
 
   const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
@@ -105,6 +105,7 @@ function MessageChoices({
       error={sendError}
       compact
       availableSkills={availableSkills}
+      skillsReady={skillsStatus === 'ready'}
       skillLabels={{
         add: t('skills.add'),
         search: t('skills.search'),
@@ -112,6 +113,9 @@ function MessageChoices({
         global: t('skills.global'),
         noMatch: t('skills.noMatch'),
         remove: name => t('skills.remove', { name }),
+        recommended: t('skills.recommended'),
+        sheetTitle: t('skills.sheetTitle'),
+        done: t('skills.done'),
       }}
       labels={{
         sendTo: t('choices.sendTo'),
@@ -120,6 +124,12 @@ function MessageChoices({
         sending: t('choices.sending'),
         lead: t('mobile.lead'),
         chooseAgain: t('choices.chooseAgain'),
+        send: t('choices.send'),
+        sendAction: (name, choice) => t('choices.sendAction', { name, choice }),
+        suggested: t('choices.suggested'),
+        skillsHeading: t('choices.skillsHeading'),
+        restoreRecommended: t('choices.restoreRecommended'),
+        missingSkills: names => t('choices.missingSkills', { names }),
       }}
     />
   )
