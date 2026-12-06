@@ -5,8 +5,8 @@
 import type { Task } from './goals'
 import type { Run } from './herdr'
 import type { Message } from './messages'
-import type { Placed } from './projects'
-import { roleKey } from './roles'
+import { lanes, type Placed, type Project, placedKey } from './projects'
+import { type Roles, roleKey, roleOf } from './roles'
 
 /** One next-step option written by an agent via `isbell task|message --choice`. */
 export type Choice = { label: string; prompt?: string }
@@ -64,6 +64,42 @@ export function effectiveChoices(message: Message, tasks: readonly Task[]): Effe
   if (message.kind !== 'done' && message.choices.length > 0)
     return { source: 'message', message, choices: message.choices }
   return { source: 'none', choices: [] }
+}
+
+/** Builds available (non-blocked) target candidates from live projects, reported runs, and role
+ * books: leads first, then by label. A blocked session never masks another live session of the same
+ * role, while its team relationship still marks its lead. */
+export function buildCandidates(
+  projects: readonly Project[],
+  runs: Readonly<Record<string, Readonly<Record<string, Run>>>>,
+  books: Readonly<Record<string, { roles?: Roles | undefined } | undefined>>,
+): TargetCandidate[] {
+  const live = lanes([...projects])
+  const placed = [...live.asking, ...live.running, ...live.finished, ...live.standing]
+  const withRole = placed.map(p => {
+    const run = runs[p.session.mid]?.[p.session.paneId]
+    const book = books[p.session.mid]?.roles
+    return { p, run, role: run && book ? roleOf(book, run) : undefined }
+  })
+  const leadKeys = new Set(
+    withRole.flatMap(({ p, role }) => (role?.lead ? [roleKey(p.session.mid, role.lead)] : [])),
+  )
+  const seen = new Set<string>()
+  const list: TargetCandidate[] = []
+  for (const { p, run, role } of withRole) {
+    if (p.session.status === 'blocked') continue
+    const key = role ? roleKey(p.session.mid, role.name) : placedKey(p)
+    if (seen.has(key)) continue
+    seen.add(key)
+    list.push({
+      key,
+      label: role ? role.name : p.session.name,
+      placed: p,
+      isLead: role ? leadKeys.has(key) : false,
+      ...(run ? { run } : {}),
+    })
+  }
+  return list.sort((a, b) => Number(b.isLead) - Number(a.isLead) || a.label.localeCompare(b.label))
 }
 
 /** Picks the default running non-blocked target on machine `mid` for a task or standalone message. */

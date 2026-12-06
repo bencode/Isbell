@@ -2,13 +2,11 @@
 // task/message choices.
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { pickTarget, type TargetCandidate } from '../model/choices'
+import { buildCandidates, pickTarget, type TargetCandidate } from '../model/choices'
 import type { Task } from '../model/goals'
 import { prompt } from '../model/herdr'
 import type { Message } from '../model/messages'
-import { lanes, placedKey } from '../model/projects'
-import { roleKey } from '../model/roles'
-import { useRoleOf } from './books'
+import { useBooks } from './books'
 import { useProjects, useSpace, useSpaceView } from './space'
 
 export type PickedChoice = { fingerprint: string; choiceLabel: string; targetLabel: string }
@@ -56,36 +54,12 @@ export function useChoiceDispatch() {
   const space = useSpace()
   const projects = useProjects()
   const { runs } = useSpaceView()
-  const roleFor = useRoleOf()
+  const books = useBooks()
 
-  const allCandidates = useMemo(() => {
-    const live = lanes(projects)
-    const placed = [...live.asking, ...live.running, ...live.finished, ...live.standing]
-    const withRole = placed.map(p => ({ p, role: roleFor(p) }))
-    const leadKeys = new Set(
-      withRole.flatMap(({ p, role }) => (role?.lead ? [roleKey(p.session.mid, role.lead)] : [])),
-    )
-    const seen = new Set<string>()
-    const list: TargetCandidate[] = []
-    for (const { p, role } of withRole) {
-      const key = role ? roleKey(p.session.mid, role.name) : placedKey(p)
-      if (seen.has(key)) continue
-      seen.add(key)
-      const run = runs[p.session.mid]?.[p.session.paneId]
-      list.push({
-        key,
-        label: role ? role.name : p.session.name,
-        placed: p,
-        isLead: role ? leadKeys.has(key) : false,
-        ...(run ? { run } : {}),
-      })
-    }
-    return list.sort((a, b) => Number(b.isLead) - Number(a.isLead) || a.label.localeCompare(b.label))
-  }, [projects, runs, roleFor])
+  const allCandidates = useMemo(() => buildCandidates(projects, runs, books), [projects, runs, books])
 
   const candidates = useCallback(
-    (mid: string) =>
-      allCandidates.filter(c => c.placed.session.mid === mid && c.placed.session.status !== 'blocked'),
+    (mid: string) => allCandidates.filter(c => c.placed.session.mid === mid),
     [allCandidates],
   )
 

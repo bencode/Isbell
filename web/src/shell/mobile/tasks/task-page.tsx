@@ -48,10 +48,14 @@ const fileOf = (link: string | undefined) => {
 }
 
 export function PhoneTask() {
+  const { mid = '', id = '' } = useParams()
+  return <PhoneTaskView key={`${mid}:${id}`} mid={mid} id={id} />
+}
+
+function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
   const t = useI18n()
   const now = useNow()
   const navigate = useNavigate()
-  const { mid = '', id = '' } = useParams()
   const shelves = useGoalShelves()
   const shelf = shelves.find(s => s.mid === mid)
   const posted = useBooks()[mid]?.messages?.messages ?? []
@@ -88,6 +92,7 @@ export function PhoneTask() {
           targetLabel: activeTarget.label,
         })
       }
+      setSending(false)
       navigate(sessionHref(mid, activeTarget.placed.session.paneId))
     } catch (err) {
       setSendError(errorText(t, err))

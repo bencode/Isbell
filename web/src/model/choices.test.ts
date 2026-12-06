@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  buildCandidates,
   type Choice,
   choiceScopeKey,
   choicesFingerprint,
@@ -14,7 +15,7 @@ import {
 import type { Task } from './goals'
 import type { Message } from './messages'
 import type { Placed, Project, Session } from './projects'
-import { roleKey } from './roles'
+import { type Roles, roleKey } from './roles'
 
 const project = (mid: string, path: string): Project => ({
   key: `${mid}:${path}`,
@@ -231,6 +232,115 @@ describe('prompt builders', () => {
     expect(messageChoicePrompt({ id: 12 }, { label: 'No', prompt: 'Hold off' }, 'tomorrow')).toBe(
       'Re M12: No\n\nHold off\n\ntomorrow\n\nFollow isbell-tools under "Tell the user".',
     )
+  })
+})
+
+describe('buildCandidates', () => {
+  test('skips blocked sessions before role deduplication while preserving lead recognition', () => {
+    const proj: Project = {
+      ...project('m1', '/w/app'),
+      sessions: [
+        {
+          mid: 'm1',
+          paneId: 'p-blocked',
+          name: 'euler-1',
+          kind: 'claude',
+          status: 'blocked',
+          statusSince: 1,
+          unread: false,
+          cwd: '/w/app',
+        },
+        {
+          mid: 'm1',
+          paneId: 'p-free',
+          name: 'euler-2',
+          kind: 'claude',
+          status: 'done',
+          statusSince: 2,
+          unread: false,
+          cwd: '/w/app',
+        },
+        {
+          mid: 'm1',
+          paneId: 'p-lead',
+          name: 'davinci',
+          kind: 'claude',
+          status: 'idle',
+          statusSince: 3,
+          unread: false,
+          cwd: '/w/app',
+        },
+      ],
+    }
+    const runs = {
+      m1: {
+        'p-blocked': { agent: 'claude', id: 's-blocked' },
+        'p-free': { agent: 'claude', id: 's-free' },
+        'p-lead': { agent: 'claude', id: 's-lead' },
+      },
+    }
+    const roles: Roles = {
+      roles: [
+        { id: 1, name: 'DaVinci' },
+        { id: 2, name: 'Euler', lead: 1 },
+      ],
+      sessions: [
+        { role: 1, agent: 'claude', id: 's-lead' },
+        { role: 2, agent: 'claude', id: 's-blocked' },
+        { role: 2, agent: 'claude', id: 's-free' },
+      ],
+    }
+    const out = buildCandidates([proj], runs, { m1: { roles } })
+    expect(out.map(c => ({ label: c.label, pane: c.placed.session.paneId, isLead: c.isLead }))).toEqual([
+      { label: 'DaVinci', pane: 'p-lead', isLead: true },
+      { label: 'Euler', pane: 'p-free', isLead: false },
+    ])
+  })
+
+  test('still recognizes a lead when its only member session is blocked', () => {
+    const proj: Project = {
+      ...project('m1', '/w/app'),
+      sessions: [
+        {
+          mid: 'm1',
+          paneId: 'p-member',
+          name: 'member',
+          kind: 'claude',
+          status: 'blocked',
+          statusSince: 1,
+          unread: false,
+          cwd: '/w/app',
+        },
+        {
+          mid: 'm1',
+          paneId: 'p-lead',
+          name: 'lead',
+          kind: 'claude',
+          status: 'idle',
+          statusSince: 2,
+          unread: false,
+          cwd: '/w/app',
+        },
+      ],
+    }
+    const runs = {
+      m1: {
+        'p-member': { agent: 'claude', id: 's-member' },
+        'p-lead': { agent: 'claude', id: 's-lead' },
+      },
+    }
+    const roles: Roles = {
+      roles: [
+        { id: 1, name: 'DaVinci' },
+        { id: 2, name: 'Euler', lead: 1 },
+      ],
+      sessions: [
+        { role: 1, agent: 'claude', id: 's-lead' },
+        { role: 2, agent: 'claude', id: 's-member' },
+      ],
+    }
+    const out = buildCandidates([proj], runs, { m1: { roles } })
+    expect(out.map(c => ({ label: c.label, isLead: c.isLead }))).toEqual([{ label: 'DaVinci', isLead: true }])
   })
 })
 

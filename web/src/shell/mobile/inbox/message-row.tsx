@@ -101,6 +101,7 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
           targetLabel: activeTarget.label,
         })
       }
+      setSending(false)
       navigate(`${sessionHref(mid, activeTarget.placed.session.paneId)}?${PIN}=${message.id}`)
     } catch (err) {
       setSendError(errorText(t, err))
