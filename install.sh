@@ -60,6 +60,79 @@ else
   say "Upgraded $before -> $after at $BIN"
 fi
 
+# Keep already-installed agent hooks and registrations current, without registering agents the user
+# has not opted into. Skipped for symlinks (local checkouts) or explicit ISBELL_VERSION rollbacks;
+# errors warn only and never abort the isbell upgrade.
+hook_path=$HOME/.isbell/hooks/agent-hook.sh
+if [ -z "${ISBELL_VERSION:-}" ] && [ -f "$hook_path" ] && [ ! -L "$hook_path" ] && [ -r "$hook_path" ]; then
+  if fetch "https://isbell.fmap.dev/agent-hook.sh" "$tmp/agent-hook.sh" 2>/dev/null; then
+    hook_head=$(sed -n '1p' "$tmp/agent-hook.sh" 2>/dev/null || true)
+    hook_want=$(sed -n 's/^ISBELL_HOOK_VERSION=\([0-9][0-9]*\)$/\1/p' "$tmp/agent-hook.sh" 2>/dev/null | sed -n '1p' || true)
+    hook_have=$(sed -n 's/^ISBELL_HOOK_VERSION=\([0-9][0-9]*\)$/\1/p' "$hook_path" 2>/dev/null | sed -n '1p' || true)
+    case $hook_head in
+    '#!/bin/sh'*)
+      if [ -n "$hook_want" ] && [ -n "$hook_have" ]; then
+        if [ "$hook_have" -lt "$hook_want" ]; then
+          if cp -p "$hook_path" "$hook_path.isbell-tmp" &&
+            chmod u+w "$hook_path.isbell-tmp" &&
+            cat "$tmp/agent-hook.sh" >"$hook_path.isbell-tmp" &&
+            mv -f "$hook_path.isbell-tmp" "$hook_path"; then
+            say "Updated agent hook (v$hook_have -> v$hook_want)"
+          else
+            rm -f "$hook_path.isbell-tmp"
+            say "Could not update $hook_path; keeping existing hook"
+          fi
+        fi
+        if command -v python3 >/dev/null 2>&1; then
+          for agent in claude codex pi agy; do
+            case $agent in
+            claude) cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json ;;
+            codex) cfg=${CODEX_HOME:-$HOME/.codex}/hooks.json ;;
+            pi) cfg=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/isbell-agent-hook.ts ;;
+            agy) cfg=${AGY_CONFIG_DIR:-$HOME/.gemini/config}/hooks.json ;;
+            esac
+            [ -f "$cfg" ] || continue
+            if [ "$agent" = pi ]; then
+              if cp "$cfg" "$tmp/pi-before.ts" 2>/dev/null && sh "$hook_path" install pi >/dev/null 2>&1; then
+                cmp -s "$tmp/pi-before.ts" "$cfg" || say "Updated pi hook"
+              else
+                say "Could not update pi hook; run: sh $hook_path install pi"
+              fi
+              continue
+            fi
+            grep -q '/.isbell/hooks/agent-hook.sh' "$cfg" 2>/dev/null || continue
+            sh "$hook_path" status "$agent" >/dev/null 2>&1 && continue
+            if sh "$hook_path" install "$agent" >/dev/null 2>&1; then
+              say "Updated $agent hook"
+            else
+              say "Could not update $agent hook; run: sh $hook_path install $agent"
+            fi
+          done
+        fi
+      fi
+      ;;
+    *)
+      say "Could not fetch agent-hook.sh; keeping existing hooks"
+      ;;
+    esac
+  else
+    say "Could not fetch agent-hook.sh; keeping existing hooks"
+  fi
+fi
+
+# Keep an already-installed isbell-tools skill in step with the installed isbell (checkouts have no
+# VERSION and update.sh leaves them untouched).
+skill_update=$HOME/.isbell/skills/isbell-tools/update.sh
+if [ -f "$skill_update" ]; then
+  if skill_out=$(PATH="$BIN_DIR:$PATH" sh "$skill_update" 2>&1); then
+    case $skill_out in
+    updated*) say "isbell-tools: $skill_out" ;;
+    esac
+  else
+    say "Could not update isbell-tools skill: ${skill_out:-run sh $skill_update}"
+  fi
+fi
+
 # A gateway service runs the binary it was installed with; restart it when that is this one. The
 # service is a launchd agent on a Mac, a systemd user unit on Linux (see `isbell gateway install`).
 runs=
