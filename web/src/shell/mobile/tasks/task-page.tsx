@@ -2,15 +2,28 @@
 // for, what counts as done and the rest; the files it and its messages link to, opened to read; the
 // messages about it; the sessions that worked on it. Agents alone change it.
 
-import { Link, useParams } from 'react-router'
-import { useBooks, useGoalShelves, useRunningRoles } from '../../../core/books'
-import { useI18n } from '../../../core/i18n'
+import { ChevronRight } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ChoiceList } from '../../../components/choice-list'
+import { StatusDot } from '../../../components/status-dot'
+import { useBooks, useGoalShelves, useRunningRoles, useRunningSession } from '../../../core/books'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
+import { errorText, useI18n } from '../../../core/i18n'
 import { useProjects } from '../../../core/space'
 import { AGENT_NAMES } from '../../../features/session/session-row'
+import {
+  type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
+  taskChoicePrompt,
+  taskWorkPrompt,
+} from '../../../model/choices'
 import { projectHolding } from '../../../model/files/worktrees'
+import { ended } from '../../../model/goals'
 import { feed, parseLink } from '../../../model/messages'
 import { roleKey } from '../../../model/roles'
-import { sessionHref } from '../../../utils/hrefs'
+import { endedHref, sessionHref } from '../../../utils/hrefs'
 import { shortDay, useNow } from '../../../utils/time'
 import { BackButton, BarTitle, PhoneBar } from '../bar'
 import { MessageRow } from '../inbox/message-row'
@@ -35,20 +48,57 @@ const fileOf = (link: string | undefined) => {
 }
 
 export function PhoneTask() {
+  const { mid = '', id = '' } = useParams()
+  return <PhoneTaskView key={`${mid}:${id}`} mid={mid} id={id} />
+}
+
+function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
   const t = useI18n()
   const now = useNow()
-  const { mid = '', id = '' } = useParams()
+  const navigate = useNavigate()
   const shelves = useGoalShelves()
   const shelf = shelves.find(s => s.mid === mid)
   const posted = useBooks()[mid]?.messages?.messages ?? []
   const agents = useRunningRoles()
+  const running = useRunningSession()
   const projects = useProjects()
+  const dispatch = useChoiceDispatch()
+  const [pickedTarget, setPickedTarget] = useState<string>()
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string>()
   const task = shelf?.book.tasks.find(x => String(x.id) === id)
+  const scopeKey = task ? choiceScopeKey(mid, 'task', task.id) : undefined
+  const fingerprint = choicesFingerprint(task?.choices ?? [])
+  const picked = usePickedChoice(scopeKey, fingerprint)
   if (!shelf) return <Absent note={t('board.loading')} />
   if (!task) return <Absent note={t('mobile.taskGone')} />
 
   const goal = shelf.book.goals.find(g => g.id === task.goal)
   const agent = task.owner ? agents.get(roleKey(mid, task.owner)) : undefined
+  const targets = dispatch.candidates(mid)
+  const defaultTarget = dispatch.defaultForTask(mid, task)
+  const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
+  const onPick = async (choice: Choice | null, note: string) => {
+    if (!activeTarget || sending) return
+    setSending(true)
+    setSendError(undefined)
+    const text = choice ? taskChoicePrompt(task, choice, note) : taskWorkPrompt(task, note)
+    try {
+      await dispatch.send(activeTarget, text)
+      if (scopeKey) {
+        markPicked(scopeKey, {
+          fingerprint,
+          choiceLabel: choice ? choice.label : t('choices.workOn'),
+          targetLabel: activeTarget.label,
+        })
+      }
+      setSending(false)
+      navigate(sessionHref(mid, activeTarget.placed.session.paneId))
+    } catch (err) {
+      setSendError(errorText(t, err))
+      setSending(false)
+    }
+  }
   const messages = feed(posted.filter(m => m.task === task.id).map(message => ({ message }))).map(
     ({ message }) => message,
   )
@@ -120,6 +170,35 @@ export function PhoneTask() {
             <Fact label={t('goals.times')}>{times.filter(Boolean).join('\n')}</Fact>
           </Facts>
         </div>
+        {!ended(task.state) ? (
+          <Section title={t('choices.next')} {...(task.choices.length ? { count: task.choices.length } : {})}>
+            <ChoiceList
+              choices={task.choices}
+              fallbackLabel={t('choices.workOn')}
+              targets={targets}
+              selectedKey={activeTarget?.key}
+              onSelectTarget={setPickedTarget}
+              onPick={(choice, note) => void onPick(choice, note)}
+              pickedText={
+                picked
+                  ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
+                  : undefined
+              }
+              onResetPicked={scopeKey ? () => clearPicked(scopeKey) : undefined}
+              sending={sending}
+              error={sendError}
+              showNote
+              labels={{
+                sendTo: t('choices.sendTo'),
+                noTarget: t('choices.noTarget'),
+                notePlaceholder: t('choices.note'),
+                sending: t('choices.sending'),
+                lead: t('mobile.lead'),
+                chooseAgain: t('choices.chooseAgain'),
+              }}
+            />
+          </Section>
+        ) : null}
         {files.length ? (
           <Section title={t('mobile.output')} count={files.length}>
             <div className="flex flex-col gap-1.5">
@@ -147,11 +226,33 @@ export function PhoneTask() {
         {task.sessions.length ? (
           <Section title={t('mobile.worked')} count={task.sessions.length}>
             <div className={CARD}>
-              {task.sessions.map(s => (
-                <span key={`${s.agent}:${s.id}:${s.at}`} className="px-3 py-2.5 text-[13px] text-muted">
-                  {[s.role, AGENT_NAMES[s.agent] ?? s.agent, day(s.at)].filter(Boolean).join(' · ')}
-                </span>
-              ))}
+              {task.sessions.map(s => {
+                const live = running(mid, s.agent, s.id)
+                const at = live ? undefined : projectHolding(projects, mid, s.dir)
+                const to = live
+                  ? sessionHref(mid, live.session.paneId)
+                  : at
+                    ? endedHref(at.project.key, s.agent, s.id)
+                    : undefined
+                const text = [s.role, AGENT_NAMES[s.agent] ?? s.agent, day(s.at)].filter(Boolean).join(' · ')
+                if (!to)
+                  return (
+                    <span key={`${s.agent}:${s.id}:${s.at}`} className="px-3 py-2.5 text-[13px] text-muted">
+                      {text}
+                    </span>
+                  )
+                return (
+                  <Link
+                    key={`${s.agent}:${s.id}:${s.at}`}
+                    to={to}
+                    className="flex min-h-11 items-center gap-2 px-3 py-2.5 text-[13px] text-text no-underline active:bg-press"
+                  >
+                    {live ? <StatusDot status={live.session.status} /> : null}
+                    <span className="min-w-0 flex-1 truncate">{text}</span>
+                    <ChevronRight size={15} className="flex-none text-faint" />
+                  </Link>
+                )
+              })}
             </div>
           </Section>
         ) : null}

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::caller::Agent;
-use super::{Book, BookError, Version, check_link, is_line};
+use super::{Book, BookError, Choice, Version, check_choices, check_link, is_line};
 
 pub const KEPT: usize = 500;
 pub const REPLIES_KEPT: usize = 50;
@@ -22,7 +22,7 @@ pub enum Kind {
     Info,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Messages {
     pub version: Version,
@@ -51,6 +51,9 @@ pub struct Message {
     /// The oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replies: Vec<Reply>,
+    /// Next-step options for a standalone message (messages with a `task` use the task's choices).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
 }
 
 /// The agent session that sent a message.
@@ -83,14 +86,17 @@ pub struct Draft {
     pub link: Option<String>,
     pub task: Option<u64>,
     pub from: Option<From>,
+    pub choices: Vec<Choice>,
 }
 
-/// What an update changes: its kind, its task, a reply, at least one of them.
+/// What an update changes: its kind, its task, a reply, its choices, at least one of them.
 #[derive(Default)]
 pub struct Update {
     pub kind: Option<Kind>,
     pub task: Option<u64>,
     pub reply: Option<Reply>,
+    /// `None` keeps existing choices; `Some(vec![])` clears them; `Some(non_empty)` replaces them.
+    pub choices: Option<Vec<Choice>>,
 }
 
 impl Book for Messages {
@@ -134,6 +140,15 @@ fn check_message(m: &Message) -> Result<(), BookError> {
             "at most {REPLIES_KEPT} replies, each of 1 to {MAX_TEXT} bytes"
         )));
     }
+    if m.task.is_some() && !m.choices.is_empty() {
+        return Err(BookError::invalid(
+            "choices on a task message belong on the task itself: use isbell task update <id> --choice …",
+        ));
+    }
+    if m.kind == Kind::Done && !m.choices.is_empty() {
+        return Err(BookError::invalid("a done message has no choices"));
+    }
+    check_choices(&m.choices).map_err(BookError::invalid)?;
     Ok(())
 }
 
@@ -154,6 +169,7 @@ pub fn send(book: Messages, draft: Draft, now: u64) -> Result<(Messages, u64), B
         task: draft.task,
         from: draft.from,
         replies: Vec::new(),
+        choices: draft.choices,
     };
     check_message(&message)?;
     let messages = std::iter::once(message).chain(book.messages).take(KEPT).collect();
@@ -163,8 +179,12 @@ pub fn send(book: Messages, draft: Draft, now: u64) -> Result<(Messages, u64), B
 /// The book with the message changed. A reply brings it to the top; the oldest replies beyond
 /// those kept go. A new kind or task alone leaves it where it is.
 pub fn update(book: Messages, id: u64, change: Update) -> Result<Messages, BookError> {
-    if change.kind.is_none() && change.task.is_none() && change.reply.is_none() {
-        return Err(BookError::invalid("give a kind, a task or a text to reply with"));
+    if change.kind.is_none()
+        && change.task.is_none()
+        && change.reply.is_none()
+        && change.choices.is_none()
+    {
+        return Err(BookError::invalid("give a kind, a task, choices or a text to reply with"));
     }
     let i = book
         .messages
@@ -175,6 +195,11 @@ pub fn update(book: Messages, id: u64, change: Update) -> Result<Messages, BookE
     let mut m = messages.remove(i);
     m.kind = change.kind.unwrap_or(m.kind);
     m.task = change.task.or(m.task);
+    match change.choices {
+        Some(choices) => m.choices = choices,
+        None if m.kind == Kind::Done => m.choices.clear(),
+        None => {}
+    }
     let at = match change.reply {
         Some(reply) => {
             m.replies.push(reply);
@@ -201,6 +226,7 @@ mod tests {
             link: None,
             task: None,
             from: None,
+            choices: Vec::new(),
         }
     }
 
@@ -261,5 +287,45 @@ mod tests {
         let unknown =
             r#"{"version":1,"last":1,"messages":[{"id":1,"time":1,"kind":"urgent","title":"t"}]}"#;
         assert!(serde_json::from_str::<Messages>(unknown).is_err());
+    }
+
+    #[test]
+    fn message_choices_enforce_ssot_and_clear_when_done() {
+        let c = |label: &str| Choice { label: label.into(), prompt: None };
+        // Task-linked messages refuse their own choices.
+        let with_task = Draft { task: Some(8), choices: vec![c("Go")], ..draft("t") };
+        assert_eq!(send(Messages::default(), with_task, 1).unwrap_err().code, "invalid");
+
+        // Standalone ask messages accept choices.
+        let ask = Draft { kind: Kind::Ask, choices: vec![c("Yes"), c("No")], ..draft("Approve?") };
+        let (book, id) = send(Messages::default(), ask, 1).unwrap();
+        assert_eq!(get(&book, id).choices.len(), 2);
+
+        // Attaching a task while choices remain is refused unless cleared.
+        assert_eq!(
+            update(book.clone(), id, Update { task: Some(8), ..Update::default() })
+                .unwrap_err()
+                .code,
+            "invalid"
+        );
+        let cleared = update(
+            book.clone(),
+            id,
+            Update { task: Some(8), choices: Some(Vec::new()), ..Update::default() },
+        )
+        .unwrap();
+        assert!(get(&cleared, id).choices.is_empty());
+
+        // Marking done without choices auto-clears them.
+        let done =
+            update(book, id, Update { kind: Some(Kind::Done), ..Update::default() }).unwrap();
+        assert!(get(&done, id).choices.is_empty());
+
+        // Legacy JSON without `choices` deserializes cleanly.
+        let raw =
+            r#"{"version":1,"last":1,"messages":[{"id":1,"time":1,"kind":"info","title":"t"}]}"#;
+        let legacy: Messages = serde_json::from_str(raw).unwrap();
+        assert!(legacy.check().is_ok());
+        assert!(get(&legacy, 1).choices.is_empty());
     }
 }

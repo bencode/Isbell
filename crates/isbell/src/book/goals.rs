@@ -8,7 +8,7 @@ use chrono::{NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
 
 use super::caller::Agent;
-use super::{Book, BookError, Version, check_link, is_line};
+use super::{Book, BookError, Choice, Version, check_choices, check_link, is_line};
 
 pub const MAX_TITLE: usize = 200;
 pub const MAX_OUTCOME: usize = 500;
@@ -45,7 +45,7 @@ pub enum Priority {
     P1,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Goals {
     pub version: Version,
@@ -112,6 +112,9 @@ pub struct Task {
     /// The agent sessions that added or changed it, in the order they first did.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sessions: Vec<TaskSession>,
+    /// Next-step options offered to the user for this task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +161,8 @@ pub struct TaskChange {
     pub state: Option<TaskState>,
     pub priority: Option<Option<Priority>>,
     pub rank: usize,
+    /// `None` keeps existing choices; `Some(vec![])` clears them; `Some(non_empty)` replaces them.
+    pub choices: Option<Vec<Choice>>,
 }
 
 /// Which goals: those not ended, unless `states` or `all` says; `matches` in the title, outcome
@@ -294,6 +299,11 @@ pub fn update_task(book: Goals, id: u64, c: TaskChange, now: u64) -> Result<Goal
         } else if state == TaskState::Doing && t.started_at.is_none() {
             t.started_at = Some(now);
         }
+    }
+    match c.choices {
+        Some(choices) => t.choices = choices,
+        None if t.state.ended() => t.choices.clear(),
+        None => {}
     }
     let siblings = t.goal;
     let mut next = book;
@@ -505,6 +515,10 @@ fn check_task(t: &Task) -> Result<(), String> {
     {
         return Err(format!("{} session {:?} is not one of its own", s.agent.as_str(), s.id));
     }
+    if t.state.ended() && !t.choices.is_empty() {
+        return Err("an ended task has no choices".into());
+    }
+    check_choices(&t.choices)?;
     check_fields(&t.title, t.outcome.as_ref(), t.text.as_deref(), t.link.as_deref())
 }
 
@@ -579,6 +593,7 @@ mod tests {
             started_at: None,
             ended_at: None,
             sessions: Vec::new(),
+            choices: Vec::new(),
         }
     }
 
@@ -666,5 +681,48 @@ mod tests {
         assert_eq!(select_tasks(&b, &TaskFilter { all: true, ..TaskFilter::default() }).len(), 3);
         let found = TaskFilter { matches: Some("B".into()), all: true, ..TaskFilter::default() };
         assert_eq!(select_tasks(&b, &found).iter().map(|t| t.id).collect::<Vec<_>>(), [2]);
+    }
+
+    #[test]
+    fn task_choices_replace_clear_and_drop_when_ended() {
+        let c = |label: &str| Choice { label: label.into(), prompt: None };
+        let mut t = task("with choices", 1);
+        t.choices = vec![c("Analyze"), c("Split")];
+        let (b, id) = add_task(book(), t, 1).unwrap();
+        assert_eq!(b.task(id).unwrap().choices.len(), 2);
+
+        // Plain update keeps choices intact.
+        let b =
+            update_task(b, id, TaskChange { owner: Some("Euler".into()), ..Default::default() }, 2)
+                .unwrap();
+        assert_eq!(b.task(id).unwrap().choices.len(), 2);
+
+        // Passing new choices replaces them.
+        let b = update_task(
+            b,
+            id,
+            TaskChange { choices: Some(vec![c("Execute")]), ..Default::default() },
+            3,
+        )
+        .unwrap();
+        assert_eq!(b.task(id).unwrap().choices, vec![c("Execute")]);
+
+        // Explicitly passing choices while ending is refused.
+        let bad = TaskChange {
+            state: Some(TaskState::Done),
+            choices: Some(vec![c("Still here")]),
+            ..Default::default()
+        };
+        assert!(update_task(b.clone(), id, bad, 4).is_err());
+
+        // Ending without choices auto-clears them.
+        let b = update_task(b, id, state(TaskState::Done), 4).unwrap();
+        assert!(b.task(id).unwrap().choices.is_empty());
+
+        // Legacy JSON without `choices` deserializes cleanly.
+        let raw = r#"{"version":1,"lastGoal":1,"lastTask":1,"goals":[{"id":1,"title":"G","outcome":"ok","state":"open","createdAt":1}],"tasks":[{"id":1,"goal":1,"title":"T","state":"todo","createdAt":1}]}"#;
+        let legacy: Goals = serde_json::from_str(raw).unwrap();
+        assert!(legacy.check().is_ok());
+        assert!(legacy.task(1).unwrap().choices.is_empty());
     }
 }

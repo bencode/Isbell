@@ -19,7 +19,7 @@ use clap::{Parser, Subcommand};
 use isbell_proto::identity::Identity;
 use isbell_proto::state::MachineState;
 
-use crate::book::BookError;
+use crate::book::{BookError, Choice};
 use crate::client::Session;
 use crate::config::{Config, Paths, resolve_relay};
 use output::{CliError, Output};
@@ -221,4 +221,45 @@ fn project_root(dir: &str) -> Result<String, CliError> {
         .filter(|p| p.is_dir())
         .ok_or_else(|| CliError::new("not_found", format!("no directory {dir}")))?;
     Ok(crate::book::project::root_of(&real).to_string_lossy().into_owned())
+}
+
+/// A `--choice` option: `label` or `label::prompt` (split on the first `::`).
+fn parse_choice(s: &str) -> Result<Choice, String> {
+    let (label, prompt) = match s.split_once("::") {
+        Some((label, prompt)) => {
+            let prompt = prompt.trim();
+            if prompt.is_empty() {
+                return Err("choice prompt after `::` cannot be empty".into());
+            }
+            (label.trim(), Some(prompt.to_owned()))
+        }
+        None => (s.trim(), None),
+    };
+    if label.is_empty() {
+        return Err("choice label cannot be empty".into());
+    }
+    Ok(Choice { label: label.to_owned(), prompt })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choice_spec_splits_optional_prompt_on_first_double_colon() {
+        assert_eq!(
+            parse_choice("  Analyze first  ").unwrap(),
+            Choice { label: "Analyze first".into(), prompt: None }
+        );
+        assert_eq!(
+            parse_choice("Plan :: Read code::module and write a design").unwrap(),
+            Choice {
+                label: "Plan".into(),
+                prompt: Some("Read code::module and write a design".into()),
+            }
+        );
+        assert!(parse_choice("").is_err());
+        assert!(parse_choice("::prompt").is_err());
+        assert!(parse_choice("Label::   ").is_err());
+    }
 }

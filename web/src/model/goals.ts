@@ -2,6 +2,8 @@
 // crates/isbell/src/book/goals.rs): goals a tree, each in the order of its importance, tasks in the
 // order to do them. Read only here.
 
+import { type Choice, parseChoices } from './choices'
+
 export const goalsPath = '~/.isbell/goals.json'
 
 const VERSION = 1
@@ -47,6 +49,7 @@ export type Task = {
   startedAt?: number
   endedAt?: number
   sessions: TaskSession[]
+  choices: Choice[]
 }
 
 /** What the page reads of the file; the rest of it is for agents. */
@@ -87,7 +90,8 @@ const isTask = (v: unknown) =>
   typeof v.createdAt === 'number' &&
   optional(v.startedAt, 'number') &&
   optional(v.endedAt, 'number') &&
-  (v.sessions === undefined || (Array.isArray(v.sessions) && v.sessions.every(isSession)))
+  (v.sessions === undefined || (Array.isArray(v.sessions) && v.sessions.every(isSession))) &&
+  parseChoices(v.choices) !== undefined
 
 const parsed = (text: string): unknown => {
   try {
@@ -109,9 +113,15 @@ export function parseGoals(text: string): Goals | undefined {
     Array.isArray(file.tasks) &&
     file.tasks.every(isTask)
   if (!ok) return undefined
-  const tasks = (file.tasks as (Omit<Task, 'sessions'> & { sessions?: TaskSession[] })[]).map(t => ({
+  const tasks = (
+    file.tasks as (Omit<Task, 'sessions' | 'choices'> & {
+      sessions?: TaskSession[]
+      choices?: Choice[]
+    })[]
+  ).map(t => ({
     ...t,
     sessions: t.sessions ?? [],
+    choices: parseChoices(t.choices) ?? [],
   }))
   return { goals: file.goals as Goal[], tasks }
 }
