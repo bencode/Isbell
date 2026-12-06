@@ -33,17 +33,20 @@ extension Sent {
 
 /// What was sent that the record does not have yet, in order. Each takes a turn asking after the one
 /// last when it was sent, the one asking the same first; without a turn to tell by, only that one.
+/// Sent while the agent was not taking it, it went in with what was sent next, as one question
+/// holding both.
 public func unrecorded(_ sent: [Sent], turns: [ChatTurn]?) -> [Sent] {
     let turns = turns ?? []
     var used = Set<String>()
     return sent.filter { s in
         // A turn no longer read, as in another record, leaves the whole record to look in.
         let from = if case .turn(let id) = s.after { (turns.firstIndex { $0.id == id } ?? -1) + 1 } else { 0 }
-        let asked = turns[from...].filter { $0.you != nil && !used.contains($0.id) }
+        let asked = turns[from...].filter { $0.you != nil }
+        let free = asked.filter { !used.contains($0.id) }
         let said = splitUploads(s.text).text
-        let it = asked.first { $0.you?.text.trimmingCharacters(in: .whitespacesAndNewlines) == said }
-            ?? (s.after == .notRead ? nil : asked.first)
+        let it = free.first { $0.you?.text.trimmingCharacters(in: .whitespacesAndNewlines) == said }
+            ?? (s.after == .notRead ? nil : free.first)
         if let it { used.insert(it.id) }
-        return it == nil
+        return it == nil && !(!said.isEmpty && asked.contains { $0.you?.text.contains(said) == true })
     }
 }

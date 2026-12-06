@@ -83,8 +83,14 @@ public func nameYourself(_ name: String?, lead: String?) -> String {
 }
 
 /// Work handed to a role from the phone. As `newTask` in web/src/model/roles.ts.
-public func newTask(_ text: String) -> String {
-    "New task: \(text.trimmingCharacters(in: .whitespacesAndNewlines))\n\nTake it as isbell-tools says under \"Take work from the user\"."
+public func newTask(_ text: String, skills: [String] = []) -> String {
+    [
+        "New task: \(text.trimmingCharacters(in: .whitespacesAndNewlines))",
+        formatSkillDirective(skills),
+        #"Take it as isbell-tools says under "Take work from the user"."#,
+    ]
+    .compactMap(\.self)
+    .joined(separator: "\n\n")
 }
 
 /// Where an agent stands, the most urgent first.

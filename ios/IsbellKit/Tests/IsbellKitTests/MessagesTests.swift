@@ -10,12 +10,15 @@ import Testing
     {"version":1,"last":2,"messages":[
       {"id":2,"time":5,"kind":"ask","title":"Open a PR?","task":9,"link":"session:pi:a",
        "from":{"agent":"pi","session":"a","pane":"w1:p1","role":"高斯","dir":"/w"},
-       "replies":[{"time":6,"text":"Yes","role":"达芬奇"}]},
+       "replies":[{"time":6,"text":"Yes","role":"达芬奇"}],
+       "choices":[{"label":"Open PR","prompt":"Create PR"}]},
       {"id":1,"time":3,"kind":"info","text":"Backed up"}]}
     """#
     let book = parseMessages(text)
     #expect(book?.messages.map { [$0.id, Int64($0.replies.count)] } == [[2, 1], [1, 0]])
     #expect(book?.messages.first?.from?.role == "高斯")
+    #expect(book?.messages.first?.choices == [Choice(label: "Open PR", prompt: "Create PR")])
+    #expect(book?.messages.last?.choices == [])
     let refused = [
         "{",
         #"{"version":2,"messages":[]}"#,

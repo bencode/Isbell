@@ -37,14 +37,16 @@ public struct MessageEntry: Sendable, Equatable, Identifiable {
     public var from: Sender?
     /// The oldest first.
     public var replies: [MessageReply] = []
+    /// Next-step choices proposed on a standalone message.
+    public var choices: [Choice] = []
 }
 
 extension MessageEntry: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, time, kind, title, text, link, task, from, replies
+        case id, time, kind, title, text, link, task, from, replies, choices
     }
 
-    // The CLI leaves `replies` out while there are none.
+    // The CLI leaves `replies` and `choices` out while there are none.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -55,7 +57,8 @@ extension MessageEntry: Decodable {
             link: try c.decodeIfPresent(String.self, forKey: .link),
             task: try c.decodeIfPresent(Int64.self, forKey: .task),
             from: try c.decodeIfPresent(Sender.self, forKey: .from),
-            replies: try c.decodeIfPresent([MessageReply].self, forKey: .replies) ?? [])
+            replies: try c.decodeIfPresent([MessageReply].self, forKey: .replies) ?? [],
+            choices: try c.decodeIfPresent([Choice].self, forKey: .choices) ?? [])
     }
 }
 

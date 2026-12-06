@@ -9,12 +9,7 @@ import SwiftUI
 extension SpaceStore {
     /// The agent running the session `from` names, on machine `mid`.
     func sender(_ mid: String, _ from: Sender?) -> Placed? {
-        guard let from, let runs = space.runs[mid] else { return nil }
-        let lanes = lanes
-        return (lanes.asking + lanes.running + lanes.finished + lanes.standing).first { p in
-            guard p.session.mid == mid, let run = runs[p.session.paneId] else { return false }
-            return run.agent == from.agent && run.id == from.session
-        }
+        from.flatMap { runningSession(mid: mid, agent: $0.agent, id: $0.session) }
     }
 }
 
@@ -26,6 +21,12 @@ struct MessageRow: View {
     /// The stack it opens in, the row and its task and file each on its own; with none, as on a task's
     /// page, the row is one link to the chat, with no task or file of its own to open.
     var path: Binding<NavigationPath>? = nil
+    /// Listed on its task's page, which shows the task's choices and files already.
+    var onTask = false
+
+    @State private var pickedTarget: String?
+    @State private var sending = false
+    @State private var sendError: String?
 
     private var message: MessageEntry { posted.message }
 
@@ -33,22 +34,151 @@ struct MessageRow: View {
         let sender = store.sender(posted.mid, message.from)
         let chat = sender.map { SessionRoute(mid: $0.session.mid, paneId: $0.session.paneId, message: message.id) }
         let record = chat == nil ? recordRoute : nil
-        if let path, chat != nil || record != nil {
-            // A tap, not a button: a button round the row would take the taps of its task and file.
+        let tasks = store.space.goals[posted.mid]?.tasks ?? []
+        let eff: EffectiveChoices = onTask ? .none : effectiveChoices(message, tasks: tasks)
+        let skillProject = projectPath(for: eff)
+        let skillProjects = skillProject.map { [$0] } ?? []
+        let hasChoices = eff != .none
+        Group {
+            if let path, hasChoices {
+                // Keep choice controls outside the row tap gesture so tapping cards/chips never opens chat.
+                VStack(alignment: .leading, spacing: 8) {
+                    tappableHeader(sender: sender, path: path, chat: chat, record: record)
+                    choicesBlock(eff: eff, project: skillProject, skillProjects: skillProjects, path: path)
+                        .padding(.leading, 30)
+                }
+                .padding(.vertical, 2)
+            } else if let path, chat != nil || record != nil {
+                // A tap, not a button: a button round the row would take the taps of its task and file.
+                row(sender, path)
+                    .onTapGesture {
+                        if let chat { path.wrappedValue.append(chat) } else if let record { path.wrappedValue.append(record) }
+                    }
+                    .accessibilityAddTraits(.isButton)
+            } else if let path {
+                // From no session found in a project: its task and file still open.
+                row(sender, path)
+            } else if let chat {
+                NavigationLink(value: chat) { row(sender, nil) }
+            } else if let record {
+                NavigationLink(value: record) { row(sender, nil) }
+            } else {
+                row(sender, nil)
+            }
+        }
+        .task(id: hasChoices ? store.skillsCacheKey(mid: posted.mid, projects: skillProjects) : nil) {
+            if hasChoices { store.ensureSkills(mid: posted.mid, projects: skillProjects) }
+        }
+    }
+
+    @ViewBuilder
+    private func tappableHeader(
+        sender: Placed?,
+        path: Binding<NavigationPath>,
+        chat: SessionRoute?,
+        record: RecordRoute?
+    ) -> some View {
+        if chat != nil || record != nil {
             row(sender, path)
                 .onTapGesture {
                     if let chat { path.wrappedValue.append(chat) } else if let record { path.wrappedValue.append(record) }
                 }
                 .accessibilityAddTraits(.isButton)
-        } else if let path {
-            // From no session found in a project: its task and file still open.
-            row(sender, path)
-        } else if let chat {
-            NavigationLink(value: chat) { row(sender, nil) }
-        } else if let record {
-            NavigationLink(value: record) { row(sender, nil) }
         } else {
-            row(sender, nil)
+            row(sender, path)
+        }
+    }
+
+    private func projectPath(for eff: EffectiveChoices) -> String? {
+        switch eff {
+        case .task(let task, _):
+            task.project
+        case .message(let msg, _):
+            msg.from.flatMap { projectHolding(store.projects, mid: posted.mid, path: $0.dir)?.path }
+        case .none:
+            nil
+        }
+    }
+
+    private func choicesBlock(
+        eff: EffectiveChoices,
+        project: String?,
+        skillProjects: [String],
+        path: Binding<NavigationPath>
+    ) -> some View {
+        let scopeKey: String? = switch eff {
+        case .task(let task, _): choiceScopeKey(mid: posted.mid, kind: .task, id: task.id)
+        case .message(let msg, _): choiceScopeKey(mid: posted.mid, kind: .message, id: msg.id)
+        case .none: nil
+        }
+        let fingerprint = choicesFingerprint(eff.choices)
+        let picked = store.pickedChoice(scopeKey: scopeKey, fingerprint: fingerprint)
+        let targets = store.targetCandidates(mid: posted.mid)
+        let defaultTarget: TargetCandidate? = switch eff {
+        case .task(let task, _): pickTarget(mid: posted.mid, candidates: targets, pref: .task(task))
+        case .message(let msg, _): pickTarget(mid: posted.mid, candidates: targets, pref: .message(msg))
+        case .none: nil
+        }
+        let activeTarget = targets.first { $0.key == pickedTarget } ?? defaultTarget
+        let skillsState = store.skillsState(mid: posted.mid, projects: skillProjects, enabled: true)
+        let availableSkills = skillsForDispatch(skillsState.skills, project: project)
+        return ChoiceListView(
+            choices: eff.choices,
+            targets: targets,
+            selectedTargetKey: activeTarget?.key,
+            onSelectTarget: { pickedTarget = $0 },
+            onPick: { choice, note, selectedSkills in
+                guard let choice, let activeTarget else { return }
+                Task {
+                    await dispatch(
+                        eff: eff, choice: choice, note: note, skills: selectedSkills,
+                        target: activeTarget, scopeKey: scopeKey, fingerprint: fingerprint, path: path)
+                }
+            },
+            picked: picked,
+            onResetPicked: scopeKey.map { key in { store.clearPicked(scopeKey: key) } },
+            sending: sending,
+            error: sendError,
+            compact: true,
+            availableSkills: availableSkills,
+            skillsReady: skillsState.status == .ready)
+    }
+
+    private func dispatch(
+        eff: EffectiveChoices,
+        choice: Choice,
+        note: String,
+        skills: [String],
+        target: TargetCandidate,
+        scopeKey: String?,
+        fingerprint: String,
+        path: Binding<NavigationPath>
+    ) async {
+        guard !sending else { return }
+        let text: String
+        switch eff {
+        case .task(let task, _):
+            text = taskChoicePrompt(task: task, choice: choice, note: note, skills: skills)
+        case .message(let msg, _):
+            text = messageChoicePrompt(message: msg, choice: choice, note: note, skills: skills)
+        case .none:
+            return
+        }
+        sending = true
+        sendError = nil
+        let session = target.placed.session
+        do throws(CallError) {
+            try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: text)
+            if let scopeKey {
+                store.markPicked(
+                    PickedChoice(fingerprint: fingerprint, choiceLabel: choice.label, targetLabel: target.label),
+                    scopeKey: scopeKey)
+            }
+            sending = false
+            path.wrappedValue.append(SessionRoute(mid: session.mid, paneId: session.paneId, message: message.id))
+        } catch {
+            sendError = error.msg
+            sending = false
         }
     }
 

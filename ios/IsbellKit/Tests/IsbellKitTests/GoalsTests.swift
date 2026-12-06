@@ -21,11 +21,13 @@ private func shelved(_ tasks: [TaskEntry]) -> [ShelvedTask] { tasks.map { Shelve
     let text = #"""
     {"version":1,"lastGoal":1,"lastTask":1,
      "goals":[{"id":1,"title":"Ship","outcome":"shipped","state":"open","createdAt":1}],
-     "tasks":[{"id":1,"goal":1,"title":"Build","state":"doing","priority":"P0","createdAt":1,"startedAt":2}]}
+     "tasks":[{"id":1,"goal":1,"title":"Build","state":"doing","priority":"P0","createdAt":1,"startedAt":2,
+               "choices":[{"label":"Review","prompt":"Use skill: bcd-review."}]}]}
     """#
     #expect(parseGoals(text) == Goals(
         goals: [GoalEntry(id: 1, title: "Ship", outcome: "shipped", state: .open, createdAt: 1)],
-        tasks: [TaskEntry(id: 1, goal: 1, title: "Build", state: .doing, priority: .p0, createdAt: 1, startedAt: 2)]))
+        tasks: [TaskEntry(id: 1, goal: 1, title: "Build", state: .doing, priority: .p0, createdAt: 1, startedAt: 2,
+                          choices: [Choice(label: "Review", prompt: "Use skill: bcd-review.")])]))
     let refused = [
         "{",
         #"{"version":2,"goals":[],"tasks":[]}"#,
