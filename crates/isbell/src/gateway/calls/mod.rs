@@ -29,7 +29,7 @@ use super::share::Shares;
 use super::stream::Input;
 use super::system::Sampler;
 use super::terminal;
-use super::{HerdrSlot, direct, file, git, launch, nudge, process, rpc, upgrade};
+use super::{HerdrSlot, direct, file, git, launch, nudge, process, rpc, skills, upgrade};
 
 /// What this machine shares by link: files to read, and agents to talk with.
 pub struct Sharing {
@@ -171,6 +171,10 @@ impl Calls {
             Method::GitWorktrees => {
                 self.tasks
                     .spawn(async move { link.send(response_frame(id, git::worktrees(p).await)) });
+            }
+            Method::SkillsList => {
+                self.tasks
+                    .spawn(async move { link.send(response_frame(id, skills::list(p).await)) });
             }
             Method::PushKey => link.send(response_frame(id, Ok(self.push.key()))),
             Method::PushSubscribe => {

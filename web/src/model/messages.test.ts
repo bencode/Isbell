@@ -7,6 +7,7 @@ const message = (id: number, time: number, replies: number[] = []): Message => (
   kind: 'info',
   title: `M${id}`,
   replies: replies.map(at => ({ time: at, text: 'again' })),
+  choices: [],
 })
 
 describe('parseMessages', () => {
@@ -34,6 +35,29 @@ describe('parseMessages', () => {
       [1, 0],
     ])
     expect(book?.messages[0]?.from?.role).toBe('高斯')
+    expect(book?.messages[0]?.choices).toEqual([])
+  })
+
+  test('reads standalone message choices and rejects malformed choices', () => {
+    const text = JSON.stringify({
+      version: 1,
+      last: 1,
+      messages: [
+        {
+          id: 1,
+          time: 3,
+          kind: 'ask',
+          title: 'Deploy?',
+          choices: [{ label: 'Deploy', prompt: 'Run deploy' }, { label: 'Hold' }],
+        },
+      ],
+    })
+    expect(parseMessages(text)?.messages[0]?.choices).toEqual([
+      { label: 'Deploy', prompt: 'Run deploy' },
+      { label: 'Hold' },
+    ])
+    const bad = '{"version":1,"messages":[{"id":1,"time":1,"kind":"ask","title":"x","choices":["bad"]}]}'
+    expect(parseMessages(bad)).toBeUndefined()
   })
 
   test.each([

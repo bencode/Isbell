@@ -122,6 +122,7 @@ mod tests {
                 dir: "/Users/me/work/goat".into(),
             }),
             replies: vec![],
+            choices: vec![],
         }
     }
 

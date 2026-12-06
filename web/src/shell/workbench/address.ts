@@ -25,6 +25,9 @@ export const projectOf = (pathname: string) => {
 /** The root's key and the path under it, on an address of a project's files. */
 export const filesOf = (pathname: string) => paramsOf('/p/:key/files/*', pathname)
 
+/** The root's key on an address of a project's skills. */
+export const skillsOf = (pathname: string) => paramsOf('/p/:key/skills', pathname)
+
 /** The address to go to instead of this one in a project, if any: a file's, to its tab, the lines it
  * is opened at (`?line=`) as the tab's own part of the address; one naming no tab, to the tab shown
  * (`useTabRoute`) with its own part of the address, while any is open. */

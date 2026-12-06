@@ -3,6 +3,7 @@ import type { Placed, Project } from './projects'
 import {
   clustered,
   type Member,
+  newTask,
   type Placing,
   parseRoles,
   type Roles,
@@ -143,4 +144,24 @@ test('a list is cut where its teams change, each with its lead and the others in
     ['mac/a', 'a', ['b']],
     ['mac/c', 'c', []],
   ])
+})
+
+describe('newTask', () => {
+  test('omits skill directive when no skills are selected', () => {
+    expect(newTask('  Fix login  ')).toBe(
+      'New task: Fix login\n\nTake it as isbell-tools says under "Take work from the user".',
+    )
+    expect(newTask('Fix login', [])).toBe(
+      'New task: Fix login\n\nTake it as isbell-tools says under "Take work from the user".',
+    )
+  })
+
+  test('appends singular and plural skill directives before the isbell-tools tail', () => {
+    expect(newTask('Fix login', ['defect-fix'])).toBe(
+      'New task: Fix login\n\nUse skill: defect-fix.\n\nTake it as isbell-tools says under "Take work from the user".',
+    )
+    expect(newTask('Review PR', ['bcd-review', 'defect-fix'])).toBe(
+      'New task: Review PR\n\nUse skills: bcd-review, defect-fix.\n\nTake it as isbell-tools says under "Take work from the user".',
+    )
+  })
 })

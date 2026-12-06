@@ -37,10 +37,11 @@ private func record(_ id: String, last: String = "x", updated: Int64) -> Session
     #expect(withoutPasteMarks("is a < b true") == "is a < b true")
 }
 
-@Test func claudeCodexAndPiResumeASessionByItsIdOtherAgentsAreNotResumed() {
+@Test func claudeCodexPiAndAgyResumeASessionByItsIdOtherAgentsAreNotResumed() {
     #expect(resumeArgs(agent: "claude", id: "id1") == ["--resume", "id1"])
     #expect(resumeArgs(agent: "codex", id: "id1") == ["resume", "id1"])
     #expect(resumeArgs(agent: "pi", id: "id1") == ["--tui-mode", "regular", "--session", "id1"])
+    #expect(resumeArgs(agent: "agy", id: "id1") == ["--resume", "id1"])
     #expect(resumeArgs(agent: "gemini", id: "id1") == nil)
 }
 
@@ -53,6 +54,13 @@ private func record(_ id: String, last: String = "x", updated: Int64) -> Session
     #expect(keptElsewhere(r))
     r.launch = "reclaude"
     #expect(!keptElsewhere(r))
+
+    var agy = record("a1", updated: 1)
+    agy.agent = "agy"
+    agy.transcript = "/Users/u/.gemini/antigravity-cli/brain/a1/.system_generated/logs/transcript_full.jsonl"
+    #expect(!keptElsewhere(agy))
+    agy.transcript = "/Users/u/.other-agy/brain/a1/.system_generated/logs/transcript_full.jsonl"
+    #expect(keptElsewhere(agy))
 }
 
 @Test func aProjectsRecordsAreItsOwnBelowItAndItsRepositorysThatRanInIt() {

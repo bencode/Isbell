@@ -40,9 +40,11 @@ type Props = {
   folderOf?: (rel: string) => string
   /** The lines it is opened at, if any. */
   lines?: Lines | undefined
+  /** Whether the file bar offers link sharing (true for project files; false for skill docs). */
+  shareable?: boolean
 }
 
-export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines }: Props) {
+export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines, shareable = true }: Props) {
   const t = useI18n()
   const { openStream } = useSpace()
   const path = join(root.path, rel)
@@ -79,7 +81,7 @@ export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines }: Pr
     download,
     // A read again that failed leaves the file shown, and says why above it.
     error: saveError ?? (data && error ? errorText(t, error) : undefined),
-    share: { mid, root, rel },
+    ...(shareable ? { share: { mid, root, rel } } : {}),
   }
   if (type && data?.bytes) return <ImageFile shell={shell} bytes={data.bytes} type={type} />
   if (text !== null) {

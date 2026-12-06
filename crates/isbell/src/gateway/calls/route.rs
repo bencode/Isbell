@@ -22,6 +22,7 @@ pub enum Method {
     FileWrite,
     FileUpload,
     GitWorktrees,
+    SkillsList,
     PushKey,
     PushSubscribe,
     RtcOffer,
@@ -37,7 +38,7 @@ pub enum Method {
 }
 
 impl Method {
-    pub(super) const ALL: [Method; 23] = [
+    pub(super) const ALL: [Method; 24] = [
         Method::Herdr,
         Method::StartAgent,
         Method::LaunchAgent,
@@ -49,6 +50,7 @@ impl Method {
         Method::FileWrite,
         Method::FileUpload,
         Method::GitWorktrees,
+        Method::SkillsList,
         Method::PushKey,
         Method::PushSubscribe,
         Method::RtcOffer,
@@ -76,6 +78,7 @@ impl Method {
             Method::FileWrite => "isbell.file.write",
             Method::FileUpload => "isbell.file.upload",
             Method::GitWorktrees => "isbell.git.worktrees",
+            Method::SkillsList => "isbell.skills.list",
             Method::PushKey => "isbell.push.key",
             Method::PushSubscribe => "isbell.push.subscribe",
             Method::RtcOffer => "isbell.rtc.offer",
@@ -268,6 +271,7 @@ mod tests {
         assert!(methods.iter().any(|m| m == "isbell.rtc.offer"), "clients look for direct links");
         assert!(methods.iter().any(|m| m == "isbell.file.list"), "clients look for the files view");
         assert!(methods.iter().any(|m| m == "isbell.git.worktrees"), "clients look for worktrees");
+        assert!(methods.iter().any(|m| m == "isbell.skills.list"), "clients look for skills");
         assert!(methods.iter().any(|m| m == "isbell.system"), "clients look for machine facts");
         assert!(
             methods.iter().any(|m| m == "isbell.pane.processes"),

@@ -3,27 +3,7 @@
 
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatLog } from '../../core/chat-log'
-import type { ChatTurn } from '../../model/chat/types'
-import { splitUploads } from '../../model/files/uploads'
-
-/** What was sent and when, and the record's last turn then (null: none yet; undefined: not read
- * yet). */
-type Sent = { text: string; at: number; after: string | null | undefined }
-
-/** What was sent that the record does not have yet, in order. Each takes a turn asking after the one
- * last when it was sent, the one asking the same first; without a turn to tell by, only that one. */
-function unrecorded(sent: Sent[], turns: ChatTurn[] | undefined): Sent[] {
-  const used = new Set<string>()
-  return sent.filter(({ text, after }) => {
-    const from = after ? (turns ?? []).findIndex(turn => turn.id === after) + 1 : 0
-    const asked = (turns ?? []).slice(from).filter(turn => turn.you && !used.has(turn.id))
-    const said = splitUploads(text).text
-    const it =
-      asked.find(turn => turn.you?.text.trim() === said) ?? (after === undefined ? undefined : asked[0])
-    if (it) used.add(it.id)
-    return !it
-  })
-}
+import { type Sent, unrecorded } from '../../model/chat/sent'
 
 /** `scroller`: what scrolls, the same element for the hook's life; its owner calls `onScrolled` as it
  * does. `asking`: the agent waits for an answer. */

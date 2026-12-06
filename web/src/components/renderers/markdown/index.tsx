@@ -12,6 +12,7 @@ import remarkGfm from 'remark-gfm'
 import { type ReadingAppearance, themeStyle } from './appearance'
 import { blocks, type MarkdownLabels, type MarkdownLink } from './blocks'
 import type { MarkdownImage } from './doc-image'
+import { splitFrontmatter } from './frontmatter'
 import { languages, PLAIN } from './languages'
 import styles from './markdown.module.scss'
 import { mathPlugins, mayHaveMath, normalizeMath } from './math'
@@ -44,8 +45,9 @@ type Props = {
 }
 
 export function MarkdownRenderer({ text, appearance, link, image, labels, outline, scroll }: Props) {
+  const { frontmatter, body } = useMemo(() => splitFrontmatter(text), [text])
   // Waits, under the caller's Suspense, for the math plugins when the text may have math.
-  const math = mayHaveMath(text) ? use(mathPlugins()) : undefined
+  const math = mayHaveMath(body) ? use(mathPlugins()) : undefined
   const root = useRef<HTMLDivElement>(null)
   const article = useRef<HTMLElement>(null)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -75,10 +77,10 @@ export function MarkdownRenderer({ text, appearance, link, image, labels, outlin
         components={blocks({ link, image, labels, jump })}
         skipHtml
       >
-        {math ? normalizeMath(text) : text}
+        {math ? normalizeMath(body) : body}
       </ReactMarkdown>
     )
-  }, [text, math, link, image, labels])
+  }, [body, math, link, image, labels])
 
   // Read from the document as rendered. A renderer is mounted for one read of one file, so its
   // text stays as it was.
@@ -121,6 +123,11 @@ export function MarkdownRenderer({ text, appearance, link, image, labels, outlin
         onScroll={e => scroll.onScroll(e.currentTarget.scrollTop)}
       >
         <article ref={article} className="prose">
+          {frontmatter ? (
+            <pre className="not-prose mb-4 overflow-x-auto rounded-lg border border-line bg-raised px-3 py-2 font-mono text-[11.5px] leading-5 whitespace-pre-wrap text-muted">
+              {frontmatter}
+            </pre>
+          ) : null}
           {rendered}
         </article>
       </div>

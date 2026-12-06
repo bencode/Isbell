@@ -32,8 +32,8 @@ export type FileShell = {
   download: () => void
   /** What went wrong reading it again or downloading it, said above it. */
   error: string | undefined
-  /** The file, for sharing it by link. */
-  share: ShareTarget
+  /** The file, for sharing it by link. Omit for views outside a shareable project root. */
+  share?: ShareTarget | undefined
 }
 
 /** What a view of one kind of text file is given. */
@@ -75,7 +75,7 @@ export function FilePage({
         <IconButton label={t('files.download')} size="small" onClick={shell.download}>
           <Download {...SMALL_ICON} />
         </IconButton>
-        <ShareButton {...shell.share} />
+        {shell.share ? <ShareButton {...shell.share} /> : null}
       </header>
       {shell.error ? <p className="m-0 px-3 py-1.5 text-[12.5px] text-danger">{shell.error}</p> : null}
       {children}

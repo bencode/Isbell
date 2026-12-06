@@ -42,10 +42,26 @@ function isbellVersion(): string {
   return version
 }
 
+/** The current hook version and registered event lists in ../integrations/agent-hook.sh. */
+function agentHookSpec(): { version: number; events: string[]; agyEvents: string[] } {
+  const hook = readFileSync(new URL('../integrations/agent-hook.sh', import.meta.url), 'utf8')
+  const version = Number(/^ISBELL_HOOK_VERSION=(\d+)\s*$/m.exec(hook)?.[1])
+  const events = /^EVENTS="([^"]+)"\s*$/m.exec(hook)?.[1]?.trim().split(/\s+/)
+  const agyEvents = /^AGY_EVENTS="([^"]+)"\s*$/m.exec(hook)?.[1]?.trim().split(/\s+/)
+  if (!Number.isInteger(version) || !events?.length || !agyEvents?.length)
+    throw new Error(
+      'could not read ISBELL_HOOK_VERSION, EVENTS, and AGY_EVENTS from ../integrations/agent-hook.sh',
+    )
+  return { version, events, agyEvents }
+}
+
 // biome-ignore lint/style/noDefaultExport: Vite reads the default export.
 export default defineConfig({
   plugins: [react(), tailwindcss(), previewOrigin()],
-  define: { __ISBELL_VERSION__: JSON.stringify(isbellVersion()) },
+  define: {
+    __ISBELL_VERSION__: JSON.stringify(isbellVersion()),
+    __ISBELL_HOOK__: JSON.stringify(agentHookSpec()),
+  },
   // A speech service run locally (isbell-voice on :8080), at /voice as the host's proxy serves it: a
   // dev server built with VITE_VOICE_URL=/voice records as the site does.
   server: {

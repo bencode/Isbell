@@ -56,10 +56,11 @@ test('the command a session was started with is read, and a record with any othe
   expect(parseMonth(lines.join('\n'))).toEqual([launched])
 })
 
-test('Claude Code, Codex and pi resume a session by its id; other agents are not resumed', () => {
+test('Claude Code, Codex, pi and agy resume a session by its id; other agents are not resumed', () => {
   expect(resumeArgs('claude', 'id1')).toEqual(['--resume', 'id1'])
   expect(resumeArgs('codex', 'id1')).toEqual(['resume', 'id1'])
   expect(resumeArgs('pi', 'id1')).toEqual(['--tui-mode', 'regular', '--session', 'id1'])
+  expect(resumeArgs('agy', 'id1')).toEqual(['--resume', 'id1'])
   expect(resumeArgs('gemini', 'id1')).toBeUndefined()
   expect(resumeArgs('toString', 'id1')).toBeUndefined()
 })
@@ -67,6 +68,20 @@ test('Claude Code, Codex and pi resume a session by its id; other agents are not
 test("a session kept outside its agent's own place may not resume, unless its command is known", () => {
   expect(keptElsewhere(session)).toBe(false)
   expect(keptElsewhere({ ...session, transcript: '/Users/u/.claude/projects/-srv-a/s1.jsonl' })).toBe(false)
+  expect(
+    keptElsewhere({
+      ...session,
+      agent: 'agy',
+      transcript: '/Users/u/.gemini/antigravity-cli/brain/id1/.system_generated/logs/transcript_full.jsonl',
+    }),
+  ).toBe(false)
+  expect(
+    keptElsewhere({
+      ...session,
+      agent: 'agy',
+      transcript: '/Users/u/.other-agy/brain/id1/.system_generated/logs/transcript_full.jsonl',
+    }),
+  ).toBe(true)
   const elsewhere = {
     ...session,
     transcript: '/Users/u/.rec/claude/accounts/1/config/projects/-srv-a/s1.jsonl',
