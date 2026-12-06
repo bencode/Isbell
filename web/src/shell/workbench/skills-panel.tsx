@@ -83,8 +83,8 @@ export function SkillsPanel({ projectKey }: { projectKey: string }) {
   }
 
   return (
-    <aside className="flex min-w-0 flex-1 flex-col bg-side">
-      <div className="flex min-w-0 items-center gap-1.5 border-b border-line p-2.5">
+    <aside className="flex min-h-0 min-w-0 flex-1 flex-col bg-side">
+      <div className="flex min-w-0 flex-none items-center gap-1.5 border-b border-line p-2.5">
         <div className="relative flex min-w-0 flex-1 items-center">
           <Search size={13} className="pointer-events-none absolute left-2 text-faint" />
           <input
