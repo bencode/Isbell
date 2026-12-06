@@ -150,6 +150,8 @@ export const zh: Record<Key, string> = {
   'choices.noTarget': '这台机器上暂无可用的运行中 Agent。',
   'choices.note': '可选补充一句…',
   'choices.sending': '发送中…',
+  'choices.picked': '已选「{choice}」→ 已发给 {name}',
+  'choices.chooseAgain': '重选',
   'workbench.messages': 'Messages',
   'messages.summary': '{forYou} 要你处理 · 共 {n} 条',
   'messages.none': '还没有消息。agent 用 isbell message send 发。',

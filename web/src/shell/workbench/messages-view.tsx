@@ -6,12 +6,14 @@
 import { useState } from 'react'
 import { ChoiceList } from '../../components/choice-list'
 import { useGoalShelves, useMessageFeed, useRunningSession } from '../../core/books'
-import { useChoiceDispatch } from '../../core/choices'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
 import { errorText, useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
 import { AGENT_NAMES } from '../../features/session/session-row'
 import {
   type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
   type EffectiveChoices,
   effectiveChoices,
   messageChoicePrompt,
@@ -38,6 +40,12 @@ function MessageChoices({
 }) {
   const t = useI18n()
   const dispatch = useChoiceDispatch()
+  const scopeKey =
+    eff.source === 'task'
+      ? choiceScopeKey(mid, 'task', eff.task.id)
+      : choiceScopeKey(mid, 'message', eff.message.id)
+  const fingerprint = choicesFingerprint(eff.choices)
+  const picked = usePickedChoice(scopeKey, fingerprint)
   const [pickedTarget, setPickedTarget] = useState<string>()
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string>()
@@ -58,6 +66,11 @@ function MessageChoices({
         : messageChoicePrompt(eff.message, choice, note)
     try {
       await dispatch.send(activeTarget, text)
+      markPicked(scopeKey, {
+        fingerprint,
+        choiceLabel: choice.label,
+        targetLabel: activeTarget.label,
+      })
       setSending(false)
       onPeekAgent(activeTarget.placed)
     } catch (err) {
@@ -73,6 +86,10 @@ function MessageChoices({
       selectedKey={activeTarget?.key}
       onSelectTarget={setPickedTarget}
       onPick={(choice, note) => void onPick(choice, note)}
+      pickedText={
+        picked ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel }) : undefined
+      }
+      onResetPicked={() => clearPicked(scopeKey)}
       sending={sending}
       error={sendError}
       compact
@@ -82,6 +99,7 @@ function MessageChoices({
         notePlaceholder: t('choices.note'),
         sending: t('choices.sending'),
         lead: t('mobile.lead'),
+        chooseAgain: t('choices.chooseAgain'),
       }}
     />
   )

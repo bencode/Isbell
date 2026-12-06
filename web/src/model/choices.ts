@@ -36,6 +36,13 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isChoice = (v: unknown): v is Choice =>
   isObject(v) && typeof v.label === 'string' && (v.prompt === undefined || typeof v.prompt === 'string')
 
+/** Stable scope key for a choice batch (task-linked messages share the task's key as SSOT). */
+export const choiceScopeKey = (mid: string, kind: 'task' | 'message', id: number) => `${kind}:${mid}:${id}`
+
+/** Fingerprint of a choice batch; changes when the agent clears or refreshes choices. */
+export const choicesFingerprint = (choices: readonly Choice[]) =>
+  choices.map(c => `${c.label}\0${c.prompt ?? ''}`).join('\n')
+
 /** Parses an optional `choices` array from a book; undefined when malformed. */
 export function parseChoices(v: unknown): Choice[] | undefined {
   if (v === undefined) return []

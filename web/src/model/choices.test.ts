@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
   type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
   effectiveChoices,
   messageChoicePrompt,
   parseChoices,
@@ -220,5 +222,18 @@ describe('prompt builders', () => {
     expect(messageChoicePrompt({ id: 12 }, { label: 'No', prompt: 'Hold off' }, 'tomorrow')).toBe(
       'Re M12: No\n\nHold off\n\ntomorrow\n\nFollow isbell-tools under "Tell the user".',
     )
+  })
+})
+
+describe('choiceScopeKey and choicesFingerprint', () => {
+  test('distinguishes scopes and changes fingerprint when choices change', () => {
+    expect(choiceScopeKey('m1', 'task', 5)).toBe('task:m1:5')
+    expect(choiceScopeKey('m1', 'message', 5)).toBe('message:m1:5')
+    const a = choicesFingerprint([{ label: 'A' }, { label: 'B' }])
+    const b = choicesFingerprint([{ label: 'A' }, { label: 'B', prompt: 'detail' }])
+    const empty = choicesFingerprint([])
+    expect(a).not.toBe(b)
+    expect(a).not.toBe(empty)
+    expect(choicesFingerprint([{ label: 'A' }, { label: 'B' }])).toBe(a)
   })
 })

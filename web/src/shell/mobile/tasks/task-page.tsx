@@ -8,11 +8,17 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ChoiceList } from '../../../components/choice-list'
 import { StatusDot } from '../../../components/status-dot'
 import { useBooks, useGoalShelves, useRunningRoles, useRunningSession } from '../../../core/books'
-import { useChoiceDispatch } from '../../../core/choices'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
 import { errorText, useI18n } from '../../../core/i18n'
 import { useProjects } from '../../../core/space'
 import { AGENT_NAMES } from '../../../features/session/session-row'
-import { type Choice, taskChoicePrompt, taskWorkPrompt } from '../../../model/choices'
+import {
+  type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
+  taskChoicePrompt,
+  taskWorkPrompt,
+} from '../../../model/choices'
 import { projectHolding } from '../../../model/files/worktrees'
 import { ended } from '../../../model/goals'
 import { feed, parseLink } from '../../../model/messages'
@@ -57,6 +63,9 @@ export function PhoneTask() {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string>()
   const task = shelf?.book.tasks.find(x => String(x.id) === id)
+  const scopeKey = task ? choiceScopeKey(mid, 'task', task.id) : undefined
+  const fingerprint = choicesFingerprint(task?.choices ?? [])
+  const picked = usePickedChoice(scopeKey, fingerprint)
   if (!shelf) return <Absent note={t('board.loading')} />
   if (!task) return <Absent note={t('mobile.taskGone')} />
 
@@ -72,6 +81,13 @@ export function PhoneTask() {
     const text = choice ? taskChoicePrompt(task, choice, note) : taskWorkPrompt(task, note)
     try {
       await dispatch.send(activeTarget, text)
+      if (scopeKey) {
+        markPicked(scopeKey, {
+          fingerprint,
+          choiceLabel: choice ? choice.label : t('choices.workOn'),
+          targetLabel: activeTarget.label,
+        })
+      }
       navigate(sessionHref(mid, activeTarget.placed.session.paneId))
     } catch (err) {
       setSendError(errorText(t, err))
@@ -158,6 +174,12 @@ export function PhoneTask() {
               selectedKey={activeTarget?.key}
               onSelectTarget={setPickedTarget}
               onPick={(choice, note) => void onPick(choice, note)}
+              pickedText={
+                picked
+                  ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
+                  : undefined
+              }
+              onResetPicked={scopeKey ? () => clearPicked(scopeKey) : undefined}
               sending={sending}
               error={sendError}
               showNote
@@ -167,6 +189,7 @@ export function PhoneTask() {
                 notePlaceholder: t('choices.note'),
                 sending: t('choices.sending'),
                 lead: t('mobile.lead'),
+                chooseAgain: t('choices.chooseAgain'),
               }}
             />
           </Section>

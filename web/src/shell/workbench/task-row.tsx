@@ -8,10 +8,16 @@ import { useState } from 'react'
 import { Link, type To } from 'react-router'
 import { ChoiceList } from '../../components/choice-list'
 import { StatusDot } from '../../components/status-dot'
-import { useChoiceDispatch } from '../../core/choices'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
 import { errorText, useI18n } from '../../core/i18n'
 import { AGENT_NAMES } from '../../features/session/session-row'
-import { type Choice, taskChoicePrompt, taskWorkPrompt } from '../../model/choices'
+import {
+  type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
+  taskChoicePrompt,
+  taskWorkPrompt,
+} from '../../model/choices'
 import { ended, type Task, type TaskSession, type TaskState } from '../../model/goals'
 import type { Placed } from '../../model/projects'
 import { shortDay } from '../../utils/time'
@@ -121,6 +127,9 @@ function Detail({
 }) {
   const t = useI18n()
   const dispatch = useChoiceDispatch()
+  const scopeKey = choiceScopeKey(mid, 'task', task.id)
+  const fingerprint = choicesFingerprint(task.choices)
+  const picked = usePickedChoice(scopeKey, fingerprint)
   const [pickedTarget, setPickedTarget] = useState<string>()
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string>()
@@ -136,6 +145,11 @@ function Detail({
     const text = choice ? taskChoicePrompt(task, choice, note) : taskWorkPrompt(task, note)
     try {
       await dispatch.send(activeTarget, text)
+      markPicked(scopeKey, {
+        fingerprint,
+        choiceLabel: choice ? choice.label : t('choices.workOn'),
+        targetLabel: activeTarget.label,
+      })
       setSending(false)
       onPeekAgent(activeTarget.placed)
     } catch (err) {
@@ -225,6 +239,12 @@ function Detail({
             selectedKey={activeTarget?.key}
             onSelectTarget={setPickedTarget}
             onPick={(choice, note) => void onPick(choice, note)}
+            pickedText={
+              picked
+                ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
+                : undefined
+            }
+            onResetPicked={() => clearPicked(scopeKey)}
             sending={sending}
             error={sendError}
             compact
@@ -235,6 +255,7 @@ function Detail({
               notePlaceholder: t('choices.note'),
               sending: t('choices.sending'),
               lead: t('mobile.lead'),
+              chooseAgain: t('choices.chooseAgain'),
             }}
           />
         </div>

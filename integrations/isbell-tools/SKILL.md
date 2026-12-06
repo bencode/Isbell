@@ -208,9 +208,13 @@ order of their importance, tasks of one goal in the order to do them. An id is n
   prerequisites (dependencies, inputs) and handling steps (including any fitting domain skill) in
   `--text` or the linked file; leave unknowns to be clarified when refining the task.
 - **Choices**: `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6) sets
-  clickable next-step buttons on a task (`task add` or `task update`). On `update`, passing
-  `--choice` replaces existing choices, `--clear-choices` clears them, and omitting both keeps them;
-  marking a task `done` or `dropped` clears them automatically.
+  clickable next-step buttons on a task (`task add` or `task update`). Choices are **mutually
+  exclusive next moves valid right now** — either 1 clear next action awaiting confirmation, or 2–4
+  independent alternatives when branching. Never put sequential dependent steps (`Step 1`, `Step 2`,
+  `Step 3`) side-by-side as choices; once the user picks one, the others become obsolete until you
+  write fresh choices for the next state. On `update`, passing `--choice` replaces existing choices,
+  `--clear-choices` clears them, and omitting both keeps them; marking a task `done` or `dropped`
+  clears them automatically.
 - `''` clears an optional field, as `--owner ''`; `goal update --parent 0` makes a goal a top one.
 - Only a goal nothing is under, and a task still to do, can be deleted: drop any other.
 - Each session that adds or changes a task is recorded in its `sessions`, with its role then.
@@ -238,8 +242,9 @@ loop without assuming a fixed domain workflow:
    - If prerequisites are unmet, or the scope/process is still fuzzy: clarify or investigate, write
      the resulting prerequisites, plan/workflow, and verifiable `outcome` back into the task
      (`--text`, `--link`, `--outcome`) or split subtasks with `isbell task add` (giving each new
-     task sensible initial `--choice` options), then put 2–4 concrete next-step `--choice` options
-     back on `T<id>` (`--state todo --choice …`). Notify with `isbell message send --kind ask --task <id>`
+     task sensible initial `--choice` options), then put 1 clear next-step `--choice` (for simple
+     confirmation) or 2–4 mutually-alternative `--choice` options (all logically valid right now,
+     never sequential dependent steps) back on `T<id>` (`--state todo --choice …`). Notify with `isbell message send --kind ask --task <id>`
      only when you want to prompt the user — keep the choices on the task, never on the message.
    - If prerequisites and steps are clear: execute the step (invoking any appropriate domain skill),
      deliver outputs via `--link file:<path>`, and either mark `--state done` (when `outcome` holds)

@@ -7,11 +7,18 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ChoiceList } from '../../../components/choice-list'
 import { type Posted, useBooks, useRunningSession } from '../../../core/books'
-import { useChoiceDispatch } from '../../../core/choices'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
 import { errorText, useI18n } from '../../../core/i18n'
 import { useProjects } from '../../../core/space'
 import { AGENT_NAMES } from '../../../features/session/session-row'
-import { type Choice, effectiveChoices, messageChoicePrompt, taskChoicePrompt } from '../../../model/choices'
+import {
+  type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
+  effectiveChoices,
+  messageChoicePrompt,
+  taskChoicePrompt,
+} from '../../../model/choices'
 import { projectHolding } from '../../../model/files/worktrees'
 import { lastActive, type Message, type MessageKind, parseLink } from '../../../model/messages'
 import type { Placed } from '../../../model/projects'
@@ -57,6 +64,14 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
   const { placed, to } = useSender()(mid, message)
   const tasks = useBooks()[mid]?.goals?.tasks ?? []
   const eff = onTask ? ({ source: 'none', choices: [] } as const) : effectiveChoices(message, tasks)
+  const scopeKey =
+    eff.source === 'task'
+      ? choiceScopeKey(mid, 'task', eff.task.id)
+      : eff.source === 'message'
+        ? choiceScopeKey(mid, 'message', eff.message.id)
+        : undefined
+  const fingerprint = choicesFingerprint(eff.choices)
+  const picked = usePickedChoice(scopeKey, fingerprint)
   const dispatch = useChoiceDispatch()
   const [pickedTarget, setPickedTarget] = useState<string>()
   const [sending, setSending] = useState(false)
@@ -79,6 +94,13 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
         : messageChoicePrompt(eff.message, choice, note)
     try {
       await dispatch.send(activeTarget, text)
+      if (scopeKey) {
+        markPicked(scopeKey, {
+          fingerprint,
+          choiceLabel: choice.label,
+          targetLabel: activeTarget.label,
+        })
+      }
       navigate(`${sessionHref(mid, activeTarget.placed.session.paneId)}?${PIN}=${message.id}`)
     } catch (err) {
       setSendError(errorText(t, err))
@@ -127,6 +149,12 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               selectedKey={activeTarget?.key}
               onSelectTarget={setPickedTarget}
               onPick={(choice, note) => void onPick(choice, note)}
+              pickedText={
+                picked
+                  ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
+                  : undefined
+              }
+              onResetPicked={scopeKey ? () => clearPicked(scopeKey) : undefined}
               sending={sending}
               error={sendError}
               compact
@@ -136,6 +164,7 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
                 notePlaceholder: t('choices.note'),
                 sending: t('choices.sending'),
                 lead: t('mobile.lead'),
+                chooseAgain: t('choices.chooseAgain'),
               }}
             />
           </div>

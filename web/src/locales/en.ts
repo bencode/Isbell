@@ -149,6 +149,8 @@ export const en = {
   'choices.noTarget': 'No available running agent on this machine.',
   'choices.note': 'Optional note…',
   'choices.sending': 'Sending…',
+  'choices.picked': 'Sent "{choice}" to {name}',
+  'choices.chooseAgain': 'Choose again',
   'workbench.messages': 'Messages',
   'messages.summary': '{forYou} for you · {n} in all',
   'messages.none': 'No messages yet. Agents send them with isbell message send.',

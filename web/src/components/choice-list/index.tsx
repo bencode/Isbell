@@ -1,7 +1,7 @@
 // Reusable choice action buttons for tasks and messages: renders agent-proposed choices (or a
 // single fallback action when none exist), a same-machine target selector, and an optional note.
 
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Check } from 'lucide-react'
 import { useState } from 'react'
 import type { Choice, TargetCandidate } from '../../model/choices'
 import { StatusDot } from '../status-dot'
@@ -12,6 +12,7 @@ export type ChoiceListLabels = {
   notePlaceholder: string
   sending: string
   lead: string
+  chooseAgain: string
 }
 
 export type ChoiceListProps = {
@@ -23,6 +24,9 @@ export type ChoiceListProps = {
   onSelectTarget: (key: string) => void
   /** Called with the picked choice, or `null` for the fallback action. */
   onPick: (choice: Choice | null, note: string) => void
+  /** When set, locks this batch of choices as already dispatched until refreshed or reset. */
+  pickedText?: string | undefined
+  onResetPicked?: (() => void) | undefined
   sending: boolean
   error?: string | undefined
   compact?: boolean
@@ -37,6 +41,8 @@ export function ChoiceList({
   selectedKey,
   onSelectTarget,
   onPick,
+  pickedText,
+  onResetPicked,
   sending,
   error,
   compact = false,
@@ -48,6 +54,26 @@ export function ChoiceList({
   const disabled = sending || !target
   const hasItems = choices.length > 0 || fallbackLabel !== undefined
   if (!hasItems) return null
+
+  if (pickedText) {
+    return (
+      <div
+        className={`relative z-[1] flex items-center gap-2 rounded-lg border border-line bg-raised-2/70 ${compact ? 'px-2.5 py-1.5 text-[11.5px]' : 'px-3.5 py-2.5 text-[13px]'} text-muted`}
+      >
+        <Check size={compact ? 12 : 14} className="flex-none text-ok" />
+        <span className="min-w-0 flex-1 wrap-anywhere">{pickedText}</span>
+        {onResetPicked ? (
+          <button
+            type="button"
+            onClick={onResetPicked}
+            className="flex-none cursor-pointer border-0 bg-transparent p-0 text-inherit underline decoration-line-strong underline-offset-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {labels.chooseAgain}
+          </button>
+        ) : null}
+      </div>
+    )
+  }
 
   const buttonClass = compact
     ? 'flex w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-bg px-2.5 py-1.5 text-left text-xs font-medium text-text transition-colors duration-75 hover:border-accent/50 hover:bg-accent-soft/60 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-50'
