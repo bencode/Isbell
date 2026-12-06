@@ -109,7 +109,16 @@ describe('effectiveChoices', () => {
     expect(effectiveChoices(msg, [task])).toEqual({ source: 'task', task, choices: [c] })
   })
 
-  test('returns none when the linked task is ended or has no choices', () => {
+  test('returns none for done/info task-linked messages or ended tasks', () => {
+    const openTask = makeTask({ id: 8, choices: [c] })
+    expect(effectiveChoices(makeMessage({ task: 8, kind: 'done' }), [openTask])).toEqual({
+      source: 'none',
+      choices: [],
+    })
+    expect(effectiveChoices(makeMessage({ task: 8, kind: 'info' }), [openTask])).toEqual({
+      source: 'none',
+      choices: [],
+    })
     const doneTask = makeTask({ id: 8, state: 'done', choices: [c] })
     expect(effectiveChoices(makeMessage({ task: 8 }), [doneTask])).toEqual({
       source: 'none',

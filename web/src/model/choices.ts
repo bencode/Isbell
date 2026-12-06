@@ -50,10 +50,12 @@ export function parseChoices(v: unknown): Choice[] | undefined {
   return v.map(c => (c.prompt === undefined ? { label: c.label } : { label: c.label, prompt: c.prompt }))
 }
 
-/** The choices to render for a message: a task-linked message always delegates to its task (SSOT),
- * while a standalone message uses its own choices unless already done. */
+/** The choices to render for a message: a task-linked ask/warn message delegates to its open task
+ * (SSOT), while done/info task messages show none; standalone messages use their own choices unless
+ * already done. */
 export function effectiveChoices(message: Message, tasks: readonly Task[]): EffectiveChoices {
   if (message.task !== undefined) {
+    if (message.kind !== 'ask' && message.kind !== 'warn') return { source: 'none', choices: [] }
     const task = tasks.find(t => t.id === message.task)
     if (task && task.state !== 'done' && task.state !== 'dropped' && task.choices.length > 0)
       return { source: 'task', task, choices: task.choices }
