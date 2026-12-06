@@ -129,7 +129,9 @@ export function ChoiceList({
         />
       ) : null}
 
-      <div className={`flex items-center gap-1.5 ${compact ? 'text-[11px]' : 'text-[12.5px]'} text-faint`}>
+      <div
+        className={`flex items-center gap-1.5 ${compact ? 'text-[11px] pointer-coarse:text-[13px]' : 'text-[12.5px] pointer-coarse:text-[14px]'} text-faint`}
+      >
         {target ? (
           <>
             <span className="flex-none">{labels.sendTo}</span>
