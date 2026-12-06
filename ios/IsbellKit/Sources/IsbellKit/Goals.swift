@@ -65,14 +65,16 @@ public struct TaskEntry: Sendable, Equatable, Identifiable {
     public var startedAt: Int64?
     public var endedAt: Int64?
     public var sessions: [TaskSession] = []
+    /// Next-step choices proposed by an agent for the user to dispatch.
+    public var choices: [Choice] = []
 }
 
 extension TaskEntry: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, goal, title, state, outcome, text, link, project, owner, priority, createdAt, startedAt, endedAt, sessions
+        case id, goal, title, state, outcome, text, link, project, owner, priority, createdAt, startedAt, endedAt, sessions, choices
     }
 
-    // The CLI leaves `sessions` out while there are none.
+    // The CLI leaves `sessions` and `choices` out while there are none.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -87,7 +89,8 @@ extension TaskEntry: Decodable {
             createdAt: try c.decode(Int64.self, forKey: .createdAt),
             startedAt: try c.decodeIfPresent(Int64.self, forKey: .startedAt),
             endedAt: try c.decodeIfPresent(Int64.self, forKey: .endedAt),
-            sessions: try c.decodeIfPresent([TaskSession].self, forKey: .sessions) ?? [])
+            sessions: try c.decodeIfPresent([TaskSession].self, forKey: .sessions) ?? [],
+            choices: try c.decodeIfPresent([Choice].self, forKey: .choices) ?? [])
     }
 }
 

@@ -137,3 +137,18 @@ private func agent(_ paneId: String, _ status: AgentStatus, since: UInt64 = 0, u
     #expect(board.recent.isEmpty)
     #expect(board.stale.map(\.placed.session.paneId) == ["old"])
 }
+
+@Test func newTaskIncludesOptionalSkillDirective() {
+    #expect(newTask("  Ship it  ") == """
+    New task: Ship it
+
+    Take it as isbell-tools says under "Take work from the user".
+    """)
+    #expect(newTask("Ship it", skills: ["bcd-review", "defect-fix"]) == """
+    New task: Ship it
+
+    Use skills: bcd-review, defect-fix.
+
+    Take it as isbell-tools says under "Take work from the user".
+    """)
+}

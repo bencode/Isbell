@@ -11,6 +11,7 @@ struct NewTaskSheet: View {
     let onSent: (SessionRoute) -> Void
     @State private var picked: String?
     @State private var text = ""
+    @State private var selectedSkills: [String] = []
     @State private var sending = false
     @State private var error: CallError?
 
@@ -19,7 +20,14 @@ struct NewTaskSheet: View {
         // One asking the user would take the line for an answer to its question.
         let free = choices.filter { $0.placed.session.status != .blocked }
         let to = free.first { $0.key == picked } ?? free.first { $0.members > 0 } ?? free.first
-        let said = newTask(text)
+        let toMid = to?.placed.session.mid
+        let toProject = to?.placed.project.path
+        let skillProjects = toProject.map { [$0] } ?? []
+        let skillsState = store.skillsState(mid: toMid, projects: skillProjects, enabled: to != nil)
+        let availableSkills = skillsForDispatch(skillsState.skills, project: toProject)
+        let availableNames = Set(availableSkills.map(\.name))
+        let validSkills = selectedSkills.filter { availableNames.contains($0) }
+        let said = newTask(text, skills: validSkills)
         let ready = to != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending
         NavigationStack {
             List {
@@ -34,6 +42,14 @@ struct NewTaskSheet: View {
                     }
                     Section {
                         TextField("What to do", text: $text, axis: .vertical).lineLimit(4...8)
+                        if !availableSkills.isEmpty {
+                            SkillPicker(
+                                skills: availableSkills,
+                                selected: validSkills,
+                                onChange: { selectedSkills = $0 },
+                                disabled: sending)
+                                .padding(.vertical, 2)
+                        }
                     } header: {
                         Text("What to do")
                     } footer: {
@@ -44,6 +60,9 @@ struct NewTaskSheet: View {
             }
             .paletteList()
             .disabled(sending)
+            .task(id: store.skillsCacheKey(mid: toMid, projects: skillProjects)) {
+                store.ensureSkills(mid: toMid, projects: skillProjects)
+            }
             .safeAreaInset(edge: .bottom) { footer(to, ready: ready, said: said) }
             .navigationTitle("New task")
             .navigationBarTitleDisplayMode(.inline)

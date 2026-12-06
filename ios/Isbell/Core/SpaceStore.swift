@@ -22,17 +22,46 @@ private enum NetKind: String {
     }
 }
 
+/// A dispatched choice locked across Tasks and Inbox until refreshed or reset.
+struct PickedChoice: Equatable {
+    let fingerprint: String
+    let choiceLabel: String
+    let targetLabel: String
+}
+
+enum MachineSkillsStatus: Equatable {
+    case idle, loading, ready, unsupported, error
+}
+
+struct MachineSkillsState: Equatable {
+    var skills: [SkillEntry]
+    var status: MachineSkillsStatus
+    var error: CallError?
+}
+
+private struct SkillCacheEntry {
+    var skills: [SkillEntry]
+    var status: MachineSkillsStatus
+    var error: CallError?
+    var fetchedAt: Date?
+}
+
 @Observable
 final class SpaceStore {
     static let relayURL = URL(string: "wss://isbell.fmap.dev/v1/ws")!
     /// Where the web app is served, which opens the links of shares.
     static let webURL = URL(string: "https://isbell.fmap.dev")!
     private static let refreshEvery: Duration = .seconds(15)
+    private static let skillsTTL: TimeInterval = 60
 
     let space: Space
     let prefs: Prefs
     let identity: Identity
 
+    private var pickedChoices: [String: PickedChoice] = [:]
+    private var skillsCache: [String: SkillCacheEntry] = [:]
+
+    @ObservationIgnored private var skillsInflight: Set<String> = []
     @ObservationIgnored private var ticking: Task<Void, Never>?
     @ObservationIgnored private var active = false
     @ObservationIgnored private var closed = false
@@ -61,6 +90,96 @@ final class SpaceStore {
     var lanes: Lanes { IsbellKit.lanes(projects) }
 
     var call: Caller { space.call }
+
+    /// The running agent whose reported session matches `(agent, id)` on machine `mid`.
+    func runningSession(mid: String, agent: String, id: String) -> Placed? {
+        guard let runs = space.runs[mid] else { return nil }
+        let live = lanes
+        return (live.asking + live.running + live.finished + live.standing).first { p in
+            guard p.session.mid == mid, let run = runs[p.session.paneId] else { return false }
+            return run.agent == agent && run.id == id
+        }
+    }
+
+    /// Running non-blocked target candidates across all machines: leads first, then by label.
+    var targetCandidates: [TargetCandidate] {
+        buildCandidates(projects: projects, runs: space.runs, roles: space.roles)
+    }
+
+    func targetCandidates(mid: String) -> [TargetCandidate] {
+        targetCandidates.filter { $0.placed.session.mid == mid }
+    }
+
+    func pickedChoice(scopeKey: String?, fingerprint: String) -> PickedChoice? {
+        guard let scopeKey, let entry = pickedChoices[scopeKey], entry.fingerprint == fingerprint else { return nil }
+        return entry
+    }
+
+    func markPicked(_ picked: PickedChoice, scopeKey: String) {
+        pickedChoices[scopeKey] = picked
+    }
+
+    func clearPicked(scopeKey: String) {
+        pickedChoices.removeValue(forKey: scopeKey)
+    }
+
+    /// Cache key for `(mid, boot, sorted unique project paths)` when online and supporting skills.
+    func skillsCacheKey(mid: String?, projects: [String]) -> String? {
+        guard let mid,
+              let entry = space.machines.first(where: { $0.id == mid }),
+              entry.online,
+              supportsSkills(entry.state.caps.methods)
+        else { return nil }
+        let normalized = normalizedProjects(projects).joined(separator: "\0")
+        return "\(mid)\0\(entry.state.boot)\0\(normalized)"
+    }
+
+    /// Current cached skill state for machine `mid` and `projects` (read-only; trigger via `ensureSkills`).
+    func skillsState(mid: String?, projects: [String], enabled: Bool = true) -> MachineSkillsState {
+        guard enabled, let mid, let entry = space.machines.first(where: { $0.id == mid }), entry.online else {
+            return MachineSkillsState(skills: [], status: .idle, error: nil)
+        }
+        guard supportsSkills(entry.state.caps.methods) else {
+            return MachineSkillsState(skills: [], status: .unsupported, error: nil)
+        }
+        let key = "\(mid)\0\(entry.state.boot)\0\(normalizedProjects(projects).joined(separator: "\0"))"
+        guard let cached = skillsCache[key] else {
+            return MachineSkillsState(skills: [], status: .loading, error: nil)
+        }
+        return MachineSkillsState(skills: cached.skills, status: cached.status, error: cached.error)
+    }
+
+    /// On-demand skill fetch with 60 s TTL and in-flight deduplication.
+    func ensureSkills(mid: String?, projects: [String], force: Bool = false) {
+        guard !closed, let mid, let key = skillsCacheKey(mid: mid, projects: projects) else { return }
+        if skillsInflight.contains(key) { return }
+        if !force, let existing = skillsCache[key], existing.status == .ready,
+           let fetchedAt = existing.fetchedAt, Date().timeIntervalSince(fetchedAt) < Self.skillsTTL {
+            return
+        }
+        let normalized = normalizedProjects(projects)
+        let prevSkills = skillsCache[key]?.skills ?? []
+        let prevFetched = skillsCache[key]?.fetchedAt
+        skillsCache[key] = SkillCacheEntry(skills: prevSkills, status: .loading, error: nil, fetchedAt: prevFetched)
+        skillsInflight.insert(key)
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.skillsInflight.remove(key) }
+            do throws(CallError) {
+                let loaded = try await listSkills(self.call, mid: mid, projects: normalized)
+                guard !self.closed else { return }
+                self.skillsCache[key] = SkillCacheEntry(skills: loaded, status: .ready, error: nil, fetchedAt: Date())
+            } catch {
+                guard !self.closed else { return }
+                self.skillsCache[key] = SkillCacheEntry(skills: prevSkills, status: .error, error: error, fetchedAt: Date())
+            }
+        }
+    }
+
+    private func normalizedProjects(_ projects: [String]) -> [String] {
+        var seen = Set<String>()
+        return projects.filter { !$0.isEmpty && seen.insert($0).inserted }.sorted()
+    }
 
     /// In front, the relay connection is checked, which iOS may have cut while the app was
     /// suspended, and the panes and the books are pulled now and every 15 s; behind, not at all, and

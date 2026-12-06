@@ -14,7 +14,7 @@ extension View {
             .navigationDestination(for: FilesRoute.self) { FilesView(route: $0) }
             .navigationDestination(for: EndedRoute.self) { EndedView(route: $0, resumed: resume) }
             .navigationDestination(for: RecordRoute.self) { FoundRecordView(route: $0, resumed: resume) }
-            .navigationDestination(for: TaskRoute.self) { TaskPage(route: $0) }
+            .navigationDestination(for: TaskRoute.self) { TaskPage(route: $0, path: path) }
             .navigationDestination(for: GoalRoute.self) { GoalPage(route: $0) }
             .navigationDestination(for: FileRoute.self) { FileView(route: $0) }
     }
