@@ -12,13 +12,14 @@ import { NewSessionMenu } from '../../features/session/new-session-menu'
 import { dirOf } from '../../model/files/paths'
 import { parseRootKey } from '../../model/files/worktrees'
 import { sessionTabId, withTerminal } from '../../model/tabs'
-import { projectFilesHref, projectHref } from '../../utils/hrefs'
-import { filesOf, rootKeyOf } from './address'
+import { projectFilesHref, projectHref, projectSkillsHref } from '../../utils/hrefs'
+import { filesOf, rootKeyOf, skillsOf } from './address'
 import { BAR } from './bar'
 import { SessionsPanel } from './sessions-panel'
 
 // The tree reads with the same code as a project's files, and loads it when first shown.
 const FilesPanel = lazy(() => import('./files-panel').then(m => ({ default: m.FilesPanel })))
+const SkillsPanel = lazy(() => import('./skills-panel').then(m => ({ default: m.SkillsPanel })))
 
 const TAB =
   'relative flex h-full items-center text-[13px] no-underline transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:outline-accent'
@@ -50,7 +51,9 @@ function NewSession({ projectKey }: { projectKey: string }) {
   return <NewSessionMenu project={project} onStarted={open} />
 }
 
-function ListHead({ project, files }: { project: string; files: boolean }) {
+type Section = 'sessions' | 'files' | 'skills'
+
+function ListHead({ project, section }: { project: string; section: Section }) {
   const t = useI18n()
   const { search } = useLocation()
   const filesHref = useFilesHref(project)
@@ -65,8 +68,9 @@ function ListHead({ project, files }: { project: string; files: boolean }) {
   )
   return (
     <div className={`${BAR} gap-3.5 pr-2 pl-11`}>
-      {tab(!files, projectHref(project), t('workbench.sessions'))}
-      {tab(files, filesHref, t('workbench.files'))}
+      {tab(section === 'sessions', projectHref(project), t('workbench.sessions'))}
+      {tab(section === 'files', filesHref, t('workbench.files'))}
+      {tab(section === 'skills', projectSkillsHref(project), t('workbench.skills'))}
       <span className="ml-auto">
         <NewSession key={project} projectKey={project} />
       </span>
@@ -78,15 +82,21 @@ export function ListColumn() {
   const { pathname } = useLocation()
   const key = rootKeyOf(pathname)
   const files = filesOf(pathname)
+  const skills = skillsOf(pathname)
   if (!key) return <div className={BAR} />
   const project = parseRootKey(key).project
+  const section: Section = files ? 'files' : skills ? 'skills' : 'sessions'
   return (
     <>
-      <ListHead project={project} files={files !== undefined} />
+      <ListHead project={project} section={section} />
       {files ? (
         <Suspense>
           {/* At a file's address, about to become its tab, the tree is at its directory. */}
           <FilesPanel key={project} rootKey={key} at={dirOf(files['*'] ?? '')} />
+        </Suspense>
+      ) : skills ? (
+        <Suspense>
+          <SkillsPanel key={project} projectKey={project} />
         </Suspense>
       ) : (
         <SessionsPanel key={project} projectKey={project} />

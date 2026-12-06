@@ -9,6 +9,7 @@ import { ChoiceList } from '../../../components/choice-list'
 import { type Posted, useBooks, useRunningSession } from '../../../core/books'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
 import { errorText, useI18n } from '../../../core/i18n'
+import { useMachineSkills } from '../../../core/skills'
 import { useProjects } from '../../../core/space'
 import { AGENT_NAMES } from '../../../features/session/session-row'
 import {
@@ -22,6 +23,7 @@ import {
 import { projectHolding } from '../../../model/files/worktrees'
 import { lastActive, type Message, type MessageKind, parseLink } from '../../../model/messages'
 import type { Placed } from '../../../model/projects'
+import { skillsForDispatch } from '../../../model/skills'
 import { endedHref, sessionHref } from '../../../utils/hrefs'
 import { since } from '../../../utils/time'
 import { FileChip, Owner, taskHref } from '../tasks/parts'
@@ -60,6 +62,7 @@ type Props = {
 export function MessageRow({ posted, named, now, onTask = false }: Props) {
   const t = useI18n()
   const navigate = useNavigate()
+  const projects = useProjects()
   const { mid, name, message } = posted
   const { placed, to } = useSender()(mid, message)
   const tasks = useBooks()[mid]?.goals?.tasks ?? []
@@ -84,14 +87,22 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
         ? dispatch.defaultForMessage(mid, eff.message)
         : undefined
   const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
-  const onPick = async (choice: Choice | null, note: string) => {
+  const project =
+    eff.source === 'task'
+      ? eff.task.project
+      : eff.source === 'message' && eff.message.from?.dir
+        ? projectHolding(projects, mid, eff.message.from.dir)?.project.path
+        : undefined
+  const { skills } = useMachineSkills(mid, project ? [project] : [], eff.source !== 'none')
+  const availableSkills = skillsForDispatch(skills, project)
+  const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
     if (!choice || !activeTarget || sending || eff.source === 'none') return
     setSending(true)
     setSendError(undefined)
     const text =
       eff.source === 'task'
-        ? taskChoicePrompt(eff.task, choice, note)
-        : messageChoicePrompt(eff.message, choice, note)
+        ? taskChoicePrompt(eff.task, choice, note, selectedSkills)
+        : messageChoicePrompt(eff.message, choice, note, selectedSkills)
     try {
       await dispatch.send(activeTarget, text)
       if (scopeKey) {
@@ -149,7 +160,7 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               targets={targets}
               selectedKey={activeTarget?.key}
               onSelectTarget={setPickedTarget}
-              onPick={(choice, note) => void onPick(choice, note)}
+              onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
               pickedText={
                 picked
                   ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
@@ -159,6 +170,15 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               sending={sending}
               error={sendError}
               compact
+              availableSkills={availableSkills}
+              skillLabels={{
+                add: t('skills.add'),
+                search: t('skills.search'),
+                project: t('skills.project'),
+                global: t('skills.global'),
+                noMatch: t('skills.noMatch'),
+                remove: skillName => t('skills.remove', { name: skillName }),
+              }}
               labels={{
                 sendTo: t('choices.sendTo'),
                 noTarget: t('choices.noTarget'),

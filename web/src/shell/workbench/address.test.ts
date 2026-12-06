@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addressTo } from './address'
+import { addressTo, skillsOf } from './address'
 
 const at = (pathname: string, search = '') => ({ pathname, search })
 
@@ -31,5 +31,13 @@ describe('addressTo', () => {
     )
     const shown = { id: 'file/k/b.md', query: '' }
     expect(addressTo(at('/p/k', '?tab=file/k/b.md'), 'file/k/b.md', shown)).toBeUndefined()
+  })
+})
+
+describe('skillsOf', () => {
+  test('matches a project skills address', () => {
+    expect(skillsOf('/p/m1:app/skills')?.key).toBe('m1:app')
+    expect(skillsOf('/p/m1:app/files')).toBeUndefined()
+    expect(skillsOf('/p/m1:app')).toBeUndefined()
   })
 })

@@ -10,6 +10,7 @@ import { ChoiceList } from '../../components/choice-list'
 import { StatusDot } from '../../components/status-dot'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
 import { errorText, useI18n } from '../../core/i18n'
+import { useMachineSkills } from '../../core/skills'
 import { AGENT_NAMES } from '../../features/session/session-row'
 import {
   type Choice,
@@ -20,6 +21,7 @@ import {
 } from '../../model/choices'
 import { ended, type Task, type TaskSession, type TaskState } from '../../model/goals'
 import type { Placed } from '../../model/projects'
+import { skillsForDispatch } from '../../model/skills'
 import { shortDay } from '../../utils/time'
 
 export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>> = {
@@ -137,12 +139,16 @@ function Detail({
   const targets = ended(task.state) ? [] : dispatch.candidates(mid)
   const defaultTarget = ended(task.state) ? undefined : dispatch.defaultForTask(mid, task)
   const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
+  const { skills } = useMachineSkills(mid, task.project ? [task.project] : [], !ended(task.state))
+  const availableSkills = skillsForDispatch(skills, task.project)
 
-  const onPick = async (choice: Choice | null, note: string) => {
+  const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
     if (!activeTarget || sending) return
     setSending(true)
     setSendError(undefined)
-    const text = choice ? taskChoicePrompt(task, choice, note) : taskWorkPrompt(task, note)
+    const text = choice
+      ? taskChoicePrompt(task, choice, note, selectedSkills)
+      : taskWorkPrompt(task, note, selectedSkills)
     try {
       await dispatch.send(activeTarget, text)
       markPicked(scopeKey, {
@@ -238,7 +244,7 @@ function Detail({
             targets={targets}
             selectedKey={activeTarget?.key}
             onSelectTarget={setPickedTarget}
-            onPick={(choice, note) => void onPick(choice, note)}
+            onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
             pickedText={
               picked
                 ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
@@ -249,6 +255,15 @@ function Detail({
             error={sendError}
             compact
             showNote
+            availableSkills={availableSkills}
+            skillLabels={{
+              add: t('skills.add'),
+              search: t('skills.search'),
+              project: t('skills.project'),
+              global: t('skills.global'),
+              noMatch: t('skills.noMatch'),
+              remove: name => t('skills.remove', { name }),
+            }}
             labels={{
               sendTo: t('choices.sendTo'),
               noTarget: t('choices.noTarget'),

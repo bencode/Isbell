@@ -8,6 +8,7 @@ import { ChoiceList } from '../../components/choice-list'
 import { useGoalShelves, useMessageFeed, useRunningSession } from '../../core/books'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
 import { errorText, useI18n } from '../../core/i18n'
+import { useMachineSkills } from '../../core/skills'
 import { useProjects } from '../../core/space'
 import { AGENT_NAMES } from '../../features/session/session-row'
 import {
@@ -22,6 +23,7 @@ import {
 import { projectHolding } from '../../model/files/worktrees'
 import { asksYou, type Link, parseLink } from '../../model/messages'
 import type { Placed } from '../../model/projects'
+import { skillsForDispatch } from '../../model/skills'
 import { closedTabId, withTab } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
 import { useNow } from '../../utils/time'
@@ -39,6 +41,7 @@ function MessageChoices({
   onPeekAgent: (placed: Placed) => void
 }) {
   const t = useI18n()
+  const projects = useProjects()
   const dispatch = useChoiceDispatch()
   const scopeKey =
     eff.source === 'task'
@@ -55,15 +58,23 @@ function MessageChoices({
       ? dispatch.defaultForTask(mid, eff.task)
       : dispatch.defaultForMessage(mid, eff.message)
   const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
+  const project =
+    eff.source === 'task'
+      ? eff.task.project
+      : eff.message.from?.dir
+        ? projectHolding(projects, mid, eff.message.from.dir)?.project.path
+        : undefined
+  const { skills } = useMachineSkills(mid, project ? [project] : [])
+  const availableSkills = skillsForDispatch(skills, project)
 
-  const onPick = async (choice: Choice | null, note: string) => {
+  const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
     if (!choice || !activeTarget || sending) return
     setSending(true)
     setSendError(undefined)
     const text =
       eff.source === 'task'
-        ? taskChoicePrompt(eff.task, choice, note)
-        : messageChoicePrompt(eff.message, choice, note)
+        ? taskChoicePrompt(eff.task, choice, note, selectedSkills)
+        : messageChoicePrompt(eff.message, choice, note, selectedSkills)
     try {
       await dispatch.send(activeTarget, text)
       markPicked(scopeKey, {
@@ -85,7 +96,7 @@ function MessageChoices({
       targets={targets}
       selectedKey={activeTarget?.key}
       onSelectTarget={setPickedTarget}
-      onPick={(choice, note) => void onPick(choice, note)}
+      onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
       pickedText={
         picked ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel }) : undefined
       }
@@ -93,6 +104,15 @@ function MessageChoices({
       sending={sending}
       error={sendError}
       compact
+      availableSkills={availableSkills}
+      skillLabels={{
+        add: t('skills.add'),
+        search: t('skills.search'),
+        project: t('skills.project'),
+        global: t('skills.global'),
+        noMatch: t('skills.noMatch'),
+        remove: name => t('skills.remove', { name }),
+      }}
       labels={{
         sendTo: t('choices.sendTo'),
         noTarget: t('choices.noTarget'),

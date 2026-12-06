@@ -7,6 +7,7 @@ import type { Run } from './herdr'
 import type { Message } from './messages'
 import { lanes, type Placed, type Project, placedKey } from './projects'
 import { type Roles, roleKey, roleOf } from './roles'
+import { formatSkillDirective } from './skills'
 
 /** One next-step option written by an agent via `isbell task|message --choice`. */
 export type Choice = { label: string; prompt?: string }
@@ -153,17 +154,26 @@ const TASK_TAIL = 'Follow isbell-tools under "Work on a task".'
 const MESSAGE_TAIL = 'Follow isbell-tools under "Tell the user".'
 
 /** Prompt sent when the user picks a choice on a task. */
-export function taskChoicePrompt(task: Pick<Task, 'id' | 'title'>, choice: Choice, note?: string): string {
+export function taskChoicePrompt(
+  task: Pick<Task, 'id' | 'title'>,
+  choice: Choice,
+  note?: string,
+  skills?: readonly string[],
+): string {
   const head = `Task T${task.id} (${task.title}): ${choice.label}`
-  const body = [choice.prompt?.trim(), note?.trim()].filter(Boolean).join('\n\n')
-  return body ? `${head}\n\n${body}\n\n${TASK_TAIL}` : `${head}\n\n${TASK_TAIL}`
+  const parts = [head, choice.prompt?.trim(), note?.trim(), formatSkillDirective(skills ?? []), TASK_TAIL]
+  return parts.filter(Boolean).join('\n\n')
 }
 
 /** Fallback prompt sent when the user hands a task with no choices yet to an agent. */
-export function taskWorkPrompt(task: Pick<Task, 'id' | 'title'>, note?: string): string {
+export function taskWorkPrompt(
+  task: Pick<Task, 'id' | 'title'>,
+  note?: string,
+  skills?: readonly string[],
+): string {
   const extra = note?.trim()
   const head = extra ? `Work on T${task.id} (${task.title}): ${extra}` : `Work on T${task.id} (${task.title})`
-  return `${head}\n\n${TASK_TAIL}`
+  return [head, formatSkillDirective(skills ?? []), TASK_TAIL].filter(Boolean).join('\n\n')
 }
 
 /** Prompt sent when the user picks a choice on a standalone message. */
@@ -171,9 +181,10 @@ export function messageChoicePrompt(
   message: Pick<Message, 'id' | 'title'>,
   choice: Choice,
   note?: string,
+  skills?: readonly string[],
 ): string {
   const ref = message.title ? `M${message.id} (${message.title})` : `M${message.id}`
   const head = `Re ${ref}: ${choice.label}`
-  const body = [choice.prompt?.trim(), note?.trim()].filter(Boolean).join('\n\n')
-  return body ? `${head}\n\n${body}\n\n${MESSAGE_TAIL}` : `${head}\n\n${MESSAGE_TAIL}`
+  const parts = [head, choice.prompt?.trim(), note?.trim(), formatSkillDirective(skills ?? []), MESSAGE_TAIL]
+  return parts.filter(Boolean).join('\n\n')
 }

@@ -3,12 +3,12 @@
 // `closed/<machine>/<agent>/<id>`, the goals `goals`): what one shows, and what it says in the bar.
 // Another kind of tab is another line in KINDS.
 
-import { FileText, History, type LucideIcon, SquareTerminal, Target } from 'lucide-react'
+import { FileText, History, type LucideIcon, Sparkles, SquareTerminal, Target } from 'lucide-react'
 import { type ComponentType, lazy } from 'react'
 import { matchPath, type Params, type To } from 'react-router'
 import type { Lookup } from '../../core/session-records'
 import { nameOf } from '../../model/files/paths'
-import { parseRootKey } from '../../model/files/worktrees'
+import { parseRootKey, projectHolding } from '../../model/files/worktrees'
 import { locate, type Project } from '../../model/projects'
 import { under } from '../../model/sessions'
 import type { AgentStatus } from '../../model/state'
@@ -42,6 +42,7 @@ const ClosedPane = lazy(() =>
   import('../../features/session/closed-tab').then(m => ({ default: m.ClosedTabPane })),
 )
 const GoalsPane = lazy(() => import('./goals/goals-tab').then(m => ({ default: m.GoalsTab })))
+const SkillPane = lazy(() => import('./skill-tab').then(m => ({ default: m.SkillTabPane })))
 
 /** The tab of every machine's goals and tasks. */
 export const GOALS_TAB = 'goals'
@@ -101,10 +102,25 @@ const KINDS: TabKind[] = [
       }
     },
   },
+  {
+    pattern: '/skill/:mid/*',
+    Icon: Sparkles,
+    Pane: SkillPane,
+    label: ({ mid = '', '*': rest = '' }, { projects }) => {
+      const dir = rest.startsWith('/') ? rest : `/${rest}`
+      const name = nameOf(dir)
+      const held = projectHolding(projects, mid, dir)
+      const where = held ? held.project.name : '~/.agents/skills'
+      return { name, where, full: `${name} · ${dir}` }
+    },
+  },
 ]
 
 /** A file's tab, by the key of the root it is under. */
 export const fileTabId = (key: string, rel: string) => `file/${key}/${rel}`
+
+/** A skill's tab, by its machine and absolute skill directory path. */
+export const skillTabId = (mid: string, dir: string) => `skill/${mid}/${dir.replace(/^\/+/, '')}`
 
 /** A session's tab in its project. */
 export const sessionTabHref = (projectKey: string, mid: string, paneId: string, terminal: boolean): To => ({

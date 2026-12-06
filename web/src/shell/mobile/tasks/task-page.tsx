@@ -10,6 +10,7 @@ import { StatusDot } from '../../../components/status-dot'
 import { useBooks, useGoalShelves, useRunningRoles, useRunningSession } from '../../../core/books'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
 import { errorText, useI18n } from '../../../core/i18n'
+import { useMachineSkills } from '../../../core/skills'
 import { useProjects } from '../../../core/space'
 import { AGENT_NAMES } from '../../../features/session/session-row'
 import {
@@ -23,6 +24,7 @@ import { projectHolding } from '../../../model/files/worktrees'
 import { ended } from '../../../model/goals'
 import { feed, parseLink } from '../../../model/messages'
 import { roleKey } from '../../../model/roles'
+import { skillsForDispatch } from '../../../model/skills'
 import { endedHref, sessionHref } from '../../../utils/hrefs'
 import { shortDay, useNow } from '../../../utils/time'
 import { BackButton, BarTitle, PhoneBar } from '../bar'
@@ -70,6 +72,11 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
   const scopeKey = task ? choiceScopeKey(mid, 'task', task.id) : undefined
   const fingerprint = choicesFingerprint(task?.choices ?? [])
   const picked = usePickedChoice(scopeKey, fingerprint)
+  const { skills } = useMachineSkills(
+    mid,
+    task?.project ? [task.project] : [],
+    Boolean(task && !ended(task.state)),
+  )
   if (!shelf) return <Absent note={t('board.loading')} />
   if (!task) return <Absent note={t('mobile.taskGone')} />
 
@@ -78,11 +85,14 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
   const targets = dispatch.candidates(mid)
   const defaultTarget = dispatch.defaultForTask(mid, task)
   const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
-  const onPick = async (choice: Choice | null, note: string) => {
+  const availableSkills = skillsForDispatch(skills, task.project)
+  const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
     if (!activeTarget || sending) return
     setSending(true)
     setSendError(undefined)
-    const text = choice ? taskChoicePrompt(task, choice, note) : taskWorkPrompt(task, note)
+    const text = choice
+      ? taskChoicePrompt(task, choice, note, selectedSkills)
+      : taskWorkPrompt(task, note, selectedSkills)
     try {
       await dispatch.send(activeTarget, text)
       if (scopeKey) {
@@ -178,7 +188,7 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
               targets={targets}
               selectedKey={activeTarget?.key}
               onSelectTarget={setPickedTarget}
-              onPick={(choice, note) => void onPick(choice, note)}
+              onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
               pickedText={
                 picked
                   ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
@@ -188,6 +198,15 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
               sending={sending}
               error={sendError}
               showNote
+              availableSkills={availableSkills}
+              skillLabels={{
+                add: t('skills.add'),
+                search: t('skills.search'),
+                project: t('skills.project'),
+                global: t('skills.global'),
+                noMatch: t('skills.noMatch'),
+                remove: name => t('skills.remove', { name }),
+              }}
               labels={{
                 sendTo: t('choices.sendTo'),
                 noTarget: t('choices.noTarget'),
