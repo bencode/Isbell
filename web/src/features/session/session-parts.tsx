@@ -2,14 +2,18 @@
 // it, and the facts needed to reach it by hand. What the agent's screen shows is in its terminal.
 
 import { type ReactNode, useEffect, useState } from 'react'
+import { Command } from '../../components/command'
 import { InfoFacts } from '../../components/info-panel'
 import { useChatLog } from '../../core/chat-log'
 import { errorText, useI18n } from '../../core/i18n'
+import { useAgentHookCheck } from '../../core/machine-setup'
 import { markSeen } from '../../core/prefs'
 import { type Ran, useSessionRecords } from '../../core/session-records'
 import { RELAY_URL, useSpace, useSpaceView } from '../../core/space'
 import { SESSION, sharedWithMe } from '../../model/agent-share'
+import { readsRecord } from '../../model/chat/turns'
 import { type Pane, type Project, paneKey, type Session } from '../../model/projects'
+import { AGENT_LABEL } from '../../model/setup-check'
 import { machineOf, type Via } from '../../model/space'
 import { useNow } from '../../utils/time'
 import { AskingBanner } from './asking'
@@ -98,6 +102,12 @@ export function SessionBody({
 }) {
   const t = useI18n()
   const { log, transcript, read } = state
+  const machine = machineOf(useSpaceView().machines, mid)
+  const shared = sharedWithMe(machine)
+  const canRead = Boolean(machine?.online && machine.state.caps.methods.includes('isbell.file.read'))
+  const noRecord =
+    canRead && !shared && !log.turns && !log.unread && !transcript && read && readsRecord(session.kind)
+  const hookCheck = useAgentHookCheck(mid, session.kind, noRecord)
   const asking =
     session.status === 'blocked' && !asksInDock ? (
       <AskingBanner mid={mid} paneId={paneId} name={session.name} />
@@ -105,6 +115,34 @@ export function SessionBody({
   const note = (children: ReactNode) => (
     <p className="m-0 mb-[18px] text-[13px] leading-relaxed text-muted">{children}</p>
   )
+  const hookHint = (() => {
+    const setup = hookCheck.setup
+    if (!noRecord || !setup?.command) return null
+    const agent = AGENT_LABEL[setup.agent]
+    const reason =
+      setup.hook.state === 'outdated'
+        ? t('setup.chatOutdated', { agent })
+        : setup.hook.state === 'missing'
+          ? t('setup.chatMissing', { agent, machine: project.machine })
+          : t('setup.chatHerdrMissing', { agent })
+    return (
+      <div className="mb-[18px] flex flex-col gap-2 rounded-lg border border-line bg-raised p-3 text-[13px]">
+        <p className="m-0 text-text">{reason}</p>
+        <Command text={setup.command} labels={{ copy: t('copy'), copied: t('copied') }} />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>{t('setup.chatHint')}</span>
+          <button
+            type="button"
+            onClick={hookCheck.refresh}
+            disabled={hookCheck.checking}
+            className="cursor-pointer border-0 bg-transparent p-0 text-xs text-accent underline underline-offset-2 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60"
+          >
+            {t('setup.checkAgain')}
+          </button>
+        </div>
+      </div>
+    )
+  })()
   const top = log.turns ? (
     <Marker>
       {log.start ? t('chat.start') : <EarlierButton onClick={log.earlier} paging={log.paging} />}
@@ -114,12 +152,15 @@ export function SessionBody({
   ) : transcript || !read ? (
     note(t('session.reading'))
   ) : (
-    note(
-      <>
-        {t('chat.noRecord')} {session.kind === 'codex' ? `${t('chat.noRecordCodex')} ` : ''}
-        <TerminalLink>{t('session.terminal')}</TerminalLink>
-      </>,
-    )
+    <>
+      {note(
+        <>
+          {t('chat.noRecord')} {session.kind === 'codex' ? `${t('chat.noRecordCodex')} ` : ''}
+          <TerminalLink>{t('session.terminal')}</TerminalLink>
+        </>,
+      )}
+      {hookHint}
+    </>
   )
   return (
     <>

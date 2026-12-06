@@ -102,6 +102,10 @@ export function startCall(t: StartTemplate, cwd: string, args: string[]): StartC
  * terminal's history, where the chat reads it. */
 export const newArgs = (agent: string): string[] => (agent === 'pi' ? ['--tui-mode', 'regular'] : [])
 
+/** How a new session of `agent` takes its first prompt on the command line: agy needs `-i` to stay
+ * interactive after running it. */
+export const promptArgs = (agent: string, say: string): string[] => (agent === 'agy' ? ['-i', say] : [say])
+
 /** Whether the machine can start `t`: herdr has its agent, and a command of its own needs a gateway
  * that types it. */
 export const usable = (t: StartTemplate, caps: Caps): boolean =>

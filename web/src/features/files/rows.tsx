@@ -95,6 +95,7 @@ export function FileRow({
   depth,
   name,
   to,
+  onClick,
   on,
   label,
   extra,
@@ -103,7 +104,8 @@ export function FileRow({
 }: {
   depth: number
   name: string
-  to: string
+  to?: string | undefined
+  onClick?: (() => void) | undefined
   /** The file being read. */
   on: boolean
   label: ReactNode
@@ -114,19 +116,41 @@ export function FileRow({
 }) {
   const Icon = iconOf(name)
   const back = hidden(name)
+  const content = (
+    <>
+      <Icon size={14} className={`flex-none text-faint ${back ? 'opacity-65' : ''}`} />
+      <span className={`min-w-0 flex-1 truncate ${back ? 'text-faint' : ''}`}>{label}</span>
+      {extra}
+    </>
+  )
+  // The chevron's room, so names line up with folders'.
+  const style = { ...guides(depth), paddingLeft: indent(depth).paddingLeft + 19 }
+  if (to === undefined) {
+    return (
+      <button
+        type="button"
+        aria-current={on ? 'page' : undefined}
+        title={title}
+        onClick={onClick}
+        onDoubleClick={onDoubleClick}
+        className={`${ROW} cursor-pointer border-0 bg-transparent ${on ? 'bg-selected' : ''}`}
+        style={style}
+      >
+        {content}
+      </button>
+    )
+  }
   return (
     <Link
       to={to}
       aria-current={on ? 'page' : undefined}
       title={title}
+      onClick={onClick}
       onDoubleClick={onDoubleClick}
       className={`${ROW} ${on ? 'bg-selected' : ''}`}
-      // The chevron's room, so names line up with folders'.
-      style={{ ...guides(depth), paddingLeft: indent(depth).paddingLeft + 19 }}
+      style={style}
     >
-      <Icon size={14} className={`flex-none text-faint ${back ? 'opacity-65' : ''}`} />
-      <span className={`min-w-0 flex-1 truncate ${back ? 'text-faint' : ''}`}>{label}</span>
-      {extra}
+      {content}
     </Link>
   )
 }

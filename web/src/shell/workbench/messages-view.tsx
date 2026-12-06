@@ -4,18 +4,136 @@
 // links to and the task it is about, with the machine once more than one has messages.
 
 import { useState } from 'react'
+import { ChoiceList } from '../../components/choice-list'
 import { useGoalShelves, useMessageFeed, useRunningSession } from '../../core/books'
-import { useI18n } from '../../core/i18n'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
+import { errorText, useI18n } from '../../core/i18n'
+import { useMachineSkills } from '../../core/skills'
 import { useProjects } from '../../core/space'
 import { AGENT_NAMES } from '../../features/session/session-row'
+import {
+  type Choice,
+  choiceScopeKey,
+  choicesFingerprint,
+  type EffectiveChoices,
+  effectiveChoices,
+  messageChoicePrompt,
+  taskChoicePrompt,
+} from '../../model/choices'
 import { projectHolding } from '../../model/files/worktrees'
 import { asksYou, type Link, parseLink } from '../../model/messages'
+import type { Placed } from '../../model/projects'
+import { skillsForDispatch } from '../../model/skills'
 import { closedTabId, withTab } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
 import { useNow } from '../../utils/time'
 import { MessageRow, type Tag } from './message-row'
 import { usePeek } from './peek'
 import { fileTabId } from './tab-kinds'
+
+function MessageChoices({
+  mid,
+  eff,
+  onPeekAgent,
+}: {
+  mid: string
+  eff: Exclude<EffectiveChoices, { source: 'none' }>
+  onPeekAgent: (placed: Placed) => void
+}) {
+  const t = useI18n()
+  const projects = useProjects()
+  const dispatch = useChoiceDispatch()
+  const scopeKey =
+    eff.source === 'task'
+      ? choiceScopeKey(mid, 'task', eff.task.id)
+      : choiceScopeKey(mid, 'message', eff.message.id)
+  const fingerprint = choicesFingerprint(eff.choices)
+  const picked = usePickedChoice(scopeKey, fingerprint)
+  const [pickedTarget, setPickedTarget] = useState<string>()
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string>()
+  const targets = dispatch.candidates(mid)
+  const defaultTarget =
+    eff.source === 'task'
+      ? dispatch.defaultForTask(mid, eff.task)
+      : dispatch.defaultForMessage(mid, eff.message)
+  const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
+  const project =
+    eff.source === 'task'
+      ? eff.task.project
+      : eff.message.from?.dir
+        ? projectHolding(projects, mid, eff.message.from.dir)?.project.path
+        : undefined
+  const { skills, status: skillsStatus } = useMachineSkills(mid, project ? [project] : [])
+  const availableSkills = skillsForDispatch(skills, project)
+
+  const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
+    if (!choice || !activeTarget || sending) return
+    setSending(true)
+    setSendError(undefined)
+    const text =
+      eff.source === 'task'
+        ? taskChoicePrompt(eff.task, choice, note, selectedSkills)
+        : messageChoicePrompt(eff.message, choice, note, selectedSkills)
+    try {
+      await dispatch.send(activeTarget, text)
+      markPicked(scopeKey, {
+        fingerprint,
+        choiceLabel: choice.label,
+        targetLabel: activeTarget.label,
+      })
+      setSending(false)
+      onPeekAgent(activeTarget.placed)
+    } catch (err) {
+      setSendError(errorText(t, err))
+      setSending(false)
+    }
+  }
+
+  return (
+    <ChoiceList
+      choices={eff.choices}
+      targets={targets}
+      selectedKey={activeTarget?.key}
+      onSelectTarget={setPickedTarget}
+      onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
+      pickedText={
+        picked ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel }) : undefined
+      }
+      onResetPicked={() => clearPicked(scopeKey)}
+      sending={sending}
+      error={sendError}
+      compact
+      availableSkills={availableSkills}
+      skillsReady={skillsStatus === 'ready'}
+      skillLabels={{
+        add: t('skills.add'),
+        search: t('skills.search'),
+        project: t('skills.project'),
+        global: t('skills.global'),
+        noMatch: t('skills.noMatch'),
+        remove: name => t('skills.remove', { name }),
+        recommended: t('skills.recommended'),
+        sheetTitle: t('skills.sheetTitle'),
+        done: t('skills.done'),
+      }}
+      labels={{
+        sendTo: t('choices.sendTo'),
+        noTarget: t('choices.noTarget'),
+        notePlaceholder: t('choices.note'),
+        sending: t('choices.sending'),
+        lead: t('mobile.lead'),
+        chooseAgain: t('choices.chooseAgain'),
+        send: t('choices.send'),
+        sendAction: (name, choice) => t('choices.sendAction', { name, choice }),
+        suggested: t('choices.suggested'),
+        skillsHeading: t('choices.skillsHeading'),
+        restoreRecommended: t('choices.restoreRecommended'),
+        missingSkills: names => t('choices.missingSkills', { names }),
+      }}
+    />
+  )
+}
 
 const basename = (path: string) => path.split('/').filter(Boolean).pop() ?? path
 
@@ -78,8 +196,9 @@ export function MessagesView() {
         const from = message.from
         const link = message.link ? parseLink(message.link) : undefined
         const own = link?.kind === 'session' && from && link.agent === from.agent && link.id === from.session
-        const task =
-          message.task && shelves.find(s => s.mid === mid)?.book.tasks.find(x => x.id === message.task)
+        const shelfTasks = shelves.find(s => s.mid === mid)?.book.tasks ?? []
+        const task = message.task ? shelfTasks.find(x => x.id === message.task) : undefined
+        const eff = effectiveChoices(message, shelfTasks)
         const tags: Tag[] = [
           ...(from
             ? [
@@ -114,6 +233,9 @@ export function MessagesView() {
             key={key}
             message={message}
             tags={tags}
+            choices={
+              eff.source !== 'none' ? <MessageChoices mid={mid} eff={eff} onPeekAgent={peekAt} /> : undefined
+            }
             open={opened === key}
             onToggle={() => setOpened(was => (was === key ? null : key))}
             now={now}

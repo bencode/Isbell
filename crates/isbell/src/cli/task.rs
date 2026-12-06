@@ -4,13 +4,13 @@
 use clap::{Args, Subcommand};
 
 use super::output::CliError;
-use super::{Ctx, book_link, project_root, text_arg};
+use super::{Ctx, book_link, parse_choice, project_root, text_arg};
 use crate::book::caller::{self, Caller};
 use crate::book::goals::{
     self, Goals, Priority, Shown, Task, TaskChange, TaskFilter, TaskSession, TaskState,
 };
 use crate::book::roles::{self, Roles};
-use crate::book::{BookError, Books};
+use crate::book::{BookError, Books, Choice};
 use crate::now_ms;
 
 #[derive(Subcommand)]
@@ -59,6 +59,9 @@ pub enum TaskCmd {
         /// Its place among its goal's tasks, from 1.
         #[arg(long, default_value_t = 0)]
         rank: usize,
+        /// Clear existing next-step choices.
+        #[arg(long, conflicts_with = "choices")]
+        clear_choices: bool,
         #[command(flatten)]
         fields: Fields,
     },
@@ -86,6 +89,9 @@ pub struct Fields {
     /// At most 4 KiB; `-` reads standard input. Longer goes in a file it links to.
     #[arg(long)]
     text: Option<String>,
+    /// Next-step choice shown to the user (`label` or `label::prompt`; repeatable, max 6).
+    #[arg(long = "choice", value_parser = parse_choice)]
+    choices: Vec<Choice>,
 }
 
 /// A priority as given: P2 is none.
@@ -139,6 +145,7 @@ pub fn run(ctx: &Ctx, cmd: TaskCmd) -> Result<(), CliError> {
                 started_at: None,
                 ended_at: None,
                 sessions: Vec::new(),
+                choices: fields.choices,
             };
             let id = books.change(|books, book| {
                 let (book, id) = goals::add_task(book, task, now_ms())?;
@@ -146,7 +153,14 @@ pub fn run(ctx: &Ctx, cmd: TaskCmd) -> Result<(), CliError> {
             })?;
             println!("{id}");
         }
-        TaskCmd::Update { id, title, goal, state, rank, fields } => {
+        TaskCmd::Update { id, title, goal, state, rank, clear_choices, fields } => {
+            let choices = if clear_choices {
+                Some(Vec::new())
+            } else if !fields.choices.is_empty() {
+                Some(fields.choices)
+            } else {
+                None
+            };
             let change = TaskChange {
                 title,
                 outcome: fields.outcome,
@@ -158,6 +172,7 @@ pub fn run(ctx: &Ctx, cmd: TaskCmd) -> Result<(), CliError> {
                 state,
                 priority: fields.priority.map(|l| l.0),
                 rank,
+                choices,
             };
             books.change(|books, book| {
                 let book = goals::update_task(book, id, change, now_ms())?;

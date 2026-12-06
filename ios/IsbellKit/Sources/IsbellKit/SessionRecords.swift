@@ -167,12 +167,18 @@ public func resumeArgs(agent: String, id: String) -> [String]? {
     case "claude": ["--resume", id]
     case "codex": ["resume", id]
     case "pi": ["--tui-mode", "regular", "--session", id]
+    case "agy": ["--resume", id]
     default: nil
     }
 }
 
 /// Where each agent keeps its sessions unless told otherwise.
-private let ownSessions = ["claude": "/.claude/projects/", "codex": "/.codex/sessions/", "pi": "/.pi/agent/sessions/"]
+private let ownSessions = [
+    "claude": "/.claude/projects/",
+    "codex": "/.codex/sessions/",
+    "pi": "/.pi/agent/sessions/",
+    "agy": "/.gemini/antigravity-cli/brain/",
+]
 
 /// Started outside Isbell with the agent keeping its sessions elsewhere (another config dir, as a
 /// wrapper like `rec` sets): resumed by the agent's plain command, it may not find the session.

@@ -58,9 +58,16 @@ function TagView({ tag }: { tag: Tag }) {
   )
 }
 
-type Props = { message: Message; tags: Tag[]; open: boolean; onToggle: () => void; now: number }
+type Props = {
+  message: Message
+  tags: Tag[]
+  choices?: ReactNode
+  open: boolean
+  onToggle: () => void
+  now: number
+}
 
-export function MessageRow({ message, tags, open, onToggle, now }: Props) {
+export function MessageRow({ message, tags, choices, open, onToggle, now }: Props) {
   const t = useI18n()
   const kind = KINDS[message.kind]
   const replies = open ? message.replies : message.replies.slice(-LATEST)
@@ -121,6 +128,7 @@ export function MessageRow({ message, tags, open, onToggle, now }: Props) {
           {age(reply.time)}
         </div>
       ))}
+      {choices ? <div className="pt-1">{choices}</div> : null}
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
         {tags.map(tag => (
           <TagView key={tag.key} tag={tag} />

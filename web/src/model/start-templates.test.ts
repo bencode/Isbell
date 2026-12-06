@@ -5,6 +5,7 @@ import {
   newArgs,
   parseTemplates,
   problem,
+  promptArgs,
   type StartTemplate,
   startCall,
   usable,
@@ -44,6 +45,9 @@ test("an agent's own name starts it by herdr; any other command, by the gateway 
   })
   expect(newArgs('pi')).toEqual(['--tui-mode', 'regular'])
   expect(newArgs('claude')).toEqual([])
+  expect(newArgs('agy')).toEqual([])
+  expect(promptArgs('claude', 'hi')).toEqual(['hi'])
+  expect(promptArgs('agy', 'hi')).toEqual(['-i', 'hi'])
 })
 
 test('a machine starts what herdr knows, and a command of its own only on a gateway that types it', () => {

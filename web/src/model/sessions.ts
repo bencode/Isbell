@@ -115,6 +115,7 @@ const RESUME = new Map<string, (id: string) => string[]>([
   ['codex', id => ['resume', id]],
   // Resumed into the chat, pi runs in its regular mode, which leaves the conversation for it to read.
   ['pi', id => ['--tui-mode', 'regular', '--session', id]],
+  ['agy', id => ['--resume', id]],
 ])
 
 /** How the agent resumes the session, after its own command; none for an agent Isbell cannot. */
@@ -125,6 +126,7 @@ const OWN_SESSIONS = new Map([
   ['claude', '/.claude/projects/'],
   ['codex', '/.codex/sessions/'],
   ['pi', '/.pi/agent/sessions/'],
+  ['agy', '/.gemini/antigravity-cli/brain/'],
 ])
 
 /** Started outside Isbell with the agent keeping its sessions elsewhere (another config dir, as a

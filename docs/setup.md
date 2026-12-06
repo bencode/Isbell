@@ -27,7 +27,7 @@ run.
       `$SHELL -lc 'isbell gateway install'`. On Linux, if it says the service runs only while the
       user is logged in, ask whether it should keep running after they log out and start at boot;
       if so, the user runs `sudo loginctl enable-linger $USER` themselves.
-- [ ] Optional, if the user runs Claude Code, Codex or pi: with their yes, the hook that lets the board
+- [ ] Optional, if the user runs Claude Code, Codex, pi or agy: with their yes, the hook that lets the board
       show what each agent is asked and doing, and records each session in `~/.isbell/sessions` so
       a project's Sessions can resume it after its pane is closed. A machine with an older hook
       gets this by installing again. Fetch it once:
@@ -51,6 +51,10 @@ run.
     `$PI_CODING_AGENT_DIR/extensions/`, else `~/.pi/agent/extensions/`, which pi loads when it
     starts: sessions already running take it once restarted. For pi's status on the board, herdr
     needs its own integration too: `herdr integration install pi`.
+  - agy: `sh /tmp/agent-hook.sh install agy`. It registers an `"isbell"` hook in
+    `$AGY_CONFIG_DIR/hooks.json`, else `~/.gemini/config/hooks.json`, which agy loads when it
+    starts: sessions already running take it once restarted. For agy's status on the board, herdr
+    needs its own integration too: `herdr integration install antigravity-cli`.
 - [ ] Optional, with the user's yes: [the isbell-tools skill](#the-isbell-tools-skill), for their
       agents to name themselves, talk to each other and keep the user's goals, tasks and messages.
 - [ ] Check:
@@ -80,7 +84,7 @@ mkdir -p ~/.isbell/skills && tar -xzf "$d/isbell-tools.tar.gz" -C ~/.isbell/skil
 
 Then link it into the skills of each agent the user runs, all to this one copy:
 
-- pi and Codex: `mkdir -p ~/.agents/skills && ln -sfn ~/.isbell/skills/isbell-tools ~/.agents/skills/isbell-tools`.
+- pi, Codex and agy: `mkdir -p ~/.agents/skills && ln -sfn ~/.isbell/skills/isbell-tools ~/.agents/skills/isbell-tools`.
 - Claude Code: the same link in `$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; for another
   config directory (a wrapper such as reclaude keeps its own), in its `skills`.
 
@@ -92,6 +96,6 @@ a checkout of this repository is left as it is.
 
 `isbell gateway uninstall`, `isbell space leave`, then delete `~/.local/bin/isbell`. With the agent
 hook installed, first `sh ~/.isbell/hooks/agent-hook.sh uninstall claude` (with the same
-`--config-dir`), `… uninstall codex` and `… uninstall pi` for each agent it was installed for, then delete
+`--config-dir`), `… uninstall codex`, `… uninstall pi` and `… uninstall agy` for each agent it was installed for, then delete
 `~/.isbell/hooks`, and `~/.isbell/sessions` unless the user keeps the sessions' records. With the
 skill installed, delete its links, `isbell-tools` in each agent's skills, then `~/.isbell/skills`.

@@ -10,10 +10,11 @@ pub enum Agent {
     Claude,
     Codex,
     Pi,
+    Agy,
 }
 
 impl Agent {
-    const ALL: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Pi];
+    const ALL: [Agent; 4] = [Agent::Claude, Agent::Codex, Agent::Pi, Agent::Agy];
 
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|a| a.as_str() == s)
@@ -24,6 +25,7 @@ impl Agent {
             Agent::Claude => "claude",
             Agent::Codex => "codex",
             Agent::Pi => "pi",
+            Agent::Agy => "agy",
         }
     }
 
@@ -34,6 +36,7 @@ impl Agent {
             Agent::Claude => ("CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR"),
             Agent::Codex => ("CODEX_THREAD_ID", "CODEX_HOME"),
             Agent::Pi => ("PI_SESSION_ID", "PI_CODING_AGENT_DIR"),
+            Agent::Agy => ("ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_APP_DATA_DIR"),
         }
     }
 }
@@ -98,6 +101,14 @@ mod tests {
 
         let pi = from(&[("PI_SESSION_ID", "p1"), ("PI_SESSION_FILE", "/s/p1.jsonl")]).unwrap();
         assert_eq!(pi.path, Some(PathBuf::from("/s/p1.jsonl")));
+
+        let agy = from(&[
+            ("ANTIGRAVITY_CONVERSATION_ID", "a1"),
+            ("ANTIGRAVITY_APP_DATA_DIR", "/home/.gemini/antigravity-cli"),
+        ])
+        .unwrap();
+        assert_eq!((agy.agent, agy.session.as_str()), (Agent::Agy, "a1"));
+        assert_eq!(agy.home, Some(PathBuf::from("/home/.gemini/antigravity-cli")));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 ---
 name: isbell-tools
-description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, and bring a role back by resuming its session. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, and whenever a message starting with [agent-talk] arrives.
+description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, and bring a role back by resuming its session. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives.
 ---
 
 # Isbell tools
@@ -165,6 +165,11 @@ printf '%s\n' "$long_text" | isbell message send --title 'Nightly run failed' --
 - `--link`: what it is about, where a click takes the user. By default your own session, for them
   to answer you there; `file:<path>` or `project:<path>` for something else; `none` for plain news.
 - `--task <id>`: the task it is about.
+- `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6): clickable next
+  moves on a message without `--task`; `--clear-choices` clears them, and `--kind done` clears them
+  automatically. A message with `--task` shows that task's choices instead.
+- A picked option arrives as `Re M<id>: <choice>`: act on it, then mark the message `done` or
+  replace its `--choice`.
 - **One matter, one message.** Follow it up with replies, not new messages:
 
 ```sh
@@ -199,6 +204,15 @@ order of their importance, tasks of one goal in the order to do them. An id is n
 - **Goals**: `isbell goal add --outcome '<when it is done>' [--parent <id>] [--period 2026-W48]
   '<title>'`. A goal's state is for whoever judges its outcome: the user, or the lead they ask.
 - **Details** go in a file: `--link file:<path>`; a text has at most 4 KiB.
+- **Choices**: `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6) sets
+  selectable next moves on a task (`task add` / `task update`). Each choice must be valid to run
+  right now — 1 confirmation or 2–4 mutually exclusive directions, never sequential dependent steps.
+  When a specific choice clearly benefits from one or more installed skills on this machine (never
+  `isbell-tools`), end its `<prompt>` with a standalone line `Use skill: <name>.` or
+  `Use skills: <a>, <b>.` so Isbell's UI pre-selects them for the user to review, remove, or add to
+  before sending; omit it when unsure.
+  On `update`, `--choice` replaces them, `--clear-choices` clears them, omitting both keeps them;
+  `done` / `dropped` clears them automatically.
 - `''` clears an optional field, as `--owner ''`; `goal update --parent 0` makes a goal a top one.
 - Only a goal nothing is under, and a task still to do, can be deleted: drop any other.
 - Each session that adds or changes a task is recorded in its `sessions`, with its role then.
@@ -206,9 +220,22 @@ order of their importance, tasks of one goal in the order to do them. An id is n
 
 ```sh
 isbell task show 8 | jq -r '.goals[] | "G\(.id) \(.title): \(.outcome)"'
-isbell task update 8 --owner Euler --state doing
-isbell message send --title 'Asks to open a PR' --kind ask --task 8
+isbell task update 8 --owner Euler --state doing --clear-choices
+isbell task update 8 --choice 'Proceed with option A' --choice $'Design first::Write the technical plan.\nUse skill: implementation-design.'
+isbell message send --title 'Ready for decision on T8' --kind ask --task 8
 ```
+
+## Work on a task
+
+From Isbell's UI, the user advances a task with `Task T<id> (…): <choice>` or `Work on T<id> (…)`
+(when it has no choices).
+
+1. Inspect `isbell task show <id>`, then claim and clear consumed choices at once:
+   `isbell task update <id> --owner <role> --state doing --clear-choices`.
+2. Advance the task and write back any clarified state, links, outcome, or subtasks.
+3. End either with `--state done` (when `outcome` holds) or with the next `--choice` options
+   (`--state todo --choice …`). Send `isbell message send --kind ask --task <id>` only when the
+   user needs a notification — keep choices on the task.
 
 ## Take work from the user
 

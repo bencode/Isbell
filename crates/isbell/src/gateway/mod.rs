@@ -15,6 +15,7 @@ mod process;
 mod push;
 mod rpc;
 mod share;
+mod skills;
 mod state;
 mod stream;
 mod system;

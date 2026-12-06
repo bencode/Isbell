@@ -6,9 +6,11 @@
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { type Shelf, useGoalShelves, useRunningRoles } from '../../core/books'
+import { type Shelf, useGoalShelves, useRunningRoles, useRunningSession } from '../../core/books'
 import { useI18n } from '../../core/i18n'
 import { setTasksTab, toggleTaskKey, useLocal } from '../../core/prefs'
+import { useProjects } from '../../core/space'
+import { projectHolding } from '../../model/files/worktrees'
 import {
   ended,
   type Goal,
@@ -17,15 +19,17 @@ import {
   openTree,
   periodLabel,
   type Task,
+  type TaskSession,
   taskCount,
 } from '../../model/goals'
 import { roleKey } from '../../model/roles'
-import { withTab } from '../../model/tabs'
+import { closedTabId, withTab } from '../../model/tabs'
+import { projectHref } from '../../utils/hrefs'
 import { useNow } from '../../utils/time'
 import { MachineHeading } from './machine-heading'
 import { usePeek } from './peek'
 import { GOALS_TAB } from './tab-kinds'
-import { TaskRow } from './task-row'
+import { type SessionLink, TaskRow } from './task-row'
 
 const INDENT = 14
 
@@ -63,11 +67,28 @@ export function TasksView() {
   const now = useNow()
   const shelves = useGoalShelves()
   const agents = useRunningRoles()
+  const running = useRunningSession()
+  const projects = useProjects()
   const { taskToggles: toggles, tasksTab } = useLocal().layout
   const { pathname } = useLocation()
   const { open: peekAt } = usePeek()
 
   if (!shelves.length) return <p className="m-0 px-4 py-3 text-[13px] text-muted">{t('tasks.none')}</p>
+
+  const sessionLinkFor =
+    (mid: string) =>
+    (s: TaskSession): SessionLink => {
+      const live = running(mid, s.agent, s.id)
+      if (live) return { live }
+      const at = projectHolding(projects, mid, s.dir)
+      if (!at) return {}
+      return {
+        to: {
+          pathname: projectHref(at.project.key),
+          search: withTab('', closedTabId(mid, s.agent, s.id)),
+        },
+      }
+    }
 
   // With goals on one machine only, as most have, its name says nothing.
   const named = shelves.length > 1
@@ -83,9 +104,12 @@ export function TasksView() {
     return (
       <TaskRow
         key={key}
+        mid={shelf.mid}
         task={task}
         under={under}
         onPeek={agent ? () => peekAt(agent) : undefined}
+        onPeekAgent={peekAt}
+        sessionLink={sessionLinkFor(shelf.mid)}
         now={now}
       />
     )

@@ -2,6 +2,8 @@
 // message a matter, followed up with replies, its kind telling whether it still asks for them; kept
 // the latest active first, shown in `feed`'s order. Read only here.
 
+import { type Choice, parseChoices } from './choices'
+
 export const messagesPath = '~/.isbell/messages.json'
 
 const VERSION = 1
@@ -26,6 +28,7 @@ export type Message = {
   task?: number
   from?: Sender
   replies: Reply[]
+  choices: Choice[]
 }
 
 /** What the page reads of the file. */
@@ -54,7 +57,8 @@ const isMessage = (v: unknown) =>
   ['title', 'text', 'link'].every(k => optional(v[k], 'string')) &&
   optional(v.task, 'number') &&
   (v.from === undefined || isSender(v.from)) &&
-  (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every(isReply)))
+  (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every(isReply))) &&
+  parseChoices(v.choices) !== undefined
 
 const parsed = (text: string): unknown => {
   try {
@@ -74,9 +78,15 @@ export function parseMessages(text: string): Messages | undefined {
     Array.isArray(file.messages) &&
     file.messages.every(isMessage)
   if (!ok) return undefined
-  const messages = (file.messages as (Omit<Message, 'replies'> & { replies?: Reply[] })[]).map(m => ({
+  const messages = (
+    file.messages as (Omit<Message, 'replies' | 'choices'> & {
+      replies?: Reply[]
+      choices?: Choice[]
+    })[]
+  ).map(m => ({
     ...m,
     replies: m.replies ?? [],
+    choices: parseChoices(m.choices) ?? [],
   }))
   return { messages }
 }

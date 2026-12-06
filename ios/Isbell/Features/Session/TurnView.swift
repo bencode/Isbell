@@ -5,7 +5,7 @@
 import IsbellKit
 import SwiftUI
 
-private let names = ["claude": "Claude", "codex": "Codex", "pi": "pi"]
+private let names = ["claude": "Claude", "codex": "Codex", "pi": "pi", "agy": "agy"]
 
 /// What a kind of agent is called in the chat.
 func agentName(_ kind: String?) -> String {

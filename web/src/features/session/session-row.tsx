@@ -35,7 +35,12 @@ type Props = {
 }
 
 /** Each agent's name, as it calls itself. */
-export const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude', codex: 'Codex', pi: 'pi' }
+export const AGENT_NAMES: Readonly<Record<string, string>> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  pi: 'pi',
+  agy: 'agy',
+}
 /** The dot before the agent's tag, for statuses worth one: one standing by needs nothing said. A working
  * agent's ring starts a little out from its dot, to read at its size. */
 export const STATUS_DOTS: Partial<Readonly<Record<AgentStatus, string>>> = {
