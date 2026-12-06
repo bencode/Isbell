@@ -29,6 +29,7 @@ const task = (id: number, extra: Partial<Task> = {}): Task => ({
   state: 'todo',
   createdAt: 1,
   sessions: [],
+  choices: [],
   ...extra,
 })
 
@@ -59,9 +60,41 @@ describe('parseGoals', () => {
           createdAt: 1,
           startedAt: 2,
           sessions: [],
+          choices: [],
         },
       ],
     })
+  })
+
+  test('reads task choices and rejects malformed choices', () => {
+    const text = JSON.stringify({
+      version: 1,
+      lastGoal: 1,
+      lastTask: 1,
+      goals: [{ id: 1, title: 'Ship', outcome: 'shipped', state: 'open', createdAt: 1 }],
+      tasks: [
+        {
+          id: 1,
+          goal: 1,
+          title: 'Build',
+          state: 'todo',
+          createdAt: 1,
+          choices: [{ label: 'Plan' }, { label: 'Run', prompt: 'Execute step' }],
+        },
+      ],
+    })
+    expect(parseGoals(text)?.tasks[0]?.choices).toEqual([
+      { label: 'Plan' },
+      { label: 'Run', prompt: 'Execute step' },
+    ])
+    const bad = JSON.stringify({
+      version: 1,
+      lastGoal: 1,
+      lastTask: 1,
+      goals: [{ id: 1, title: 'Ship', outcome: 'shipped', state: 'open', createdAt: 1 }],
+      tasks: [{ id: 1, goal: 1, title: 'Build', state: 'todo', createdAt: 1, choices: [{}] }],
+    })
+    expect(parseGoals(bad)).toBeUndefined()
   })
 
   test.each([

@@ -1,0 +1,134 @@
+// Next-step choices offered on a task or a standalone message: parsing, single-source-of-truth
+// resolution (task messages always show their task's choices), same-machine agent routing, and the
+// prompt lines sent when a user picks one.
+
+import type { Task } from './goals'
+import type { Run } from './herdr'
+import type { Message } from './messages'
+import type { Placed } from './projects'
+import { roleKey } from './roles'
+
+/** One next-step option written by an agent via `isbell task|message --choice`. */
+export type Choice = { label: string; prompt?: string }
+
+/** A running agent on a machine that can receive a choice prompt. */
+export type TargetCandidate = {
+  /** `roleKey(mid, role)` when named; otherwise `placedKey(placed)`. */
+  key: string
+  /** Role name when named, else the agent's pane name. */
+  label: string
+  placed: Placed
+  isLead: boolean
+  /** Running session identity reported for this pane, if known. */
+  run?: Run
+}
+
+export type EffectiveChoices =
+  | { source: 'task'; task: Task; choices: Choice[] }
+  | { source: 'message'; message: Message; choices: Choice[] }
+  | { source: 'none'; choices: [] }
+
+export type TargetPref = { kind: 'task'; task: Task } | { kind: 'message'; message: Message }
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isChoice = (v: unknown): v is Choice =>
+  isObject(v) && typeof v.label === 'string' && (v.prompt === undefined || typeof v.prompt === 'string')
+
+/** Parses an optional `choices` array from a book; undefined when malformed. */
+export function parseChoices(v: unknown): Choice[] | undefined {
+  if (v === undefined) return []
+  if (!Array.isArray(v) || !v.every(isChoice)) return undefined
+  return v.map(c => (c.prompt === undefined ? { label: c.label } : { label: c.label, prompt: c.prompt }))
+}
+
+/** The choices to render for a message: a task-linked message always delegates to its task (SSOT),
+ * while a standalone message uses its own choices unless already done. */
+export function effectiveChoices(message: Message, tasks: readonly Task[]): EffectiveChoices {
+  if (message.task !== undefined) {
+    const task = tasks.find(t => t.id === message.task)
+    if (task && task.state !== 'done' && task.state !== 'dropped' && task.choices.length > 0)
+      return { source: 'task', task, choices: task.choices }
+    return { source: 'none', choices: [] }
+  }
+  if (message.kind !== 'done' && message.choices.length > 0)
+    return { source: 'message', message, choices: message.choices }
+  return { source: 'none', choices: [] }
+}
+
+/** Picks the default running non-blocked target on machine `mid` for a task or standalone message. */
+export function pickTarget(
+  mid: string,
+  candidates: readonly TargetCandidate[],
+  pref: TargetPref,
+): TargetCandidate | undefined {
+  const free = candidates.filter(c => c.placed.session.mid === mid && c.placed.session.status !== 'blocked')
+  if (!free.length) return undefined
+
+  if (pref.kind === 'task') {
+    const { task } = pref
+    if (task.owner) {
+      const ownerKey = roleKey(mid, task.owner)
+      const byOwner = free.find(c => c.key === ownerKey)
+      if (byOwner) return byOwner
+    }
+    for (let i = task.sessions.length - 1; i >= 0; i--) {
+      const s = task.sessions[i]
+      const bySession = s && free.find(c => c.run?.agent === s.agent && c.run.id === s.id)
+      if (bySession) return bySession
+    }
+    if (task.project) {
+      const projectLead = free.find(c => c.isLead && c.placed.project.path === task.project)
+      if (projectLead) return projectLead
+    }
+    const anyLead = free.find(c => c.isLead)
+    if (anyLead) return anyLead
+    if (task.project) {
+      const inProject = free.find(c => c.placed.project.path === task.project)
+      if (inProject) return inProject
+    }
+    return free[0]
+  }
+
+  const { from } = pref.message
+  if (from) {
+    const bySession = free.find(c => c.run?.agent === from.agent && c.run.id === from.session)
+    if (bySession) return bySession
+    if (from.role) {
+      const fromKey = roleKey(mid, from.role)
+      const byRole = free.find(c => c.key === fromKey)
+      if (byRole) return byRole
+    }
+  }
+  return free.find(c => c.isLead) ?? free[0]
+}
+
+const TASK_TAIL = 'Follow isbell-tools under "Work on a task".'
+const MESSAGE_TAIL = 'Follow isbell-tools under "Tell the user".'
+
+/** Prompt sent when the user picks a choice on a task. */
+export function taskChoicePrompt(task: Pick<Task, 'id' | 'title'>, choice: Choice, note?: string): string {
+  const head = `Task T${task.id} (${task.title}): ${choice.label}`
+  const body = [choice.prompt?.trim(), note?.trim()].filter(Boolean).join('\n\n')
+  return body ? `${head}\n\n${body}\n\n${TASK_TAIL}` : `${head}\n\n${TASK_TAIL}`
+}
+
+/** Fallback prompt sent when the user hands a task with no choices yet to an agent. */
+export function taskWorkPrompt(task: Pick<Task, 'id' | 'title'>, note?: string): string {
+  const extra = note?.trim()
+  const head = extra ? `Work on T${task.id} (${task.title}): ${extra}` : `Work on T${task.id} (${task.title})`
+  return `${head}\n\n${TASK_TAIL}`
+}
+
+/** Prompt sent when the user picks a choice on a standalone message. */
+export function messageChoicePrompt(
+  message: Pick<Message, 'id' | 'title'>,
+  choice: Choice,
+  note?: string,
+): string {
+  const ref = message.title ? `M${message.id} (${message.title})` : `M${message.id}`
+  const head = `Re ${ref}: ${choice.label}`
+  const body = [choice.prompt?.trim(), note?.trim()].filter(Boolean).join('\n\n')
+  return body ? `${head}\n\n${body}\n\n${MESSAGE_TAIL}` : `${head}\n\n${MESSAGE_TAIL}`
+}

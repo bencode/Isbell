@@ -4,9 +4,16 @@
 // it, if one does.
 
 import { Popover } from '@base-ui/react/popover'
-import { useI18n } from '../../core/i18n'
+import { useState } from 'react'
+import { Link, type To } from 'react-router'
+import { ChoiceList } from '../../components/choice-list'
+import { StatusDot } from '../../components/status-dot'
+import { useChoiceDispatch } from '../../core/choices'
+import { errorText, useI18n } from '../../core/i18n'
 import { AGENT_NAMES } from '../../features/session/session-row'
-import { ended, type Task, type TaskState } from '../../model/goals'
+import { type Choice, taskChoicePrompt, taskWorkPrompt } from '../../model/choices'
+import { ended, type Task, type TaskSession, type TaskState } from '../../model/goals'
+import type { Placed } from '../../model/projects'
 import { shortDay } from '../../utils/time'
 
 export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>> = {
@@ -18,17 +25,26 @@ export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>
 
 export const PRIORITIES = { P0: 'text-danger', P1: 'text-warn' }
 
+/** Where a session in `task.sessions` opens: live in peek, or ended in a closed-session tab. */
+export type SessionLink = { live?: Placed; to?: To }
+
 type Props = {
+  mid: string
   task: Task
   /** Its goal, and machine if need be, where the list is not by goal. */
   under?: string | undefined
   /** Looks at the agent running its owner's role; none runs it without one. */
   onPeek?: (() => void) | undefined
+  /** Looks at any running agent (e.g. a session that worked on the task, or the target of a choice). */
+  onPeekAgent: (placed: Placed) => void
+  /** Resolves a `task.sessions` entry to its live agent or closed-session tab link. */
+  sessionLink: (session: TaskSession) => SessionLink
   now: number
 }
 
-export function TaskRow({ task, under, onPeek, now }: Props) {
+export function TaskRow({ mid, task, under, onPeek, onPeekAgent, sessionLink, now }: Props) {
   const t = useI18n()
+  const [open, setOpen] = useState(false)
   const state = STATES[task.state]
   return (
     <div className="flex flex-none flex-col">
@@ -37,7 +53,7 @@ export function TaskRow({ task, under, onPeek, now }: Props) {
           {state.glyph}
         </span>
         <span className="min-w-[26px] flex-none font-mono text-[11px] text-faint">T{task.id}</span>
-        <Popover.Root>
+        <Popover.Root open={open} onOpenChange={setOpen}>
           <Popover.Trigger
             className={`min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[13px] leading-5 outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent ${ended(task.state) ? 'text-faint' : 'text-text'}`}
           >
@@ -45,8 +61,18 @@ export function TaskRow({ task, under, onPeek, now }: Props) {
           </Popover.Trigger>
           <Popover.Portal>
             <Popover.Positioner side="left" align="start" sideOffset={10} className="z-50 outline-none">
-              <Popover.Popup className="max-h-[70vh] w-[300px] overflow-auto rounded-[10px] border border-line-strong bg-raised px-3 py-2.5 text-xs text-text shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
-                <Detail task={task} now={now} />
+              <Popover.Popup className="max-h-[70vh] w-[320px] overflow-auto rounded-[10px] border border-line-strong bg-raised px-3 py-2.5 text-xs text-text shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
+                <Detail
+                  mid={mid}
+                  task={task}
+                  now={now}
+                  sessionLink={sessionLink}
+                  onPeekAgent={placed => {
+                    setOpen(false)
+                    onPeekAgent(placed)
+                  }}
+                  onClose={() => setOpen(false)}
+                />
               </Popover.Popup>
             </Popover.Positioner>
           </Popover.Portal>
@@ -78,26 +104,59 @@ export function TaskRow({ task, under, onPeek, now }: Props) {
   )
 }
 
-function Detail({ task, now }: { task: Task; now: number }) {
+function Detail({
+  mid,
+  task,
+  now,
+  sessionLink,
+  onPeekAgent,
+  onClose,
+}: {
+  mid: string
+  task: Task
+  now: number
+  sessionLink: (session: TaskSession) => SessionLink
+  onPeekAgent: (placed: Placed) => void
+  onClose: () => void
+}) {
   const t = useI18n()
-  const sessions = task.sessions.map(s =>
-    [s.role, AGENT_NAMES[s.agent] ?? s.agent, shortDay(t.locale, s.at, now, t('sessions.yesterday'))]
-      .filter(Boolean)
-      .join(' · '),
-  )
+  const dispatch = useChoiceDispatch()
+  const [pickedTarget, setPickedTarget] = useState<string>()
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string>()
+
+  const targets = ended(task.state) ? [] : dispatch.candidates(mid)
+  const defaultTarget = ended(task.state) ? undefined : dispatch.defaultForTask(mid, task)
+  const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
+
+  const onPick = async (choice: Choice | null, note: string) => {
+    if (!activeTarget || sending) return
+    setSending(true)
+    setSendError(undefined)
+    const text = choice ? taskChoicePrompt(task, choice, note) : taskWorkPrompt(task, note)
+    try {
+      await dispatch.send(activeTarget, text)
+      setSending(false)
+      onPeekAgent(activeTarget.placed)
+    } catch (err) {
+      setSendError(errorText(t, err))
+      setSending(false)
+    }
+  }
+
   const rows = [
     { label: t('tasks.outcome'), value: task.outcome },
     { label: t('tasks.text'), value: task.text },
     { label: t('tasks.link'), value: task.link },
-    { label: t('tasks.sessions'), value: sessions.length ? sessions.join('\n') : undefined },
   ].filter(row => row.value)
+
   return (
     <>
       <p className="m-0 text-[13px] leading-5 font-semibold [overflow-wrap:anywhere]">
         <span className="mr-1.5 font-mono text-[11px] font-normal text-faint">T{task.id}</span>
         {task.title}
       </p>
-      {rows.length ? (
+      {rows.length || task.sessions.length ? (
         <dl className="m-0 mt-2 flex flex-col gap-2">
           {rows.map(({ label, value }) => (
             <div key={label}>
@@ -105,7 +164,80 @@ function Detail({ task, now }: { task: Task; now: number }) {
               <dd className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
+          {task.sessions.length ? (
+            <div>
+              <dt className="text-[11px] text-faint">{t('tasks.sessions')}</dt>
+              <dd className="m-0 mt-0.5 flex flex-col gap-1">
+                {task.sessions.map(s => {
+                  const link = sessionLink(s)
+                  const text = [
+                    s.role,
+                    AGENT_NAMES[s.agent] ?? s.agent,
+                    shortDay(t.locale, s.at, now, t('sessions.yesterday')),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                  const key = `${s.agent}:${s.id}:${s.at}`
+                  if (link.live) {
+                    const live = link.live
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => onPeekAgent(live)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-xs text-text underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        <StatusDot status={live.session.status} />
+                        <span className="min-w-0 truncate">{text}</span>
+                      </button>
+                    )
+                  }
+                  if (link.to) {
+                    return (
+                      <Link
+                        key={key}
+                        to={link.to}
+                        onClick={onClose}
+                        title={t('messages.ended')}
+                        className="truncate text-xs text-muted underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        {text}
+                      </Link>
+                    )
+                  }
+                  return (
+                    <span key={key} className="truncate text-xs text-faint">
+                      {text}
+                    </span>
+                  )
+                })}
+              </dd>
+            </div>
+          ) : null}
         </dl>
+      ) : null}
+      {!ended(task.state) ? (
+        <div className="mt-2.5 border-t border-line pt-2.5">
+          <ChoiceList
+            choices={task.choices}
+            fallbackLabel={t('choices.workOn')}
+            targets={targets}
+            selectedKey={activeTarget?.key}
+            onSelectTarget={setPickedTarget}
+            onPick={(choice, note) => void onPick(choice, note)}
+            sending={sending}
+            error={sendError}
+            compact
+            showNote
+            labels={{
+              sendTo: t('choices.sendTo'),
+              noTarget: t('choices.noTarget'),
+              notePlaceholder: t('choices.note'),
+              sending: t('choices.sending'),
+              lead: t('mobile.lead'),
+            }}
+          />
+        </div>
       ) : null}
     </>
   )

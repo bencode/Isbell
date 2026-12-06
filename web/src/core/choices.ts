@@ -1,0 +1,71 @@
+// Same-machine running agent discovery and prompt dispatch for task/message choices.
+
+import { useCallback, useMemo } from 'react'
+import { pickTarget, type TargetCandidate } from '../model/choices'
+import type { Task } from '../model/goals'
+import { prompt } from '../model/herdr'
+import type { Message } from '../model/messages'
+import { lanes, placedKey } from '../model/projects'
+import { roleKey } from '../model/roles'
+import { useRoleOf } from './books'
+import { useProjects, useSpace, useSpaceView } from './space'
+
+/** Builds same-machine target candidates (leads first, then named roles, then unnamed panes),
+ * resolves default targets for tasks/messages, and sends choice prompts via `herdr`. */
+export function useChoiceDispatch() {
+  const space = useSpace()
+  const projects = useProjects()
+  const { runs } = useSpaceView()
+  const roleFor = useRoleOf()
+
+  const allCandidates = useMemo(() => {
+    const live = lanes(projects)
+    const placed = [...live.asking, ...live.running, ...live.finished, ...live.standing]
+    const withRole = placed.map(p => ({ p, role: roleFor(p) }))
+    const leadKeys = new Set(
+      withRole.flatMap(({ p, role }) => (role?.lead ? [roleKey(p.session.mid, role.lead)] : [])),
+    )
+    const seen = new Set<string>()
+    const list: TargetCandidate[] = []
+    for (const { p, role } of withRole) {
+      const key = role ? roleKey(p.session.mid, role.name) : placedKey(p)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const run = runs[p.session.mid]?.[p.session.paneId]
+      list.push({
+        key,
+        label: role ? role.name : p.session.name,
+        placed: p,
+        isLead: role ? leadKeys.has(key) : false,
+        ...(run ? { run } : {}),
+      })
+    }
+    return list.sort((a, b) => Number(b.isLead) - Number(a.isLead) || a.label.localeCompare(b.label))
+  }, [projects, runs, roleFor])
+
+  const candidates = useCallback(
+    (mid: string) =>
+      allCandidates.filter(c => c.placed.session.mid === mid && c.placed.session.status !== 'blocked'),
+    [allCandidates],
+  )
+
+  const defaultForTask = useCallback(
+    (mid: string, task: Task) => pickTarget(mid, allCandidates, { kind: 'task', task }),
+    [allCandidates],
+  )
+
+  const defaultForMessage = useCallback(
+    (mid: string, message: Message) => pickTarget(mid, allCandidates, { kind: 'message', message }),
+    [allCandidates],
+  )
+
+  const send = useCallback(
+    async (target: TargetCandidate, text: string) => {
+      const { mid, paneId } = target.placed.session
+      await prompt(space.call, mid, paneId, text)
+    },
+    [space.call],
+  )
+
+  return { candidates, defaultForTask, defaultForMessage, send }
+}
