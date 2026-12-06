@@ -165,12 +165,11 @@ printf '%s\n' "$long_text" | isbell message send --title 'Nightly run failed' --
 - `--link`: what it is about, where a click takes the user. By default your own session, for them
   to answer you there; `file:<path>` or `project:<path>` for something else; `none` for plain news.
 - `--task <id>`: the task it is about.
-- `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6): clickable next-step
-  options on a standalone message (no `--task`). For a message with `--task <id>`, put choices on
-  the task itself (`isbell task update <id> --choice …`) — Inbox shows the task's choices directly.
-  Marking a message `--kind done` clears its choices; `--clear-choices` clears them on `update`.
-- When the user picks an option on a standalone message, it arrives as `Re M<id>: <choice>`: act on
-  it and mark the message `done` (or refresh `--choice` if another decision follows).
+- `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6): clickable next
+  moves on a message without `--task`; `--clear-choices` clears them, and `--kind done` clears them
+  automatically. A message with `--task` shows that task's choices instead.
+- A picked option arrives as `Re M<id>: <choice>`: act on it, then mark the message `done` or
+  replace its `--choice`.
 - **One matter, one message.** Follow it up with replies, not new messages:
 
 ```sh
@@ -204,17 +203,12 @@ order of their importance, tasks of one goal in the order to do them. An id is n
 - **Breaking a goal into tasks**, as a lead: `isbell task add --goal <id> --owner <name> '<title>'`.
 - **Goals**: `isbell goal add --outcome '<when it is done>' [--parent <id>] [--period 2026-W48]
   '<title>'`. A goal's state is for whoever judges its outcome: the user, or the lead they ask.
-- **Details** go in a file: `--link file:<path>`; a text has at most 4 KiB. Write known
-  prerequisites (dependencies, inputs) and handling steps (including any fitting domain skill) in
-  `--text` or the linked file; leave unknowns to be clarified when refining the task.
+- **Details** go in a file: `--link file:<path>`; a text has at most 4 KiB.
 - **Choices**: `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6) sets
-  clickable next-step buttons on a task (`task add` or `task update`). Choices are **mutually
-  exclusive next moves valid right now** — either 1 clear next action awaiting confirmation, or 2–4
-  independent alternatives when branching. Never put sequential dependent steps (`Step 1`, `Step 2`,
-  `Step 3`) side-by-side as choices; once the user picks one, the others become obsolete until you
-  write fresh choices for the next state. On `update`, passing `--choice` replaces existing choices,
-  `--clear-choices` clears them, and omitting both keeps them; marking a task `done` or `dropped`
-  clears them automatically.
+  clickable next moves on a task (`task add` / `task update`). Each choice must be valid to run
+  right now — 1 confirmation or 2–4 mutually exclusive directions, never sequential dependent steps.
+  On `update`, `--choice` replaces them, `--clear-choices` clears them, omitting both keeps them;
+  `done` / `dropped` clears them automatically.
 - `''` clears an optional field, as `--owner ''`; `goal update --parent 0` makes a goal a top one.
 - Only a goal nothing is under, and a task still to do, can be deleted: drop any other.
 - Each session that adds or changes a task is recorded in its `sessions`, with its role then.
@@ -223,35 +217,21 @@ order of their importance, tasks of one goal in the order to do them. An id is n
 ```sh
 isbell task show 8 | jq -r '.goals[] | "G\(.id) \(.title): \(.outcome)"'
 isbell task update 8 --owner Euler --state doing --clear-choices
-isbell task update 8 --choice 'Implement per design' --choice 'Split into subtasks::Break T8 into smaller tasks with prerequisites'
-isbell message send --title 'Design ready for T8' --kind ask --task 8
+isbell task update 8 --choice 'Proceed with option A' --choice 'Split into subtasks::Break T8 into independent tasks'
+isbell message send --title 'Ready for decision on T8' --kind ask --task 8
 ```
 
 ## Work on a task
 
-From Isbell's task panel or Inbox, the user advances a task with `Task T<id> (…): <choice>` (when
-picking a choice) or `Work on T<id> (…)` (when a task has no choices yet). Follow this abstract
-loop without assuming a fixed domain workflow:
+From Isbell's UI, the user advances a task with `Task T<id> (…): <choice>` or `Work on T<id> (…)`
+(when it has no choices).
 
-1. **Read context**: run `isbell task show <id>` to inspect the task, its goal chain, prerequisites,
-   handling notes (`text` / `link`), and `outcome`.
-2. **Claim and clear**: run `isbell task update <id> --owner <your name> --state doing --clear-choices`
-   before working, so the panel reflects active work, your session is recorded in `task.sessions`,
-   and the consumed choice is cleared.
-3. **Check clarity and prerequisites**:
-   - If prerequisites are unmet, or the scope/process is still fuzzy: clarify or investigate, write
-     the resulting prerequisites, plan/workflow, and verifiable `outcome` back into the task
-     (`--text`, `--link`, `--outcome`) or split subtasks with `isbell task add` (giving each new
-     task sensible initial `--choice` options), then put 1 clear next-step `--choice` (for simple
-     confirmation) or 2–4 mutually-alternative `--choice` options (all logically valid right now,
-     never sequential dependent steps) back on `T<id>` (`--state todo --choice …`). Notify with `isbell message send --kind ask --task <id>`
-     only when you want to prompt the user — keep the choices on the task, never on the message.
-   - If prerequisites and steps are clear: execute the step (invoking any appropriate domain skill),
-     deliver outputs via `--link file:<path>`, and either mark `--state done` (when `outcome` holds)
-     or pause at the next decision point with refreshed `--choice` options.
-4. **Keep the goal moving**: when finishing `T<id>`, check remaining open tasks under the same goal
-   (`isbell task list --goal <gid>`) and make sure the next task has clear choices or note it in
-   your completion message.
+1. Inspect `isbell task show <id>`, then claim and clear consumed choices at once:
+   `isbell task update <id> --owner <role> --state doing --clear-choices`.
+2. Advance the task and write back any clarified state, links, outcome, or subtasks.
+3. End either with `--state done` (when `outcome` holds) or with the next `--choice` options
+   (`--state todo --choice …`). Send `isbell message send --kind ask --task <id>` only when the
+   user needs a notification — keep choices on the task.
 
 ## Take work from the user
 
