@@ -3,12 +3,12 @@
 use clap::Subcommand;
 
 use super::output::CliError;
-use super::{Ctx, book_link, text_arg};
+use super::{Ctx, book_link, parse_choice, text_arg};
 use crate::book::caller::{self, Caller};
 use crate::book::goals::Goals;
 use crate::book::messages::{self, Draft, From, Kind, Messages, Reply, Update};
 use crate::book::roles::Roles;
-use crate::book::{BookError, Books};
+use crate::book::{BookError, Books, Choice};
 use crate::now_ms;
 
 #[derive(Subcommand)]
@@ -28,16 +28,25 @@ pub enum MessageCmd {
         /// The task it is about.
         #[arg(long)]
         task: Option<u64>,
+        /// Next-step choice for a standalone message (`label` or `label::prompt`; repeatable, max 6).
+        #[arg(long = "choice", value_parser = parse_choice)]
+        choices: Vec<Choice>,
         /// What the user needs beyond the title; `-` reads standard input.
         text: Option<String>,
     },
-    /// Change a message's kind or task, or add the text as a reply, or any of them.
+    /// Change a message's kind, task or choices, or add the text as a reply, or any of them.
     Update {
         id: u64,
         #[arg(long, value_enum)]
         kind: Option<Kind>,
         #[arg(long)]
         task: Option<u64>,
+        /// Replace choices on a standalone message (`label` or `label::prompt`; repeatable, max 6).
+        #[arg(long = "choice", value_parser = parse_choice)]
+        choices: Vec<Choice>,
+        /// Clear existing choices on a standalone message.
+        #[arg(long, conflicts_with = "choices")]
+        clear_choices: bool,
         /// The reply; `-` reads standard input.
         text: Option<String>,
     },
@@ -49,27 +58,34 @@ pub fn run(ctx: &Ctx, cmd: MessageCmd) -> Result<(), CliError> {
     let books = Books::home()?;
     let caller = caller::this();
     match cmd {
-        MessageCmd::Send { title, kind, link, task, text } => {
+        MessageCmd::Send { title, kind, link, task, choices, text } => {
             let link = link_of(link.as_deref(), caller.as_ref())?;
             let text = text_arg(text)?;
             let id = books.change(|books, book: Messages| {
                 check_task(books, task)?;
                 let roles = books.read::<Roles>()?;
                 let from = caller.as_ref().map(|c| from_of(c, &roles));
-                let draft = Draft { kind, title, text, link, task, from };
+                let draft = Draft { kind, title, text, link, task, from, choices };
                 messages::send(book, draft, now_ms())
             })?;
             println!("{id}");
             Ok(())
         }
-        MessageCmd::Update { id, kind, task, text } => {
+        MessageCmd::Update { id, kind, task, choices, clear_choices, text } => {
             let text = text_arg(text)?;
+            let choices = if clear_choices {
+                Some(Vec::new())
+            } else if !choices.is_empty() {
+                Some(choices)
+            } else {
+                None
+            };
             books.change(|books, book: Messages| {
                 check_task(books, task)?;
                 let roles = books.read::<Roles>()?;
                 let role = caller.as_ref().and_then(|c| role_name(c, &roles));
                 let reply = text.map(|text| Reply { time: now_ms(), text, role });
-                Ok((messages::update(book, id, Update { kind, task, reply })?, ()))
+                Ok((messages::update(book, id, Update { kind, task, reply, choices })?, ()))
             })?;
             Ok(())
         }

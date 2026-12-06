@@ -194,6 +194,43 @@ pub fn is_line(s: &str, limit: usize) -> bool {
     !s.trim().is_empty() && !s.contains(['\r', '\n']) && s.len() <= limit
 }
 
+pub const MAX_CHOICES: usize = 6;
+pub const MAX_CHOICE_LABEL: usize = 120;
+pub const MAX_CHOICE_PROMPT: usize = 2048;
+
+/// One next-step option offered on a task or a standalone message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+}
+
+/// At most `MAX_CHOICES` unique non-blank single-line labels, each with an optional prompt.
+pub fn check_choices(choices: &[Choice]) -> Result<(), String> {
+    if choices.len() > MAX_CHOICES {
+        return Err(format!("at most {MAX_CHOICES} choices"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for c in choices {
+        if !is_line(&c.label, MAX_CHOICE_LABEL) {
+            return Err(format!(
+                "each choice label must be one line of 1 to {MAX_CHOICE_LABEL} bytes"
+            ));
+        }
+        if !seen.insert(c.label.trim()) {
+            return Err(format!("duplicate choice label {:?}", c.label.trim()));
+        }
+        if let Some(prompt) = &c.prompt
+            && (prompt.trim().is_empty() || prompt.len() > MAX_CHOICE_PROMPT)
+        {
+            return Err(format!("each choice prompt must have 1 to {MAX_CHOICE_PROMPT} bytes"));
+        }
+    }
+    Ok(())
+}
+
 /// What a link names: `file:<absolute path>` or `project:<absolute path>`, the root of a project;
 /// for messages also `session:<agent>:<id>`.
 pub fn check_link(link: &str, session: bool) -> Result<(), BookError> {
@@ -297,5 +334,21 @@ mod tests {
         assert!(check_link("session:claude:1f2e", false).is_err());
         assert!(check_link("session:claude:1f2e", true).is_ok());
         assert!(check_link("session:emacs:1f2e", true).is_err());
+    }
+
+    #[test]
+    fn choices_hold_their_bounds_and_uniqueness() {
+        let choice = |label: &str, prompt: Option<&str>| Choice {
+            label: label.into(),
+            prompt: prompt.map(Into::into),
+        };
+        assert!(check_choices(&[]).is_ok());
+        assert!(check_choices(&[choice("Run tests", Some("Run vitest"))]).is_ok());
+        assert!(check_choices(&[choice("", None)]).is_err());
+        assert!(check_choices(&[choice("a\nb", None)]).is_err());
+        assert!(check_choices(&[choice("a", Some("   "))]).is_err());
+        assert!(check_choices(&[choice("Same", None), choice(" Same ", None)]).is_err());
+        let too_many: Vec<_> = (0..=MAX_CHOICES).map(|i| choice(&format!("c{i}"), None)).collect();
+        assert!(check_choices(&too_many).is_err());
     }
 }
