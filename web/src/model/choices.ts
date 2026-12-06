@@ -7,10 +7,24 @@ import type { Run } from './herdr'
 import type { Message } from './messages'
 import { lanes, type Placed, type Project, placedKey } from './projects'
 import { type Roles, roleKey, roleOf } from './roles'
-import { formatSkillDirective } from './skills'
+import { formatSkillDirective, type SkillEntry, SYSTEM_SKILL } from './skills'
 
 /** One next-step option written by an agent via `isbell task|message --choice`. */
 export type Choice = { label: string; prompt?: string }
+
+/** Clean body text and trailing `Use skill(s): …` recommendations extracted from a choice's prompt. */
+export type ParsedChoicePrompt = {
+  body: string | undefined
+  skills: string[]
+}
+
+/** Recommended skills partitioned against the target machine's installed skills. */
+export type ResolvedChoiceSkills = {
+  /** Recommended skills present on the machine, canonicalized to their exact installed name. */
+  valid: string[]
+  /** Recommended skills absent from the machine (always empty until `ready === true`). */
+  missing: string[]
+}
 
 /** A running agent on a machine that can receive a choice prompt. */
 export type TargetCandidate = {
@@ -153,6 +167,58 @@ export function pickTarget(
 const TASK_TAIL = 'Follow isbell-tools under "Work on a task".'
 const MESSAGE_TAIL = 'Follow isbell-tools under "Tell the user".'
 
+const SKILL_DIRECTIVE_LINE = /^Use skills?:\s*([^\r\n]+?)\.?\s*$/i
+
+/** Separates a trailing `Use skill(s): …` line from `prompt`, leaving mid-text mentions untouched. */
+export function extractChoicePromptSkills(prompt: string | undefined): ParsedChoicePrompt {
+  const trimmed = prompt?.trim()
+  if (!trimmed) return { body: undefined, skills: [] }
+  const lastNl = trimmed.lastIndexOf('\n')
+  const lastLine = (lastNl >= 0 ? trimmed.slice(lastNl + 1) : trimmed).trim()
+  const match = SKILL_DIRECTIVE_LINE.exec(lastLine)
+  if (!match?.[1]) return { body: trimmed, skills: [] }
+
+  const seen = new Set<string>()
+  const skills: string[] = []
+  for (const part of match[1].split(',')) {
+    const name = part.trim().replace(/\.+$/, '').trim()
+    if (!name || /\s/.test(name)) return { body: trimmed, skills: [] }
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    skills.push(name)
+  }
+  if (!skills.length) return { body: trimmed, skills: [] }
+
+  const before = lastNl >= 0 ? trimmed.slice(0, lastNl).trim() : ''
+  return { body: before || undefined, skills }
+}
+
+/** Resolves recommended skills against `available` (case-insensitive). `missing` is populated only
+ * once `ready` is true so loading/unsupported gateways never emit false warnings; `isbell-tools` is
+ * ignored because prompts always reference it already. */
+export function resolveChoiceSkills(
+  recommended: readonly string[],
+  available: readonly Pick<SkillEntry, 'name'>[],
+  ready: boolean,
+): ResolvedChoiceSkills {
+  const byLower = new Map(available.map(s => [s.name.toLowerCase(), s.name]))
+  const seen = new Set<string>()
+  const valid: string[] = []
+  const missing: string[] = []
+  for (const raw of recommended) {
+    const name = raw.trim()
+    if (!name) continue
+    const key = name.toLowerCase()
+    if (key === SYSTEM_SKILL || seen.has(key)) continue
+    seen.add(key)
+    const canonical = byLower.get(key)
+    if (canonical) valid.push(canonical)
+    else if (ready) missing.push(name)
+  }
+  return { valid, missing }
+}
+
 /** Prompt sent when the user picks a choice on a task. */
 export function taskChoicePrompt(
   task: Pick<Task, 'id' | 'title'>,
@@ -161,7 +227,8 @@ export function taskChoicePrompt(
   skills?: readonly string[],
 ): string {
   const head = `Task T${task.id} (${task.title}): ${choice.label}`
-  const parts = [head, choice.prompt?.trim(), note?.trim(), formatSkillDirective(skills ?? []), TASK_TAIL]
+  const { body } = extractChoicePromptSkills(choice.prompt)
+  const parts = [head, body, note?.trim(), formatSkillDirective(skills ?? []), TASK_TAIL]
   return parts.filter(Boolean).join('\n\n')
 }
 
@@ -185,6 +252,7 @@ export function messageChoicePrompt(
 ): string {
   const ref = message.title ? `M${message.id} (${message.title})` : `M${message.id}`
   const head = `Re ${ref}: ${choice.label}`
-  const parts = [head, choice.prompt?.trim(), note?.trim(), formatSkillDirective(skills ?? []), MESSAGE_TAIL]
+  const { body } = extractChoicePromptSkills(choice.prompt)
+  const parts = [head, body, note?.trim(), formatSkillDirective(skills ?? []), MESSAGE_TAIL]
   return parts.filter(Boolean).join('\n\n')
 }

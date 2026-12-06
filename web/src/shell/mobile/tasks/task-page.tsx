@@ -72,7 +72,7 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
   const scopeKey = task ? choiceScopeKey(mid, 'task', task.id) : undefined
   const fingerprint = choicesFingerprint(task?.choices ?? [])
   const picked = usePickedChoice(scopeKey, fingerprint)
-  const { skills } = useMachineSkills(
+  const { skills, status: skillsStatus } = useMachineSkills(
     mid,
     task?.project ? [task.project] : [],
     Boolean(task && !ended(task.state)),
@@ -199,6 +199,8 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
               error={sendError}
               showNote
               availableSkills={availableSkills}
+              skillsReady={skillsStatus === 'ready'}
+              pickerPresentation="sheet"
               skillLabels={{
                 add: t('skills.add'),
                 search: t('skills.search'),
@@ -206,6 +208,9 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
                 global: t('skills.global'),
                 noMatch: t('skills.noMatch'),
                 remove: name => t('skills.remove', { name }),
+                recommended: t('skills.recommended'),
+                sheetTitle: t('skills.sheetTitle'),
+                done: t('skills.done'),
               }}
               labels={{
                 sendTo: t('choices.sendTo'),
@@ -214,6 +219,12 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
                 sending: t('choices.sending'),
                 lead: t('mobile.lead'),
                 chooseAgain: t('choices.chooseAgain'),
+                send: t('choices.send'),
+                sendAction: (name, choice) => t('choices.sendAction', { name, choice }),
+                suggested: t('choices.suggested'),
+                skillsHeading: t('choices.skillsHeading'),
+                restoreRecommended: t('choices.restoreRecommended'),
+                missingSkills: names => t('choices.missingSkills', { names }),
               }}
             />
           </Section>

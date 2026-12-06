@@ -205,8 +205,12 @@ order of their importance, tasks of one goal in the order to do them. An id is n
   '<title>'`. A goal's state is for whoever judges its outcome: the user, or the lead they ask.
 - **Details** go in a file: `--link file:<path>`; a text has at most 4 KiB.
 - **Choices**: `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6) sets
-  clickable next moves on a task (`task add` / `task update`). Each choice must be valid to run
+  selectable next moves on a task (`task add` / `task update`). Each choice must be valid to run
   right now — 1 confirmation or 2–4 mutually exclusive directions, never sequential dependent steps.
+  When a specific choice clearly benefits from one or more installed skills on this machine (never
+  `isbell-tools`), end its `<prompt>` with a standalone line `Use skill: <name>.` or
+  `Use skills: <a>, <b>.` so Isbell's UI pre-selects them for the user to review, remove, or add to
+  before sending; omit it when unsure.
   On `update`, `--choice` replaces them, `--clear-choices` clears them, omitting both keeps them;
   `done` / `dropped` clears them automatically.
 - `''` clears an optional field, as `--owner ''`; `goal update --parent 0` makes a goal a top one.
@@ -217,7 +221,7 @@ order of their importance, tasks of one goal in the order to do them. An id is n
 ```sh
 isbell task show 8 | jq -r '.goals[] | "G\(.id) \(.title): \(.outcome)"'
 isbell task update 8 --owner Euler --state doing --clear-choices
-isbell task update 8 --choice 'Proceed with option A' --choice 'Split into subtasks::Break T8 into independent tasks'
+isbell task update 8 --choice 'Proceed with option A' --choice $'Design first::Write the technical plan.\nUse skill: implementation-design.'
 isbell message send --title 'Ready for decision on T8' --kind ask --task 8
 ```
 

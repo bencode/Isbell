@@ -139,7 +139,11 @@ function Detail({
   const targets = ended(task.state) ? [] : dispatch.candidates(mid)
   const defaultTarget = ended(task.state) ? undefined : dispatch.defaultForTask(mid, task)
   const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
-  const { skills } = useMachineSkills(mid, task.project ? [task.project] : [], !ended(task.state))
+  const { skills, status: skillsStatus } = useMachineSkills(
+    mid,
+    task.project ? [task.project] : [],
+    !ended(task.state),
+  )
   const availableSkills = skillsForDispatch(skills, task.project)
 
   const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
@@ -256,6 +260,7 @@ function Detail({
             compact
             showNote
             availableSkills={availableSkills}
+            skillsReady={skillsStatus === 'ready'}
             skillLabels={{
               add: t('skills.add'),
               search: t('skills.search'),
@@ -263,6 +268,9 @@ function Detail({
               global: t('skills.global'),
               noMatch: t('skills.noMatch'),
               remove: name => t('skills.remove', { name }),
+              recommended: t('skills.recommended'),
+              sheetTitle: t('skills.sheetTitle'),
+              done: t('skills.done'),
             }}
             labels={{
               sendTo: t('choices.sendTo'),
@@ -271,6 +279,12 @@ function Detail({
               sending: t('choices.sending'),
               lead: t('mobile.lead'),
               chooseAgain: t('choices.chooseAgain'),
+              send: t('choices.send'),
+              sendAction: (name, choice) => t('choices.sendAction', { name, choice }),
+              suggested: t('choices.suggested'),
+              skillsHeading: t('choices.skillsHeading'),
+              restoreRecommended: t('choices.restoreRecommended'),
+              missingSkills: names => t('choices.missingSkills', { names }),
             }}
           />
         </div>

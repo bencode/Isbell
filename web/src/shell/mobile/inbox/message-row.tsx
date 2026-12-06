@@ -93,7 +93,11 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
       : eff.source === 'message' && eff.message.from?.dir
         ? projectHolding(projects, mid, eff.message.from.dir)?.project.path
         : undefined
-  const { skills } = useMachineSkills(mid, project ? [project] : [], eff.source !== 'none')
+  const { skills, status: skillsStatus } = useMachineSkills(
+    mid,
+    project ? [project] : [],
+    eff.source !== 'none',
+  )
   const availableSkills = skillsForDispatch(skills, project)
   const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
     if (!choice || !activeTarget || sending || eff.source === 'none') return
@@ -171,6 +175,8 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               error={sendError}
               compact
               availableSkills={availableSkills}
+              skillsReady={skillsStatus === 'ready'}
+              pickerPresentation="sheet"
               skillLabels={{
                 add: t('skills.add'),
                 search: t('skills.search'),
@@ -178,6 +184,9 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
                 global: t('skills.global'),
                 noMatch: t('skills.noMatch'),
                 remove: skillName => t('skills.remove', { name: skillName }),
+                recommended: t('skills.recommended'),
+                sheetTitle: t('skills.sheetTitle'),
+                done: t('skills.done'),
               }}
               labels={{
                 sendTo: t('choices.sendTo'),
@@ -186,6 +195,12 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
                 sending: t('choices.sending'),
                 lead: t('mobile.lead'),
                 chooseAgain: t('choices.chooseAgain'),
+                send: t('choices.send'),
+                sendAction: (targetName, choice) => t('choices.sendAction', { name: targetName, choice }),
+                suggested: t('choices.suggested'),
+                skillsHeading: t('choices.skillsHeading'),
+                restoreRecommended: t('choices.restoreRecommended'),
+                missingSkills: names => t('choices.missingSkills', { names }),
               }}
             />
           </div>
