@@ -58,7 +58,7 @@ export const SKILL_UPDATE_COMMAND = 'sh ~/.isbell/skills/isbell-tools/update.sh'
 
 /** One-line install for isbell-tools matching the machine's installed isbell version (docs/setup.md). */
 export const SKILL_INSTALL_COMMAND =
-  'v=$(isbell --version | awk \'{print $2}\') && d=$(mktemp -d) && curl -fsSL "https://isbell.fmap.dev/releases/v$v/isbell-tools.tar.gz" -o "$d/isbell-tools.tar.gz" && mkdir -p ~/.isbell/skills && tar -xzf "$d/isbell-tools.tar.gz" -C ~/.isbell/skills && rm -rf "$d"'
+  'v=$(isbell --version | awk \'{print $2}\') && d=$(mktemp -d) && curl -fsSL "https://isbell.fmap.dev/releases/v$v/isbell-tools.tar.gz" -o "$d/isbell-tools.tar.gz" && mkdir -p ~/.isbell/skills ~/.agents/skills && tar -xzf "$d/isbell-tools.tar.gz" -C ~/.isbell/skills && ln -sfn ~/.isbell/skills/isbell-tools ~/.agents/skills/isbell-tools && rm -rf "$d"'
 
 const AGENT_PATHS: Readonly<Record<ChatAgent, { config: string; herdr?: string; herdrTarget?: string }>> = {
   claude: { config: '~/.claude/settings.json' },

@@ -71,8 +71,8 @@ if [ -z "${ISBELL_VERSION:-}" ] && [ -f "$hook_path" ] && [ ! -L "$hook_path" ] 
     hook_have=$(sed -n 's/^ISBELL_HOOK_VERSION=\([0-9][0-9]*\)$/\1/p' "$hook_path" 2>/dev/null | sed -n '1p' || true)
     case $hook_head in
     '#!/bin/sh'*)
-      if [ -n "$hook_want" ]; then
-        if [ -n "$hook_have" ] && [ "$hook_have" -lt "$hook_want" ]; then
+      if [ -n "$hook_want" ] && [ -n "$hook_have" ]; then
+        if [ "$hook_have" -lt "$hook_want" ]; then
           if cp -p "$hook_path" "$hook_path.isbell-tmp" &&
             chmod u+w "$hook_path.isbell-tmp" &&
             cat "$tmp/agent-hook.sh" >"$hook_path.isbell-tmp" &&

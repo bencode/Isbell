@@ -14,12 +14,13 @@ export function MachineFacts({ entry }: { entry: MachineEntry }) {
   const t = useI18n()
   const shared = sharedWithMe(entry)
   const able = entry.state.caps.methods.includes(SYSTEM_METHOD)
+  const canRead = entry.state.caps.methods.includes('isbell.file.read')
   const sys = useSystem(entry.state.machine.id, entry.online && able)
   return (
     <>
       <InfoFacts groups={machineFacts(t, entry, sys)} />
       {entry.online && !able ? <p className="m-0 text-muted">{t('machine.old')}</p> : null}
-      {entry.online && !shared ? <SetupSection entry={entry} /> : null}
+      {entry.online && !shared && canRead ? <SetupSection entry={entry} /> : null}
     </>
   )
 }

@@ -104,14 +104,9 @@ export function SessionBody({
   const { log, transcript, read } = state
   const machine = machineOf(useSpaceView().machines, mid)
   const shared = sharedWithMe(machine)
+  const canRead = Boolean(machine?.online && machine.state.caps.methods.includes('isbell.file.read'))
   const noRecord =
-    Boolean(machine?.online) &&
-    !shared &&
-    !log.turns &&
-    !log.unread &&
-    !transcript &&
-    read &&
-    readsRecord(session.kind)
+    canRead && !shared && !log.turns && !log.unread && !transcript && read && readsRecord(session.kind)
   const hookCheck = useAgentHookCheck(mid, session.kind, noRecord)
   const asking =
     session.status === 'blocked' && !asksInDock ? (
