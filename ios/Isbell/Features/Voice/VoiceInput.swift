@@ -52,7 +52,7 @@ final class VoiceInput {
         tries += 1
         let mine = tries
         problem = nil
-        let allowed = await allowed()
+        let allowed = await microphoneAllowed()
         // Tapped again, or left, while iOS asked.
         guard tries == mine, state == .idle else { return }
         guard allowed else { return problem = .denied }
@@ -123,14 +123,6 @@ final class VoiceInput {
         settle()
     }
 
-    private func allowed() async -> Bool {
-        switch AVAudioApplication.shared.recordPermission {
-        case .granted: true
-        case .undetermined: await AVAudioApplication.requestRecordPermission()
-        default: false
-        }
-    }
-
     /// The voice, every 60 ms, until the recording ends; five minutes of it end it.
     private func meter() async {
         while let recorder, state == .recording {
@@ -171,6 +163,15 @@ final class VoiceInput {
         onText = nil
         since = nil
         state = .idle
+    }
+}
+
+/// Whether the microphone may be used, asking iOS the first time.
+func microphoneAllowed() async -> Bool {
+    switch AVAudioApplication.shared.recordPermission {
+    case .granted: true
+    case .undetermined: await AVAudioApplication.requestRecordPermission()
+    default: false
     }
 }
 

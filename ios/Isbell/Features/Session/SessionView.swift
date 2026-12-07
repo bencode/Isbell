@@ -1,7 +1,8 @@
 // A live session's page: its conversation as the agent records it, followed while the app is in
 // front, and a reply bar under it; while the agent asks, what it waits on and its terminal to answer
-// in instead. Its terminal opens full screen from the menu. Looking at a finished session marks it
-// read. As web/src/shell/mobile/chat.tsx and features/session/session-parts.tsx.
+// in instead. Its terminal opens full screen from the menu; with a call token, a call with its agent
+// opens full screen from the phone. Looking at a finished session marks it read. As
+// web/src/shell/mobile/chat.tsx and features/session/session-parts.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -29,6 +30,8 @@ struct SessionView: View {
     @State private var voice = VoiceInput()
     /// Whether its terminal is open, full screen, from what is on the page; its menu opens it as a card's does.
     @State private var terminal = false
+    /// Whether a call with its agent is open.
+    @State private var calling = false
     /// The session as last placed: once it was, the page no longer waits for it.
     @State private var last: Placed?
     @State private var unpinned = false
@@ -61,12 +64,18 @@ struct SessionView: View {
                     .chatPaths(placed.project, cwd: placed.session.cwd)
                     .toolbar {
                         ToolbarItem(placement: .principal) { heading(placed) }
+                        if !store.prefs.callToken.isEmpty {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Call", systemImage: "phone") { calling = true }
+                            }
+                        }
                         ToolbarItem(placement: .topBarTrailing) {
                             Menu("More", systemImage: "ellipsis.circle") { SessionMenu(placed: placed) }
                         }
                     }
                     .sessionActions()
                     .fullScreenCover(isPresented: $terminal) { TerminalScreen(placed: placed) }
+                    .fullScreenCover(isPresented: $calling) { CallView(mid: route.mid, paneId: route.paneId) }
             } else if route.starting && last == nil {
                 ProgressView("Starting…")
             } else if route.starting, let last {

@@ -197,6 +197,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Isbell-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Isbell;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Isbell takes a photo to send to an agent.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Isbell turns what you say into text for an agent.";
@@ -228,6 +229,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Isbell-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Isbell;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Isbell takes a photo to send to an agent.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Isbell turns what you say into text for an agent.";

@@ -30,7 +30,7 @@ struct VoiceMeter: View {
 
 /// The voice as it is heard, the latest at the right: as many bars as the width given holds, so the
 /// meter never pushes the buttons beside it out of a narrow bar.
-private struct Levels: View {
+struct Levels: View {
     let levels: [Double]
     let ink: Color
 

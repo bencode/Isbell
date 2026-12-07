@@ -344,6 +344,116 @@
         }
       }
     },
+    "Call": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话"
+          }
+        }
+      }
+    },
+    "Call ended": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话已结束"
+          }
+        }
+      }
+    },
+    "Calling…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接通中…"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查中…"
+          }
+        }
+      }
+    },
+    "Done Speaking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说完了"
+          }
+        }
+      }
+    },
+    "Hang Up": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "挂断"
+          }
+        }
+      }
+    },
+    "It is working": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它在做"
+          }
+        }
+      }
+    },
+    "Listening": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在听"
+          }
+        }
+      }
+    },
+    "Not a known token": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "口令不对"
+          }
+        }
+      }
+    },
+    "Paste from Clipboard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从剪贴板粘贴"
+          }
+        }
+      }
+    },
+    "Remove Token": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除口令"
+          }
+        }
+      }
+    },
     "Show it in Files": {
       "localizations": {
         "zh-Hans": {
@@ -964,6 +1074,16 @@
         }
       }
     },
+    "The call token is not known; check it in Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话口令不对，请到设置里检查"
+          }
+        }
+      }
+    },
     "The session can't be found": {
       "localizations": {
         "zh-Hans": {
@@ -1014,6 +1134,16 @@
         }
       }
     },
+    "Token": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "口令"
+          }
+        }
+      }
+    },
     "Unassigned": {
       "localizations": {
         "zh-Hans": {
@@ -1044,12 +1174,32 @@
         }
       }
     },
+    "Voice Call": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音通话"
+          }
+        }
+      }
+    },
     "What to do": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "要做什么"
+          }
+        }
+      }
+    },
+    "With a token, a session's page has a call button: talk with its agent, and hear it answer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有口令时，对话页会出现通话按钮：和 agent 直接说话，听它回答。"
           }
         }
       }
@@ -2723,6 +2873,16 @@
         }
       }
     },
+    "Works": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用"
+          }
+        }
+      }
+    },
     "Yesterday": {
       "localizations": {
         "zh-Hans": {
@@ -3012,6 +3172,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "经手 · %lld"
+          }
+        }
+      }
+    },
+    "You said": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你说的"
           }
         }
       }

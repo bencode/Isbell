@@ -1,6 +1,6 @@
 // What this iPhone remembers between launches: when sessions were looked at, the projects each
-// machine last listed, what was last started where, the folders left open in each tree of files, and
-// how the screens were left. In UserDefaults;
+// machine last listed, what was last started where, the folders left open in each tree of files, how
+// the screens were left, and the token for calls. In UserDefaults;
 // what cannot be read back starts over.
 
 import Foundation
@@ -38,6 +38,9 @@ final class Prefs {
     private(set) var openDirs: [String: [String]]
     /// The project the Files tab shows, and the one past sessions are listed of: `Project.id`s.
     var filesProject: String? { didSet { defaults.set(filesProject, forKey: Key.filesProject) } }
+    /// The token the speech service knows this person by, for calls; empty without one. A person's, not
+    /// the space's: it stays when the space is left.
+    var callToken: String { didSet { defaults.set(callToken, forKey: Key.callToken) } }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -50,6 +53,7 @@ final class Prefs {
         static let lastAgent = "lastAgent"
         static let openDirs = "openDirs"
         static let filesProject = "filesProject"
+        static let callToken = "callToken"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -62,6 +66,7 @@ final class Prefs {
         lastAgent = defaults.string(forKey: Key.lastAgent)
         openDirs = Self.decoded(defaults, Key.openDirs) ?? [:]
         filesProject = defaults.string(forKey: Key.filesProject)
+        callToken = defaults.string(forKey: Key.callToken) ?? ""
     }
 
     /// Session `id` is looked at under the status it has had since `since`.
