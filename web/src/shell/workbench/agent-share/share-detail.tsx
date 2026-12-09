@@ -174,7 +174,7 @@ function Picks({
                 />
                 <span
                   aria-hidden
-                  className={`size-1.5 rounded-full ${(session.status && STATUS_DOTS[session.status]) || 'bg-line-strong'}`}
+                  className={`relative size-1.5 rounded-full ${(session.status && STATUS_DOTS[session.status]) || 'bg-line-strong'}`}
                 />
                 <span className="truncate">
                   {role ? <span className="mr-1.5 font-semibold">{role}</span> : null}
