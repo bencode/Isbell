@@ -45,6 +45,19 @@ const dialogOf = (screen: string) => {
   return trimEdges(lines.slice(top + 1))
 }
 
+/** Words alone: a long question is wrapped, each of its lines behind a bar. */
+const squash = (text: string) => text.replace(/[│\s]/g, '')
+
+/** Which question the lines above the options end with; the longest, where one ends another. */
+function shownQuestion(head: string[], questions: readonly AskQuestion[]): number {
+  const shown = squash(head.join(''))
+  const words = questions.map(q => squash(q.question))
+  return words.reduce(
+    (best, w, i) => (w && shown.endsWith(w) && w.length > (words[best]?.length ?? 0) ? i : best),
+    -1,
+  )
+}
+
 /** The screen's menu as Claude Code shows the call's questions; else what is there, to answer in
  * the terminal. */
 export function claudePrompt(screen: string, ask: ClaudeAsk): TerminalPrompt | undefined {
@@ -80,7 +93,7 @@ export function claudePrompt(screen: string, ask: ClaudeAsk): TerminalPrompt | u
     }
   }
 
-  const index = ask.questions.findIndex(q => dialog.some(l => l.trim() === q.question.trim()))
+  const index = firstRow < 0 ? -1 : shownQuestion(dialog.slice(0, firstRow), ask.questions)
   const question = ask.questions[index]
   if (!question) {
     const excerpt = dialog.slice(-MAX_EXCERPT).join('\n')

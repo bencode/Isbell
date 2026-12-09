@@ -206,6 +206,57 @@ describe('claudePrompt', () => {
     })
   })
 
+  it('reads a long question wrapped behind bars', () => {
+    const long: ClaudeAsk = {
+      id: 'toolu_2',
+      questions: [
+        {
+          question:
+            '这次改动要不要顺便把看板卡片和通知也改成以会话记录为准，这样 Claude 多选的时候看板上也会显示在问你，但是会多一些改动范围和测试工作量，你觉得呢？',
+          header: '方案',
+          multiSelect: false,
+          options: ['要', '不要', '以后再说'].map(label => ({ label, description: '' })),
+        },
+      ],
+    }
+    const prompt = claudePrompt(
+      screen(
+        '  Ask · 方案',
+        '',
+        '  │ 这次改动要不要顺便把看板卡片和通知也改成以会话记录为准，这样 Claude',
+        '  │ 多选的时候看板上也会显示在问你，但是会多一些改动范围和测试工作量，你觉得呢？',
+        '  ❯ 1. 要',
+        '    2. 不要',
+        '    3. 以后再说',
+        '    4. Type something else',
+        '',
+        '  ↑/↓ to navigate · Enter to select · Esc to cancel',
+      ),
+      long,
+    )
+    expect(prompt).toMatchObject({ kind: 'menu', heading: '方案', selectedIndex: 0 })
+  })
+
+  it('takes the longest question the lines above the options end with', () => {
+    const two: ClaudeAsk = {
+      id: 'toolu_3',
+      questions: ['you like?', 'Which of these fruits do you like?'].map(question => ({
+        question,
+        header: 'Fruits',
+        multiSelect: true,
+        options: [{ label: 'Apple', description: '' }],
+      })),
+    }
+    const prompt = claudePrompt(
+      fruits(
+        ['  │ Which of these fruits do', '  │ you like?', '  ❯ 1. [ ] Apple', '       Next'],
+        'Space to toggle',
+      ).replace('  Which fruits do you like?\n', ''),
+      two,
+    )
+    expect(prompt?.fingerprint).toBe('claude\0toolu_3\0q1\0')
+  })
+
   it('shows what is there when the screen holds none of its questions', () => {
     const prompt = claudePrompt(screen('❯ ', RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'), ask)
     expect(prompt?.kind).toBe('raw')
