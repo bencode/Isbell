@@ -118,6 +118,43 @@ test("Claude Code's turns: the user's words, thinking, replies and tools with th
   expect(second?.you?.text).toBe('/model opus')
 })
 
+test('Claude Code takes what was sent while it worked as a question from there on', () => {
+  const sent = (uuid: string, prompt: unknown, commandMode = 'prompt') => ({
+    type: 'attachment',
+    uuid,
+    parentUuid: 'a1',
+    timestamp: at(3),
+    attachment: { type: 'queued_command', prompt, commandMode, origin: { kind: 'human' } },
+  })
+  const lines = [
+    { type: 'user', uuid: 'u1', timestamp: at(1), message: { content: 'look into it' } },
+    {
+      type: 'assistant',
+      uuid: 'a1',
+      parentUuid: 'u1',
+      timestamp: at(2),
+      message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] },
+    },
+    sent('q1', 'also check the tests'),
+    sent('q2', [{ type: 'text', text: '[Image #1] this one' }]),
+    sent('q3', 'ls', 'bash'),
+    {
+      type: 'user',
+      uuid: 'r1',
+      parentUuid: 'q2',
+      timestamp: at(4),
+      message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'a.ts' }] },
+    },
+    { type: 'assistant', timestamp: at(5), message: { content: [{ type: 'text', text: 'On it.' }] } },
+  ]
+  const [first, second, third, ...rest] = read('claude', lines)
+  expect(rest).toEqual([])
+  expect(first?.items).toMatchObject([{ kind: 'tool', id: 't1', output: 'a.ts', done: true }])
+  expect(second).toMatchObject({ id: 'q1', you: { text: 'also check the tests' }, items: [] })
+  expect(third).toMatchObject({ id: 'q2', you: { text: '[Image #1] this one' } })
+  expect(third?.items).toEqual([{ kind: 'text', text: 'On it.' }])
+})
+
 test("Codex's completed items, without the instructions it is given, and how its turns ended", () => {
   const item = (item: object, ms: number) => ({
     type: 'event_msg',

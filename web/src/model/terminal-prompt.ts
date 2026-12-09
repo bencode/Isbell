@@ -60,6 +60,8 @@ const MAX_RAW_LINES = 24
 const MAX_HEADING_LEN = 40
 
 const HR_LINE = /^[ \t]*[─━═-]{8,}[ \t]*$/
+/** A rule with a label in it, as Claude Code draws a named session's name on its prompt box. */
+const NAMED_RULE = /^[ \t]*[─━═]{8,}[ \t]+\S.*[─━═][ \t]*$/
 const BOX_BOTTOM = /^[ \t]*[└╰][─━═]+[┘╯][ \t]*$/
 const BOX_TOP = /^[ \t]*[┌╭][─━═]+[┐╮][ \t]*$/
 const OPTION_START = /^([ \t]*)(?:([>❯›▸])[ \t]+)?([1-9])\.[ \t]+(.+?)[ \t]*$/
@@ -90,7 +92,7 @@ function trimEdgeBlank(lines: string[]): string[] {
 
 function isFooterChrome(line: string): boolean {
   const trimmed = line.trim()
-  return BOX_BOTTOM.test(line) || HR_LINE.test(line) || FOOTER_HINT.test(trimmed)
+  return BOX_BOTTOM.test(line) || HR_LINE.test(line) || NAMED_RULE.test(line) || FOOTER_HINT.test(trimmed)
 }
 
 /** Strips bottom TUI key-hint chrome (including wrapped model status or Claude task panels below
