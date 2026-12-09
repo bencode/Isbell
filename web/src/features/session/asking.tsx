@@ -2,20 +2,15 @@
 // renders numbered single-select and checkbox multi-select TUI menus backed by `agent.send_keys`
 // (with a pre-send freshness check and post-send re-read), and degrades safely to the terminal
 // excerpt plus the link to the terminal for any non-menu interaction. Claude Code's AskUserQuestion
-// takes its questions from the record and its keys from model/claude-ask.
+// takes its questions from the record and is answered a step at a time (model/claude-ask), words
+// typed in the card included.
 
 import { Check, RotateCw, SquareTerminal } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { toolLine } from '../../model/agent-note'
-import {
-  type ClaudeAsk,
-  claudeMultiKeys,
-  claudeOnNext,
-  claudePickKeys,
-  claudePrompt,
-} from '../../model/claude-ask'
+import { type ClaudeAsk, type ClaudeGoal, claudePrompt, driveClaude } from '../../model/claude-ask'
 import { agentScreenVisible, sendKeys } from '../../model/herdr'
 import {
   answerKeySteps,
@@ -30,13 +25,16 @@ import { useAgentNote } from './use-agent-note'
 const KEY_GAP_MS = 40
 const POST_READ_FIRST_MS = 350
 const POST_READ_RETRY_MS = 700
-const LAST_KEY_POLL_MS = 150
-const LAST_KEY_POLLS = 12
+const DRIVE_PAUSE_MS = 120
+
+const BANNER_ACTION =
+  'cursor-pointer rounded-md border border-line bg-raised px-2.5 py-1 text-xs font-medium text-muted hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55'
+
+/** A dock action beside the way to the terminal, which gives way where they do not fit. */
+const DOCK_ACTION =
+  'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-[9px] border border-line bg-raised px-3 text-[13.5px] font-medium text-text active:bg-press disabled:cursor-default disabled:opacity-55 whitespace-nowrap'
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-
-/** A key to send last, once `when` holds for the screen. */
-type LastKey = { key: string; when: (screen: string) => boolean }
 
 type ScreenState = {
   status: 'loading' | 'ready' | 'error'
@@ -47,6 +45,12 @@ type ScreenState = {
 function initialChecked(prompt: TerminalPrompt | undefined): Set<number> {
   if (prompt?.kind !== 'multiselect') return new Set()
   return new Set(prompt.options.filter(o => o.checked === true).map(o => o.number))
+}
+
+/** The row taking words, for a goal on this screen. */
+const writeInOf = (prompt: TerminalPrompt) => {
+  const n = prompt.kind === 'raw' ? undefined : prompt.options.find(o => o.writeIn)?.number
+  return n ? { writeIn: n } : {}
 }
 
 /** Shown while the agent waits for an answer; reads the live visible terminal screen and lets the
@@ -87,6 +91,8 @@ export function AskingBanner({
 
   const [screen, setScreen] = useState<ScreenState>({ status: 'loading' })
   const [checkedByFp, setCheckedByFp] = useState<{ fp: string; numbers: Set<number> }>()
+  // Words for the row taking them, typed here rather than in the terminal (Claude Code's).
+  const [wordsByFp, setWordsByFp] = useState<{ fp: string; text: string }>()
   const [sendingKey, setSendingKey] = useState<string>()
   const [actionError, setActionError] = useState<string>()
   const [staleNotice, setStaleNotice] = useState<string>()
@@ -130,16 +136,21 @@ export function AskingBanner({
     [call, mid, paneId, parse],
   )
 
-  // Re-read whenever the session target or blocked timestamp changes, and when returning to foreground.
+  // Re-read whenever the session target or blocked timestamp changes; not while keys are sent, which
+  // change it as the agent takes them, and are followed by a read of their own.
   useEffect(() => {
     void statusSince
+    if (sendingRef.current) return
     setActionError(undefined)
     setStaleNotice(undefined)
     setSendingKey(undefined)
     setCheckedByFp(undefined)
-    sendingRef.current = false
+    setWordsByFp(undefined)
     void readScreen(false)
+  }, [readScreen, statusSince])
 
+  // And when returning to foreground.
+  useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === 'visible' && !sendingRef.current) {
         void readScreen(true)
@@ -149,24 +160,11 @@ export function AskingBanner({
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [readScreen, statusSince])
-
-  /** Sends `last.key` once the screen shows the keys before it handled: Claude Code can drop an
-   * enter that arrives together with keys it has yet to handle. */
-  const sendLastKey = async (startSeq: number, last: LastKey) => {
-    for (let i = 0; i < LAST_KEY_POLLS; i += 1) {
-      await sleep(LAST_KEY_POLL_MS)
-      if (!mountedRef.current || startSeq !== seqRef.current) return
-      const text = await agentScreenVisible(call, mid, paneId)
-      if (!mountedRef.current || startSeq !== seqRef.current) return
-      if (last.when(text)) return sendKeys(call, mid, paneId, [last.key])
-    }
-  }
+  }, [readScreen])
 
   const dispatchKeys = async (
     keyId: string,
-    resolveSteps: (fresh: TerminalPrompt) => string[] | undefined,
-    last?: LastKey,
+    resolve: (fresh: TerminalPrompt) => string[] | ClaudeGoal | undefined,
   ) => {
     const current = screen.prompt
     if (!current || sendingRef.current) return
@@ -189,17 +187,30 @@ export function AskingBanner({
           return
         }
 
-        const steps = resolveSteps(fresh)
-        if (!steps?.length) return
-
-        for (let i = 0; i < steps.length; i += 1) {
-          const key = steps[i]
-          if (!key) continue
-          await sendKeys(call, mid, paneId, [key])
-          if (!mountedRef.current || startSeq !== seqRef.current) return
-          if (i < steps.length - 1) await sleep(KEY_GAP_MS)
+        const plan = resolve(fresh)
+        if (!plan) return
+        if (Array.isArray(plan)) {
+          for (let i = 0; i < plan.length; i += 1) {
+            const key = plan[i]
+            if (!key) continue
+            await sendKeys(call, mid, paneId, [key])
+            if (!mountedRef.current || startSeq !== seqRef.current) return
+            if (i < plan.length - 1) await sleep(KEY_GAP_MS)
+          }
+        } else {
+          const live = () => mountedRef.current && startSeq === seqRef.current
+          const done = await driveClaude(
+            {
+              read: () => agentScreenVisible(call, mid, paneId),
+              send: keys => sendKeys(call, mid, paneId, keys),
+              pause: () => sleep(DRIVE_PAUSE_MS),
+              live,
+            },
+            plan,
+          )
+          if (done === 'gone') return
+          if (done === 'stuck') setActionError(t('ask.stuck'))
         }
-        if (last) await sendLastKey(startSeq, last)
       } catch (err) {
         if (!mountedRef.current || startSeq !== seqRef.current) return
         setActionError(errorText(t, err))
@@ -250,6 +261,13 @@ export function AskingBanner({
         : initialChecked(prompt)
       : new Set<number>()
 
+  // What is typed on screen, until changed here.
+  const words = !isInteractive
+    ? ''
+    : wordsByFp?.fp === prompt.fingerprint
+      ? wordsByFp.text
+      : (prompt.options.find(o => o.writeIn)?.typed ?? '')
+
   const toggleMulti = (optionNumber: number) => {
     if (prompt?.kind !== 'multiselect' || sending) return
     const next = new Set(checkedNumbers)
@@ -276,23 +294,95 @@ export function AskingBanner({
     </span>
   )
 
-  // A row taking free text: typed in the terminal.
-  const renderWriteIn = (option: TerminalPromptOption) => (
-    <button
-      key={option.number}
-      type="button"
-      disabled={sending}
-      onClick={showTerminal}
-      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-line bg-raised/70 text-left text-muted transition-colors duration-75 hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 ${
-        isDock
-          ? 'min-h-11 px-3 py-2.5 text-[13.5px] active:bg-press'
-          : 'px-3 py-2 text-[13px] hover:bg-hover active:bg-press'
-      }`}
-    >
-      <SquareTerminal size={14} className="flex-none" />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
-    </button>
-  )
+  // A row taking words: typed here for Claude Code's question, in the terminal otherwise.
+  const renderWriteIn = (option: TerminalPromptOption, submit?: () => void) =>
+    ask ? (
+      <div key={option.number} className="flex items-center gap-2">
+        <input
+          value={words}
+          onChange={e => prompt && setWordsByFp({ fp: prompt.fingerprint, text: e.target.value })}
+          onKeyDown={e => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || !words.trim()) return
+            e.preventDefault()
+            submit?.()
+          }}
+          disabled={sending}
+          placeholder={t('ask.writeIn')}
+          aria-label={t('ask.writeIn')}
+          className={`min-w-0 flex-1 rounded-lg border border-dashed border-line bg-raised/85 text-text outline-none placeholder:text-muted focus:border-solid focus:border-accent/60 disabled:opacity-55 ${
+            isDock ? 'min-h-11 px-3 text-[16px]' : 'px-3 py-2 text-[13px]'
+          }`}
+        />
+        {submit && prompt?.kind === 'menu' ? (
+          <button
+            type="button"
+            disabled={sending || !words.trim()}
+            onClick={submit}
+            className={`flex-none cursor-pointer rounded-lg border-0 bg-accent font-semibold text-accent-ink active:opacity-85 disabled:cursor-default disabled:opacity-50 ${
+              isDock ? 'h-11 px-4 text-[14.5px]' : 'h-9 px-4 text-[13px]'
+            }`}
+          >
+            {sendingKey === 'writeIn' ? t('ask.sending') : t('ask.submit')}
+          </button>
+        ) : null}
+      </div>
+    ) : (
+      <button
+        key={option.number}
+        type="button"
+        disabled={sending}
+        onClick={showTerminal}
+        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-line bg-raised/70 text-left text-muted transition-colors duration-75 hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 ${
+          isDock
+            ? 'min-h-11 px-3 py-2.5 text-[13.5px] active:bg-press'
+            : 'px-3 py-2 text-[13px] hover:bg-hover active:bg-press'
+        }`}
+      >
+        <SquareTerminal size={14} className="flex-none" />
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
+      </button>
+    )
+
+  const submitWords = () =>
+    void dispatchKeys('writeIn', fresh =>
+      fresh.kind === 'menu' && words.trim()
+        ? { kind: 'writeIn', typed: words, ...writeInOf(fresh) }
+        : undefined,
+    )
+
+  const typed = words.trim()
+  const submitMulti = () => {
+    const target = new Set(checkedNumbers)
+    void dispatchKeys('submit', fresh =>
+      fresh.kind !== 'multiselect'
+        ? undefined
+        : askRef.current
+          ? {
+              kind: 'multi',
+              options: fresh.options.filter(o => !o.writeIn).length,
+              want: target,
+              ...(typed ? { typed } : {}),
+              ...writeInOf(fresh),
+            }
+          : multiSelectKeySteps(fresh.selectedIndex, fresh.options, target),
+    )
+  }
+
+  const renderBack = (className: string) =>
+    isInteractive && prompt.canGoBack ? (
+      <button
+        type="button"
+        disabled={sending}
+        onClick={() =>
+          void dispatchKeys('back', fresh =>
+            fresh.kind === 'raw' ? undefined : { kind: 'back', ...writeInOf(fresh) },
+          )
+        }
+        className={className}
+      >
+        {sendingKey === 'back' ? t('ask.sending') : t('ask.back')}
+      </button>
+    ) : null
 
   const renderCancel = (className: string) =>
     prompt?.canCancel ? (
@@ -358,7 +448,7 @@ export function AskingBanner({
       {prompt?.kind === 'menu' ? (
         <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-56 overflow-auto pr-0.5' : ''}`}>
           {prompt.options.map((option, idx) => {
-            if (option.writeIn) return renderWriteIn(option)
+            if (option.writeIn) return renderWriteIn(option, submitWords)
             const keyId = `opt:${option.number}`
             const isSendingThis = sendingKey === keyId
             return (
@@ -371,7 +461,7 @@ export function AskingBanner({
                     fresh.kind !== 'menu'
                       ? undefined
                       : askRef.current
-                        ? claudePickKeys(option.number)
+                        ? { kind: 'pick', n: option.number, ...writeInOf(fresh) }
                         : answerKeySteps(fresh.selectedIndex, idx),
                   )
                 }
@@ -403,7 +493,7 @@ export function AskingBanner({
         <div className="flex flex-col gap-2">
           <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-48 overflow-auto pr-0.5' : ''}`}>
             {prompt.options.map(option => {
-              if (option.checked === undefined) return renderWriteIn(option)
+              if (option.checked === undefined) return renderWriteIn(option, submitMulti)
               const isChecked = checkedNumbers.has(option.number)
               return (
                 <button
@@ -439,29 +529,16 @@ export function AskingBanner({
           </div>
           <button
             type="button"
-            disabled={sending || checkedNumbers.size === 0}
-            onClick={() => {
-              const target = new Set(checkedNumbers)
-              const claude = askRef.current !== undefined
-              void dispatchKeys(
-                'submit',
-                fresh =>
-                  fresh.kind !== 'multiselect'
-                    ? undefined
-                    : claude
-                      ? claudeMultiKeys(fresh.options, target)
-                      : multiSelectKeySteps(fresh.selectedIndex, fresh.options, target),
-                claude ? { key: 'enter', when: claudeOnNext } : undefined,
-              )
-            }}
+            disabled={sending || (checkedNumbers.size === 0 && !typed)}
+            onClick={submitMulti}
             className={`cursor-pointer rounded-lg border-0 bg-accent font-semibold text-accent-ink active:opacity-85 disabled:cursor-default disabled:opacity-50 ${
               isDock ? 'h-11 w-full text-[14.5px]' : 'h-9 self-start px-4 text-[13px]'
             }`}
           >
             {sendingKey === 'submit'
               ? t('ask.sending')
-              : checkedNumbers.size > 0
-                ? t('ask.submitCount', { n: checkedNumbers.size })
+              : checkedNumbers.size + (typed ? 1 : 0) > 0
+                ? t('ask.submitCount', { n: checkedNumbers.size + (typed ? 1 : 0) })
                 : t('ask.submit')}
           </button>
         </div>
@@ -473,16 +550,15 @@ export function AskingBanner({
       {isDock ? (
         isInteractive ? (
           <div className="flex items-center gap-2 pt-0.5">
-            {renderCancel(
-              'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-[9px] border border-line bg-raised px-3 text-[13.5px] font-medium text-text active:bg-press disabled:cursor-default disabled:opacity-55',
-            )}
+            {renderBack(DOCK_ACTION)}
+            {renderCancel(DOCK_ACTION)}
             <button
               type="button"
               disabled={sending}
               onClick={showTerminal}
-              className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-line bg-raised px-3 text-[13.5px] font-medium text-muted active:bg-press disabled:cursor-default disabled:opacity-55"
+              className="flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-line bg-raised px-3 text-[13.5px] font-medium text-muted active:bg-press disabled:cursor-default disabled:opacity-55"
             >
-              <SquareTerminal size={15} />
+              <SquareTerminal size={15} className="flex-none" />
               <span className="truncate">{t('ask.inTerminal')}</span>
             </button>
           </div>
@@ -503,9 +579,8 @@ export function AskingBanner({
         )
       ) : (
         <div className="flex flex-wrap items-center gap-3 text-[13px]">
-          {renderCancel(
-            'cursor-pointer rounded-md border border-line bg-raised px-2.5 py-1 text-xs font-medium text-muted hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55',
-          )}
+          {renderBack(BANNER_ACTION)}
+          {renderCancel(BANNER_ACTION)}
           <TerminalLink>{t('ask.inTerminal')}</TerminalLink>
         </div>
       )}
