@@ -104,6 +104,34 @@ describe('parseTerminalPrompt', () => {
     ])
   })
 
+  it("parses Claude Code's plan approval in a named session, its name on the rule below", () => {
+    const screen = [
+      '─'.repeat(117),
+      ' Ready to code?',
+      '',
+      ' Here is the plan:',
+      '  # Fix the outline',
+      '',
+      '   Would you like to proceed?',
+      '',
+      '   ❯ 1. Yes, and use auto mode',
+      '     2. Yes, manually approve edits',
+      '     3. Tell Claude what to change',
+      '',
+      '   ctrl+g to edit in Vim · ~/.claude/plans/fix-outline.md · Esc to cancel',
+      `${'─'.repeat(93)} ask-user-question-chat-answer ─`,
+    ].join('\n')
+
+    const parsed = parseTerminalPrompt(screen)
+    expect(parsed).toMatchObject({ kind: 'menu', selectedIndex: 0, canCancel: true })
+    if (parsed?.kind !== 'menu') return
+    expect(parsed.options.map(o => o.label)).toEqual([
+      'Yes, and use auto mode',
+      'Yes, manually approve edits',
+      'Tell Claude what to change',
+    ])
+  })
+
   it('parses Codex prompt and excludes prior bullet/spinner lines from body and fingerprint', () => {
     const makeScreen = (elapsed: string) =>
       [
