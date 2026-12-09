@@ -3,14 +3,21 @@
 
 import { ArrowDown } from 'lucide-react'
 import { useI18n } from '../../core/i18n'
+import { useLocal } from '../../core/prefs'
 import type { Ran } from '../../core/session-records'
+import { CHAT_FONT_SIZE, type ChatWidth } from '../../model/chat/appearance'
 import type { Project, Session } from '../../model/projects'
 import { useKeptScroll } from '../../utils/kept-scroll'
 import { SessionBody, SessionDock, useSession } from './session-parts'
 import { useChatFollow } from './use-chat-follow'
 
-// The reading column: as wide as the tab up to a comfortable measure, then centred.
-const COLUMN = 'mx-auto w-full max-w-[760px] px-[22px]'
+// The reading column: as wide as the tab up to the measure chosen, then centred.
+const WIDTH: Record<ChatWidth, string> = {
+  standard: 'max-w-[760px]',
+  wide: 'max-w-[1040px]',
+  full: 'max-w-none',
+}
+const column = (width: ChatWidth) => `mx-auto w-full px-[22px] ${WIDTH[width]}`
 
 /** `ran`: the session the agent runs, once known. `onDraft`: a reply is being written, which keeps
  * the tab. */
@@ -30,6 +37,7 @@ export function Chat({
   // After the kept place, so that it is put back before a chat left at its end goes to the end.
   const kept = useKeptScroll<HTMLDivElement>()
   const follow = useChatFollow(kept.ref, state.log, session.status === 'blocked')
+  const { fontSize, width } = useLocal().chat
 
   const parts = { mid, paneId, project, session, state }
   return (
@@ -43,14 +51,17 @@ export function Chat({
           }}
           className="h-full overflow-auto"
         >
-          <div className={`${COLUMN} flex flex-col pt-[18px] pb-7`}>
-            <SessionBody {...parts} pending={follow.pending} />
+          <div className={`${column(width)} pt-[18px] pb-7`}>
+            {/* The text size scales all of it, its type, icons and spacing alike, in a column as wide. */}
+            <div className="flex flex-col" style={{ zoom: fontSize / CHAT_FONT_SIZE.base }}>
+              <SessionBody {...parts} pending={follow.pending} />
+            </div>
           </div>
         </div>
         {follow.unseen ? <ToEndButton onClick={follow.toEnd} className="bottom-2.5" /> : null}
       </div>
       <div className="flex-none border-t border-line bg-bg">
-        <div className={`${COLUMN} py-2.5`}>
+        <div className={`${column(width)} py-2.5`}>
           <SessionDock {...parts} onDraft={onDraft} onSent={follow.onSent} />
         </div>
       </div>

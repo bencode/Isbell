@@ -12,6 +12,7 @@ import { rootHolding } from '../../model/files/worktrees'
 import { type Found, paneKey } from '../../model/projects'
 import { machineOf, type Via } from '../../model/space'
 import { Chat } from './chat'
+import { ChatAppearanceControl } from './chat-appearance'
 import { PathRoot, ShowTerminal } from './context'
 import { EndPane } from './end-pane-dialog'
 import { LoopButton } from './loops/loop-button'
@@ -77,7 +78,14 @@ export function SessionView({
           pane={pane}
           branch={branch}
           view={agent ? { shown, onShow: show } : undefined}
-          tools={agent ? <LoopButton mid={mid} paneId={paneId} project={project.path} /> : undefined}
+          tools={
+            agent ? (
+              <>
+                {shown === 'chat' ? <ChatAppearanceControl /> : null}
+                <LoopButton mid={mid} paneId={paneId} project={project.path} />
+              </>
+            ) : undefined
+          }
           facts={
             <PaneFacts mid={mid} project={project} pane={pane} via={shown === 'terminal' ? via : 'calls'} />
           }

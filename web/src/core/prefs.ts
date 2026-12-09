@@ -7,6 +7,7 @@ import {
   type ReadingAppearance,
   readingAppearance,
 } from '../components/renderers/markdown/appearance'
+import { type ChatAppearance, chatAppearance, DEFAULT_CHAT } from '../model/chat/appearance'
 import type { Seen } from '../model/projects'
 import type { Tabs } from '../model/tabs'
 
@@ -72,6 +73,8 @@ export type Local = {
   terminalViews: Record<string, boolean>
   layout: Layout
   reader: Reader
+  /** How the chat reads, in every session. */
+  chat: ChatAppearance
   /** The tabs open in each project, by project key, read back by `restore` in model/tabs. */
   projectTabs: Record<string, Tabs>
   /** Where each project was last left, as an address, by project key. */
@@ -109,6 +112,7 @@ const DEFAULTS: Local = {
     agentSharesOpen: false,
   },
   reader: { ...DEFAULT_APPEARANCE, outline: true },
+  chat: DEFAULT_CHAT,
   projectTabs: {},
   projectAt: {},
   lastProject: null,
@@ -151,6 +155,7 @@ const savedReader: Record<string, unknown> = isRecord(loaded.reader) ? loaded.re
 let current: Local = {
   ...loaded,
   reader: { ...readingAppearance(savedReader), outline: savedReader.outline !== false },
+  chat: chatAppearance(isRecord(loaded.chat) ? loaded.chat : {}),
 }
 const listeners = new Set<() => void>()
 
@@ -272,6 +277,9 @@ export const setFilesTab = (filesTab: string) => updateLocal(l => ({ layout: { .
 
 export const setReader = (change: Partial<Reader>) =>
   updateLocal(l => ({ reader: { ...l.reader, ...change } }))
+
+export const setChat = (change: Partial<ChatAppearance>) =>
+  updateLocal(l => ({ chat: { ...l.chat, ...change } }))
 
 /** Notes that a finished session was seen as it stood at `since`, which makes it read. */
 export function markSeen(key: string, since: number) {
