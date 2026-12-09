@@ -80,15 +80,14 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
     [navigate, search],
   )
   const showTerminal = useCallback(() => show('terminal'), [show])
-  // Come from a push or from New, one waiting for an answer opens where it is answered. Once:
-  // answered, it stays.
-  const status = agent?.status
+  // Consume the `?from=` navigation marker on arrival; blocked sessions stay in chat where the
+  // asking dock now answers prompts inline.
   useLayoutEffect(() => {
     const params = new URLSearchParams(search)
     if (!params.has('from')) return
     params.delete('from')
-    navigate({ search: withTerminal(params.toString(), status === 'blocked') }, { replace: true })
-  }, [search, status, navigate])
+    navigate({ search: params.toString() }, { replace: true })
+  }, [search, navigate])
   // Where the agent works, which may be another of the project's worktrees.
   const { roots } = useFilesRoots(project)
   const cwd = ('session' in pane ? pane.session.cwd : pane.shell.cwd) ?? project.path

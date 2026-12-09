@@ -1,29 +1,453 @@
-// That the agent asks, in its chat: what it waits on, as its hook said, and the way to its terminal,
-// where its own menu takes the answer.
+// That the agent asks, in its chat: reads the visible terminal prompt via `agent.read(visible)`,
+// renders numbered single-select and checkbox multi-select TUI menus backed by `agent.send_keys`
+// (with a pre-send freshness check and post-send re-read), and degrades safely to the terminal
+// excerpt plus the link to the terminal for any non-menu interaction.
 
-import { useI18n } from '../../core/i18n'
+import { Check, RotateCw, SquareTerminal } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorText, useI18n } from '../../core/i18n'
+import { useSpace } from '../../core/space'
 import { toolLine } from '../../model/agent-note'
-import { TerminalLink } from './context'
+import { agentScreenVisible, sendKeys } from '../../model/herdr'
+import {
+  answerKeySteps,
+  multiSelectKeySteps,
+  parseTerminalPrompt,
+  type TerminalPrompt,
+} from '../../model/terminal-prompt'
+import { TerminalLink, useShowTerminal } from './context'
 import { useAgentNote } from './use-agent-note'
 
-/** Shown while the agent waits for an answer; reads what it waits on once, as it begins to. */
-export function AskingBanner({ mid, paneId, name }: { mid: string; paneId: string; name: string }) {
+const KEY_GAP_MS = 40
+const POST_READ_FIRST_MS = 350
+const POST_READ_RETRY_MS = 700
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+type ScreenState = {
+  status: 'loading' | 'ready' | 'error'
+  prompt?: TerminalPrompt
+  error?: string
+}
+
+function initialChecked(prompt: TerminalPrompt | undefined): Set<number> {
+  if (prompt?.kind !== 'multiselect') return new Set()
+  return new Set(prompt.options.filter(o => o.checked === true).map(o => o.number))
+}
+
+/** Shown while the agent waits for an answer; reads the live visible terminal screen and lets the
+ * user answer structured menus directly from chat, falling back cleanly to the terminal. */
+export function AskingBanner({
+  mid,
+  paneId,
+  name,
+  statusSince,
+  variant = 'banner',
+}: {
+  mid: string
+  paneId: string
+  name: string
+  statusSince: number
+  variant?: 'banner' | 'dock'
+}) {
   const t = useI18n()
-  const waits = useAgentNote({ mid, paneId, status: 'blocked', statusSince: 0 })?.asking
+  const { call } = useSpace()
+  const showTerminal = useShowTerminal()
+  const waits = useAgentNote({ mid, paneId, status: 'blocked', statusSince })?.asking
+
+  const [screen, setScreen] = useState<ScreenState>({ status: 'loading' })
+  const [checkedByFp, setCheckedByFp] = useState<{ fp: string; numbers: Set<number> }>()
+  const [sendingKey, setSendingKey] = useState<string>()
+  const [actionError, setActionError] = useState<string>()
+  const [staleNotice, setStaleNotice] = useState<string>()
+
+  const mountedRef = useRef(true)
+  const seqRef = useRef(0)
+  const sendingRef = useRef(false)
+  const errorTextRef = useRef((err: unknown) => errorText(t, err))
+  errorTextRef.current = err => errorText(t, err)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      seqRef.current += 1
+    }
+  }, [])
+
+  const readScreen = useCallback(
+    async (keepExisting: boolean) => {
+      const seq = ++seqRef.current
+      if (!keepExisting) {
+        setScreen({ status: 'loading' })
+      } else {
+        setScreen(prev => ({ status: 'loading', ...(prev.prompt ? { prompt: prev.prompt } : {}) }))
+      }
+      try {
+        const text = await agentScreenVisible(call, mid, paneId)
+        if (!mountedRef.current || seq !== seqRef.current) return
+        const parsed = parseTerminalPrompt(text)
+        setScreen({ status: 'ready', ...(parsed ? { prompt: parsed } : {}) })
+      } catch (err) {
+        if (!mountedRef.current || seq !== seqRef.current) return
+        setScreen(prev => ({
+          status: 'error',
+          ...(prev.prompt ? { prompt: prev.prompt } : {}),
+          error: errorTextRef.current(err),
+        }))
+      }
+    },
+    [call, mid, paneId],
+  )
+
+  // Re-read whenever the session target or blocked timestamp changes, and when returning to foreground.
+  useEffect(() => {
+    void statusSince
+    setActionError(undefined)
+    setStaleNotice(undefined)
+    setSendingKey(undefined)
+    setCheckedByFp(undefined)
+    sendingRef.current = false
+    void readScreen(false)
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && !sendingRef.current) {
+        void readScreen(true)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [readScreen, statusSince])
+
+  const dispatchKeys = async (
+    keyId: string,
+    resolveSteps: (fresh: TerminalPrompt) => string[] | undefined,
+  ) => {
+    const current = screen.prompt
+    if (!current || sendingRef.current) return
+
+    const startSeq = ++seqRef.current
+    sendingRef.current = true
+    setSendingKey(keyId)
+    setActionError(undefined)
+    setStaleNotice(undefined)
+
+    try {
+      try {
+        // Pre-send freshness check: never send navigation/enter to a prompt that already changed.
+        const freshText = await agentScreenVisible(call, mid, paneId)
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        const fresh = parseTerminalPrompt(freshText)
+        if (!fresh || fresh.fingerprint !== current.fingerprint) {
+          setScreen({ status: 'ready', ...(fresh ? { prompt: fresh } : {}) })
+          setStaleNotice(t('ask.stale'))
+          return
+        }
+
+        const steps = resolveSteps(fresh)
+        if (!steps?.length) return
+
+        for (let i = 0; i < steps.length; i += 1) {
+          const key = steps[i]
+          if (!key) continue
+          await sendKeys(call, mid, paneId, [key])
+          if (!mountedRef.current || startSeq !== seqRef.current) return
+          if (i < steps.length - 1) await sleep(KEY_GAP_MS)
+        }
+      } catch (err) {
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        setActionError(errorText(t, err))
+        return
+      }
+
+      // Post-send re-read is isolated from sendKeys errors so a transient read error after
+      // successful dispatch never misleads the user into re-submitting.
+      try {
+        await sleep(POST_READ_FIRST_MS)
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        const afterFirst = parseTerminalPrompt(await agentScreenVisible(call, mid, paneId))
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        if (afterFirst && afterFirst.fingerprint !== current.fingerprint) {
+          setScreen({ status: 'ready', prompt: afterFirst })
+          return
+        }
+
+        await sleep(POST_READ_RETRY_MS)
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        const afterSecond = parseTerminalPrompt(await agentScreenVisible(call, mid, paneId))
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        setScreen({ status: 'ready', ...(afterSecond ? { prompt: afterSecond } : {}) })
+      } catch (err) {
+        if (!mountedRef.current || startSeq !== seqRef.current) return
+        setScreen(prev => ({
+          status: 'error',
+          ...(prev.prompt ? { prompt: prev.prompt } : {}),
+          error: errorTextRef.current(err),
+        }))
+      }
+    } finally {
+      if (mountedRef.current && startSeq === seqRef.current) {
+        sendingRef.current = false
+        setSendingKey(undefined)
+      }
+    }
+  }
+
+  const prompt = screen.prompt
+  const isDock = variant === 'dock'
+  const sending = sendingKey !== undefined
+  const isInteractive = prompt?.kind === 'menu' || prompt?.kind === 'multiselect'
+  const checkedNumbers =
+    prompt?.kind === 'multiselect'
+      ? checkedByFp?.fp === prompt.fingerprint
+        ? checkedByFp.numbers
+        : initialChecked(prompt)
+      : new Set<number>()
+
+  const toggleMulti = (optionNumber: number) => {
+    if (prompt?.kind !== 'multiselect' || sending) return
+    const next = new Set(checkedNumbers)
+    if (next.has(optionNumber)) next.delete(optionNumber)
+    else next.add(optionNumber)
+    setCheckedByFp({ fp: prompt.fingerprint, numbers: next })
+  }
+
+  const heading = prompt?.kind === 'menu' || prompt?.kind === 'multiselect' ? prompt.heading : undefined
+  const bodyText =
+    prompt?.kind === 'menu' || prompt?.kind === 'multiselect'
+      ? prompt.body || (waits ? toolLine(waits) : '')
+      : prompt?.kind === 'raw'
+        ? prompt.excerpt || (waits ? toolLine(waits) : '')
+        : waits
+          ? toolLine(waits)
+          : ''
+  const errText = actionError ?? screen.error
+
+  const renderCancel = (className: string) =>
+    prompt?.canCancel ? (
+      <button
+        type="button"
+        disabled={sending}
+        onClick={() => void dispatchKeys('cancel', () => ['esc'])}
+        className={className}
+      >
+        {sendingKey === 'cancel' ? t('ask.sending') : t('ask.cancel')}
+      </button>
+    ) : null
+
   return (
-    <section className="flex flex-col gap-2.5 rounded-lg border border-ask-line bg-ask p-4">
-      <h2 className="m-0 flex items-center gap-2 text-sm font-semibold">
-        <span className="size-[7px] rounded-full bg-warn" />
-        {t('ask.title', { name })}
-      </h2>
-      {waits ? (
-        <pre className="m-0 max-h-48 overflow-auto rounded border border-line bg-raised px-3 py-2 font-mono text-[12.5px] leading-normal whitespace-pre-wrap">
-          {toolLine(waits)}
+    <section
+      className={
+        isDock ? 'flex flex-col gap-2' : 'flex flex-col gap-2.5 rounded-lg border border-ask-line bg-ask p-4'
+      }
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <h2
+          className={`m-0 flex min-w-0 flex-1 items-center gap-[7px] font-semibold ${
+            isDock ? 'text-[13.5px]' : 'text-sm'
+          }`}
+        >
+          <span className="size-[7px] flex-none rounded-full bg-warn" />
+          <span className="truncate">{t('ask.title', { name })}</span>
+          {heading ? (
+            <span className="flex-none rounded bg-raised px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted">
+              {heading}
+            </span>
+          ) : null}
+        </h2>
+        <button
+          type="button"
+          disabled={sending || screen.status === 'loading'}
+          onClick={() => {
+            setStaleNotice(undefined)
+            void readScreen(true)
+          }}
+          aria-label={t('ask.refresh')}
+          title={t('ask.refresh')}
+          className="grid size-7 flex-none cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-muted hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-45"
+        >
+          <RotateCw size={13} className={screen.status === 'loading' ? 'animate-spin' : undefined} />
+        </button>
+      </div>
+
+      {bodyText ? (
+        <pre
+          className={`m-0 overflow-auto rounded border border-line bg-raised font-mono whitespace-pre-wrap [overflow-wrap:anywhere] ${
+            isDock
+              ? 'max-h-36 rounded-[7px] px-2.5 py-[7px] text-[12px] leading-[1.45]'
+              : 'max-h-56 px-3 py-2 text-[12.5px] leading-normal'
+          }`}
+        >
+          {bodyText}
         </pre>
+      ) : screen.status === 'loading' ? (
+        <p className="m-0 text-xs text-muted">{t('ask.reading')}</p>
       ) : null}
-      <span className="text-[13px]">
-        <TerminalLink>{t('ask.inTerminal')}</TerminalLink>
-      </span>
+
+      {prompt?.kind === 'menu' ? (
+        <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-56 overflow-auto pr-0.5' : ''}`}>
+          {prompt.options.map((option, idx) => {
+            const keyId = `opt:${option.number}`
+            const isSendingThis = sendingKey === keyId
+            return (
+              <button
+                key={option.number}
+                type="button"
+                disabled={sending}
+                onClick={() =>
+                  void dispatchKeys(keyId, fresh =>
+                    fresh.kind === 'menu' ? answerKeySteps(fresh.selectedIndex, idx) : undefined,
+                  )
+                }
+                className={`flex w-full cursor-pointer items-start gap-2.5 rounded-lg border text-left text-text transition-colors duration-75 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 ${
+                  isDock
+                    ? 'min-h-11 px-3 py-2.5 text-[13.5px] leading-snug active:bg-press'
+                    : 'px-3 py-2 text-[13px] leading-snug hover:bg-hover active:bg-press'
+                } ${
+                  option.selected
+                    ? 'border-accent/55 bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.04)]'
+                    : 'border-line bg-raised/85 hover:border-line-strong'
+                }`}
+              >
+                <span
+                  className={`mt-0.5 grid size-5 flex-none place-items-center rounded font-mono text-[11px] font-semibold ${
+                    option.selected ? 'bg-accent text-accent-ink' : 'bg-raised-2 text-muted'
+                  }`}
+                >
+                  {option.number}
+                </span>
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {isSendingThis ? t('ask.sending') : option.label}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
+      {prompt?.kind === 'multiselect' ? (
+        <div className="flex flex-col gap-2">
+          <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-48 overflow-auto pr-0.5' : ''}`}>
+            {prompt.options.map(option => {
+              if (option.checked === undefined) {
+                return (
+                  <button
+                    key={option.number}
+                    type="button"
+                    disabled={sending}
+                    onClick={showTerminal}
+                    className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-line bg-raised/70 text-left text-muted transition-colors duration-75 hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 ${
+                      isDock
+                        ? 'min-h-11 px-3 py-2.5 text-[13.5px] active:bg-press'
+                        : 'px-3 py-2 text-[13px] hover:bg-hover active:bg-press'
+                    }`}
+                  >
+                    <SquareTerminal size={14} className="flex-none" />
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
+                  </button>
+                )
+              }
+              const isChecked = checkedNumbers.has(option.number)
+              return (
+                <button
+                  key={option.number}
+                  type="button"
+                  disabled={sending}
+                  aria-pressed={isChecked}
+                  onClick={() => toggleMulti(option.number)}
+                  className={`flex w-full cursor-pointer items-start gap-2.5 rounded-lg border text-left text-text transition-colors duration-75 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 ${
+                    isDock
+                      ? 'min-h-11 px-3 py-2.5 text-[13.5px] leading-snug active:bg-press'
+                      : 'px-3 py-2 text-[13px] leading-snug hover:bg-hover active:bg-press'
+                  } ${
+                    isChecked
+                      ? 'border-accent/60 bg-accent-soft/45'
+                      : 'border-line bg-raised/85 hover:border-line-strong'
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`mt-0.5 grid size-4 flex-none place-items-center rounded-[4px] border ${
+                      isChecked
+                        ? 'border-accent bg-accent text-accent-ink'
+                        : 'border-line-strong bg-raised text-transparent'
+                    }`}
+                  >
+                    <Check size={11} strokeWidth={2.6} />
+                  </span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{option.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={sending || checkedNumbers.size === 0}
+            onClick={() => {
+              const target = new Set(checkedNumbers)
+              void dispatchKeys('submit', fresh =>
+                fresh.kind === 'multiselect'
+                  ? multiSelectKeySteps(fresh.selectedIndex, fresh.options, target)
+                  : undefined,
+              )
+            }}
+            className={`cursor-pointer rounded-lg border-0 bg-accent font-semibold text-accent-ink active:opacity-85 disabled:cursor-default disabled:opacity-50 ${
+              isDock ? 'h-11 w-full text-[14.5px]' : 'h-9 self-start px-4 text-[13px]'
+            }`}
+          >
+            {sendingKey === 'submit'
+              ? t('ask.sending')
+              : checkedNumbers.size > 0
+                ? t('ask.submitCount', { n: checkedNumbers.size })
+                : t('ask.submit')}
+          </button>
+        </div>
+      ) : null}
+
+      {staleNotice ? <p className="m-0 text-xs text-warn">{staleNotice}</p> : null}
+      {errText ? <p className="m-0 text-xs text-danger">{errText}</p> : null}
+
+      {isDock ? (
+        isInteractive ? (
+          <div className="flex items-center gap-2 pt-0.5">
+            {renderCancel(
+              'flex h-10 flex-1 cursor-pointer items-center justify-center rounded-[9px] border border-line bg-raised px-3 text-[13.5px] font-medium text-text active:bg-press disabled:cursor-default disabled:opacity-55',
+            )}
+            <button
+              type="button"
+              disabled={sending}
+              onClick={showTerminal}
+              className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-line bg-raised px-3 text-[13.5px] font-medium text-muted active:bg-press disabled:cursor-default disabled:opacity-55"
+            >
+              <SquareTerminal size={15} />
+              <span className="truncate">{t('ask.inTerminal')}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            {renderCancel(
+              'flex h-12 flex-none cursor-pointer items-center justify-center rounded-[10px] border border-line bg-raised px-3.5 text-[14px] font-medium text-text active:bg-press disabled:cursor-default disabled:opacity-55',
+            )}
+            <button
+              type="button"
+              onClick={showTerminal}
+              className="flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-accent px-3 text-[15px] font-semibold text-accent-ink active:opacity-85"
+            >
+              <SquareTerminal size={17} />
+              <span className="truncate">{t('ask.inTerminal')}</span>
+            </button>
+          </div>
+        )
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 text-[13px]">
+          {renderCancel(
+            'cursor-pointer rounded-md border border-line bg-raised px-2.5 py-1 text-xs font-medium text-muted hover:border-line-strong hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55',
+          )}
+          <TerminalLink>{t('ask.inTerminal')}</TerminalLink>
+        </div>
+      )}
     </section>
   )
 }
