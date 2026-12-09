@@ -4,7 +4,7 @@
 import { splitUploads } from '../files/uploads'
 import { standing } from './lines'
 import { editOf, isObject, targetOf } from './tools'
-import type { Asked, Entry } from './types'
+import type { Asked, AskQuestion, Entry } from './types'
 
 type Block = Record<string, unknown>
 
@@ -16,6 +16,24 @@ const blocksOf = (content: unknown): Block[] =>
       : []
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
+
+/** An AskUserQuestion call's questions, each with its options; none if any is malformed. */
+function questionsOf(input: unknown): AskQuestion[] | undefined {
+  const qs = isObject(input) && Array.isArray(input.questions) ? input.questions : []
+  const read = qs.flatMap((q): AskQuestion[] => {
+    const options = isObject(q) && Array.isArray(q.options) ? q.options.filter(isObject) : []
+    if (!isObject(q) || typeof q.question !== 'string' || !options.length) return []
+    return [
+      {
+        question: q.question,
+        header: text(q.header),
+        multiSelect: q.multiSelect === true,
+        options: options.map(o => ({ label: text(o.label), description: text(o.description) })),
+      },
+    ]
+  })
+  return read.length && read.length === qs.length ? read : undefined
+}
 
 /** Text Claude Code adds of its own: a task's end, reminders, a command's output. */
 const OWN =
@@ -118,6 +136,7 @@ export function claudeEntries(lines: unknown[]): Entry[] {
         if (b.type !== 'tool_use') return []
         const name = text(b.name)
         const edit = editOf(name, b.input)
+        const questions = name === 'AskUserQuestion' ? questionsOf(b.input) : undefined
         return [
           {
             kind: 'item',
@@ -130,6 +149,7 @@ export function claudeEntries(lines: unknown[]): Entry[] {
               error: false,
               done: false,
               ...(edit ? { edit } : {}),
+              ...(questions ? { questions } : {}),
             },
           },
         ]

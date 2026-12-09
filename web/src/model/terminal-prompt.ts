@@ -10,6 +10,10 @@ export type TerminalPromptOption = {
   label: string
   /** True for the single option currently highlighted by the TUI cursor. */
   selected: boolean
+  /** Shown under the label, where the agent tells it apart (Claude Code's AskUserQuestion). */
+  description?: string
+  /** A menu's free-text row, typed in the terminal rather than chosen here. */
+  writeIn?: boolean
 }
 
 export type TerminalPromptMultiOption = TerminalPromptOption & {

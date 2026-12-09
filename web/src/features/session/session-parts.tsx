@@ -50,8 +50,15 @@ export function useSession(
     if (session.status === 'done') markSeen(paneKey(mid, paneId), session.statusSince)
   }, [session, mid, paneId])
 
-  // Until the project's records are read, a record may still be found.
-  return { log, transcript, read: shared ? lent !== undefined : recent !== undefined }
+  return {
+    log,
+    transcript,
+    // Until the project's records are read, a record may still be found.
+    read: shared ? lent !== undefined : recent !== undefined,
+    // The agent waits on an answer: herdr sees it ask, or Claude Code's record has a question open,
+    // which herdr misses while a multiple choice is up.
+    asks: session.status === 'blocked' || log.ask !== undefined,
+  }
 }
 
 type Lent = { ran: string | undefined; transcript?: string }
@@ -109,8 +116,14 @@ export function SessionBody({
     canRead && !shared && !log.turns && !log.unread && !transcript && read && readsRecord(session.kind)
   const hookCheck = useAgentHookCheck(mid, session.kind, noRecord)
   const asking =
-    session.status === 'blocked' && !asksInDock ? (
-      <AskingBanner mid={mid} paneId={paneId} name={session.name} statusSince={session.statusSince} />
+    state.asks && !asksInDock ? (
+      <AskingBanner
+        mid={mid}
+        paneId={paneId}
+        name={session.name}
+        statusSince={session.statusSince}
+        {...(log.ask ? { ask: log.ask } : {})}
+      />
     ) : null
   const note = (children: ReactNode) => (
     <p className="m-0 mb-[18px] text-[13px] leading-relaxed text-muted">{children}</p>
@@ -187,11 +200,12 @@ export function SessionDock({
   paneId,
   project,
   session,
+  state,
   onDraft,
   onSent,
-}: Omit<Parts, 'state'> & { onDraft: () => void; onSent: (text: string) => void }) {
+}: Parts & { onDraft: () => void; onSent: (text: string) => void }) {
   const t = useI18n()
-  if (session.status === 'blocked')
+  if (state.asks)
     return (
       <p className="m-0 text-[12.5px] text-muted">
         {t('chat.answerAbove')} <TerminalLink>{t('ask.inTerminal')}</TerminalLink>

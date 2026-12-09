@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { endOf, splitLines } from '../model/chat/lines'
 import { entriesOf, readsRecord, turnsOf } from '../model/chat/turns'
 import type { ChatTurn } from '../model/chat/types'
+import { type ClaudeAsk, openAsk } from '../model/claude-ask'
 import { isMissing, read } from '../model/files/remote'
 import { dirKey } from '../model/projects'
 import type { Space } from '../model/space'
@@ -144,6 +145,8 @@ async function refresh(r: Reader) {
 export type ChatLog = {
   /** Undefined until read, or while it cannot be (`unread`). */
   turns?: ChatTurn[]
+  /** Claude Code's question the agent waits on, as the record has it. */
+  ask?: ClaudeAsk
   /** There is no such file (any more), or it is too large for this gateway. */
   unread: boolean
   /** The session's start is read. */
@@ -155,7 +158,8 @@ export type ChatLog = {
   error?: unknown
 }
 
-/** The conversation in the record at `path` of a `kind` of agent, read again while it works. */
+/** The conversation in the record at `path` of a `kind` of agent, read again while it works or
+ * waits on its question. */
 export function useChatLog(
   mid: string,
   kind: string | undefined,
@@ -166,6 +170,16 @@ export function useChatLog(
   const id = path ? dirKey(mid, path) : ''
   const log = useSyncExternalStore(subscribe, () => known.get(id))
   const reads = path !== undefined && kind !== undefined && readsRecord(kind)
+
+  // Parsed again only as lines are read, not as a read begins or fails.
+  const lines = log && !log.unread ? log.lines : undefined
+  const turns = useMemo(
+    () => (reads && kind && lines ? turnsOf(entriesOf(kind, lines)) : undefined),
+    [reads, kind, lines],
+  )
+  const ask = useMemo(() => (kind === 'claude' ? openAsk(turns) : undefined), [kind, turns])
+  // Claude Code can show its question as done; it is not over until the record has the answer.
+  const stops = settled(status) && !ask
 
   useEffect(() => {
     if (!reads || !path || !kind) return
@@ -181,7 +195,7 @@ export function useChatLog(
       if (document.visibilityState !== 'visible') return
       void inTurn(id, () => refresh(r)).then(() => {
         if (!live) return
-        if (settled(status)) {
+        if (stops) {
           if (!oneMore) return
           oneMore = false
         }
@@ -195,14 +209,8 @@ export function useChatLog(
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [reads, space, id, mid, path, kind, status])
+  }, [reads, space, id, mid, path, kind, status, stops])
 
-  // Parsed again only as lines are read, not as a read begins or fails.
-  const lines = log && !log.unread ? log.lines : undefined
-  const turns = useMemo(
-    () => (reads && kind && lines ? turnsOf(entriesOf(kind, lines)) : undefined),
-    [reads, kind, lines],
-  )
   const earlier = useCallback(() => {
     if (!path || !kind) return
     const r = { space, id, mid, path, kind }
@@ -215,6 +223,7 @@ export function useChatLog(
   }, [space, id, mid, path, kind])
   return {
     ...(turns ? { turns } : {}),
+    ...(ask ? { ask } : {}),
     // A first read that failed is not read either, but may be on the next try.
     unread: !!log?.unread && !log.error,
     start: log?.start === 0,

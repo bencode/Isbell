@@ -36,7 +36,7 @@ export function Chat({
   const state = useSession(mid, paneId, session, project, ran)
   // After the kept place, so that it is put back before a chat left at its end goes to the end.
   const kept = useKeptScroll<HTMLDivElement>()
-  const follow = useChatFollow(kept.ref, state.log, session.status === 'blocked')
+  const follow = useChatFollow(kept.ref, state.log, state.asks)
   const { fontSize, width } = useLocal().chat
 
   const parts = { mid, paneId, project, session, state }
