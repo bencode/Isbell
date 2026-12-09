@@ -14,6 +14,8 @@ export type TerminalPromptOption = {
   description?: string
   /** A menu's free-text row, typed in the terminal rather than chosen here. */
   writeIn?: boolean
+  /** The words in the free-text row, where some are typed (Claude Code's AskUserQuestion). */
+  typed?: string
 }
 
 export type TerminalPromptMultiOption = TerminalPromptOption & {
@@ -33,6 +35,8 @@ export type TerminalPrompt =
       selectedIndex: number
       /** True when footer chrome or an option advertises Esc cancel/skip. */
       canCancel: boolean
+      /** The question before can be gone back to (Claude Code's AskUserQuestion). */
+      canGoBack?: boolean
       /** Stable content fingerprint for stale-click guard and post-send change detection. */
       fingerprint: string
     }
@@ -43,6 +47,7 @@ export type TerminalPrompt =
       options: TerminalPromptMultiOption[]
       selectedIndex: number
       canCancel: boolean
+      canGoBack?: boolean
       fingerprint: string
     }
   | {

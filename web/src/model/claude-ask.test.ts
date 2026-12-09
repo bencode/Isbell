@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { claudeEntries } from './chat/claude'
 import { turnsOf } from './chat/turns'
-import { type ClaudeAsk, claudeMultiKeys, claudeOnNext, claudePrompt, openAsk } from './claude-ask'
+import {
+  type ClaudeAsk,
+  type ClaudeGoal,
+  claudeNextKeys,
+  claudePrompt,
+  claudeScreen,
+  driveClaude,
+  openAsk,
+} from './claude-ask'
 
 const ask: ClaudeAsk = {
   id: 'toolu_1',
@@ -138,7 +146,7 @@ describe('claudePrompt', () => {
       '↑/↓ to navigate · Enter to confirm · Esc to cancel',
     )
     const prompt = claudePrompt(text, ask)
-    expect(claudeOnNext(text)).toBe(true)
+    expect(claudeScreen(text, 4).cursor).toBe('next')
     expect(prompt?.kind).toBe('multiselect')
     if (prompt?.kind !== 'multiselect') return
     expect(prompt.options.filter(o => o.checked).map(o => o.number)).toEqual([1, 3])
@@ -147,7 +155,7 @@ describe('claudePrompt', () => {
 
   it('takes a message "Next" in the conversation for no Next row', () => {
     const text = fruits(['  ❯ 1. [ ] Apple', '    2. [ ] Banana', '       Next'], 'Space to toggle')
-    expect(claudeOnNext(text.replace('❯ Ask me two things.', '❯ Next'))).toBe(false)
+    expect(claudeScreen(text.replace('❯ Ask me two things.', '❯ Next'), 3).cursor).toBe(1)
   })
 
   it('reads a single choice gone back to, its answer under the cursor', () => {
@@ -254,7 +262,7 @@ describe('claudePrompt', () => {
       ).replace('  Which fruits do you like?\n', ''),
       two,
     )
-    expect(prompt?.fingerprint).toBe('claude\0toolu_3\0q1\0')
+    expect(prompt?.fingerprint).toBe('claude\0toolu_3\0q1\0\0')
   })
 
   it('shows what is there when the screen holds none of its questions', () => {
@@ -263,24 +271,141 @@ describe('claudePrompt', () => {
   })
 })
 
-describe('claudeMultiKeys', () => {
-  const options = [
-    { number: 1, label: 'Apple', selected: true, checked: false },
-    { number: 2, label: 'Banana', selected: false, checked: true },
-    { number: 3, label: 'Cherry', selected: false, checked: false },
-    { number: 4, label: 'Type something else', selected: false, writeIn: true },
-  ]
+type Stand = { cursor: number | 'next'; checked: Set<number>; typed: string }
 
-  it('toggles what changes by its digit, then goes down past every row to Next', () => {
-    expect(claudeMultiKeys(options, new Set([1, 3]))).toEqual([
-      '1',
-      '2',
-      '3',
-      'down',
-      'down',
-      'down',
-      'down',
-      'down',
-    ])
+/** The fruits question as Claude Code draws it, its write-in row 4. */
+const drawn = ({ cursor, checked, typed }: Stand) =>
+  fruits(
+    [
+      ...['Apple', 'Banana', 'Cherry'].map(
+        (label, i) =>
+          `  ${cursor === i + 1 ? '❯' : ' '} ${i + 1}. [${checked.has(i + 1) ? '✔' : ' '}] ${label}`,
+      ),
+      `  ${cursor === 4 ? '❯' : ' '} 4. [${typed ? '✔' : ' '}] ${typed || 'Type something else'}`,
+      `  ${cursor === 'next' ? '❯' : ' '}    Next`,
+    ],
+    'Space to toggle',
+  )
+
+describe('claudeScreen', () => {
+  it('reads the cursor, the checks and the words typed in the write-in row', () => {
+    const s = claudeScreen(drawn({ cursor: 4, checked: new Set([2]), typed: 'hi 你好' }), 4)
+    expect(s).toEqual({ cursor: 4, checked: new Set([2, 4]), typed: 'hi 你好' })
+    expect(claudeScreen(drawn({ cursor: 'next', checked: new Set(), typed: '' }), 4)).toEqual({
+      cursor: 'next',
+      checked: new Set(),
+    })
+  })
+
+  it('reads long words wrapped below the row', () => {
+    const screen = fruits(
+      [
+        '    1. [✔] Apple',
+        '  ❯ 4. [✔] This is a fairly long answer that does',
+        '           not fit 在一行里',
+        '       Next',
+      ],
+      'Space to toggle',
+    )
+    expect(claudeScreen(screen, 4).typed).toBe('This is a fairly long answer that does not fit 在一行里')
+  })
+})
+
+describe('claudeNextKeys', () => {
+  const at = (cursor: number | 'next', checked: number[] = [], typed?: string) => ({
+    cursor,
+    checked: new Set(checked),
+    ...(typed ? { typed } : {}),
+  })
+  const multi = (want: number[], typed?: string): ClaudeGoal => ({
+    kind: 'multi',
+    options: 3,
+    want: new Set(want),
+    writeIn: 4,
+    ...(typed ? { typed } : {}),
+  })
+
+  it('leaves the write-in row before a digit, toggles one at a time, then goes down to Next', () => {
+    expect(claudeNextKeys(at(4), multi([1]))).toEqual({ keys: ['up'], last: false })
+    expect(claudeNextKeys(at(1, [2]), multi([1]))).toEqual({ keys: ['1'], last: false })
+    expect(claudeNextKeys(at(1, [1, 2]), multi([1]))).toEqual({ keys: ['2'], last: false })
+    expect(claudeNextKeys(at(1, [1]), multi([1]))).toEqual({ keys: ['down'], last: false })
+    expect(claudeNextKeys(at('next', [1]), multi([1]))).toEqual({ keys: ['enter'], last: true })
+  })
+
+  it('types the words in the write-in row first, over other words there', () => {
+    expect(claudeNextKeys(at(1), multi([], 'a b'))).toEqual({ keys: ['down'], last: false })
+    expect(claudeNextKeys(at('next'), multi([], 'a b'))).toEqual({ keys: ['up'], last: false })
+    expect(claudeNextKeys(at(4), multi([], 'a b'))).toEqual({ keys: ['a', 'space', 'b'], last: false })
+    expect(claudeNextKeys(at(4, [4], 'a b'), multi([1], 'a b'))).toEqual({ keys: ['up'], last: false })
+    expect(claudeNextKeys(at(4, [1, 4], 'a b'), multi([1], 'a b'))).toEqual({ keys: ['down'], last: false })
+    const words: ClaudeGoal = { kind: 'writeIn', typed: 'a b', writeIn: 4 }
+    expect(claudeNextKeys(at(4, [], 'a b'), words)).toEqual({ keys: ['enter'], last: true })
+    expect(claudeNextKeys(at(4, [], 'other'), words)).toEqual({ keys: ['ctrl+u'], last: false })
+    expect(claudeNextKeys(at(4, [], 'a'), words)).toEqual({ keys: ['ctrl+u'], last: false })
+  })
+
+  it('picks by digit, words left from before cleared, and goes back by left', () => {
+    expect(claudeNextKeys(at(4), { kind: 'pick', n: 2, writeIn: 4 })).toEqual({ keys: ['up'], last: false })
+    expect(claudeNextKeys(at(1), { kind: 'pick', n: 2, writeIn: 4 })).toEqual({ keys: ['2'], last: true })
+    expect(claudeNextKeys(at(1, [], 'old'), { kind: 'pick', n: 2, writeIn: 4 })).toEqual({
+      keys: ['down'],
+      last: false,
+    })
+    expect(claudeNextKeys(at(4), { kind: 'back', writeIn: 4 })).toEqual({ keys: ['up'], last: false })
+    expect(claudeNextKeys(at(1), { kind: 'back' })).toEqual({ keys: ['left'], last: true })
+  })
+})
+
+describe('driveClaude', () => {
+  /** A terminal answering keys as Claude Code does; `drops` keys sent are lost. */
+  const terminal = (stand: Stand, drops = 0) => {
+    const sent: string[][] = []
+    let lost = drops
+    const press = (key: string) => {
+      const { cursor } = stand
+      if (key === 'down') stand.cursor = cursor === 'next' || cursor === 4 ? 'next' : cursor + 1
+      else if (key === 'up') stand.cursor = cursor === 'next' ? 4 : Math.max(1, cursor - 1)
+      else if (cursor === 4 && key === 'ctrl+u') stand.typed = ''
+      else if (cursor === 4 && key !== 'enter') stand.typed += key === 'space' ? ' ' : key
+      else if (/^\d$/.test(key)) {
+        const n = Number(key)
+        if (stand.checked.has(n)) stand.checked.delete(n)
+        else stand.checked.add(n)
+      }
+    }
+    const io = {
+      read: async () => drawn(stand),
+      send: async (keys: string[]) => {
+        sent.push(keys)
+        if (lost > 0) lost -= 1
+        else keys.forEach(press)
+      },
+      pause: async () => {},
+      live: () => true,
+    }
+    return { io, sent }
+  }
+  const goal = (typed?: string): ClaudeGoal => ({
+    kind: 'multi',
+    options: 3,
+    want: new Set([1, 3]),
+    writeIn: 4,
+    ...(typed ? { typed } : {}),
+  })
+
+  it('answers a key at a time, never typing digits into the write-in row, over its old words', async () => {
+    const stand: Stand = { cursor: 4, checked: new Set([2]), typed: 'old' }
+    const { io, sent } = terminal(stand)
+    expect(await driveClaude(io, goal('hi'))).toBe('sent')
+    expect(stand).toEqual({ cursor: 'next', checked: new Set([1, 3]), typed: 'hi' })
+    expect(sent.at(-1)).toEqual(['enter'])
+  })
+
+  it('stops where a key is lost rather than sending the next', async () => {
+    const stand: Stand = { cursor: 1, checked: new Set(), typed: '' }
+    const { io, sent } = terminal(stand, 1)
+    expect(await driveClaude(io, goal())).toBe('stuck')
+    expect(sent).toEqual([['1']])
   })
 })
