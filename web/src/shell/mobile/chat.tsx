@@ -21,7 +21,7 @@ export function PhoneChat({
   const { mid, paneId } = session
   const state = useSession(mid, paneId, session, project, ran)
   const { log } = state
-  const asking = session.status === 'blocked'
+  const asking = state.asks
   const { follow, earlier } = usePageChat(log, asking)
 
   return (
@@ -48,6 +48,7 @@ export function PhoneChat({
             name={session.name}
             statusSince={session.statusSince}
             variant="dock"
+            {...(log.ask ? { ask: log.ask } : {})}
           />
         ) : null}
         {/* Hidden, not gone, so that a reply half written is still there once the agent is answered. */}
