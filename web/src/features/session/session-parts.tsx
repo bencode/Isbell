@@ -110,7 +110,7 @@ export function SessionBody({
   const hookCheck = useAgentHookCheck(mid, session.kind, noRecord)
   const asking =
     session.status === 'blocked' && !asksInDock ? (
-      <AskingBanner mid={mid} paneId={paneId} name={session.name} />
+      <AskingBanner mid={mid} paneId={paneId} name={session.name} statusSince={session.statusSince} />
     ) : null
   const note = (children: ReactNode) => (
     <p className="m-0 mb-[18px] text-[13px] leading-relaxed text-muted">{children}</p>

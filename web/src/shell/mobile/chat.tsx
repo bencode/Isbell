@@ -1,14 +1,10 @@
 // A session's chat on a phone, scrolling with the page, with the reply stuck to the bottom of the
-// screen; while the agent asks, what it waits on and the way to its terminal are there instead.
+// screen; while the agent asks, the live terminal prompt and its actions sit there instead.
 
-import { SquareTerminal } from 'lucide-react'
-import { useI18n } from '../../core/i18n'
 import type { Ran } from '../../core/session-records'
+import { AskingBanner } from '../../features/session/asking'
 import { ToEndButton } from '../../features/session/chat'
-import { useShowTerminal } from '../../features/session/context'
 import { SessionBody, useSession } from '../../features/session/session-parts'
-import { useAgentNote } from '../../features/session/use-agent-note'
-import { toolLine } from '../../model/agent-note'
 import type { Project, Session } from '../../model/projects'
 import { PhoneComposer } from './composer'
 import { usePageChat } from './page-chat'
@@ -45,7 +41,15 @@ export function PhoneChat({
         className={`sticky bottom-0 z-10 border-t pb-[calc(env(safe-area-inset-bottom)+8px)] ${asking ? 'border-ask-line bg-ask px-3.5 pt-3' : 'border-line bg-bg px-2.5 pt-2'}`}
       >
         {follow.unseen ? <ToEndButton onClick={follow.toEnd} className="bottom-full mb-2" /> : null}
-        {asking ? <Asking session={session} /> : null}
+        {asking ? (
+          <AskingBanner
+            mid={mid}
+            paneId={paneId}
+            name={session.name}
+            statusSince={session.statusSince}
+            variant="dock"
+          />
+        ) : null}
         {/* Hidden, not gone, so that a reply half written is still there once the agent is answered. */}
         <div className={asking ? 'hidden' : ''}>
           <PhoneComposer
@@ -58,32 +62,5 @@ export function PhoneChat({
         </div>
       </div>
     </>
-  )
-}
-
-function Asking({ session: { mid, paneId, name } }: { session: Session }) {
-  const t = useI18n()
-  const show = useShowTerminal()
-  const waits = useAgentNote({ mid, paneId, status: 'blocked', statusSince: 0 })?.asking
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className="m-0 flex items-center gap-[7px] text-[13.5px] font-semibold">
-        <span className="size-[7px] rounded-full bg-warn" />
-        {t('ask.title', { name })}
-      </h2>
-      {waits ? (
-        <pre className="m-0 max-h-28 overflow-auto rounded-[7px] border border-line bg-raised px-2.5 py-[7px] font-mono text-[12.5px] leading-[1.45] whitespace-pre-wrap">
-          {toolLine(waits)}
-        </pre>
-      ) : null}
-      <button
-        type="button"
-        onClick={show}
-        className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border-0 bg-accent text-[15px] font-semibold text-accent-ink active:opacity-85"
-      >
-        <SquareTerminal size={17} />
-        {t('ask.inTerminal')}
-      </button>
-    </section>
   )
 }

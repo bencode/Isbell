@@ -81,6 +81,16 @@ export async function panes(call: Caller, mid: string): Promise<Panes> {
 export const agentNote = async (call: Caller, mid: string, paneId: string): Promise<AgentNote> =>
   noteOf(((await herdr(call, mid, 'agent.get', { target: paneId })) as { agent?: AgentInfo }).agent ?? {})
 
+/** Reads the visible text currently rendered in an agent's terminal viewport. */
+export async function agentScreenVisible(call: Caller, mid: string, paneId: string): Promise<string> {
+  const res = (await herdr(call, mid, 'agent.read', {
+    target: paneId,
+    source: 'visible',
+    format: 'text',
+  })) as { read?: { text?: string } }
+  return typeof res?.read?.text === 'string' ? res.read.text : ''
+}
+
 /** A process in a pane's foreground; `started` in Unix milliseconds. */
 type PaneProcess = { pid: number; name: string; argv: string[] | null; started: number | null }
 
