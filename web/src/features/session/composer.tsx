@@ -1,5 +1,5 @@
 import { Square } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '../../components/button'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
@@ -10,7 +10,9 @@ import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
 
 /** A reply, or something more the agent should know. `machine`: the name of the agent's machine;
  * where it takes files, those pasted, dropped or picked go along, the reply naming where they
- * landed. `stoppable`: the agent is at work, and can be stopped with the key it stops on. */
+ * landed. `stoppable`: the agent is at work, and can be stopped with the key it stops on.
+ * `controls` follow the file picker under the words; `aside` sits by the send button. `onShiftTab`:
+ * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back. */
 export function Composer({
   mid,
   paneId,
@@ -18,6 +20,9 @@ export function Composer({
   onDraft,
   machine,
   stoppable,
+  controls,
+  aside,
+  onShiftTab,
 }: {
   mid: string
   paneId: string
@@ -26,6 +31,9 @@ export function Composer({
   onDraft: () => void
   machine: string
   stoppable: boolean
+  controls?: ReactNode
+  aside?: ReactNode
+  onShiftTab?: (() => void) | undefined
 }) {
   const t = useI18n()
   const { text, setText, send, stop, stopping, ready, error, files, voice } = useComposer({
@@ -36,28 +44,38 @@ export function Composer({
     machine,
   })
 
+  const submit = onSubmitKey(() => void send())
   const field = (
     <textarea
       rows={1}
       value={text}
       onChange={e => setText(e.target.value)}
-      onKeyDown={onSubmitKey(() => void send())}
+      onKeyDown={e => {
+        if (onShiftTab && e.key === 'Tab' && e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          e.preventDefault()
+          onShiftTab()
+        } else submit(e)
+      }}
       onPaste={files.paste}
       aria-label={t('composer.placeholder')}
       placeholder={t('composer.placeholder')}
-      className="field-sizing-content max-h-48 min-h-6 flex-1 resize-none border-0 bg-transparent py-1 text-sm text-text outline-none placeholder:text-faint"
+      className="field-sizing-content max-h-48 min-h-6 resize-none border-0 bg-transparent py-1 text-sm text-text outline-none placeholder:text-faint"
     />
   )
   return (
     <div className="flex flex-col gap-1.5">
       <div
         {...files.drop}
-        className="relative flex flex-col gap-2 rounded-xl border border-line-strong bg-raised py-2 pr-2 pl-3.5 focus-within:border-accent"
+        className="relative flex flex-col gap-1.5 rounded-xl border border-line-strong bg-raised py-2 pr-2 pl-3.5 focus-within:border-accent"
       >
         <VoicePill voice={voice} className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2" />
         <Attachments items={files.items} onRemove={files.remove} />
-        <div className="flex items-end gap-2.5">
-          {field}
+        {field}
+        <div className="-ml-1.5 flex min-w-0 items-center gap-1.5">
+          {files.taken ? <PickFiles onPick={files.add} /> : null}
+          {controls}
+          <span className="flex-1" />
+          {aside}
           {voice.available ? (
             <Button
               size="icon"
@@ -82,11 +100,6 @@ export function Composer({
           </Button>
         </div>
       </div>
-      {files.taken ? (
-        <div className="-ml-1 flex min-w-0 items-center gap-2.5">
-          <PickFiles onPick={files.add} />
-        </div>
-      ) : null}
       {error ? <p className="m-0 text-[13px] text-danger">{error}</p> : null}
       {files.problem ? <p className="m-0 text-[13px] text-danger">{files.problem}</p> : null}
       {voice.error ? <p className="m-0 text-[13px] text-danger">{voice.error}</p> : null}
