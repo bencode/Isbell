@@ -42,17 +42,41 @@ function isbellVersion(): string {
   return version
 }
 
-/** The current hook version and registered event lists in ../integrations/agent-hook.sh. */
-function agentHookSpec(): { version: number; events: string[]; agyEvents: string[] } {
-  const hook = readFileSync(new URL('../integrations/agent-hook.sh', import.meta.url), 'utf8')
-  const version = Number(/^ISBELL_HOOK_VERSION=(\d+)\s*$/m.exec(hook)?.[1])
-  const events = /^EVENTS="([^"]+)"\s*$/m.exec(hook)?.[1]?.trim().split(/\s+/)
-  const agyEvents = /^AGY_EVENTS="([^"]+)"\s*$/m.exec(hook)?.[1]?.trim().split(/\s+/)
-  if (!Number.isInteger(version) || !events?.length || !agyEvents?.length)
+type HookSpec = { version: number; events: string[]; agyEvents: string[] }
+
+/** The hook version and registered event lists in ../integrations/`name`. */
+function hookSpecOf(name: string, version: RegExp, events: RegExp, agyEvents: RegExp): HookSpec {
+  const hook = readFileSync(new URL(`../integrations/${name}`, import.meta.url), 'utf8')
+  const spec = {
+    version: Number(version.exec(hook)?.[1]),
+    events: events.exec(hook)?.[1]?.trim().split(/\s+/) ?? [],
+    agyEvents: agyEvents.exec(hook)?.[1]?.trim().split(/\s+/) ?? [],
+  }
+  if (!Number.isInteger(spec.version) || !spec.events.length || !spec.agyEvents.length)
+    throw new Error(`could not read ISBELL_HOOK_VERSION, EVENTS, and AGY_EVENTS from ../integrations/${name}`)
+  return spec
+}
+
+/** The current hook version and registered event lists in ../integrations/agent-hook.sh, which
+ * agent-hook.ps1, Windows' hook, must hold too. */
+function agentHookSpec(): HookSpec {
+  const sh = hookSpecOf(
+    'agent-hook.sh',
+    /^ISBELL_HOOK_VERSION=(\d+)\s*$/m,
+    /^EVENTS="([^"]+)"\s*$/m,
+    /^AGY_EVENTS="([^"]+)"\s*$/m,
+  )
+  const ps = hookSpecOf(
+    'agent-hook.ps1',
+    /^\$ISBELL_HOOK_VERSION = (\d+)\s*$/m,
+    /^\$EVENTS = '([^']+)'\s*$/m,
+    /^\$AGY_EVENTS = '([^']+)'\s*$/m,
+  )
+  if (JSON.stringify(ps) !== JSON.stringify(sh))
     throw new Error(
-      'could not read ISBELL_HOOK_VERSION, EVENTS, and AGY_EVENTS from ../integrations/agent-hook.sh',
+      '../integrations/agent-hook.ps1 holds another hook version or other events than agent-hook.sh',
     )
-  return { version, events, agyEvents }
+  return sh
 }
 
 // biome-ignore lint/style/noDefaultExport: Vite reads the default export.
