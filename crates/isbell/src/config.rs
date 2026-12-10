@@ -10,7 +10,6 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -18,7 +17,7 @@ use isbell_proto::identity::Identity;
 use isbell_proto::state::MachineInfo;
 use serde::{Deserialize, Serialize};
 
-use crate::env_path;
+use crate::{Private, env_path};
 
 const DEFAULT_RELAY: &str = "wss://isbell.fmap.dev/v1/ws";
 /// Public STUN servers: they tell each end of a direct link its public address.
@@ -98,7 +97,7 @@ impl Paths {
     pub fn resolve() -> Result<Paths> {
         let dir = env_path("ISBELL_CONFIG_DIR")
             .or_else(|| env_path("XDG_CONFIG_HOME").map(|d| d.join("isbell")))
-            .or_else(|| env_path("HOME").map(|h| h.join(".config").join("isbell")))
+            .or_else(|| std::env::home_dir().map(|h| h.join(".config").join("isbell")))
             .context("cannot locate the config directory: set HOME or ISBELL_CONFIG_DIR")?;
         Ok(Paths { dir })
     }
@@ -118,7 +117,7 @@ impl Paths {
     fn ensure_dir(&self) -> Result<()> {
         fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .private()
             .create(&self.dir)
             .with_context(|| format!("cannot create {}", self.dir.display()))
     }
@@ -142,11 +141,12 @@ impl Paths {
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
+            .private()
             .open(&path)
             .with_context(|| format!("cannot write {}", path.display()))?;
-        // `mode` only applies when creating; tighten a key file that already existed.
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        // A mode only applies when creating; tighten a key file that already existed.
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         writeln!(file, "{}", id.key_string())?;
         Ok(())
     }

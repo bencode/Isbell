@@ -11,9 +11,40 @@ use std::time::Duration;
 use isbell_proto::frame::RpcError;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
 
 pub use self::discover::discover;
+
+/// The connection to herdr: its Unix socket, or on Windows the named pipe herdr names after the
+/// same `socket` path (`\\.\pipe\C:\…\herdr.sock`).
+#[cfg(unix)]
+type Stream = tokio::net::UnixStream;
+#[cfg(windows)]
+type Stream = tokio::net::windows::named_pipe::NamedPipeClient;
+
+#[cfg(unix)]
+async fn connect(socket: &std::path::Path) -> std::io::Result<Stream> {
+    tokio::net::UnixStream::connect(socket).await
+}
+
+#[cfg(windows)]
+async fn connect(socket: &std::path::Path) -> std::io::Result<Stream> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    // Every instance of the pipe is taken: herdr makes another as soon as one is.
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let name = format!(r"\\.\pipe\{}", socket.display());
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        match ClientOptions::new().open(&name) {
+            Err(err)
+                if err.raw_os_error() == Some(ERROR_PIPE_BUSY)
+                    && std::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(Duration::from_millis(20)).await
+            }
+            opened => return opened,
+        }
+    }
+}
 
 /// How long a herdr request may take unless the caller says otherwise.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -124,8 +155,7 @@ impl Herdr {
 
     async fn exchange(&self, method: &str, params: Value) -> Result<Value, HerdrError> {
         let id = format!("isbell:{}", self.next_id.fetch_add(1, Ordering::Relaxed));
-        let mut stream =
-            UnixStream::connect(&self.socket).await.map_err(HerdrError::unavailable)?;
+        let mut stream = connect(&self.socket).await.map_err(HerdrError::unavailable)?;
         write_line(&mut stream, &json!({"id": id, "method": method, "params": params})).await?;
         let mut reader = BufReader::new(stream).take(MAX_RESPONSE);
         let response = read_line(&mut reader)
@@ -142,15 +172,14 @@ impl Herdr {
         let params = json!({"subscriptions": subscriptions(panes)});
         let request =
             json!({"id": "isbell:events", "method": "events.subscribe", "params": params});
-        let mut stream =
-            UnixStream::connect(&self.socket).await.map_err(HerdrError::unavailable)?;
+        let mut stream = connect(&self.socket).await.map_err(HerdrError::unavailable)?;
         write_line(&mut stream, &request).await?;
         Ok(Events(BufReader::new(stream)))
     }
 }
 
 /// A live subscription. herdr treats any further byte on its socket as a disconnect: read only.
-pub struct Events(BufReader<UnixStream>);
+pub struct Events(BufReader<Stream>);
 
 impl Events {
     /// The next event; `None` once herdr ends the subscription (closed, `events_lost`).
@@ -164,7 +193,7 @@ impl Events {
     }
 }
 
-async fn write_line(stream: &mut UnixStream, value: &Value) -> Result<(), HerdrError> {
+async fn write_line(stream: &mut Stream, value: &Value) -> Result<(), HerdrError> {
     stream.write_all(format!("{value}\n").as_bytes()).await.map_err(HerdrError::unavailable)
 }
 
