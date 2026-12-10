@@ -4,7 +4,7 @@
 
 import { Check } from 'lucide-react'
 import { RoleAvatar } from '../../components/role-avatar'
-import { useRoleOf, useRunningRoles } from '../../core/books'
+import { useRunningRoles } from '../../core/books'
 import { useI18n } from '../../core/i18n'
 import type { Placed } from '../../model/projects'
 import { roleKey } from '../../model/roles'
@@ -14,9 +14,8 @@ export type RoleChoice = { key: string; name: string; placed: Placed; members: n
 
 /** The roles agents run now, on every machine: leads first, then by name. */
 export function useRunningChoices(): RoleChoice[] {
-  const roleFor = useRoleOf()
   const running = [...useRunningRoles()].flatMap(([key, placed]) => {
-    const role = roleFor(placed)
+    const role = placed.session.role
     return role ? [{ key, placed, role }] : []
   })
   const leads = running.flatMap(({ placed, role }) =>

@@ -8,25 +8,27 @@ import { Link, type To } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { useCardNote } from '../../features/session/use-agent-note'
+import { subOf } from '../../model/agent-name'
 import { toolLine } from '../../model/agent-note'
-import { type Placed, placedTitle, placedWhere, type Session } from '../../model/projects'
+import { type Placed, placedWhere, type Session } from '../../model/projects'
 import { sessionHref } from '../../utils/hrefs'
 import { since } from '../../utils/time'
 
-/** An agent with the name of the role it took, if it took one. */
-export type Named = { placed: Placed; role?: string }
+/** An agent, called by its role if it took one (`session.name`). */
+export type Named = { placed: Placed }
 
-const nameOf = ({ placed, role }: Named) => role ?? placedTitle(placed)
+const nameOf = ({ placed }: Named) => placed.session.name
 
 /** What it is about now: the tool it runs, that it waits, what it asked, or the task it was given. */
-function useDoing({ placed, role }: Named) {
+function useDoing({ placed }: Named) {
   const t = useI18n()
   const { session } = placed
   const { tool, asked } = useCardNote(session)
   if (tool) return { text: toolLine(tool), mono: true }
   if (session.status === 'blocked') return { text: asked ?? t('active.waits') }
   if (asked) return { text: asked }
-  return role ? { text: placedTitle(placed) } : undefined
+  const task = subOf(session)
+  return task ? { text: task } : undefined
 }
 
 type CardProps = {

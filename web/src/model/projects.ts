@@ -6,6 +6,7 @@
 
 import { shownName } from './agent-name'
 import type { Shell } from './herdr'
+import type { RoleOf } from './roles'
 import type { Roots } from './sessions'
 import type { MachineEntry } from './space'
 import type { AgentStatus } from './state'
@@ -13,9 +14,11 @@ import type { AgentStatus } from './state'
 export type Session = {
   mid: string
   paneId: string
-  /** What it is called on the page; see `shownName`. */
+  /** What it is called on the page: its role, else its task, else its fallback; see `shownName`. */
   name: string
-  /** Its name in herdr, when it has one: what the CLI and renaming go by. */
+  /** The role its session took: its name, which the agent takes itself. */
+  role?: RoleOf
+  /** Its name in herdr, when it has one: how the CLI finds it, not a name the page goes by. */
   herdrName?: string
   kind?: string
   status: AgentStatus
@@ -95,7 +98,7 @@ const holderOf = (dir: string, listed: string[]) =>
  * them; then those with panes by name, so each keeps its place as its sessions change; then the rest,
  * the last active first. `recorded`: the roots of each machine's recorded sessions, by machine id.
  * `listed`: the directories of each machine that lists its projects, by machine id. `titles`: the
- * task of each agent's pane, by machine id and pane id. */
+ * task of each agent's pane, by machine id and pane id. `roles`: the role of each, likewise. */
 export function deriveProjects(
   machines: MachineEntry[],
   shells: Shell[],
@@ -104,6 +107,7 @@ export function deriveProjects(
   recorded: Readonly<Record<string, Roots>> = {},
   listed: Readonly<Record<string, string[]>> = {},
   titles: Readonly<Record<string, Record<string, string>>> = {},
+  roles: Readonly<Record<string, Record<string, RoleOf>>> = {},
 ): Project[] {
   const rank = (p: Project) => {
     const at = listed[p.mid]?.indexOf(p.path) ?? -1
@@ -125,6 +129,7 @@ export function deriveProjects(
         cwd: trimSlash(a.cwd ?? ''),
         root: rootOf(a.cwd),
         title: titles[mid]?.[a.paneId],
+        role: roles[mid]?.[a.paneId],
       }))
       const mine = shells
         .filter(s => s.mid === mid)
@@ -148,7 +153,8 @@ export function deriveProjects(
           .map(a => ({
             mid,
             paneId: a.paneId,
-            name: shownName(a.name, a.kind, a.paneId),
+            name: shownName(a.role?.name, a.title, a.name, a.kind, a.paneId),
+            ...(a.role ? { role: a.role } : {}),
             ...(a.name ? { herdrName: a.name } : {}),
             ...(a.cwd ? { cwd: a.cwd } : {}),
             ...(a.kind ? { kind: a.kind } : {}),
@@ -196,8 +202,8 @@ export type Placed = { session: Session; project: Project }
 
 export const placedKey = ({ session }: Placed) => `${session.mid}/${session.paneId}`
 
-/** What a session is at, once its agent has said, else its name. */
-export const placedTitle = ({ session }: Placed) => session.title ?? session.name
+/** The role a session took, if it took one. */
+export const placedRole = ({ session }: Placed) => session.role
 
 /** Which project, machine and agent a session is, in a line. */
 export const placedWhere = ({ session, project }: Placed) =>

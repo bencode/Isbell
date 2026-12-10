@@ -10,15 +10,7 @@ import { Segmented } from '../../components/segmented'
 import { StatusDot } from '../../components/status-dot'
 import { useI18n } from '../../core/i18n'
 import type { View } from '../../features/session/subbar'
-import {
-  type Found,
-  locate,
-  type Placed,
-  paneKey,
-  placedTitle,
-  placedWhere,
-  type Session,
-} from '../../model/projects'
+import { type Found, locate, type Placed, paneKey, placedWhere, type Session } from '../../model/projects'
 import { showsTerminal, withTerminal } from '../../model/tabs'
 import { useNow } from '../../utils/time'
 import { BackButton, PhoneBar, TAP } from '../mobile/bar'
@@ -103,7 +95,7 @@ function Looking({ placed, found, joining, back }: LookingProps) {
     <PhoneBar>
       {back ? <BackButton onClick={toList} /> : <span className="w-2.5 flex-none" />}
       <div className="min-w-0 flex-1">
-        <b className="block truncate text-[14.5px] leading-tight font-semibold">{placedTitle(placed)}</b>
+        <b className="block truncate text-[14.5px] leading-tight font-semibold">{session.name}</b>
         <span className="flex min-w-0 items-center gap-[5px] text-[11.5px] leading-tight text-faint">
           <StatusDot status={session.status} />
           <span className="min-w-0 truncate">{placedWhere(placed)}</span>

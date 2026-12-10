@@ -64,6 +64,83 @@ export function roleOf(book: Roles, run: Run): RoleOf | undefined {
   return lead === undefined ? { name: role.name } : { name: role.name, lead }
 }
 
+/** The role of each running agent that took one, by machine id and pane id. */
+export function rolesByPane(
+  books: Readonly<Record<string, Roles | undefined>>,
+  runs: Readonly<Record<string, Record<string, Run>>>,
+): Record<string, Record<string, RoleOf>> {
+  return Object.fromEntries(
+    Object.entries(runs).flatMap(([mid, panes]) => {
+      const book = books[mid]
+      if (!book) return []
+      const found = Object.entries(panes).flatMap(([paneId, run]) => {
+        const role = roleOf(book, run)
+        return role ? [[paneId, role] as const] : []
+      })
+      return found.length ? [[mid, Object.fromEntries(found)] as const] : []
+    }),
+  )
+}
+
+/** The most bytes a role's name takes, as `isbell role name` allows. */
+const MAX_NAME_BYTES = 64
+
+/** What naming an agent's session `name` comes to, as `isbell role name` takes it
+ * (crates/isbell/src/book/roles.rs, `take`): not a name it takes; its role already; a role another
+ * agent runs, in `pane`; a role none runs, joined with its `count` sessions, leaving
+ * its own (which `goes` when it was alone in it); its role, alone in it,
+ * renamed `from`; its role, not alone, left `from`; or a new role. */
+export type NameOutcome =
+  | { kind: 'format' }
+  | { kind: 'same' }
+  | { kind: 'taken'; name: string; pane: string }
+  | { kind: 'join'; name: string; count: number; leaves?: { name: string; goes: boolean } }
+  | { kind: 'rename'; from: string }
+  | { kind: 'move'; from: string }
+  | { kind: 'new' }
+
+/** What naming the session `run` `name` comes to; `live`: the other agents running on its machine,
+ * by pane id. */
+export function nameOutcome(
+  book: Roles | undefined,
+  run: Run,
+  name: string,
+  live: Readonly<Record<string, Run>>,
+): NameOutcome {
+  const line = name.trim() !== '' && !/[\r\n]/.test(name)
+  const bytes = new TextEncoder().encode(name).length
+  if (!line || bytes > MAX_NAME_BYTES || name.trim() !== name || /^\d+$/.test(name)) {
+    return { kind: 'format' }
+  }
+  const roles = book?.roles ?? []
+  const sessions = book?.sessions ?? []
+  const memory = (role: number) => sessions.filter(s => s.role === role)
+  const existing = roles.find(r => r.name.toLowerCase() === name.toLowerCase())
+  const mineAt = sessions.find(s => s.agent === run.agent && s.id === run.id)
+  const mine = mineAt && roles.find(r => r.id === mineAt.role)
+  if (existing) {
+    if (mine?.id === existing.id) return { kind: 'same' }
+    const runsIt = (r: Run) => memory(existing.id).some(s => s.agent === r.agent && s.id === r.id)
+    const running = Object.entries(live).find(([, r]) => runsIt(r))
+    if (running) return { kind: 'taken', name: existing.name, pane: running[0] }
+    const count = memory(existing.id).length
+    if (!mine) return { kind: 'join', name: existing.name, count }
+    // Its role, left with none, goes, and every lead it was.
+    return {
+      kind: 'join',
+      name: existing.name,
+      count,
+      leaves: { name: mine.name, goes: memory(mine.id).length === 1 },
+    }
+  }
+  if (mine) {
+    return memory(mine.id).length === 1
+      ? { kind: 'rename', from: mine.name }
+      : { kind: 'move', from: mine.name }
+  }
+  return { kind: 'new' }
+}
+
 /** Where an agent stands in the right column, the most urgent first. */
 export const LANES = ['asking', 'running', 'finished', 'standing'] as const
 export type Lane = (typeof LANES)[number]

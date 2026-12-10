@@ -6,12 +6,11 @@
 // screen.
 
 import { useAgentShares } from '../../core/agent-shares'
-import { useRoleOf } from '../../core/books'
 import { type Key, useI18n } from '../../core/i18n'
 import { type Layout, markAllSeen, setActiveFilter, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useProjects, useSpaceView } from '../../core/space'
 import { sharedTo } from '../../model/agent-share'
-import { lanes, type Placed, paneKey } from '../../model/projects'
+import { lanes, type Placed, paneKey, placedRole } from '../../model/projects'
 import { clustered, LANES, type Lane, membersOf, type Placing, teamBlocks, teams } from '../../model/roles'
 import { keysIn, usePinned } from '../../utils/held-order'
 import { useNow } from '../../utils/time'
@@ -59,7 +58,6 @@ export function ActiveSessions() {
   const { peek: peeked, open } = usePeek()
   // One looked at in a share is shown with the share's agents.
   const peek = peeked?.space ? null : peeked
-  const roleFor = useRoleOf()
   const { machines } = useSpaceView()
   const shares = sharedTo(useAgentShares())
 
@@ -69,7 +67,7 @@ export function ActiveSessions() {
     finished: [...live.finished].reverse(),
     standing: live.standing,
   }
-  const members = membersOf(lanesNow, roleFor)
+  const members = membersOf(lanesNow, placedRole)
   const placings = new Map<string, Placing>(teams(members).map(p => [p.key, p]))
   const roles = new Map(members.flatMap(m => (m.role ? [[m.key, m.role.name] as const] : [])))
   const teamLane = new Map(members.map(m => [m.key, placings.get(m.key)?.lane ?? m.lane]))

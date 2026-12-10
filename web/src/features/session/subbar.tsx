@@ -10,6 +10,7 @@ import { Segmented } from '../../components/segmented'
 import { StatusDot } from '../../components/status-dot'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
+import { isFallback, subOf } from '../../model/agent-name'
 import type { Pane } from '../../model/projects'
 import { NameEditor } from './name-editor'
 
@@ -32,10 +33,12 @@ type Props = {
 
 export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Props) {
   const t = useI18n()
+  // A fallback name says its kind already; a role's name goes with its task.
   const about =
     'session' in pane
-      ? [pane.session.kind, t(`status.${pane.session.status}`)]
+      ? [isFallback(pane.session) ? undefined : pane.session.kind, t(`status.${pane.session.status}`)]
       : [t('info.terminal'), pane.shell.title]
+  const task = 'session' in pane ? subOf(pane.session) : undefined
   return (
     <div className="flex h-[34px] flex-none items-center gap-2.5 border-b border-line px-3 text-xs text-faint">
       {'session' in pane ? (
@@ -44,7 +47,11 @@ export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Pro
           {onEnd ? (
             <NameEditor session={pane.session} />
           ) : (
-            <span className="min-w-0 truncate text-[13px] text-text">{pane.session.name}</span>
+            <span
+              className={`min-w-0 truncate text-[13px] ${isFallback(pane.session) ? 'text-muted' : 'text-text'}`}
+            >
+              {pane.session.name}
+            </span>
           )}
         </>
       ) : (
@@ -54,6 +61,7 @@ export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Pro
         <Tip label={t('session.info')}>
           <Popover.Trigger className="-mx-1.5 flex h-6 min-w-0 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 text-xs text-faint transition-colors duration-75 hover:bg-hover hover:text-muted focus-visible:outline-2 focus-visible:outline-accent data-[popup-open]:bg-hover">
             <span className="min-w-0 truncate">
+              {task ? <span className="text-muted">{task} · </span> : null}
               {branch ? <span className="font-mono text-muted">{branch} · </span> : null}
               {about.filter(Boolean).join(' · ')}
             </span>

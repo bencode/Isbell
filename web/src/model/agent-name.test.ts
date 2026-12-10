@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nameProblem, shortPane, shownName } from './agent-name'
+import { isFallback, shortPane, shownName, subOf } from './agent-name'
 
 describe('agent names', () => {
   it('shortens a pane id, and leaves one it does not know as it is', () => {
@@ -8,18 +8,20 @@ describe('agent names', () => {
     expect(shortPane('pane-7')).toBe('pane-7')
   })
 
-  it('calls an agent by its name, else by its kind and pane', () => {
-    expect(shownName('fix-login', 'codex', 'w1A:p1')).toBe('fix-login')
-    expect(shownName(undefined, 'codex', 'w1A:p1')).toBe('codex · 1A')
-    expect(shownName(undefined, undefined, 'w1A:p1')).toBe('agent · 1A')
+  it('calls an agent by its role, else its task, else its herdr name, else its kind and pane', () => {
+    expect(shownName('Euler', 'Fix login', 'claude-x', 'claude', 'w1A:p1')).toBe('Euler')
+    expect(shownName(undefined, 'Fix login', 'claude-x', 'claude', 'w1A:p1')).toBe('Fix login')
+    expect(shownName(undefined, undefined, 'claude-x', 'claude', 'w1A:p1')).toBe('claude-x')
+    expect(shownName(undefined, undefined, undefined, 'codex', 'w1A:p1')).toBe('codex · 1A')
+    expect(shownName(undefined, undefined, undefined, undefined, 'w1A:p1')).toBe('agent · 1A')
   })
 
-  it("takes only names herdr takes, not another agent's, and an empty one to clear", () => {
-    expect(nameProblem('fix-login_2', [])).toBeNull()
-    expect(nameProblem('', ['x'])).toBeNull()
-    for (const bad of ['Fix', '修登录', '2fix', 'fix login', 'a'.repeat(33)])
-      expect(nameProblem(bad, [])).toBe('format')
-    expect(nameProblem('a'.repeat(32), [])).toBeNull()
-    expect(nameProblem('fix', ['fix'])).toBe('taken')
+  it('goes by its kind and pane with no role, task or herdr name, and has its task beside its role', () => {
+    expect(isFallback({})).toBe(true)
+    expect(isFallback({ herdrName: 'fix-login' })).toBe(false)
+    expect(isFallback({ title: 'Fix login' })).toBe(false)
+    expect(isFallback({ role: { name: 'Euler' } })).toBe(false)
+    expect(subOf({ role: { name: 'Euler' }, title: 'Fix login' })).toBe('Fix login')
+    expect(subOf({ title: 'Fix login' })).toBeUndefined()
   })
 })

@@ -70,7 +70,7 @@ function agentRows(project: Project, recordOf: (paneId: string) => SessionLine |
     })
     .sort((a, b) => rank(a.s) - rank(b.s) || b.at - a.at)
     .map(({ s, record, at }): Row => {
-      const name = s.title ?? record?.first ?? s.name
+      const name = s.role?.name ?? s.title ?? record?.first ?? s.name
       const said = record?.last ?? record?.first
       return {
         id: sessionTabId(s.mid, s.paneId),
@@ -80,9 +80,9 @@ function agentRows(project: Project, recordOf: (paneId: string) => SessionLine |
         status: s.status === 'done' && !s.unread ? 'idle' : s.status,
         name,
         said: said === name ? undefined : said,
-        herdrName: s.name,
+        ...(s.herdrName ? { herdrName: s.herdrName } : {}),
         cwd: s.cwd ?? project.path,
-        words: [s.name, s.title ?? '', record?.first ?? '', record?.last ?? ''].join('\n'),
+        words: [name, s.herdrName ?? '', s.title ?? '', record?.first ?? '', record?.last ?? ''].join('\n'),
         at,
       }
     })
@@ -356,7 +356,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
           }}
           mid={project.mid}
           paneId={ending.paneId}
-          name={ending.herdrName ?? ending.paneId}
+          name={ending.name}
           machine={project.machine}
           path={project.display}
           agent={!!ending.agent}

@@ -42,7 +42,8 @@ export function useNotifications(projects: Project[], loaded: boolean) {
       const n = new Notification(
         t(s.status === 'blocked' ? 'notify.blocked' : 'notify.done', { name: s.name }),
         {
-          body: s.title ?? '',
+          // Its task, where its name is not that already.
+          body: s.title && s.title !== s.name ? s.title : '',
           tag: paneKey(s.mid, s.paneId),
         },
       )

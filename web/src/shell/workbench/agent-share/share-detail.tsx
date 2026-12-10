@@ -5,7 +5,6 @@ import { Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/button'
 import { changeShare, setPanes, shareLink, stopShare } from '../../../core/agent-shares'
-import { useRoleOf } from '../../../core/books'
 import { errorText, useI18n } from '../../../core/i18n'
 import { useProjects, useSpace, useSpaceView } from '../../../core/space'
 import { LastsPicker, left } from '../../../features/files/share-button'
@@ -131,7 +130,6 @@ function Picks({
 }) {
   const t = useI18n()
   const { machines } = useSpaceView()
-  const roleFor = useRoleOf()
   const placed: Placed[] = useProjects()
     .filter(p => p.online)
     .flatMap(project => project.sessions.map(session => ({ session, project })))
@@ -141,7 +139,7 @@ function Picks({
       m,
       list: placed
         .filter(p => p.session.mid === m.state.machine.id)
-        .map(p => ({ ...p, role: roleFor(p)?.name })),
+        .map(p => ({ ...p, role: p.session.role?.name })),
     }))
     .filter(g => g.list.length)
   if (!groups.length)
@@ -178,7 +176,7 @@ function Picks({
                 />
                 <span className="truncate">
                   {role ? <span className="mr-1.5 font-semibold">{role}</span> : null}
-                  {session.title ?? session.name}
+                  {session.title ?? (role ? null : session.name)}
                 </span>
                 <span className="truncate text-[11.5px] text-faint">{project.name}</span>
               </label>

@@ -7,7 +7,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { useState } from 'react'
 import { useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
-import { lanes, nextNeeding, type Placed, placedKey, placedTitle } from '../../model/projects'
+import { lanes, nextNeeding, type Placed, placedKey } from '../../model/projects'
 import { sessionTabId, tabOf } from '../../model/tabs'
 import { useCommandKey } from '../../utils/command-key'
 import { opensInTerminal, usePeek } from './peek'
@@ -18,14 +18,16 @@ type Group = { label: string; items: Placed[] }
 const ITEM =
   'flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-[13.5px] text-text outline-none select-none data-highlighted:bg-selected'
 
-const textOf = (p: Placed) => `${p.session.name} ${placedTitle(p)} ${p.project.name}`
+// Its herdr name too, which the CLI goes by.
+const textOf = ({ session, project }: Placed) =>
+  [session.name, session.herdrName, session.title, project.name].filter(Boolean).join(' ')
 
 function Line({ placed }: { placed: Placed }) {
   const t = useI18n()
   const { session, project } = placed
   return (
     <>
-      <span className="min-w-0 truncate font-medium">{placedTitle(placed)}</span>
+      <span className="min-w-0 truncate font-medium">{session.name}</span>
       <span className="flex-none text-xs text-muted">{t(`status.${session.status}`)}</span>
       <span className="max-w-[40%] flex-none truncate text-xs text-faint">
         {project.configured ? project.name : project.display}

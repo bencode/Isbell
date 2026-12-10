@@ -3,11 +3,13 @@ import type { Placed, Project } from './projects'
 import {
   clustered,
   type Member,
+  nameOutcome,
   newTask,
   type Placing,
   parseRoles,
   type Roles,
   roleOf,
+  rolesByPane,
   teamBlocks,
   teams,
 } from './roles'
@@ -163,5 +165,81 @@ describe('newTask', () => {
     expect(newTask('Review PR', ['bcd-review', 'defect-fix'])).toBe(
       'New task: Review PR\n\nUse skills: bcd-review, defect-fix.\n\nTake it as isbell-tools says under "Take work from the user".',
     )
+  })
+})
+
+test('each running agent that took a role has it, by machine and pane; one without a book has none', () => {
+  const runs = {
+    mac: { 'w1:p1': { agent: 'claude', id: 'a' }, 'w2:p1': { agent: 'claude', id: 'z' } },
+    mini: { 'w1:p1': { agent: 'pi', id: 'c' } },
+  }
+  expect(rolesByPane({ mac: book }, runs)).toEqual({ mac: { 'w1:p1': { name: '达芬奇' } } })
+})
+
+describe('nameOutcome', () => {
+  // 达芬奇 is alone in its session a; 麦克斯韦 has two, b and c.
+  const fresh = { agent: 'codex', id: 'new' }
+  const a = { agent: 'claude', id: 'a' }
+  const b = { agent: 'claude', id: 'b' }
+
+  test.each([
+    ['blank', ' '],
+    ['two lines', 'Ada\nLovelace'],
+    ['a space around it', ' Ada'],
+    ['a number', '42'],
+    ['over 64 bytes', '名'.repeat(22)],
+  ])('%s is no name', (_, name) => {
+    expect(nameOutcome(book, fresh, name, {})).toEqual({ kind: 'format' })
+  })
+
+  test('64 bytes is a name', () => {
+    expect(nameOutcome(book, fresh, 'a'.repeat(64), {})).toEqual({ kind: 'new' })
+  })
+
+  test('a name no role has is a new role; one with no book too', () => {
+    expect(nameOutcome(book, fresh, 'Ada', {})).toEqual({ kind: 'new' })
+    expect(nameOutcome(undefined, fresh, 'Ada', {})).toEqual({ kind: 'new' })
+  })
+
+  test('its own role is the same', () => {
+    expect(nameOutcome(book, b, '麦克斯韦', {})).toEqual({ kind: 'same' })
+  })
+
+  test('a role another agent runs is taken; one none runs is carried on, with its sessions', () => {
+    expect(nameOutcome(book, fresh, '麦克斯韦', { 'w3:p1': { agent: 'pi', id: 'c' } })).toEqual({
+      kind: 'taken',
+      name: '麦克斯韦',
+      pane: 'w3:p1',
+    })
+    expect(nameOutcome(book, fresh, '麦克斯韦', { 'w3:p1': { agent: 'pi', id: 'x' } })).toEqual({
+      kind: 'join',
+      name: '麦克斯韦',
+      count: 2,
+    })
+  })
+
+  test('carrying a role on leaves its own, which goes when its session was alone in it', () => {
+    expect(nameOutcome(book, a, '麦克斯韦', {})).toEqual({
+      kind: 'join',
+      name: '麦克斯韦',
+      count: 2,
+      leaves: { name: '达芬奇', goes: true },
+    })
+    expect(nameOutcome(book, b, '达芬奇', {})).toEqual({
+      kind: 'join',
+      name: '达芬奇',
+      count: 1,
+      leaves: { name: '麦克斯韦', goes: false },
+    })
+  })
+
+  test('a new name renames a role its session is alone in, and leaves one it is not', () => {
+    expect(nameOutcome(book, a, 'Ada', {})).toEqual({ kind: 'rename', from: '达芬奇' })
+    expect(nameOutcome(book, b, 'Ada', {})).toEqual({ kind: 'move', from: '麦克斯韦' })
+  })
+
+  test('case does not tell names apart', () => {
+    const named: Roles = { roles: [{ id: 1, name: 'Ada' }], sessions: [] }
+    expect(nameOutcome(named, fresh, 'ada', {})).toEqual({ kind: 'join', name: 'Ada', count: 0 })
   })
 })

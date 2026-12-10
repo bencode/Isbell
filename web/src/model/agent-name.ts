@@ -1,8 +1,6 @@
-// What an agent is called: its name in herdr, which the CLI and the page both go by, or, without
-// one, its kind and its pane. Renaming follows herdr's rule for names.
-
-/** herdr's rule for an agent's name. */
-export const NAME = /^[a-z][a-z0-9_-]{0,31}$/
+// What an agent is called on the page. Its name is its role (`isbell role`), which the agent takes
+// itself, asked from the page or not; without one, the task its terminal names; without that, how
+// herdr knows it: its herdr name, else its kind and its pane, as a stand-in rather than a name.
 
 const PANE = /^w([^:]+):p(\d+)$/
 
@@ -14,14 +12,28 @@ export function shortPane(paneId: string) {
   return pane === '1' ? workspace : `${workspace}:${pane}`
 }
 
-/** What an agent is called on the page: its herdr name, else its kind and short pane. */
-export const shownName = (name: string | undefined, kind: string | undefined, paneId: string) =>
-  name ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
+/** How herdr knows an agent, for one with neither a role nor a task: its herdr name, else its kind
+ * and short pane. */
+export const fallbackName = (herdrName: string | undefined, kind: string | undefined, paneId: string) =>
+  herdrName ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
 
-/** Why `name` cannot be given (null: it can; '' clears the name). `taken`: the names of the other
- * live agents on the same machine. */
-export function nameProblem(name: string, taken: string[]): 'format' | 'taken' | null {
-  if (name === '') return null
-  if (!NAME.test(name)) return 'format'
-  return taken.includes(name) ? 'taken' : null
+/** What an agent is called on the page: its role, else its task, else its fallback. */
+export const shownName = (
+  role: string | undefined,
+  title: string | undefined,
+  herdrName: string | undefined,
+  kind: string | undefined,
+  paneId: string,
+) => role ?? title ?? fallbackName(herdrName, kind, paneId)
+
+type Called = {
+  role?: { name: string } | undefined
+  title?: string | undefined
+  herdrName?: string | undefined
 }
+
+/** Whether it goes by its kind and pane: no role, no task, no herdr name. */
+export const isFallback = (s: Called) => !s.role && !s.title && !s.herdrName
+
+/** What goes under or beside its name: its task, where its role is the name. */
+export const subOf = (s: Called) => (s.role ? s.title : undefined)

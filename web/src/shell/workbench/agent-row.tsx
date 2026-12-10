@@ -58,7 +58,8 @@ export function AgentRow({ placed, role, now, peeking, team, sharedTo, onOpen }:
             className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[13px] leading-5 text-text outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent"
           >
             {role ? <span className="mr-1.5 font-semibold">{role}</span> : null}
-            {session.title ?? topic ?? session.name}
+            {/* Its role is its name: beside it, what it does, if it is known; with none, what it is called. */}
+            {session.title ?? topic ?? (role ? null : session.name)}
           </button>
           {sharedTo?.length ? (
             <Tip label={t('agentShare.to', { names: sharedTo.join(t('agentShare.and')) })} side="top">

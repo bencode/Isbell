@@ -6,11 +6,10 @@
 
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { Link } from 'react-router'
-import { useRoleOf } from '../../core/books'
 import { type Key, useI18n } from '../../core/i18n'
 import { toggleIdle, useLocal } from '../../core/prefs'
 import { useProjects, useSpaceView } from '../../core/space'
-import { lanes, type Placed, placedKey, splitStale } from '../../model/projects'
+import { lanes, type Placed, placedKey, placedRole, splitStale } from '../../model/projects'
 import { clustered, LANES, type Lane, membersOf, type Placing, teamBlocks, teams } from '../../model/roles'
 import { useNow } from '../../utils/time'
 import { PhoneBar, TAP } from './bar'
@@ -31,7 +30,6 @@ export function Home() {
   const now = useNow()
   const { loaded } = useSpaceView()
   const live = lanes(useProjects())
-  const roleFor = useRoleOf()
   const { idleOpen } = useLocal().layout
 
   const byLane: Record<Lane, Placed[]> = {
@@ -40,14 +38,10 @@ export function Home() {
     finished: [...live.finished].reverse(),
     standing: live.standing,
   }
-  const members = membersOf(byLane, roleFor)
+  const members = membersOf(byLane, placedRole)
   const placings = new Map<string, Placing>(teams(members).map(p => [p.key, p]))
   const placedBy = new Map(LANES.flatMap(lane => byLane[lane].map(p => [placedKey(p), p] as const)))
-  const roles = new Map(members.flatMap(m => (m.role ? [[m.key, m.role.name] as const] : [])))
-  const named = (p: Placed): Named => {
-    const role = roles.get(placedKey(p))
-    return role ? { placed: p, role } : { placed: p }
-  }
+  const named = (p: Placed): Named => ({ placed: p })
   // Each lane's agents, each team together, as a team stands by the most urgent lane of any in it.
   const inLane = (lane: Lane) =>
     clustered(
