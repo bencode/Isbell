@@ -30,6 +30,7 @@ import {
   teamBlocks,
   teams,
 } from '../../model/roles'
+import { sessionTabId, tabOf } from '../../model/tabs'
 import { keysIn, usePinned } from '../../utils/held-order'
 import { useNow } from '../../utils/time'
 import { AgentRow, type Team } from './agent-row'
@@ -38,6 +39,7 @@ import { AwayRow } from './away-row'
 import { MachineHeading } from './machine-heading'
 import { usePeek } from './peek'
 import { SharedWithMe } from './shared-with-me'
+import { isTab } from './tab-kinds'
 
 type Filter = Layout['activeFilter']
 
@@ -75,7 +77,8 @@ export function ActiveSessions() {
   const now = useNow()
   const { activeFilter: filter, agentFolds, agentSharesOpen } = useLocal().layout
   const live = lanes(useProjects())
-  const { peek: peeked, open } = usePeek()
+  const { peek: peeked, open, search } = usePeek()
+  const onScreen = tabOf(search, isTab)
   // One looked at in a share is shown with the share's agents.
   const peek = peeked?.space ? null : peeked
   const roleFor = useRoleOf()
@@ -148,6 +151,7 @@ export function ActiveSessions() {
         sharedTo={shares.get(key)}
         now={now}
         peeking={peek?.mid === mid && peek.paneId === paneId}
+        current={onScreen === sessionTabId(mid, paneId)}
         onOpen={terminal => open(placed, terminal)}
       />
     )
