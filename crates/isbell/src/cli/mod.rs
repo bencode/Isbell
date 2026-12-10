@@ -4,6 +4,7 @@ mod agent;
 mod file;
 mod gateway;
 mod goal;
+mod hook;
 mod machine;
 mod message;
 mod output;
@@ -81,6 +82,9 @@ enum Command {
     Watch,
     /// Upgrade isbell to the latest release and restart its gateway service.
     Upgrade,
+    /// Isbell's agent hook: register it with Claude Code, Codex, pi or agy.
+    #[command(subcommand)]
+    Hook(hook::HookCmd),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -146,6 +150,10 @@ impl Ctx {
 }
 
 pub async fn run(cli: Cli) -> Result<(), CliError> {
+    // The hook needs no space, and runs on every event an agent has: nothing else is read for it.
+    if let Command::Hook(cmd) = cli.command {
+        return hook::run(cmd).await;
+    }
     let paths = Paths::resolve()?;
     let config = paths.load()?;
     let ctx = Ctx {
@@ -169,6 +177,7 @@ pub async fn run(cli: Cli) -> Result<(), CliError> {
         Command::Task(cmd) => task::run(&ctx, cmd),
         Command::Watch => watch::run(&ctx).await,
         Command::Upgrade => upgrade::run(),
+        Command::Hook(_) => unreachable!("run above"),
     }
 }
 

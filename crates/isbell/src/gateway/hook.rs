@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-const BUNDLED: &str = include_str!("../../../../integrations/agent-hook.sh");
+const BUNDLED: &str = crate::hook::SCRIPT;
 const VERSION: &str = "ISBELL_HOOK_VERSION=";
 
 fn hook_version(script: &str) -> Option<u32> {

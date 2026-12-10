@@ -2,7 +2,7 @@
 //! CLI commands only the executable offers.
 
 mod discover;
-mod transport;
+pub(crate) mod transport;
 
 use std::path::PathBuf;
 use std::sync::Arc;

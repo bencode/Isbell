@@ -6,6 +6,7 @@ pub mod cli;
 pub mod client;
 mod config;
 pub mod gateway;
+mod hook;
 mod paths;
 mod platform;
 pub mod relay;
