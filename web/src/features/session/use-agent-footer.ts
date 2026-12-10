@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSpace } from '../../core/space'
-import { type Footer, type Mode, readFooter, readsFooter, stepToMode } from '../../model/agent-footer'
+import { type Footer, readFooter, readsFooter, stepOnce } from '../../model/agent-footer'
 import { agentScreenVisible, sendKeys } from '../../model/herdr'
 import { type AgentStatus, settled } from '../../model/state'
 
@@ -8,9 +8,9 @@ const EVERY_MS = 10_000
 const STEP_MS = 250
 
 /** What was learnt of an agent, with the agent it was learnt of: another agent in the pane does
- * not inherit it. `failed`: the mode last asked for and not reached, until a reading shows it.
- * `misses`: readings in a row that found nothing. */
-type Known = { paneId: string; kind: string | undefined; footer?: Footer; failed?: Mode; misses: number }
+ * not inherit it. `stuck`: the last ⇧Tab was not seen taken. `misses`: readings in a row that found
+ * nothing. */
+type Known = { paneId: string; kind: string | undefined; footer?: Footer; stuck?: true; misses: number }
 
 // Readings that find nothing before an agent's footer counts as one this reader no longer knows,
 // as when the agent has changed how it draws it.
@@ -19,30 +19,35 @@ const UNREAD_AFTER = 2
 /**
  * What the agent shows under its input box, read off its screen when the chat shows it, when the
  * agent's status changes, and every 10 seconds while the page is in view; the last reading is kept
- * while a question or a menu hides it. `switchTo` steps it to another mode with its own ⇧Tab.
+ * while a question or a menu hides it. `step` presses its own ⇧Tab once.
  */
 export function useAgentFooter(mid: string, paneId: string, kind: string | undefined, status: AgentStatus) {
   const { call } = useSpace()
   const [known, setKnown] = useState<Known>()
-  const [switching, setSwitching] = useState<Mode>()
-  // Keys go on being pressed only while the chat is shown.
+  const [stepping, setStepping] = useState(false)
+  // A ⇧Tab is pressed only while the chat is shown.
   const live = useRef(true)
-  // A reading taken while a switch goes on may be from before its last step.
-  const stepping = useRef(false)
+  // A reading taken while a step goes on, or begun before one, may be from before it.
+  const pressing = useRef(false)
+  const steps = useRef(0)
 
   const learn = useCallback(
-    (next: { footer?: Footer; failed?: Mode | undefined; missed?: true }) =>
+    (next: { footer?: Footer; stuck?: boolean; missed?: true }) =>
       setKnown(was => {
         const same = was?.paneId === paneId && was.kind === kind
         const footer = next.footer ?? (same ? was.footer : undefined)
-        const failed = 'failed' in next ? next.failed : same ? was.failed : undefined
+        // Until the next ⇧Tab, or until the footer shows a step taken another way.
+        const moved =
+          next.footer &&
+          (next.footer.mode !== was?.footer?.mode || next.footer.effort !== was?.footer?.effort)
+        const stuck = next.stuck ?? (same && !moved ? was.stuck : undefined)
         const misses = next.footer ? 0 : (same ? was.misses : 0) + (next.missed ? 1 : 0)
         return {
           paneId,
           kind,
           misses,
           ...(footer ? { footer } : {}),
-          ...(failed && footer?.mode !== failed ? { failed } : {}),
+          ...(stuck ? { stuck: true as const } : {}),
         }
       }),
     [paneId, kind],
@@ -57,10 +62,11 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
       clearTimeout(timer)
       if (document.visibilityState !== 'visible') return
       try {
+        const at = steps.current
         const footer = readFooter(kind, await agentScreenVisible(call, mid, paneId))
         // Only at its input box does a footer that cannot be read say something: while it works or
         // asks, the footer may be away for a while.
-        if (!gone && !stepping.current && (footer || settled(status)))
+        if (!gone && !pressing.current && steps.current === at && (footer || settled(status)))
           learn(footer ? { footer } : { missed: true })
       } catch (err) {
         console.warn('could not read the footer of', paneId, err)
@@ -84,41 +90,39 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
     }
   }, [])
 
-  const switchTo = useCallback(
-    (mode: Mode) => {
-      if (!kind) return
-      setSwitching(mode)
-      learn({ failed: undefined })
-      stepping.current = true
-      stepToMode(
-        {
-          read: () => agentScreenVisible(call, mid, paneId),
-          press: () => sendKeys(call, mid, paneId, ['shift+tab']),
-          pause: () => new Promise(done => setTimeout(done, STEP_MS)),
-          live: () => live.current,
+  // Not while it works or asks: a ⇧Tab could answer a question.
+  const busy = status === 'working' || status === 'blocked'
+  const step = useCallback(() => {
+    if (!kind || busy || pressing.current) return
+    pressing.current = true
+    steps.current += 1
+    setStepping(true)
+    learn({ stuck: false })
+    stepOnce(
+      {
+        read: () => agentScreenVisible(call, mid, paneId),
+        press: () => sendKeys(call, mid, paneId, ['shift+tab']),
+        pause: () => new Promise(done => setTimeout(done, STEP_MS)),
+        live: () => live.current,
+      },
+      kind,
+    )
+      .then(
+        // Left part way when the chat was hidden, as when stuck.
+        ({ end, footer }) => learn({ ...(footer ? { footer } : {}), stuck: end !== 'done' }),
+        (err: unknown) => {
+          console.error('could not press ⇧Tab in', paneId, err)
+          learn({ stuck: true })
         },
-        kind,
-        mode,
       )
-        .then(
-          // Left part way when the chat was hidden, as when stuck.
-          ({ end, footer }) =>
-            learn({ ...(footer ? { footer } : {}), ...(end === 'done' ? {} : { failed: mode }) }),
-          (err: unknown) => {
-            console.error('could not switch', paneId, 'to', mode, err)
-            learn({ failed: mode })
-          },
-        )
-        .finally(() => {
-          stepping.current = false
-          setSwitching(undefined)
-        })
-    },
-    [call, mid, paneId, kind, learn],
-  )
+      .finally(() => {
+        pressing.current = false
+        setStepping(false)
+      })
+  }, [call, mid, paneId, kind, busy, learn])
 
   const mine = known?.paneId === paneId && known.kind === kind ? known : undefined
   // Never read, as opposed to hidden for now behind a question or a menu.
   const unread = !mine?.footer && (mine?.misses ?? 0) >= UNREAD_AFTER
-  return { footer: mine?.footer, unread, switching, failed: mine?.failed, switchTo }
+  return { footer: mine?.footer, unread, stepping, stuck: !!mine?.stuck, step }
 }

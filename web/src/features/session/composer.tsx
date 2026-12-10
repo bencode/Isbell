@@ -11,7 +11,8 @@ import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
 /** A reply, or something more the agent should know. `machine`: the name of the agent's machine;
  * where it takes files, those pasted, dropped or picked go along, the reply naming where they
  * landed. `stoppable`: the agent is at work, and can be stopped with the key it stops on.
- * `controls` follow the file picker under the words; `aside` sits by the send button. */
+ * `controls` follow the file picker under the words; `aside` sits by the send button. `onShiftTab`:
+ * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back. */
 export function Composer({
   mid,
   paneId,
@@ -21,6 +22,7 @@ export function Composer({
   stoppable,
   controls,
   aside,
+  onShiftTab,
 }: {
   mid: string
   paneId: string
@@ -31,6 +33,7 @@ export function Composer({
   stoppable: boolean
   controls?: ReactNode
   aside?: ReactNode
+  onShiftTab?: (() => void) | undefined
 }) {
   const t = useI18n()
   const { text, setText, send, stop, stopping, ready, error, files, voice } = useComposer({
@@ -41,12 +44,18 @@ export function Composer({
     machine,
   })
 
+  const submit = onSubmitKey(() => void send())
   const field = (
     <textarea
       rows={1}
       value={text}
       onChange={e => setText(e.target.value)}
-      onKeyDown={onSubmitKey(() => void send())}
+      onKeyDown={e => {
+        if (onShiftTab && e.key === 'Tab' && e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          e.preventDefault()
+          onShiftTab()
+        } else submit(e)
+      }}
       onPaste={files.paste}
       aria-label={t('composer.placeholder')}
       placeholder={t('composer.placeholder')}

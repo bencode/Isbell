@@ -2,10 +2,10 @@
 // model and effort, and how full its context is, each as far as that agent shows it. Formats as
 // Claude Code 2.1.341, Codex 0.173, pi 1.8 and agy 1.5.28 draw them (screens/, recorded by
 // scripts/capture-footers.sh); what does not match is left unread rather than guessed. Also how
-// to step an agent to another mode with its own ⇧Tab.
+// to press the agent's own ⇧Tab and see it taken.
 
 /** `bypass`: Claude Code's mode for skipping permission prompts, which ⇧Tab passes through only
- * where it was started with it allowed; shown, never offered. */
+ * where it was started with it allowed. */
 export type Mode = 'auto' | 'normal' | 'edits' | 'plan' | 'bypass'
 
 export type Footer = {
@@ -16,16 +16,6 @@ export type Footer = {
    * the share is unknown for a while after the context is compacted. */
   context?: { used?: number; window: string }
 }
-
-/** The modes offered for each agent, in the order its ⇧Tab steps through them. Claude Code's auto
- * is taken to be on: where it is off, choosing it comes back round to where it started, and fails. */
-const MODES: Readonly<Record<string, readonly Mode[]>> = {
-  claude: ['auto', 'normal', 'edits', 'plan'],
-  agy: ['auto', 'plan', 'normal', 'edits'],
-  codex: ['normal', 'plan'],
-}
-
-export const modesOf = (kind: string | undefined): readonly Mode[] => (kind && MODES[kind]) || []
 
 // The last lines that are not blank, their trailing spaces taken off.
 const tail = (screen: string, n: number) =>
@@ -136,34 +126,28 @@ export type FooterIo = {
 }
 
 const POLLS = 10
-// Each mode at most once, and one more step back to where it started.
-const MOST_STEPS = 6
 
 export type Stepped = { end: 'done' | 'stuck' | 'gone'; footer: Footer | undefined }
 
+// ⇧Tab steps Claude Code, Codex and agy to their next mode, and pi to its next thinking level.
+const same = (a: Footer, b: Footer) => a.mode === b.mode && a.effort === b.effort
+
 /**
- * Presses ⇧Tab a step at a time, each once the footer shows the step before taken, as an agent may
- * drop keys that reach it together; `footer` is the last one read. `stuck` once a mode comes round
- * again without `target`, which leaves the agent where it started, or once the mode is no longer on
- * the screen: a question may have come up, and another ⇧Tab could answer it.
+ * Presses ⇧Tab once, as the agent's own terminal would, and reads the footer until it shows the
+ * step taken; `footer` is the last one read. `stuck` when it does not change in time, or when no
+ * footer is on the screen to begin with or after: a question may be up, and a ⇧Tab could answer it.
  */
-export async function stepToMode(io: FooterIo, kind: string, target: Mode): Promise<Stepped> {
+export async function stepOnce(io: FooterIo, kind: string): Promise<Stepped> {
   const read = async () => readFooter(kind, await io.read())
-  let footer = await read()
-  const seen = new Set<Mode>()
-  for (let step = 0; step < MOST_STEPS; step += 1) {
-    const mode = footer?.mode
+  const before = await read()
+  if (!io.live()) return { end: 'gone', footer: before }
+  if (!before) return { end: 'stuck', footer: before }
+  await io.press()
+  let footer: Footer | undefined = before
+  for (let poll = 0; poll < POLLS && footer && same(footer, before); poll += 1) {
+    await io.pause()
     if (!io.live()) return { end: 'gone', footer }
-    if (mode === target) return { end: 'done', footer }
-    if (!mode || seen.has(mode)) return { end: 'stuck', footer }
-    seen.add(mode)
-    await io.press()
-    for (let poll = 0; poll < POLLS && footer?.mode === mode; poll += 1) {
-      await io.pause()
-      if (!io.live()) return { end: 'gone', footer }
-      footer = await read()
-    }
-    if (footer?.mode === mode) return { end: 'stuck', footer }
+    footer = await read()
   }
-  return { end: 'stuck', footer }
+  return { end: footer && !same(footer, before) ? 'done' : 'stuck', footer }
 }

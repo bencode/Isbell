@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type FooterIo, type Mode, modesOf, readFooter, stepToMode } from '.'
+import { type FooterIo, readFooter, stepOnce } from '.'
 
 const RULE = '─'.repeat(119)
 const pad = (left: string, right: string) => `${left}${' '.repeat(119 - left.length - right.length)}${right}`
@@ -124,25 +124,16 @@ describe('readFooter', () => {
   })
 })
 
-/** An agent whose ⇧Tab steps through `cycle` from `start`; `drops` presses do nothing. */
-function fakeAgent(kind: 'claude' | 'codex', cycle: Mode[], start: Mode, { drops = 0, lose = false } = {}) {
-  let at = cycle.indexOf(start)
-  let dropped = 0
+/** An agent whose ⇧Tab steps through `cycle`, a screen for each step; `drops` presses do nothing;
+ * `asks`: a question is up after the first press. */
+function fakeAgent(cycle: string[], { drops = 0, asks = false } = {}) {
+  let at = 0
   let presses = 0
-  const screens: Record<Mode, string> = {
-    auto: claude('⏵⏵ auto mode on (shift+tab to cycle)'),
-    normal: kind === 'claude' ? claude('⏸ manual mode on') : codex('glm-5.4 high · ~/p', false),
-    edits: claude('⏵⏵ accept edits on (shift+tab to cycle)'),
-    bypass: claude('⏵⏵ bypass permissions on (shift+tab to cycle)'),
-    plan:
-      kind === 'claude' ? claude('⏸ plan mode on (shift+tab to cycle)') : codex('glm-5.4 medium · ~/p', true),
-  }
   const io: FooterIo = {
-    read: async () => (lose && presses > 0 ? 'Do you want to proceed?' : screens[cycle[at] as Mode]),
+    read: async () => (asks && presses > 0 ? 'Do you want to proceed?' : (cycle[at] ?? '')),
     press: async () => {
       presses += 1
-      if (dropped < drops) dropped += 1
-      else at = (at + 1) % cycle.length
+      if (presses > drops) at = (at + 1) % cycle.length
     },
     pause: async () => {},
     live: () => true,
@@ -150,43 +141,40 @@ function fakeAgent(kind: 'claude' | 'codex', cycle: Mode[], start: Mode, { drops
   return { io, presses: () => presses }
 }
 
-describe('stepToMode', () => {
-  it('presses ⇧Tab until the footer shows the mode asked for', async () => {
-    const agent = fakeAgent('claude', ['auto', 'normal', 'edits', 'plan'], 'normal')
-    expect((await stepToMode(agent.io, 'claude', 'plan')).end).toBe('done')
-    expect(agent.presses()).toBe(2)
-  })
+const CLAUDE = [claude('⏸ manual mode on'), claude('⏵⏵ accept edits on (shift+tab to cycle)')]
 
-  it('presses nothing when already there', async () => {
-    const agent = fakeAgent('codex', ['normal', 'plan'], 'plan')
-    expect((await stepToMode(agent.io, 'codex', 'plan')).end).toBe('done')
-    expect(agent.presses()).toBe(0)
-  })
-
-  it('gives up back where it started when a cycle has not the mode, as when Claude Code has auto off', async () => {
-    const agent = fakeAgent('claude', ['normal', 'edits', 'plan'], 'normal')
-    expect(await stepToMode(agent.io, 'claude', 'auto')).toEqual({ end: 'stuck', footer: { mode: 'normal' } })
-    expect(agent.presses()).toBe(3)
-  })
-
-  it('steps through a mode it does not offer, such as bypassing permissions', async () => {
-    const agent = fakeAgent('claude', ['normal', 'edits', 'plan', 'bypass'], 'plan')
-    expect(await stepToMode(agent.io, 'claude', 'normal')).toEqual({
-      end: 'done',
-      footer: { mode: 'normal' },
-    })
-    expect(agent.presses()).toBe(2)
-  })
-
-  it('stops pressing once the mode is gone from the screen, lest a ⇧Tab answer a question', async () => {
-    const agent = fakeAgent('claude', ['normal', 'edits', 'plan'], 'normal', { lose: true })
-    expect((await stepToMode(agent.io, 'claude', 'plan')).end).toBe('stuck')
+describe('stepOnce', () => {
+  it('presses ⇧Tab once and reads the step taken', async () => {
+    const agent = fakeAgent(CLAUDE)
+    expect(await stepOnce(agent.io, 'claude')).toEqual({ end: 'done', footer: { mode: 'edits' } })
     expect(agent.presses()).toBe(1)
   })
 
-  it('gives up when a press is not taken', async () => {
-    const agent = fakeAgent('codex', ['normal', 'plan'], 'normal', { drops: 1 })
-    expect((await stepToMode(agent.io, 'codex', 'plan')).end).toBe('stuck')
+  it("takes pi's next thinking level as a step", async () => {
+    const agent = fakeAgent([
+      pi('0.9%/1.0M (auto)', 'deepseek-v4.1-flash • high'),
+      pi('0.9%/1.0M (auto)', 'deepseek-v4.1-flash • xhigh'),
+    ])
+    expect(await stepOnce(agent.io, 'pi')).toEqual({
+      end: 'done',
+      footer: { context: { used: 0.9, window: '1.0M' }, model: 'deepseek-v4.1-flash', effort: 'xhigh' },
+    })
+  })
+
+  it('presses nothing where no footer is on the screen, lest a ⇧Tab answer a question', async () => {
+    const agent = fakeAgent(['Do you want to proceed?'])
+    expect((await stepOnce(agent.io, 'claude')).end).toBe('stuck')
+    expect(agent.presses()).toBe(0)
+  })
+
+  it('ends stuck when the footer is gone after the press', async () => {
+    const agent = fakeAgent(CLAUDE, { asks: true })
+    expect(await stepOnce(agent.io, 'claude')).toEqual({ end: 'stuck', footer: undefined })
+  })
+
+  it('ends stuck when the press is not taken', async () => {
+    const agent = fakeAgent(CLAUDE, { drops: 1 })
+    expect(await stepOnce(agent.io, 'claude')).toEqual({ end: 'stuck', footer: { mode: 'normal' } })
     expect(agent.presses()).toBe(1)
   })
 })
@@ -199,11 +187,13 @@ const recorded = Object.entries(SCREENS).map(([path, screen]) => {
   return { path, agent, version, footer: readFooter(agent, screen) }
 })
 const versions = [...new Set(recorded.map(r => `${r.agent} ${r.version}`))]
+// pi's ⇧Tab steps its thinking level: it has no modes.
+const moded = (agent: string | undefined) => agent !== 'pi'
 
 describe('the screens recorded from each version of each agent', () => {
   it.each(recorded)('reads $path', ({ agent, footer }) => {
     expect(footer).toBeDefined()
-    if (modesOf(agent).length) expect(footer?.mode).toBeDefined()
+    if (moded(agent)) expect(footer?.mode).toBeDefined()
     if (agent !== 'claude') expect(footer?.model).toBeTruthy()
     // An effort word not known to the reader would be taken as part of the model.
     if (agent === 'codex') expect(footer?.model).not.toContain(' ')
@@ -213,7 +203,7 @@ describe('the screens recorded from each version of each agent', () => {
   it.each(versions)('tells the modes of %s apart, Plan among them', name => {
     const [agent] = name.split(' ')
     const modes = recorded.filter(r => `${r.agent} ${r.version}` === name).map(r => r.footer?.mode)
-    if (!modesOf(agent).length) return
+    if (!moded(agent)) return
     expect(new Set(modes).size).toBe(modes.length)
     expect(modes).toContain('plan')
   })

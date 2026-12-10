@@ -207,12 +207,7 @@ export function SessionDock({
   onSent,
 }: Parts & { onDraft: () => void; onSent: (text: string) => void }) {
   const t = useI18n()
-  const { footer, unread, switching, failed, switchTo } = useAgentFooter(
-    mid,
-    paneId,
-    session.kind,
-    session.status,
-  )
+  const { footer, unread, stepping, stuck, step } = useAgentFooter(mid, paneId, session.kind, session.status)
   if (state.asks)
     return (
       <p className="m-0 text-[12.5px] text-muted">
@@ -227,16 +222,16 @@ export function SessionDock({
       onDraft={onDraft}
       machine={project.machine}
       stoppable={session.status === 'working'}
+      onShiftTab={footer ? step : undefined}
       controls={
         <ComposerStatus
-          kind={session.kind}
           status={session.status}
           footer={footer}
           unread={unread}
           model={state.log.turns?.at(-1)?.model}
-          switching={switching}
-          failed={failed}
-          onSwitch={switchTo}
+          stepping={stepping}
+          stuck={stuck}
+          onStep={step}
         />
       }
       aside={footer?.context ? <ContextUse {...footer.context} /> : undefined}
