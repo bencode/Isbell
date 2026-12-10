@@ -1,18 +1,22 @@
 // A reply on a phone: a field a finger can reach, and one button that sends or, with nothing written
 // while the agent works, stops it. Return is a new line here; the button sends. `status`: a row
-// under the words, for what the agent is set to.
+// under the words, for what the agent is set to. The agent's slash commands and skills are offered
+// above the box as a command is typed, picked by a tap.
 
 import { ArrowUp, Square } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../core/i18n'
 import { Attachments, PickFiles } from '../../features/session/attachments'
 import { useComposer } from '../../features/session/composer'
+import { SlashMenu, useSlashMenu } from '../../features/session/slash-menu'
 import { VOICE_LABEL, VoiceIcon, VoicePill } from '../../features/session/voice'
 import { TAP } from './bar'
 
 export function PhoneComposer({
   mid,
   paneId,
+  kind,
+  project,
   machine,
   stoppable,
   onSent,
@@ -20,6 +24,8 @@ export function PhoneComposer({
 }: {
   mid: string
   paneId: string
+  kind: string | undefined
+  project: string
   machine: string
   stoppable: boolean
   onSent: (text: string) => void
@@ -29,14 +35,23 @@ export function PhoneComposer({
   const { text, setText, send, stop, stopping, ready, drafting, error, files, voice } = useComposer({
     mid,
     paneId,
+    kind,
     onSent,
     machine,
   })
+  const slash = useSlashMenu(mid, kind, project, text, setText)
   const stops = stoppable && !drafting
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative flex flex-col gap-1 rounded-[14px] border border-line-strong bg-raised p-[3px] focus-within:border-accent">
         <VoicePill voice={voice} className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2" />
+        <SlashMenu
+          id={slash.id}
+          items={slash.items}
+          at={slash.at}
+          onPick={slash.pick}
+          className="absolute right-0 bottom-full left-0 mb-1.5"
+        />
         {files.items.length ? (
           <div className="px-2 pt-1.5">
             <Attachments items={files.items} onRemove={files.remove} />

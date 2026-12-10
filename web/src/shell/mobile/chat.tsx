@@ -59,6 +59,8 @@ export function PhoneChat({
           <PhoneComposer
             mid={mid}
             paneId={paneId}
+            kind={session.kind}
+            project={project.path}
             machine={project.machine}
             stoppable={session.status === 'working'}
             onSent={follow.onSent}

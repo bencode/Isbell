@@ -222,6 +222,8 @@ export function SessionDock({
     <Composer
       mid={mid}
       paneId={paneId}
+      kind={session.kind}
+      project={project.path}
       onSent={onSent}
       onDraft={onDraft}
       machine={project.machine}
