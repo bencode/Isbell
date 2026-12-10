@@ -25,23 +25,33 @@ pub fn config_file(agent: Agent, config_dir: Option<PathBuf>) -> Option<PathBuf>
     Some(join(dir, file))
 }
 
-/// What the agent runs: this isbell, by the path it was started from. A Windows agent runs it from
-/// Git Bash or PowerShell, which both take a bare `C:/…` path; one with a space is quoted, as
-/// Git Bash takes it.
+/// What the agent runs: this isbell, by the path it was started from.
 pub fn command(exe: &Path, agent: Agent) -> String {
-    let exe = to_wire(exe);
-    let exe = if cfg!(windows) {
-        if exe.contains(' ') { format!("\"{exe}\"") } else { exe }
-    } else {
-        format!("'{}'", exe.replace('\'', r"'\''"))
-    };
-    format!("{exe} hook report {}", agent.name())
+    format!("{} hook report {}", shell_word(exe), agent.name())
 }
 
-/// Whether a registered command is Isbell's hook: this one, or agent-hook.sh.
+/// `exe` as one word to the shell an agent runs its hooks in. On Windows that is Git Bash, else
+/// PowerShell, which take a path differently once it is quoted: one with nothing either reads goes
+/// as it is, or by its short (8.3) name, which has no spaces; quoted, as Git Bash takes it, only
+/// when neither does.
+fn shell_word(exe: &Path) -> String {
+    let plain = |p: &str| p.chars().all(|c| c.is_ascii_alphanumeric() || "/:._-~".contains(c));
+    let wire = to_wire(exe);
+    if cfg!(unix) {
+        return format!("'{}'", wire.replace('\'', r"'\''"));
+    }
+    if plain(&wire) {
+        return wire;
+    }
+    match crate::platform::short_path(exe).map(to_wire) {
+        Some(short) if plain(&short) => short,
+        _ => format!("\"{wire}\""),
+    }
+}
+
+/// Whether a registered command is Isbell's hook: an isbell's `hook report`, or agent-hook.sh.
 fn ours(command: &str) -> bool {
-    command.contains("/.isbell/hooks/agent-hook.sh")
-        || (command.contains("isbell") && command.contains(" hook report "))
+    command.contains("/.isbell/hooks/agent-hook.sh") || command.contains(" hook report ")
 }
 
 fn entry_ours(entry: &Value) -> bool {
@@ -52,32 +62,33 @@ fn hook_ours(hook: &Value) -> bool {
     hook["command"].as_str().is_some_and(ours)
 }
 
-pub enum Action {
-    Install,
+pub enum Action<'a> {
+    /// Register `isbell` as the hook.
+    Install(&'a Path),
     Uninstall,
 }
 
-/// Registers the hook in the agent's config, or takes it out; what was done.
-pub fn change(agent: Agent, path: &Path, exe: &Path, action: Action) -> Result<String, String> {
+/// Registers the hook in the agent's config, or takes it out; what was done. The config's other
+/// keys stay where they are.
+pub fn change(agent: Agent, path: &Path, action: Action) -> Result<String, String> {
     if agent == Agent::Pi {
-        return pi(path, exe, action);
+        return pi(path, action);
     }
-    let command = command(exe, agent);
     let mut cfg = read(path)?;
-    match agent {
-        Agent::Agy => {
-            cfg.remove("isbell");
-            if let Action::Install = action {
-                let hook = json!([{"type": "command", "command": command, "timeout": 5}]);
-                let spec = AGY_EVENTS.iter().map(|e| ((*e).to_owned(), hook.clone())).collect();
-                cfg.insert("isbell".into(), Value::Object(spec));
-            }
+    let entry = |command: &str| json!({"type": "command", "command": command, "timeout": 5});
+    match (agent, &action) {
+        (Agent::Agy, Action::Install(exe)) => {
+            let hook = json!([entry(&command(exe, agent))]);
+            let spec = AGY_EVENTS.iter().map(|e| ((*e).to_owned(), hook.clone())).collect();
+            cfg.insert("isbell".into(), Value::Object(spec));
+        }
+        (Agent::Agy, Action::Uninstall) => {
+            cfg.shift_remove("isbell");
         }
         _ => {
-            let mut hooks = match cfg.remove("hooks") {
-                Some(Value::Object(hooks)) => hooks,
-                None => Map::new(),
-                Some(_) => {
+            let hooks = match cfg.entry("hooks").or_insert_with(|| json!({})) {
+                Value::Object(hooks) => hooks,
+                _ => {
                     return Err(format!(
                         "cannot read {}: its hooks are not an object",
                         path.display()
@@ -86,28 +97,27 @@ pub fn change(agent: Agent, path: &Path, exe: &Path, action: Action) -> Result<S
             };
             for list in hooks.values_mut() {
                 if let Value::Array(list) = list {
-                    list.retain(|entry| !entry_ours(entry));
+                    list.retain(|e| !entry_ours(e));
                 }
             }
             hooks.retain(|_, list| list.as_array().is_none_or(|l| !l.is_empty()));
-            if let Action::Install = action {
+            if let Action::Install(exe) = action {
+                let command = command(exe, agent);
                 for event in EVENTS.iter() {
-                    let entry =
-                        json!({"hooks": [{"type": "command", "command": command, "timeout": 5}]});
                     let list = hooks.entry(*event).or_insert_with(|| json!([]));
                     if let Value::Array(list) = list {
-                        list.push(entry);
+                        list.push(json!({"hooks": [entry(&command)]}));
                     }
                 }
             }
-            if !hooks.is_empty() {
-                cfg.insert("hooks".into(), Value::Object(hooks));
+            if hooks.is_empty() {
+                cfg.shift_remove("hooks");
             }
         }
     }
     write(path, &cfg)?;
     Ok(match action {
-        Action::Install => format!("registered in {}", path.display()),
+        Action::Install(_) => format!("registered in {}", path.display()),
         Action::Uninstall => format!("removed from {}", path.display()),
     })
 }
@@ -122,12 +132,12 @@ pub fn status(agent: Agent, path: &Path) -> Result<(bool, String), String> {
     let cfg = read(path)?;
     let (events, have) = match agent {
         Agent::Agy => {
-            let spec = &cfg.get("isbell").cloned().unwrap_or_default();
+            let spec = cfg.get("isbell").unwrap_or(&Value::Null);
             let have = AGY_EVENTS.iter().filter(|e| list(&spec[**e]).iter().any(hook_ours)).count();
             (AGY_EVENTS.as_slice(), have)
         }
         _ => {
-            let hooks = &cfg.get("hooks").cloned().unwrap_or_default();
+            let hooks = cfg.get("hooks").unwrap_or(&Value::Null);
             let have = EVENTS.iter().filter(|e| list(&hooks[**e]).iter().any(entry_ours)).count();
             (EVENTS.as_slice(), have)
         }
@@ -141,7 +151,7 @@ fn list(v: &Value) -> &[Value] {
 }
 
 /// pi loads every extension in its directory: Isbell's runs this isbell on pi's events.
-fn pi(path: &Path, exe: &Path, action: Action) -> Result<String, String> {
+fn pi(path: &Path, action: Action) -> Result<String, String> {
     let dir = path.parent().expect("an extension in a directory");
     match action {
         Action::Uninstall => {
@@ -152,7 +162,7 @@ fn pi(path: &Path, exe: &Path, action: Action) -> Result<String, String> {
             }
             Ok(format!("removed from {}", dir.display()))
         }
-        Action::Install => {
+        Action::Install(exe) => {
             let text = pi_extension(&to_wire(exe)).ok_or("no pi extension in agent-hook.sh")?;
             std::fs::create_dir_all(dir)
                 .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
@@ -175,6 +185,8 @@ fn pi_extension(exe: &str) -> Option<String> {
         let exe = serde_json::to_string(exe).expect("a string serializes");
         text.replace(hook, &format!("const HOOK = {exe};"))
             .replace(spawn, r#"spawn(HOOK, ["hook", "report", "pi"]"#)
+            .replace("written by agent-hook.sh (install pi)", "written by `isbell hook install pi`")
+            .replace("go to the same agent-hook.sh, which", "go to `isbell hook report pi`, which")
     })
 }
 
@@ -240,11 +252,12 @@ mod tests {
         let theirs = json!({"hooks": [{"type": "command", "command": "notify"}]});
         let shell = json!({"hooks": [{"type": "command",
             "command": "sh '/u/.isbell/hooks/agent-hook.sh' report claude"}]});
-        let before = json!({"model": "x", "env": {"A": "1"},
-            "hooks": {"Stop": [theirs, shell.clone()], "SessionStart": [shell]}});
+        // The hooks first: what follows them stays after them, in its order.
+        let before = json!({"hooks": {"Stop": [theirs, shell.clone()], "SessionStart": [shell]},
+            "model": "x", "env": {"A": "1"}, "statusLine": {}});
         std::fs::write(&path, before.to_string()).unwrap();
 
-        change(Agent::Claude, &path, Path::new(EXE), Action::Install).unwrap();
+        change(Agent::Claude, &path, Action::Install(Path::new(EXE))).unwrap();
         let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(after["model"], "x");
         let stop = after["hooks"]["Stop"].as_array().unwrap();
@@ -252,16 +265,16 @@ mod tests {
         assert_eq!(stop[0]["hooks"][0]["command"], "notify");
         assert_eq!(stop[1]["hooks"][0]["command"], command(Path::new(EXE), Agent::Claude));
         assert!(status(Agent::Claude, &path).unwrap().0);
-        // The settings keep their order.
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.find("\"model\"").unwrap() < text.find("\"env\"").unwrap());
+        let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+        assert_eq!(keys(&after), ["hooks", "model", "env", "statusLine"]);
 
-        change(Agent::Claude, &path, Path::new(EXE), Action::Uninstall).unwrap();
+        change(Agent::Claude, &path, Action::Uninstall).unwrap();
         let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
             after["hooks"],
             json!({"Stop": [{"hooks": [{"type": "command", "command": "notify"}]}]})
         );
+        assert_eq!(keys(&after), ["hooks", "model", "env", "statusLine"]);
         assert!(!status(Agent::Claude, &path).unwrap().0);
     }
 
@@ -269,10 +282,10 @@ mod tests {
     fn agy_keeps_its_hooks_under_isbell() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config").join("hooks.json");
-        change(Agent::Agy, &path, Path::new(EXE), Action::Install).unwrap();
+        change(Agent::Agy, &path, Action::Install(Path::new(EXE))).unwrap();
         let (all, said) = status(Agent::Agy, &path).unwrap();
         assert!(all, "{said}");
-        change(Agent::Agy, &path, Path::new(EXE), Action::Uninstall).unwrap();
+        change(Agent::Agy, &path, Action::Uninstall).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}\n");
     }
 
@@ -289,6 +302,7 @@ mod tests {
         let cmd = command(Path::new("/opt/my isbell/isbell"), Agent::Codex);
         if cfg!(unix) {
             assert_eq!(cmd, "'/opt/my isbell/isbell' hook report codex");
+            assert_eq!(shell_word(Path::new("/o'n/isbell")), r"'/o'\''n/isbell'");
         }
         assert!(ours(&cmd));
         assert!(!ours("notify-send done"));
@@ -299,7 +313,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "{not json").unwrap();
-        assert!(change(Agent::Claude, &path, Path::new(EXE), Action::Install).is_err());
+        assert!(change(Agent::Claude, &path, Action::Install(Path::new(EXE))).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
     }
 }

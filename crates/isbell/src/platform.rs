@@ -80,3 +80,27 @@ pub(crate) fn spawn_detached(
         }
     }
 }
+
+/// The short (8.3) name of an existing path, where the volume keeps them: a name without spaces.
+#[cfg(windows)]
+pub(crate) fn short_path(path: &std::path::Path) -> Option<PathBuf> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `wide` is NUL-terminated; a null buffer of length 0 asks for the length needed.
+    let needed = unsafe { GetShortPathNameW(wide.as_ptr(), std::ptr::null_mut(), 0) };
+    if needed == 0 {
+        return None;
+    }
+    let mut short = vec![0u16; needed as usize];
+    // SAFETY: `short` holds `needed` u16s, the length asked for.
+    let len = unsafe { GetShortPathNameW(wide.as_ptr(), short.as_mut_ptr(), needed) };
+    (len != 0 && len < needed)
+        .then(|| PathBuf::from(std::ffi::OsString::from_wide(&short[..len as usize])))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn short_path(_: &std::path::Path) -> Option<PathBuf> {
+    None
+}

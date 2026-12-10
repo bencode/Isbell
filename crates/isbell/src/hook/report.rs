@@ -8,13 +8,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+use super::Agent;
 use super::event::{Event, tokens};
 use super::store::{self, Context};
 
 /// herdr answers at once, or not at all: the agent waits on its hook.
 const HERDR_TIMEOUT: Duration = Duration::from_millis(500);
 
-pub async fn run(agent: &str) {
+pub async fn run(agent: Agent) {
     let mut input = String::new();
     let event = std::io::stdin()
         .read_to_string(&mut input)
@@ -25,19 +26,19 @@ pub async fn run(agent: &str) {
         Err(err) => eprintln!("isbell hook: {err}"),
     }
     // agy waits for an answer, which lets it carry on.
-    if agent == "agy" {
+    if agent == Agent::Agy {
         println!("{{}}");
     }
 }
 
-async fn report(agent: &str, e: Event) {
+async fn report(agent: Agent, e: Event) {
     let launch = std::env::var("ISBELL_LAUNCH").ok();
     let month = chrono::Local::now().format("%Y-%m").to_string();
     if let Some(home) = crate::platform::home() {
         let store = home.join(".isbell").join("sessions");
         let cx = Context {
             store: &store,
-            agent,
+            agent: agent.name(),
             now: crate::now_ms(),
             month: &month,
             launch: launch.as_deref().map(str::trim).filter(|l| !l.is_empty()),
@@ -54,7 +55,7 @@ async fn report(agent: &str, e: Event) {
 }
 
 /// Tells herdr, for the pane the agent runs in, what the event says of it.
-async fn tell_herdr(agent: &str, e: &Event) -> Result<(), String> {
+async fn tell_herdr(agent: Agent, e: &Event) -> Result<(), String> {
     let env = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
     let (Some("1"), Some(pane), Some(socket)) =
         (env("HERDR_ENV").as_deref(), env("HERDR_PANE_ID"), env("HERDR_SOCKET_PATH"))
@@ -62,12 +63,12 @@ async fn tell_herdr(agent: &str, e: &Event) -> Result<(), String> {
         return Ok(());
     };
     // A subagent's events would stand in for what the session itself is doing.
-    if e.subagent || (agent == "codex" && in_codex_daemon()) {
+    if e.subagent || (agent == Agent::Codex && in_codex_daemon()) {
         return Ok(());
     }
     let Some(mut found) = tokens(agent, e) else { return Ok(()) };
     // Which agent reported, so what one leaves in a pane says nothing of the next there.
-    found.insert("isbell_agent".into(), agent.into());
+    found.insert("isbell_agent".into(), agent.name().into());
     // Which session runs in the pane, so Isbell's list can lead to it rather than start it again.
     found.insert("isbell_session".into(), e.session.clone().into());
     if let Some(mode) = &e.mode {
@@ -83,9 +84,9 @@ async fn tell_herdr(agent: &str, e: &Event) -> Result<(), String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64);
     let request = json!({
-        "id": format!("isbell:{agent}:{seq}"),
+        "id": format!("isbell:{}:{seq}", agent.name()),
         "method": "pane.report_metadata",
-        "params": {"pane_id": pane, "source": format!("isbell:{agent}"), "seq": seq, "tokens": found},
+        "params": {"pane_id": pane, "source": format!("isbell:{}", agent.name()), "seq": seq, "tokens": found},
     });
     let answer = tokio::time::timeout(HERDR_TIMEOUT, ask(Path::new(&socket), &request))
         .await

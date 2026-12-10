@@ -339,7 +339,9 @@ AGY_HOOKS=$(cat <<'PY'
 import json, os, sys
 
 action, path, installed, events = sys.argv[1:4] + [sys.argv[4].split()]
-ours = lambda h: isinstance(h, dict) and "/.isbell/hooks/agent-hook.sh" in h.get("command", "")
+# This script, or isbell's own hook (`isbell hook install`).
+mine = lambda c: "/.isbell/hooks/agent-hook.sh" in c or " hook report " in c
+ours = lambda h: isinstance(h, dict) and mine(h.get("command", ""))
 
 try:
     with open(path) as f:
@@ -387,7 +389,9 @@ SETTINGS=$(cat <<'PY'
 import json, os, sys
 
 action, path, installed, agent, events = sys.argv[1:5] + [sys.argv[5].split()]
-ours = lambda entry: any("/.isbell/hooks/agent-hook.sh" in h.get("command", "") for h in entry.get("hooks", []))
+# This script, or isbell's own hook (`isbell hook install`).
+mine = lambda c: "/.isbell/hooks/agent-hook.sh" in c or " hook report " in c
+ours = lambda entry: any(mine(h.get("command", "")) for h in entry.get("hooks", []))
 
 try:
     with open(path) as f:

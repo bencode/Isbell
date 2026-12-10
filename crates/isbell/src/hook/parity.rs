@@ -8,9 +8,9 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-use super::SCRIPT;
 use super::event::Event;
 use super::store::{Context, record};
+use super::{Agent, SCRIPT};
 
 /// The script's Python reporter.
 fn python_report() -> &'static str {
@@ -66,55 +66,70 @@ fn the_shell_hook_and_isbell_keep_the_same_records() {
     let repo = work.join("app");
     let sub = repo.join("src").join("deep");
     let plain = work.join("notes");
-    for d in [&sub, &repo.join(".git"), &plain] {
+    // A worktree of the repository, its .git a file naming where git keeps it.
+    let tree = work.join("app-fix");
+    for d in [&sub, &repo.join(".git").join("worktrees").join("app-fix"), &plain, &tree] {
         std::fs::create_dir_all(d).unwrap();
     }
+    let gitdir = format!("gitdir: {}/.git/worktrees/app-fix\n", repo.display());
+    std::fs::write(tree.join(".git"), gitdir).unwrap();
+    let tree = tree.to_str().unwrap();
     let (repo, sub, plain) =
         (repo.to_str().unwrap(), sub.to_str().unwrap(), plain.to_str().unwrap());
     let events = [
-        ("claude", json!({"hook_event_name": "SessionStart", "session_id": "s1", "cwd": sub})),
-        ("claude", json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": sub})),
+        (Agent::Claude, json!({"hook_event_name": "SessionStart", "session_id": "s1", "cwd": sub})),
+        (Agent::Claude, json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": sub})),
         (
-            "claude",
+            Agent::Claude,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": sub,
             "prompt": "  fix\n the   build ", "transcript_path": "/t/s1.jsonl"}),
         ),
         (
-            "claude",
+            Agent::Claude,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": sub,
             "prompt": "<task-notification>done</task-notification>"}),
         ),
         (
-            "claude",
+            Agent::Claude,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": sub,
             "prompt": "and the tests ".repeat(30), "agent_id": "sub"}),
         ),
         (
-            "claude",
+            Agent::Claude,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": sub,
             "prompt": "and the tests ".repeat(30)}),
         ),
         (
-            "codex",
+            Agent::Codex,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "c1",
             "cwd": format!("{repo}/"), "prompt": "review"}),
         ),
         (
-            "claude",
+            Agent::Claude,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "n1", "cwd": plain,
             "prompt": "jot"}),
         ),
         (
-            "claude",
+            Agent::Claude,
             json!({"hook_event_name": "UserPromptSubmit", "session_id": "r1", "cwd": "rel",
             "prompt": "lost"}),
         ),
         (
-            "agy",
+            Agent::Agy,
             json!({"hookEventName": "PreInvocation", "conversationId": "a1",
             "workspacePaths": [repo], "lastUserInput": "<USER_REQUEST>\nhi there\n</USER_REQUEST>"}),
         ),
-        ("claude", json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": sub})),
+        (
+            Agent::Claude,
+            json!({"hook_event_name": "UserPromptSubmit", "session_id": "w1", "cwd": tree,
+            "prompt": "fix it in the worktree"}),
+        ),
+        (
+            Agent::Claude,
+            json!({"hook_event_name": "UserPromptSubmit", "session_id": "u1", "cwd": plain,
+            "prompt": format!("\u{1c}café\u{a0} {}", "日本語のテキスト ".repeat(30))}),
+        ),
+        (Agent::Claude, json!({"hook_event_name": "Stop", "session_id": "s1", "cwd": sub})),
     ];
     let launch = "claude --resume s1";
     let month = chrono::Local::now().format("%Y-%m").to_string();
@@ -122,7 +137,7 @@ fn the_shell_hook_and_isbell_keep_the_same_records() {
     let python_home = dir.path().join("python");
     for (agent, e) in &events {
         let mut child = Command::new("python3")
-            .args(["-c", python_report(), agent])
+            .args(["-c", python_report(), agent.name()])
             .env("HOME", &python_home)
             .env("ISBELL_LAUNCH", launch)
             .env_remove("HERDR_ENV")
@@ -138,12 +153,12 @@ fn the_shell_hook_and_isbell_keep_the_same_records() {
     for (agent, e) in &events {
         let cx = Context {
             store: &ours,
-            agent,
+            agent: agent.name(),
             now: crate::now_ms(),
             month: &month,
             launch: Some(launch),
         };
-        record(&Event::of(agent, e.clone()), &cx).unwrap();
+        record(&Event::of(*agent, e.clone()), &cx).unwrap();
     }
 
     let theirs = contents(&python_home.join(".isbell").join("sessions"));

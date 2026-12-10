@@ -42,22 +42,18 @@ impl Spec {
 pub async fn run(cmd: HookCmd) -> Result<(), CliError> {
     let failed = |msg: String| CliError::new("hook_error", msg);
     match cmd {
-        HookCmd::Report { agent } => report::run(agent.name()).await,
+        HookCmd::Report { agent } => report::run(agent).await,
         HookCmd::Install(spec) => {
             let (agent, path) = spec.path()?;
             let exe = std::env::current_exe()
                 .map_err(|err| failed(format!("cannot find isbell: {err}")))?;
-            println!("{}", register::change(agent, &path, &exe, Action::Install).map_err(failed)?);
+            println!("{}", register::change(agent, &path, Action::Install(&exe)).map_err(failed)?);
             println!("Sessions are recorded in ~/.isbell/sessions, for Isbell to list and resume.");
             println!("{}", after_install(agent));
         }
         HookCmd::Uninstall(spec) => {
             let (agent, path) = spec.path()?;
-            println!(
-                "{}",
-                register::change(agent, &path, &PathBuf::new(), Action::Uninstall)
-                    .map_err(failed)?
-            );
+            println!("{}", register::change(agent, &path, Action::Uninstall).map_err(failed)?);
         }
         HookCmd::Status(spec) => {
             let (agent, path) = spec.path()?;

@@ -51,7 +51,7 @@ pub fn record(e: &Event, cx: &Context) -> std::io::Result<()> {
     let key = key_of(&root);
     let project = cx.store.join(&key);
     let path = project.join("sessions").join(format!("{}-{sid}.json", cx.agent));
-    let mut session = match load(&path, Value::Null) {
+    let mut session = match load(&path, Value::Null)? {
         Value::Object(session) => session,
         _ => {
             let Some(asked) = &asked else { return Ok(()) };
@@ -85,13 +85,13 @@ pub fn record(e: &Event, cx: &Context) -> std::io::Result<()> {
     lock.lock()?;
     let recent_path = project.join("recent.json");
     let ours = |s: &Value| s["agent"] == cx.agent && s["id"] == sid;
-    let others = match load(&recent_path, json!([])) {
+    let others = match load(&recent_path, json!([]))? {
         Value::Array(list) => list.into_iter().filter(|s| !ours(s)).take(RECENT_MAX - 1).collect(),
         _ => Vec::new(),
     };
     put(&recent_path, &Value::Array([vec![session], others].concat()))?;
     let roots_path = cx.store.join("roots.json");
-    let mut roots = match load(&roots_path, json!({})) {
+    let mut roots = match load(&roots_path, json!({}))? {
         Value::Object(roots) => roots,
         _ => Map::new(),
     };
@@ -136,9 +136,11 @@ pub fn key_of(root: &str) -> String {
     format!("{}-{hex}", slug.trim_matches('-'))
 }
 
-/// Runs of white space as one space, and none at either end.
+/// Runs of white space as one space, and none at either end: white space as Python's `\s` has it,
+/// the separators U+001C to U+001F with it.
 pub fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let space = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
+    text.split(space).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// A directory without the `/` it may end in, a root keeping its own (`/`, `C:/`).
@@ -152,13 +154,15 @@ fn trimmed(dir: &str) -> &str {
 }
 
 /// The file's value; `default` when it is not there, or was left unreadable (written over again).
-fn load(path: &Path, default: Value) -> Value {
+/// Any other failure to read it stops the record, which would otherwise start the file over.
+fn load(path: &Path, default: Value) -> std::io::Result<Value> {
     match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|err| {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|err| {
             eprintln!("isbell hook: starting {} over, as it cannot be read: {err}", path.display());
             default
-        }),
-        Err(_) => default,
+        })),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(default),
+        Err(err) => Err(err),
     }
 }
 

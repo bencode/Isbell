@@ -2,10 +2,10 @@
 //! here; pi's extension tells them so itself.
 
 use std::path::Path;
-use std::sync::LazyLock;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
+use super::Agent;
 use super::store::collapse;
 
 pub struct Event {
@@ -28,8 +28,8 @@ fn text(e: &Value, key: &str) -> Option<String> {
 }
 
 impl Event {
-    pub fn of(agent: &str, e: Value) -> Event {
-        if agent == "agy" {
+    pub fn of(agent: Agent, e: Value) -> Event {
+        if agent == Agent::Agy {
             return agy(&e);
         }
         Event {
@@ -120,59 +120,52 @@ fn full_transcript(path: &str) -> Option<String> {
     Some(path.to_string_lossy().into_owned())
 }
 
-static CLEAR_TOOL: LazyLock<Map<String, Value>> =
-    LazyLock::new(|| map(json!({"isbell_tool": null, "isbell_target": null})));
-static CLEAR_WAIT: LazyLock<Map<String, Value>> =
-    LazyLock::new(|| map(json!({"isbell_wait_tool": null, "isbell_wait_target": null})));
-
-fn map(v: Value) -> Map<String, Value> {
-    match v {
-        Value::Object(m) => m,
-        _ => unreachable!("an object"),
-    }
-}
-
-fn with(mut base: Map<String, Value>, more: &[&Map<String, Value>]) -> Map<String, Value> {
-    for m in more {
-        base.extend(m.iter().map(|(k, v)| (k.clone(), v.clone())));
-    }
-    base
-}
+/// What the board shows of the tool running, and of the tool asking leave.
+const TOOL: [&str; 2] = ["isbell_tool", "isbell_target"];
+const WAIT: [&str; 2] = ["isbell_wait_tool", "isbell_wait_target"];
 
 /// What the event tells herdr of the pane: what the turn was asked, the tool it runs, the tool it
 /// asks leave to run; none for an event that tells nothing.
-pub fn tokens(agent: &str, e: &Event) -> Option<Map<String, Value>> {
+pub fn tokens(agent: Agent, e: &Event) -> Option<Map<String, Value>> {
+    let mut found = Map::new();
+    let mut set = |key: &str, value: Option<String>| found.insert(key.to_owned(), value.into());
     let named = || named(agent, e.tool.as_deref().unwrap_or_default(), &e.tool_input);
-    let found = match e.event.as_deref()? {
-        "SessionStart" => with(map(json!({"isbell_ask": null})), &[&CLEAR_TOOL, &CLEAR_WAIT]),
+    let clear =
+        |keys: &[&str]| keys.iter().map(|k| ((*k).to_owned(), Value::Null)).collect::<Vec<_>>();
+    match e.event.as_deref()? {
+        "SessionStart" => {
+            set("isbell_ask", None);
+            found.extend(clear(&TOOL).into_iter().chain(clear(&WAIT)));
+        }
         "UserPromptSubmit" => {
             let prompt = e.prompt.as_deref().unwrap_or_default();
             // Claude Code submits a background task's end itself; the question stays the user's.
-            if prompt.starts_with("<task-notification>") {
-                with(Map::new(), &[&CLEAR_TOOL, &CLEAR_WAIT])
-            } else {
-                with(map(json!({"isbell_ask": collapse(prompt)})), &[&CLEAR_TOOL, &CLEAR_WAIT])
+            if !prompt.starts_with("<task-notification>") {
+                set("isbell_ask", Some(collapse(prompt)));
             }
+            found.extend(clear(&TOOL).into_iter().chain(clear(&WAIT)));
         }
         "PreToolUse" => {
             let (tool, on) = named();
+            set(TOOL[0], Some(tool));
+            set(TOOL[1], on.map(|on| collapse(&on)));
             // A request turned down never reaches PostToolUse; the next tool means it is over.
-            let on = on.map(|on| collapse(&on));
-            with(map(json!({"isbell_tool": tool, "isbell_target": on})), &[&CLEAR_WAIT])
+            found.extend(clear(&WAIT));
         }
         "PermissionRequest" => {
             let (tool, on) = named();
-            map(json!({"isbell_wait_tool": tool, "isbell_wait_target": on.map(|on| collapse(&on))}))
+            set(WAIT[0], Some(tool));
+            set(WAIT[1], on.map(|on| collapse(&on)));
         }
-        "PostToolUse" => CLEAR_WAIT.clone(),
-        "Stop" => with(Map::new(), &[&CLEAR_TOOL, &CLEAR_WAIT]),
+        "PostToolUse" => found.extend(clear(&WAIT)),
+        "Stop" => found.extend(clear(&TOOL).into_iter().chain(clear(&WAIT))),
         _ => return None,
-    };
+    }
     Some(found)
 }
 
 /// The tool by the name the board knows, and what it works on: a Codex patch is an edit.
-fn named(agent: &str, tool: &str, input: &Value) -> (String, Option<String>) {
+fn named(agent: Agent, tool: &str, input: &Value) -> (String, Option<String>) {
     if tool == "apply_patch" {
         let patch = input["command"].as_str().unwrap_or_default();
         let files: Vec<&str> = patch
@@ -190,7 +183,7 @@ fn named(agent: &str, tool: &str, input: &Value) -> (String, Option<String>) {
 }
 
 /// What the tool works on, as one short line.
-fn target(agent: &str, tool: &str, i: &Value) -> Option<String> {
+fn target(agent: Agent, tool: &str, i: &Value) -> Option<String> {
     if !i.is_object() {
         return None;
     }
@@ -198,7 +191,7 @@ fn target(agent: &str, tool: &str, i: &Value) -> Option<String> {
     let file = |key: &str| s(key).map(|p| base_name(&p).to_owned()).filter(|n| !n.is_empty());
     match tool {
         // Codex's description, when it asks leave, is why its sandbox stopped the command.
-        "Bash" if agent == "codex" => i["command"].as_str().map(str::to_owned),
+        "Bash" if agent == Agent::Codex => i["command"].as_str().map(str::to_owned),
         "Bash" => s("description").or_else(|| i["command"].as_str().map(str::to_owned)),
         "Read" | "Write" | "Edit" | "MultiEdit" => file("file_path"),
         "NotebookEdit" => file("notebook_path"),
@@ -223,17 +216,19 @@ fn base_name(path: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn claude(e: Value) -> Event {
-        Event::of("claude", e)
+        Event::of(Agent::Claude, e)
     }
 
     #[test]
     fn a_tool_is_told_by_what_it_works_on() {
         let e = claude(json!({"hook_event_name": "PreToolUse", "tool_name": "Edit",
             "tool_input": {"file_path": "/a/b/c.rs"}}));
-        let found = tokens("claude", &e).unwrap();
+        let found = tokens(Agent::Claude, &e).unwrap();
         assert_eq!(found["isbell_tool"], "Edit");
         assert_eq!(found["isbell_target"], "c.rs");
         assert_eq!(found["isbell_wait_tool"], Value::Null);
@@ -244,11 +239,11 @@ mod tests {
     fn a_codex_patch_is_an_edit_of_its_files() {
         let patch = "*** Begin Patch\n*** Update File: /w/a.rs\n@@\n*** Add File: /w/b.rs\n";
         let e = Event::of(
-            "codex",
+            Agent::Codex,
             json!({"hook_event_name": "PermissionRequest",
             "tool_name": "apply_patch", "tool_input": {"command": patch}}),
         );
-        let found = tokens("codex", &e).unwrap();
+        let found = tokens(Agent::Codex, &e).unwrap();
         assert_eq!(
             (found["isbell_wait_tool"].as_str(), found["isbell_wait_target"].as_str()),
             (Some("Edit"), Some("a.rs, b.rs"))
@@ -259,19 +254,23 @@ mod tests {
     fn a_prompt_is_asked_unless_the_agent_sent_it_itself() {
         let ask = |p: &str| claude(json!({"hook_event_name": "UserPromptSubmit", "prompt": p}));
         assert_eq!(ask("fix\n  it").asked(), Some("fix\n  it"));
-        assert_eq!(tokens("claude", &ask("fix\n  it")).unwrap()["isbell_ask"], "fix it");
+        assert_eq!(tokens(Agent::Claude, &ask("fix\n  it")).unwrap()["isbell_ask"], "fix it");
         assert_eq!(ask("<task-notification>x").asked(), None);
         assert!(
-            !tokens("claude", &ask("<task-notification>x")).unwrap().contains_key("isbell_ask")
+            !tokens(Agent::Claude, &ask("<task-notification>x"))
+                .unwrap()
+                .contains_key("isbell_ask")
         );
         assert_eq!(claude(json!({"hook_event_name": "Stop", "prompt": "x"})).asked(), None);
-        assert!(tokens("claude", &claude(json!({"hook_event_name": "Notification"}))).is_none());
+        assert!(
+            tokens(Agent::Claude, &claude(json!({"hook_event_name": "Notification"}))).is_none()
+        );
     }
 
     #[test]
     fn agy_is_told_as_claude_code() {
         let e = Event::of(
-            "agy",
+            Agent::Agy,
             json!({"hookEventName": "PreInvocation", "conversationId": "c1",
             "cwd": "rel", "workspacePaths": ["/w/p"],
             "lastUserInput": "<USER_REQUEST>\nhello\n</USER_REQUEST>"}),
@@ -286,9 +285,9 @@ mod tests {
     #[test]
     fn a_plan_is_told_by_its_first_line() {
         let i = json!({"plan": "\n## Make it so\nthen"});
-        assert_eq!(target("claude", "ExitPlanMode", &i).as_deref(), Some("Make it so"));
+        assert_eq!(target(Agent::Claude, "ExitPlanMode", &i).as_deref(), Some("Make it so"));
         let bash = json!({"command": "ls", "description": "List"});
-        assert_eq!(target("claude", "Bash", &bash).as_deref(), Some("List"));
-        assert_eq!(target("codex", "Bash", &bash).as_deref(), Some("ls"));
+        assert_eq!(target(Agent::Claude, "Bash", &bash).as_deref(), Some("List"));
+        assert_eq!(target(Agent::Codex, "Bash", &bash).as_deref(), Some("ls"));
     }
 }
