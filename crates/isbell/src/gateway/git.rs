@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::file::absolute_path;
-use crate::paths::to_wire;
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(5);
 /// How git exits outside a repository.
@@ -24,7 +23,7 @@ struct WorktreesRequest {
 
 #[derive(Debug, PartialEq, Serialize)]
 struct Worktree {
-    /// In wire form.
+    /// As git prints it.
     path: String,
     /// `None` for a detached HEAD.
     branch: Option<String>,
@@ -46,7 +45,7 @@ pub async fn worktrees(p: Value) -> Result<Value, RpcError> {
     for (path, branch) in listed {
         // A worktree whose directory cannot be resolved is not there to browse.
         let Ok(real) = tokio::fs::canonicalize(&path).await else { continue };
-        found.push(Worktree { here: Some(&real) == here.as_ref(), path: to_wire(path), branch });
+        found.push(Worktree { here: Some(&real) == here.as_ref(), path, branch });
     }
     // A subdirectory of a worktree, or a bare repository, is listed by none of them.
     if !found.iter().any(|w| w.here) {
@@ -70,7 +69,7 @@ pub async fn nested(root: &Path) -> HashSet<String> {
     for (path, _) in parse(&stdout) {
         let Ok(real) = tokio::fs::canonicalize(&path).await else { continue };
         let inside = real.strip_prefix(&base).ok().filter(|rel| !rel.as_os_str().is_empty());
-        found.extend(inside.map(to_wire));
+        found.extend(inside.map(crate::paths::to_wire));
     }
     found
 }

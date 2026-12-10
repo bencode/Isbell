@@ -11,9 +11,7 @@ use isbell_proto::frame::RpcError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::file::absolute_path;
 use super::workspace::expand_home;
-use crate::paths::to_wire;
 
 /// Cap the response size well below the relay's 1 MiB frame limit.
 const MAX_SKILLS: usize = 500;
@@ -61,7 +59,9 @@ pub async fn list(p: Value) -> Result<Value, RpcError> {
     let mut projects = Vec::with_capacity(req.projects.len());
     let mut seen_projects = HashSet::new();
     for raw in req.projects {
-        let resolved = absolute_path(&raw)?;
+        let resolved = expand_home(&raw)
+            .filter(|path| path.is_absolute())
+            .ok_or_else(|| RpcError::bad_request(format!("{raw} is not an absolute path")))?;
         if seen_projects.insert(resolved.clone()) {
             projects.push(resolved);
         }
@@ -82,7 +82,7 @@ fn scan_all(projects: &[PathBuf], global_dir: Option<&Path>) -> Vec<SkillEntry> 
 
     let mut out = Vec::new();
     for project in projects {
-        let project_str = to_wire(project);
+        let project_str = project.to_string_lossy().into_owned();
         let skills_dir = project.join(".agents").join("skills");
         let mut entries = scan_dir(&skills_dir, Scope::Project, Some(&project_str));
         for entry in &mut entries {
@@ -133,8 +133,8 @@ fn scan_dir(root: &Path, scope: Scope, project: Option<&str>) -> Vec<SkillEntry>
             description,
             scope,
             project: project.map(str::to_owned),
-            dir: to_wire(&dir),
-            path: to_wire(&skill_md),
+            dir: dir.to_string_lossy().into_owned(),
+            path: skill_md.to_string_lossy().into_owned(),
             has_subfiles: has_subfiles(&dir),
             version: read_version(&dir),
             overrides_global: false,

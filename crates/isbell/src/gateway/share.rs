@@ -18,7 +18,6 @@ use tokio::sync::{mpsc, watch};
 use super::calls::readers::{self, Readers};
 use super::file::{absolute_path, scoped};
 use super::{nudge, uplink};
-use crate::paths::to_wire;
 use crate::{AbortOnDrop, now_ms};
 
 const SHORTEST: u64 = 60 * 1000;
@@ -85,7 +84,7 @@ impl Shares {
         let running = self.running.lock().expect("shares poisoned");
         let info = |(id, share): (&String, &Running)| ShareInfo {
             id: id.clone(),
-            path: to_wire(&share.path),
+            path: share.path.to_string_lossy().into_owned(),
             expires_at: *share.expires_at.borrow(),
         };
         running.iter().map(info).collect()
@@ -165,7 +164,8 @@ fn shareable(root: &Path, path: &Path) -> Result<String, RpcError> {
         || RpcError::new("not_shareable", "only a file under the root, not hidden, can be shared");
     let real_root = root.canonicalize().map_err(|_| outside())?;
     let real = path.canonicalize().map_err(|_| outside())?;
-    let entry = to_wire(real.strip_prefix(&real_root).map_err(|_| outside())?);
+    let entry =
+        real.strip_prefix(&real_root).map_err(|_| outside())?.to_string_lossy().into_owned();
     let real = scoped(root, &entry).map_err(|_| outside())?;
     if !real.is_file() {
         return Err(outside());
@@ -229,19 +229,5 @@ fn anonymous_state(version: &str) -> MachineState {
         caps: Caps { methods: readers::methods(), agent_kinds: Vec::new() },
         agents: Vec::new(),
         shares: Vec::new(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_shared_file_is_named_under_its_root_with_forward_slashes() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("docs").join("guide").join("a.md");
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, "# a").unwrap();
-        assert_eq!(shareable(dir.path(), &file).unwrap(), "docs/guide/a.md");
     }
 }

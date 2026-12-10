@@ -4,7 +4,6 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::paths::to_wire;
 use isbell_proto::frame::RpcError;
 use serde::Serialize;
 use serde_json::Value;
@@ -132,7 +131,7 @@ fn home_disk_now() -> Option<Disk> {
     let kind = DiskRefreshKind::nothing().with_storage();
     let disks = optional("the disks", Disks::new_with_refreshed_list_specifics(kind))?;
     let found = disks.iter().map(|d| Disk {
-        mount: to_wire(d.mount_point()),
+        mount: d.mount_point().to_string_lossy().into_owned(),
         total: d.total_space(),
         free: d.available_space(),
     });

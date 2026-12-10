@@ -3,7 +3,6 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::paths::to_wire;
 use isbell_proto::state::{
     Agent, AgentStatus, Caps, HerdrState, MachineInfo, MachineState, ShareInfo,
 };
@@ -71,7 +70,7 @@ pub fn derive_agents(infos: Vec<AgentInfo>, prev: &[Agent], now: u64) -> Vec<Age
                 kind: info.display_agent.or(info.agent),
                 status: info.agent_status,
                 status_since,
-                cwd: info.foreground_cwd.or(info.cwd).map(to_wire),
+                cwd: info.foreground_cwd.or(info.cwd),
                 title: info.title,
             }
         })

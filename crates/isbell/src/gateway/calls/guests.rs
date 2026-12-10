@@ -16,12 +16,10 @@ use super::ToCalls;
 use super::route::{Inbound, Method, response_frame, route};
 use super::streams::{Emit, MAX_STREAMS, Streams, close_caller, feed, register, serve_stream};
 use crate::book::live;
-use crate::gateway::file::absolute_path;
 use crate::gateway::herdr::{Herdr, HerdrError, REQUEST_TIMEOUT};
 use crate::gateway::link::Link;
 use crate::gateway::stream::Input;
 use crate::gateway::{HerdrSlot, direct, file, rpc, terminal};
-use crate::paths::to_wire;
 
 /// The herdr methods a guest may call, each on a pane shared.
 const HERDR_METHODS: &[&str] =
@@ -240,11 +238,8 @@ async fn transcript_only(
     records: Option<&Path>,
     mut p: Value,
 ) -> Result<Value, RpcError> {
-    let path = p["path"].as_str().and_then(|path| absolute_path(path).ok());
-    let wanted = match path {
-        Some(path) => tokio::fs::canonicalize(path).await.ok(),
-        None => None,
-    };
+    let path = p["path"].as_str().unwrap_or_default();
+    let wanted = tokio::fs::canonicalize(path).await.ok();
     for pane in panes {
         let Ok(session) = session_of(herdr, pane, records).await else { continue };
         let Some(kept) = session["transcript"].as_str() else { continue };
@@ -281,8 +276,7 @@ async fn session_of(herdr: &Herdr, pane: &str, records: Option<&Path>) -> Result
     let herdrs = (found["agent"].as_str() == Some(agent) && found["kind"].as_str() == Some("path"))
         .then(|| found["value"].as_str().map(str::to_owned))
         .flatten();
-    let transcript = recorded.or(herdrs).map(to_wire);
-    Ok(json!({"agent": agent, "id": live.session, "transcript": transcript}))
+    Ok(json!({"agent": agent, "id": live.session, "transcript": recorded.or(herdrs)}))
 }
 
 /// The transcript the agent hook recorded for the session, in whichever project it is kept:

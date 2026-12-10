@@ -6,16 +6,10 @@
 
 use std::path::Path;
 
-/// `path` in wire form, be it ours or a string from elsewhere (herdr, an agent); a relative path
-/// stays relative.
-pub(crate) fn to_wire(path: impl AsRef<Path>) -> String {
-    let path = path.as_ref().to_string_lossy();
+/// `path` in wire form; a relative path stays relative.
+pub(crate) fn to_wire(path: &Path) -> String {
+    let path = path.to_string_lossy();
     if cfg!(windows) { windows_wire(&path) } else { path.into_owned() }
-}
-
-/// Whether `path` starts with a Windows drive: `C:/…` or `C:\…`.
-pub(crate) fn is_drive_path(path: &str) -> bool {
-    matches!(path.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
 }
 
 /// `C:\x` → `C:/x`, `\\?\C:\x` → `C:/x`, `\\?\UNC\host\share` → `//host/share`.
@@ -48,12 +42,6 @@ mod tests {
         assert_eq!(windows_wire(r"\\?\UNC\host\share\x"), "//host/share/x");
         assert_eq!(windows_wire(r".claude\worktrees\inside"), ".claude/worktrees/inside");
         assert_eq!(windows_wire("C:/already"), "C:/already");
-    }
-
-    #[test]
-    fn a_drive_path_is_told_apart() {
-        assert!(is_drive_path("C:/Users") && is_drive_path(r"d:\x"));
-        assert!(!is_drive_path("C:") && !is_drive_path("/C:/x") && !is_drive_path("box:/x"));
     }
 
     #[test]

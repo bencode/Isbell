@@ -1,7 +1,6 @@
 //! The project a directory is in, as the agent hook tells it (`root_of` in agent-hook.sh): the
 //! deepest repository holding it, a worktree's being the one it was added from, else the directory.
 
-use crate::paths::to_wire;
 use std::path::{Component, Path, PathBuf};
 
 /// Directories too broad to be a project: `/`, `/root`, `/Users`, `/home` and a home directory;
@@ -36,7 +35,7 @@ fn main_of(repo: &Path) -> PathBuf {
         .ok()
         .and_then(|text| text.lines().next()?.strip_prefix("gitdir:").map(|g| g.trim().to_owned()));
     let main = gitdir.and_then(|g| {
-        let joined = to_wire(normalize(&repo.join(g)));
+        let joined = crate::paths::to_wire(&normalize(&repo.join(g)));
         joined.split_once("/.git/worktrees/").map(|(main, _)| PathBuf::from(main))
     });
     main.filter(|m| m.is_dir()).unwrap_or_else(|| repo.to_path_buf())
