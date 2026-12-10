@@ -20,8 +20,8 @@ export function AwayRow({ away: { machine, role, last }, doing, team }: Props) {
   const at = last && projectHolding(projects, machine, last.dir)
   const body = (
     <>
-      <span className="flex-none font-medium text-faint">{role.name}</span>
-      <span className="min-w-0 truncate text-[12.5px] text-muted">
+      <span className="min-w-0 truncate font-medium text-faint">{role.name}</span>
+      <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
         {doing ? <TaskText doing={doing} /> : null}
       </span>
     </>
