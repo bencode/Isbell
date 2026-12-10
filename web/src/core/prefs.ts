@@ -40,7 +40,7 @@ export type Layout = {
   /** The root whose files the phone's Files tab last showed, by its key. */
   filesTab: string | null
   /** Which sessions the right column shows. */
-  activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
+  activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle' | 'away'
   /** Whether those standing by are unfolded on the phone's home. */
   idleOpen: boolean
   /** What the right column's Agents has folded: machines by id (`machine:<mid>`), teams by their

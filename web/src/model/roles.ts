@@ -12,8 +12,11 @@ const VERSION = 1
 /** What the page reads of the file; the rest of it is for agents. */
 export type Roles = {
   roles: { id: number; name: string; lead?: number }[]
-  sessions: { role: number; agent: string; id: string }[]
+  sessions: RoleSession[]
 }
+
+/** A session that took a role: where it ran, and when it took the role, in milliseconds. */
+export type RoleSession = { role: number; agent: string; id: string; dir: string; at: number }
 
 /** A running agent's role, and the name of the role it reports to. */
 export type RoleOf = { name: string; lead?: string }
@@ -31,7 +34,9 @@ const isSession = (value: unknown) =>
   isObject(value) &&
   typeof value.role === 'number' &&
   typeof value.agent === 'string' &&
-  typeof value.id === 'string'
+  typeof value.id === 'string' &&
+  typeof value.dir === 'string' &&
+  typeof value.at === 'number'
 
 const parsed = (text: string): unknown => {
   try {
@@ -55,35 +60,73 @@ export function parseRoles(text: string): Roles | undefined {
   return ok ? (file as Roles) : undefined
 }
 
+type BookRole = Roles['roles'][number]
+
+/** A role by its name, and the name of its lead. */
+function named(book: Roles, role: BookRole): RoleOf {
+  const lead = role.lead === undefined ? undefined : book.roles.find(r => r.id === role.lead)?.name
+  return lead === undefined ? { name: role.name } : { name: role.name, lead }
+}
+
 /** The role session `run` took, if it took one. */
 export function roleOf(book: Roles, run: Run): RoleOf | undefined {
   const session = book.sessions.find(s => s.agent === run.agent && s.id === run.id)
   const role = session && book.roles.find(r => r.id === session.role)
-  if (!role) return undefined
-  const lead = role.lead === undefined ? undefined : book.roles.find(r => r.id === role.lead)?.name
-  return lead === undefined ? { name: role.name } : { name: role.name, lead }
+  return role && named(book, role)
 }
 
 /** Where an agent stands in the right column, the most urgent first. */
 export const LANES = ['asking', 'running', 'finished', 'standing'] as const
 export type Lane = (typeof LANES)[number]
 
-/** An agent, by its key, on the machine whose book its role is in. */
-export type Member = { key: string; machine: string; lane: Lane; role?: RoleOf }
+/** The lanes, and after them the roles no agent runs. */
+export const PLACES = [...LANES, 'away'] as const
+export type Place = (typeof PLACES)[number]
+
+/** An agent, or a role no agent runs, by its key, on the machine whose book its role is in. */
+export type Member = { key: string; machine: string; lane: Place; role?: RoleOf }
 
 /** Where an agent goes: the lane of its team, its team (by its lead's key), set in under the lead or
  * not, and the agent it reports to in the team. */
-export type Placing = { key: string; lane: Lane; team: string; depth: 0 | 1; under?: string }
+export type Placing = { key: string; lane: Place; team: string; depth: 0 | 1; under?: string }
 
 /** A role is a name in one machine's book, whatever its case. */
 export const roleKey = (machine: string, name: string) => `${machine}\n${name.toLowerCase()}`
 
-/** As Jun has them: an agent comes with the running agent it reports to, directly or through others,
- * as a team under the most urgent lane of any in it. The one at the top leads; the others are set in
- * one level. One whose lead runs no agent comes alone. Each machine keeps its own roles, so a team
- * is all on one machine. */
+/** A role no agent runs, with the session that took it last. */
+export type Away = { key: string; machine: string; role: RoleOf; last?: RoleSession }
+
+/** The roles in `book` of `machine` that are not among the `running`, by `roleKey`, in its order. */
+export function awayRoles(machine: string, book: Roles, running: ReadonlySet<string>): Away[] {
+  return book.roles
+    .filter(r => !running.has(roleKey(machine, r.name)))
+    .map(r => {
+      const last = book.sessions
+        .filter(s => s.role === r.id)
+        .reduce<RoleSession | undefined>((a, s) => (a && a.at >= s.at ? a : s), undefined)
+      const key = `away\n${roleKey(machine, r.name)}`
+      return { key, machine, role: named(book, r), ...(last ? { last } : {}) }
+    })
+}
+
+/** The members with one for each role: the first, which in the lanes' order is the most urgent. */
+export function oneEach(members: Member[]): Member[] {
+  const seen = new Set<string>()
+  return members.filter(m => {
+    if (!m.role) return true
+    const key = roleKey(m.machine, m.role.name)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** As Jun has them: an agent comes with the one it reports to, directly or through others, as a team
+ * under the most urgent lane of any in it. The one at the top leads; the others are set in one level.
+ * One whose lead is not among `members` comes alone. Each machine keeps its own roles, so a team is
+ * all on one machine. */
 export function teams(members: Member[]): Placing[] {
-  // A role runs in one agent at most, so its name finds that agent.
+  // A role is one member at most, so its name finds that member.
   const running = new Map(
     members.flatMap(m => (m.role ? [[roleKey(m.machine, m.role.name), m] as const] : [])),
   )
@@ -98,8 +141,8 @@ export function teams(members: Member[]): Placing[] {
     return top
   }
   const tops = new Map(members.map(m => [m.key, topOf(m)]))
-  const rank = (lane: Lane) => LANES.indexOf(lane)
-  const laneOf = new Map<string, Lane>()
+  const rank = (lane: Place) => PLACES.indexOf(lane)
+  const laneOf = new Map<string, Place>()
   for (const m of members) {
     const team = tops.get(m.key)?.key ?? m.key
     const was = laneOf.get(team)
@@ -147,16 +190,20 @@ export function membersOf(
 }
 
 /** A team as listed: its lead, unless that stays elsewhere for now, and the others in it. */
-export type TeamBlock = { team: string; lead?: Placed; members: Placed[] }
+export type TeamBlock<T> = { team: string; lead?: T; members: T[] }
 
-/** `list` cut where its teams change. */
-export function teamBlocks(list: Placed[], placings: ReadonlyMap<string, Placing>): TeamBlock[] {
-  const cut: TeamBlock[] = []
+/** `list` cut where its teams change, each of it known by `keyOf`. */
+export function teamBlocks<T>(
+  list: T[],
+  keyOf: (item: T) => string,
+  placings: ReadonlyMap<string, Placing>,
+): TeamBlock<T>[] {
+  const cut: TeamBlock<T>[] = []
   for (const p of list) {
-    const placing = placings.get(placedKey(p))
-    const team = placing?.team ?? placedKey(p)
+    const placing = placings.get(keyOf(p))
+    const team = placing?.team ?? keyOf(p)
     const last = cut.at(-1)
-    const block = last?.team === team ? last : { team, members: [] }
+    const block: TeamBlock<T> = last?.team === team ? last : { team, members: [] }
     if (block !== last) cut.push(block)
     if (placing?.depth) block.members.push(p)
     else block.lead = p

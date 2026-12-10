@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import type { Placed, Project } from './projects'
 import {
+  awayRoles,
   clustered,
   type Member,
   newTask,
+  oneEach,
   type Placing,
   parseRoles,
   type Roles,
+  roleKey,
   roleOf,
   teamBlocks,
   teams,
@@ -18,9 +20,9 @@ const book: Roles = {
     { id: 2, name: '麦克斯韦', lead: 1 },
   ],
   sessions: [
-    { role: 1, agent: 'claude', id: 'a' },
-    { role: 2, agent: 'claude', id: 'b' },
-    { role: 2, agent: 'pi', id: 'c' },
+    { role: 1, agent: 'claude', id: 'a', dir: '/w', at: 1 },
+    { role: 2, agent: 'claude', id: 'b', dir: '/w', at: 3 },
+    { role: 2, agent: 'pi', id: 'c', dir: '/w/app', at: 2 },
   ],
 }
 
@@ -30,9 +32,9 @@ describe('parseRoles', () => {
       version: 1,
       last: 2,
       roles: book.roles,
-      sessions: book.sessions.map(s => ({ ...s, dir: '/w', at: 1 })),
+      sessions: book.sessions.map(s => ({ ...s, home: '/h' })),
     })
-    expect(parseRoles(text)?.roles).toEqual(book.roles)
+    expect(parseRoles(text)).toMatchObject(book)
   })
 
   test.each([
@@ -40,9 +42,35 @@ describe('parseRoles', () => {
     ['another version', '{"version":2,"roles":[],"sessions":[]}'],
     ['a role with no name', '{"version":1,"roles":[{"id":1}],"sessions":[]}'],
     ['no sessions', '{"version":1,"roles":[]}'],
+    [
+      'a session not saying where it ran',
+      '{"version":1,"roles":[],"sessions":[{"role":1,"agent":"pi","id":"c","at":1}]}',
+    ],
   ])('%s is no roles', (_, text) => {
     expect(parseRoles(text)).toBeUndefined()
   })
+})
+
+test('the roles no agent runs, each with the session that took it last', () => {
+  expect(awayRoles('mac', book, new Set([roleKey('mac', '达芬奇')]))).toEqual([
+    {
+      key: `away\n${roleKey('mac', '麦克斯韦')}`,
+      machine: 'mac',
+      role: { name: '麦克斯韦', lead: '达芬奇' },
+      last: book.sessions[1],
+    },
+  ])
+})
+
+test('one member for each role, the first, as the most urgent; those with no role all stay', () => {
+  const kept = oneEach([
+    { key: 'a', machine: 'mac', lane: 'asking', role: { name: 'Ada' } },
+    { key: 'x', machine: 'mac', lane: 'running' },
+    { key: 'b', machine: 'mac', lane: 'standing', role: { name: 'ada' } },
+    { key: 'y', machine: 'mac', lane: 'standing' },
+    { key: 'c', machine: 'mini', lane: 'standing', role: { name: 'Ada' } },
+  ])
+  expect(kept.map(m => m.key)).toEqual(['a', 'x', 'y', 'c'])
 })
 
 test('a session has the role it took, with its lead by name', () => {
@@ -83,7 +111,17 @@ describe('teams', () => {
     expect(placed.b).toEqual({ key: 'b', lane: 'asking', team: 'a', depth: 1, under: 'a' })
   })
 
-  test('one whose lead runs no agent comes alone', () => {
+  test('a lead no agent runs still leads: its team goes by the most urgent of the others', () => {
+    const placed = byKey([
+      m('b', 'running', 'Bob', 'Ada'),
+      m('c', 'away', 'Cy', 'Ada'),
+      m('a', 'away', 'Ada'),
+    ])
+    expect(placed.a).toEqual({ key: 'a', lane: 'running', team: 'a', depth: 0 })
+    expect(placed.c).toEqual({ key: 'c', lane: 'running', team: 'a', depth: 1, under: 'a' })
+  })
+
+  test('one whose lead is not listed comes alone', () => {
     expect(byKey([m('b', 'running', 'Bob', 'Ada')]).b).toEqual({
       key: 'b',
       lane: 'running',
@@ -118,31 +156,14 @@ describe('teams', () => {
 })
 
 test('a list is cut where its teams change, each with its lead and the others in it', () => {
-  const project: Project = {
-    key: 'mac:/w',
-    mid: 'mac',
-    machine: 'mac',
-    online: true,
-    path: '/w',
-    display: '/w',
-    name: 'w',
-    configured: true,
-    sessions: [],
-    shells: [],
-  }
-  const at = (paneId: string): Placed => ({
-    project,
-    session: { mid: 'mac', paneId, name: paneId, status: 'working', statusSince: 0, unread: false },
-  })
   const placings = new Map<string, Placing>([
-    ['mac/a', { key: 'mac/a', lane: 'running', team: 'mac/a', depth: 0 }],
-    ['mac/b', { key: 'mac/b', lane: 'running', team: 'mac/a', depth: 1, under: 'mac/a' }],
-    ['mac/c', { key: 'mac/c', lane: 'running', team: 'mac/c', depth: 0 }],
+    ['a', { key: 'a', lane: 'running', team: 'a', depth: 0 }],
+    ['b', { key: 'b', lane: 'running', team: 'a', depth: 1, under: 'a' }],
+    ['c', { key: 'c', lane: 'running', team: 'c', depth: 0 }],
   ])
-  const cut = teamBlocks([at('a'), at('b'), at('c')], placings)
-  expect(cut.map(b => [b.team, b.lead?.session.paneId, b.members.map(m => m.session.paneId)])).toEqual([
-    ['mac/a', 'a', ['b']],
-    ['mac/c', 'c', []],
+  expect(teamBlocks(['a', 'b', 'c'], k => k, placings)).toEqual([
+    { team: 'a', lead: 'a', members: ['b'] },
+    { team: 'c', lead: 'c', members: [] },
   ])
 })
 

@@ -68,7 +68,7 @@ export function Home() {
           {t(TITLES[lane])}
           <span className="font-mono text-[11.5px] font-normal text-faint">{list.length}</span>
         </h2>
-        {teamBlocks(list, placings).flatMap(({ team, lead, members: led }) => {
+        {teamBlocks(list, placedKey, placings).flatMap(({ team, lead, members: led }) => {
           // A team keeps to one lane, so its lead is here; were it not, each of the others stands alone.
           if (!lead) return led.map(m => <AgentCard key={placedKey(m)} agent={named(m)} now={now} />)
           return [<AgentCard key={team} agent={named(lead)} now={now} members={led.map(named)} />]
