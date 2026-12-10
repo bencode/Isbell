@@ -18,9 +18,11 @@ import { machineOf, type Via } from '../../model/space'
 import { useNow } from '../../utils/time'
 import { AskingBanner } from './asking'
 import { Composer } from './composer'
+import { ComposerStatus, ContextUse } from './composer-status'
 import { PathRoot, TerminalLink } from './context'
 import { Conversation, EarlierButton, Marker, type Pending } from './conversation'
 import { attachCommand, connectionFacts, paneFacts } from './facts'
+import { useAgentFooter } from './use-agent-footer'
 import { useLink } from './use-link'
 
 /** A session as its chat shows it: its conversation as recorded, and what can be done with it. */
@@ -205,6 +207,12 @@ export function SessionDock({
   onSent,
 }: Parts & { onDraft: () => void; onSent: (text: string) => void }) {
   const t = useI18n()
+  const { footer, unread, switching, failed, switchTo } = useAgentFooter(
+    mid,
+    paneId,
+    session.kind,
+    session.status,
+  )
   if (state.asks)
     return (
       <p className="m-0 text-[12.5px] text-muted">
@@ -219,6 +227,19 @@ export function SessionDock({
       onDraft={onDraft}
       machine={project.machine}
       stoppable={session.status === 'working'}
+      controls={
+        <ComposerStatus
+          kind={session.kind}
+          status={session.status}
+          footer={footer}
+          unread={unread}
+          model={state.log.turns?.at(-1)?.model}
+          switching={switching}
+          failed={failed}
+          onSwitch={switchTo}
+        />
+      }
+      aside={footer?.context ? <ContextUse {...footer.context} /> : undefined}
     />
   )
 }
