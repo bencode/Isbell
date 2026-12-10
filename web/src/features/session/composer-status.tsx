@@ -56,7 +56,7 @@ export function ComposerStatus({
           onClick={onStep}
           title={busy ? t('mode.busy') : t('mode.hint')}
           aria-label={`${t('mode.label')}: ${t(`mode.${mode}`)}. ${t('mode.hint')}`}
-          className={`flex h-7 flex-none cursor-pointer items-center gap-1 rounded-md border-0 px-2 text-xs whitespace-nowrap hover:bg-hover disabled:cursor-default disabled:opacity-60 ${TINT[mode] || 'bg-transparent text-muted'}`}
+          className={`flex h-7 flex-none cursor-pointer items-center gap-1 rounded-md border-0 px-2 text-xs whitespace-nowrap hover:bg-hover active:bg-press disabled:cursor-default pointer-coarse:h-9 pointer-coarse:px-3 disabled:opacity-60 ${TINT[mode] || 'bg-transparent text-muted'}`}
         >
           {t(`mode.${mode}`)}
           <Repeat2 size={12} className={stepping ? 'animate-spin opacity-60' : 'opacity-60'} />
@@ -78,7 +78,7 @@ export function ComposerStatus({
           disabled={busy || stepping}
           onClick={onStep}
           title={busy ? t('mode.busy') : t('effort.hint')}
-          className="min-w-0 cursor-pointer truncate rounded-md border-0 bg-transparent px-1 py-1 text-xs text-faint hover:bg-hover disabled:cursor-default disabled:opacity-60"
+          className="min-w-0 cursor-pointer truncate rounded-md border-0 bg-transparent px-1 py-1 text-xs text-faint hover:bg-hover active:bg-press disabled:cursor-default pointer-coarse:px-2 pointer-coarse:py-2.5 disabled:opacity-60"
         >
           {shown} · {footer.effort}
         </button>

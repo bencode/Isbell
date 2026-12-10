@@ -1,7 +1,9 @@
 // A reply on a phone: a field a finger can reach, and one button that sends or, with nothing written
-// while the agent works, stops it. Return is a new line here; the button sends.
+// while the agent works, stops it. Return is a new line here; the button sends. `status`: a row
+// under the words, for what the agent is set to.
 
 import { ArrowUp, Square } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useI18n } from '../../core/i18n'
 import { Attachments, PickFiles } from '../../features/session/attachments'
 import { useComposer } from '../../features/session/composer'
@@ -14,12 +16,14 @@ export function PhoneComposer({
   machine,
   stoppable,
   onSent,
+  status,
 }: {
   mid: string
   paneId: string
   machine: string
   stoppable: boolean
   onSent: (text: string) => void
+  status?: ReactNode
 }) {
   const t = useI18n()
   const { text, setText, send, stop, stopping, ready, drafting, error, files, voice } = useComposer({
@@ -70,6 +74,7 @@ export function PhoneComposer({
             {stops ? <Square size={15} fill="currentColor" /> : <ArrowUp size={20} />}
           </button>
         </div>
+        {status ? <div className="flex min-w-0 flex-wrap items-center gap-1 px-2 pb-1">{status}</div> : null}
       </div>
       {error ? <p className="m-0 px-1 text-[13px] text-danger">{error}</p> : null}
       {files.problem ? <p className="m-0 px-1 text-[13px] text-danger">{files.problem}</p> : null}
