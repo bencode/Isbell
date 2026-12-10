@@ -8,7 +8,7 @@ import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
 import { StateTime } from '../../features/session/session-time'
-import { useCardNote } from '../../features/session/use-agent-note'
+import { useSessionTitle } from '../../features/session/use-agent-note'
 import { projectHolding } from '../../model/files/worktrees'
 import type { Doing } from '../../model/goals'
 import { type Placed, placedWhere } from '../../model/projects'
@@ -21,10 +21,10 @@ export type Named = { placed: Placed; role?: string | undefined; doing?: Doing |
 export type Gone = { away: Away; doing?: Doing | undefined }
 export type Entry = Named | Gone
 
-/** Its role's name, or what it is about. */
+/** Its role's name, or what it is called without one. */
 export function useNameOf({ placed: { session }, role }: Named) {
-  const { topic } = useCardNote(session)
-  return role ?? session.title ?? topic ?? session.name
+  const title = useSessionTitle(session, !role)
+  return role ?? title
 }
 
 /** Where a role no agent runs opens: the session that took it last, in the project it ran in. */

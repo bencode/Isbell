@@ -25,6 +25,7 @@ export type Roster = {
   mids: string[]
   /** Every role once, run or not, and every agent with none, by their places. */
   members: Member[]
+  /** Where each goes: its team, its lead, and the place of the team. */
   placings: ReadonlyMap<string, Placing>
   /** The name of the role of each that has one, by its key. */
   roles: ReadonlyMap<string, string>

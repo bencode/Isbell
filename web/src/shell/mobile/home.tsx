@@ -12,7 +12,7 @@ import { type Key, useI18n } from '../../core/i18n'
 import { toggleAway, toggleIdle, toggleLoose, useLocal } from '../../core/prefs'
 import { useRoster } from '../../core/roster'
 import { useSpaceView } from '../../core/space'
-import { type Placed, placedKey, splitStale } from '../../model/projects'
+import { placedKey, splitStale } from '../../model/projects'
 import { clustered, type Lane, type Place, teamBlocks } from '../../model/roles'
 import { useNow } from '../../utils/time'
 import { type Entry, GoneRow, IN_FOLD, LooseRow, RoleRow } from './agent-rows'
@@ -46,7 +46,7 @@ export function Home() {
   // Each place's keys, each team together.
   const keysAt = (keep: (key: string, place: Place) => boolean) =>
     clustered(
-      members.filter(m => keep(m.key, teamLane.get(m.key) ?? m.lane)).map(m => m.key),
+      [...teamLane].filter(([key, place]) => keep(key, place)).map(([key]) => key),
       placings,
     )
   const placedAt = (keys: string[]) => keys.flatMap(key => placedBy.get(key) ?? [])
@@ -82,23 +82,17 @@ export function Home() {
   const standing = splitStale(placedAt(keysAt((key, place) => place === 'standing' && roles.has(key))), now)
   const standingCount = standing.recent.length + standing.stale.length
   // Those in no card: by themselves, or in a team standing by.
-  const aways = keysAt((key, place) => awayBy.has(key) && (place === 'away' || place === 'standing')).flatMap(
-    key => {
-      const away = awayBy.get(key)
-      return away ? [{ away, doing: doingOf(away.machine, away.role.name) }] : []
-    },
-  )
+  const aways = keysAt((key, place) => awayBy.has(key) && (place === 'away' || place === 'standing'))
   const loose = placedAt(keysAt((key, place) => !roles.has(key) && place !== 'asking'))
   const looseRunning = loose.filter(p => p.session.status === 'working').length
-  const roleRow = (p: Placed) => {
-    const role = roles.get(placedKey(p))
-    return (
-      <RoleRow
-        key={placedKey(p)}
-        member={{ placed: p, role, doing: doingOf(p.session.mid, role) }}
-        now={now}
-        look={IN_FOLD}
-      />
+  // A role in a fold, as a line.
+  const line = (key: string) => {
+    const e = entry(key)
+    if (!e) return null
+    return 'away' in e ? (
+      <GoneRow key={key} gone={e} look={IN_FOLD} />
+    ) : (
+      <RoleRow key={key} member={e} now={now} look={IN_FOLD} />
     )
   }
 
@@ -126,7 +120,7 @@ export function Home() {
               .filter(Boolean)
               .join(' · ')}
           >
-            {[...standing.recent, ...standing.stale].map(roleRow)}
+            {[...standing.recent, ...standing.stale].map(p => line(placedKey(p)))}
           </Fold>
         ) : null}
         {aways.length ? (
@@ -135,9 +129,7 @@ export function Home() {
             onToggle={toggleAway}
             label={<Counted name={t('active.away')} n={aways.length} />}
           >
-            {aways.map(gone => (
-              <GoneRow key={gone.away.key} gone={gone} look={IN_FOLD} />
-            ))}
+            {aways.map(line)}
           </Fold>
         ) : null}
         {loose.length ? (

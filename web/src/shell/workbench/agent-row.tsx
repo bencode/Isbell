@@ -11,7 +11,7 @@ import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
 import { AGENT_NAMES } from '../../features/session/session-row'
 import { StateTime } from '../../features/session/session-time'
-import { useCardNote } from '../../features/session/use-agent-note'
+import { useSessionTitle } from '../../features/session/use-agent-note'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
 
@@ -50,7 +50,7 @@ export const OPEN =
 export function AgentRow({ placed, role, doing, now, peeking, current, team, sharedTo, onOpen }: Props) {
   const t = useI18n()
   const { session } = placed
-  const { topic } = useCardNote(session)
+  const title = useSessionTitle(session, !role)
   const blocked = session.status === 'blocked'
   const where = whereOf(placed)
   const waits = <span className="truncate font-medium text-warn">{t('active.waits')}</span>
@@ -90,7 +90,7 @@ export function AgentRow({ placed, role, doing, now, peeking, current, team, sha
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-1">
               <button type="button" onClick={() => onOpen()} className={`${OPEN} truncate`}>
-                {session.title ?? topic ?? session.name}
+                {title}
               </button>
               {shared}
             </div>

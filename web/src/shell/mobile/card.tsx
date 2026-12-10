@@ -56,6 +56,7 @@ function RunningCard({
   return (
     <Frame
       blocked={blocked}
+      opens
       face={<RoleAvatar name={name} />}
       title={
         <Link to={hrefOf(session, false)} className={`${TITLE} text-text ${COVER}`}>
@@ -96,6 +97,7 @@ function GoneCard({ gone, now, members = [] }: Omit<CardProps, 'agent'> & { gone
   return (
     <Frame
       blocked={false}
+      opens={href !== undefined}
       face={<AwayFace size="md" />}
       title={
         href ? (
@@ -119,6 +121,8 @@ function GoneCard({ gone, now, members = [] }: Omit<CardProps, 'agent'> & { gone
 
 type FrameProps = {
   blocked: boolean
+  /** It opens something, and shows it when pressed. */
+  opens: boolean
   face: ReactNode
   title: ReactNode
   lead: boolean
@@ -129,11 +133,11 @@ type FrameProps = {
   children?: ReactNode
 }
 
-function Frame({ blocked, face, title, lead, right, line, members, now, children }: FrameProps) {
+function Frame({ blocked, opens, face, title, lead, right, line, members, now, children }: FrameProps) {
   const t = useI18n()
   return (
     <article
-      className={`relative flex flex-col rounded-2xl border active:border-line-strong ${blocked ? 'border-ask-line bg-ask' : 'border-line bg-raised'}`}
+      className={`relative flex flex-col rounded-2xl border ${opens ? 'active:border-line-strong' : ''} ${blocked ? 'border-ask-line bg-ask' : 'border-line bg-raised'}`}
     >
       <div className="flex min-w-0 items-start gap-2.5 px-3 pt-2.5 pb-2.5">
         {face}
