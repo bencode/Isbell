@@ -1,17 +1,20 @@
 // A pane's terminal on a phone: laid over a page that does not move, as tall as what the keyboard
 // leaves of the screen, so that it loses rows as any terminal would and the cursor and the keys stay
 // in sight. A menu is answered from the keys under it; the keyboard comes up at a tap, as in any
-// terminal, and its key puts it away. Back from the background, it attaches again by itself.
+// terminal, and its key puts it away. Files picked or pasted go to the machine, and where each landed
+// is typed at the cursor. Back from the background, it attaches again by itself.
 
 import '@xterm/xterm/css/xterm.css'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { Button } from '../../components/button'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpaceView } from '../../core/space'
+import { Attachments, useAttachments } from '../../features/session/attachments'
 import { KeyBar } from '../../features/session/key-bar'
 import { useTerminal } from '../../features/session/use-terminal'
 import { useVisibleArea } from '../../features/session/visible-area'
 import { useVoice, VoicePill } from '../../features/session/voice'
+import { typedPath } from '../../model/files/uploads'
 import type { Via } from '../../model/space'
 
 /** While mounted the page neither scrolls nor bounces. Let go of in a layout effect, for the chat
@@ -56,11 +59,14 @@ export function PhoneTerminal({
   bar,
   mid,
   paneId,
+  machine,
   onVia,
 }: {
   bar: ReactNode
   mid: string
   paneId: string
+  /** The name of the machine `mid`. */
+  machine: string
   onVia: (via: Via | undefined) => void
 }) {
   const t = useI18n()
@@ -72,6 +78,7 @@ export function PhoneTerminal({
   const { state, reconnect, press, toggleKeyboard, paste } = useTerminal(box, mid, paneId, false)
   // What is said is pasted at the cursor; Enter sends it.
   const voice = useVoice(paste)
+  const files = useAttachments(mid, machine, path => paste(`${typedPath(path)} `))
   const waiting = useReattach(state.phase, state.error !== undefined, reconnect)
   useEffect(() => onVia(state.via), [onVia, state.via])
   const ended = state.phase === 'ended' && !waiting
@@ -82,7 +89,8 @@ export function PhoneTerminal({
       style={area ? { top: area.top, height: area.height } : { top: 0, bottom: 0 }}
     >
       {bar}
-      <div className="relative min-h-0 flex-1 overflow-hidden px-2 py-1.5">
+      {/* In capture, before xterm: it would take a paste of files for a paste of no text. */}
+      <div className="relative min-h-0 flex-1 overflow-hidden px-2 py-1.5" onPasteCapture={files.paste}>
         <div ref={box} className="h-full w-full bg-term" />
         <VoicePill voice={voice} className="absolute bottom-2 left-1/2 -translate-x-1/2" />
         {state.phase !== 'open' && !ended ? (
@@ -106,12 +114,22 @@ export function PhoneTerminal({
         {voice.error ? (
           <p className="m-0 truncate px-3 pt-1.5 font-mono text-xs text-[#ff8a80]">{voice.error}</p>
         ) : null}
+        {/* Dark whatever the theme, as the keys under it are. */}
+        {files.items.length || files.problem ? (
+          <div className="px-2 pt-1.5 [color-scheme:dark]">
+            <Attachments items={files.items} onRemove={files.remove} />
+            {files.problem ? (
+              <p className="m-0 truncate pt-1 text-xs text-[#ff8a80]">{files.problem}</p>
+            ) : null}
+          </div>
+        ) : null}
         <KeyBar
           live={state.phase === 'open'}
           keyboard={keyboard}
           onKeyboard={toggleKeyboard}
           onKey={press}
           voice={voice.available ? voice : undefined}
+          onFiles={files.taken ? files.add : undefined}
         />
       </div>
     </div>

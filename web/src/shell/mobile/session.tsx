@@ -208,7 +208,13 @@ export function PhonePanes({
       {shown === 'terminal' ? (
         <Suspense fallback={<Loading />}>
           <PathRoot value={{ project, cwd }}>
-            <PhoneTerminal bar={terminalBar} mid={mid} paneId={paneId} onVia={onVia} />
+            <PhoneTerminal
+              bar={terminalBar}
+              mid={mid}
+              paneId={paneId}
+              machine={project.machine}
+              onVia={onVia}
+            />
           </PathRoot>
         </Suspense>
       ) : null}

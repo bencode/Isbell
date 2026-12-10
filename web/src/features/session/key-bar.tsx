@@ -1,12 +1,13 @@
 // The keys a touch keyboard lacks, under the terminal on a phone or a tablet. Those that answer an
 // agent's menu and the one that brings up the keyboard stay in sight, Enter at the right edge under
-// the thumb; the rest scroll beside them where they do not fit, ^C last, as a second press quits an
-// agent.
+// the thumb; the rest scroll beside them where they do not fit, files to send first, ^C last, as a
+// second press quits an agent.
 
 import { Keyboard } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { useI18n } from '../../core/i18n'
 import type { BarKey } from '../../model/term-keys'
+import { PickFiles } from './attachments'
 import { VOICE_LABEL, VoiceIcon, type VoiceState } from './voice'
 
 type Key = { key: BarKey; label: ReactNode; aria?: string }
@@ -40,13 +41,15 @@ const ENTER = 'w-12! border-[#8fb0ff]! bg-[#8fb0ff]! text-[17px] font-bold text-
 const keepFocus = (e: MouseEvent) => e.preventDefault()
 
 /** `keyboard`: the system keyboard is up. `live`: the terminal is connected, so a key would arrive.
- * `voice`: voice input, when there is a speech service. `wide`: on a tablet, with ← and → as well. */
+ * `voice`: voice input, when there is a speech service. `onFiles`: files picked to send, when the
+ * machine takes them. `wide`: on a tablet, with ← and → as well. */
 export function KeyBar({
   live,
   keyboard,
   onKeyboard,
   onKey,
   voice,
+  onFiles,
   wide = false,
 }: {
   live: boolean
@@ -54,6 +57,7 @@ export function KeyBar({
   onKeyboard: () => void
   onKey: (key: BarKey) => void
   voice?: { state: VoiceState; toggle: () => void } | undefined
+  onFiles?: ((files: File[]) => void) | undefined
   wide?: boolean
 }) {
   const t = useI18n()
@@ -73,6 +77,7 @@ export function KeyBar({
   return (
     <div role="toolbar" aria-label={t('terminal.keys')} className="flex px-2 pt-[7px] pb-1">
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+        {onFiles ? <PickFiles onPick={onFiles} disabled={!live} size={18} className={KEY} /> : null}
         {SCROLLED.map(k => button(k))}
       </div>
       <div className="ml-1.5 flex flex-none gap-1 border-l border-[#2c3546] pl-1.5">

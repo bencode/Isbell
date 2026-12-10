@@ -98,9 +98,13 @@ export function useAttachments(mid: string, machine: string, landed?: (path: str
 export function PickFiles({
   onPick,
   className = 'inline-flex size-6 flex-none cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-raised-2 hover:text-text',
+  disabled = false,
+  size = 15,
 }: {
   onPick: (files: File[]) => void
   className?: string
+  disabled?: boolean
+  size?: number
 }) {
   const t = useI18n()
   const picker = useRef<HTMLInputElement>(null)
@@ -118,12 +122,13 @@ export function PickFiles({
       />
       <button
         type="button"
+        disabled={disabled}
         onClick={() => picker.current?.click()}
         aria-label={t('upload.attach')}
         title={t('upload.attach')}
         className={className}
       >
-        <Paperclip size={15} />
+        <Paperclip size={size} />
       </button>
     </>
   )
