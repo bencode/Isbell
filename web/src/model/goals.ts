@@ -143,6 +143,21 @@ export function nowTasks<T extends { task: Task }>(items: T[], dayStart: number)
   return [...doing, ...doneToday]
 }
 
+/** A task a role does, and how many more it does. */
+export type Doing = { task: Task; more: number }
+
+/** What a role does now: the first of the tasks it follows that are doing, in `nowTasks`' order, and
+ * how many more there are. A role is a name whatever its case. */
+export function doingFor(book: Goals | undefined, role: string): Doing | undefined {
+  const name = role.toLowerCase()
+  const mine = (book?.tasks ?? []).filter(t => t.state === 'doing' && t.owner?.toLowerCase() === name)
+  const [first, ...rest] = nowTasks(
+    mine.map(task => ({ task })),
+    Number.POSITIVE_INFINITY,
+  )
+  return first ? { task: first.task, more: rest.length } : undefined
+}
+
 /** The tasks to do, the most pressing first, else in the order the book has them. */
 export const todoTasks = <T extends { task: Task }>(items: T[]): T[] =>
   items.filter(({ task }) => task.state === 'todo').sort((a, b) => rank(a.task) - rank(b.task))

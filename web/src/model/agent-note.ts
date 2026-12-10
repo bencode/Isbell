@@ -53,18 +53,23 @@ const herdrFile = (info: AgentInfo) => {
   return s?.kind === 'path' && s.value && s.agent === info.agent ? s.value : undefined
 }
 
-/** The command that started the agent, as its terminal is titled until the agent titles it. */
+/** The command that started the agent, as its terminal is titled until the agent titles it: its
+ * options, each with the value it takes if any (agy's `--conversation <id>`). */
 const command = (title: string, agent: string) => {
   const [first, ...rest] = title.split(/\s+/)
-  return first === agent && rest.every(word => word.startsWith('-'))
+  return first === agent && rest.every((word, i) => word.startsWith('-') || rest[i - 1]?.startsWith('-'))
 }
 
+/** A path, alone or after pi's mark. */
+const PATH = /^(π - )?[~/]\S*$/
+
 /** A title naming no task: the agent's own name before it has one, the command that started it, or
- * the directory it is in, alone or after pi's mark. */
+ * the directory it is in or any path, alone or after pi's mark. */
 const says = (title: string, info: AgentInfo) => {
   const dir = baseName(info.cwd ?? '')
   return (
     !command(title, info.agent ?? '') &&
+    !PATH.test(title) &&
     ![info.agent ?? '', 'Claude Code', dir, `π - ${dir}`].some(
       plain => plain.toLowerCase() === title.toLowerCase(),
     )

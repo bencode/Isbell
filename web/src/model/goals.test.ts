@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  doingFor,
   type Goal,
   type GoalNode,
   type Goals,
@@ -138,6 +139,21 @@ test('to do: the most pressing first, else in the order of the book', () => {
     task(6, { priority: 'P1' }),
   ].map(t => ({ task: t }))
   expect(todoTasks(items).map(i => i.task.id)).toEqual([5, 2, 6, 1, 4])
+})
+
+test("what a role does: the most pressing of its tasks doing, whatever its name's case, and how many more", () => {
+  const book: Goals = {
+    goals: [],
+    tasks: [
+      task(1, { state: 'doing', owner: 'Luban' }),
+      task(2, { state: 'todo', owner: 'Luban' }),
+      task(3, { state: 'doing', owner: 'luban', priority: 'P0' }),
+      task(4, { state: 'doing', owner: 'Mozi' }),
+    ],
+  }
+  expect(doingFor(book, 'LUBAN')).toEqual({ task: book.tasks[2], more: 1 })
+  expect(doingFor(book, 'Zhang')).toBeUndefined()
+  expect(doingFor(undefined, 'Luban')).toBeUndefined()
 })
 
 describe('openTree', () => {

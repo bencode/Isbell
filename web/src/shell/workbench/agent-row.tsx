@@ -1,14 +1,16 @@
-// An agent in the right column, one way whatever it does: its status dot, its role and title, and
-// under them what it waits on or uses, or else its project and agent. One that asks for you stands
-// out and can be answered in its terminal; a lead folds its team. Opening it looks at it.
+// An agent in the right column. One with a role is the role, on one line: its face, its name and the
+// task it does; one without is its title, over its project and agent. What it runs is left to its
+// view. One that asks for you stands out and can be answered in its terminal; a lead folds its team.
+// Opening it looks at it.
 
 import { ChevronDown, ChevronRight, Share2, SquareTerminal } from 'lucide-react'
+import { RoleAvatar } from '../../components/role-avatar'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
 import { AGENT_NAMES, STATUS_DOTS } from '../../features/session/session-row'
 import { SessionTime } from '../../features/session/session-time'
 import { useCardNote } from '../../features/session/use-agent-note'
-import { toolLine } from '../../model/agent-note'
+import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
 
 /** The team a lead leads: how many are in it, whether they show, and whether one hidden asks. */
@@ -18,6 +20,8 @@ type Props = {
   placed: Placed
   /** The role it took. */
   role?: string | undefined
+  /** What the role does, by the tasks it follows. */
+  doing?: Doing | undefined
   now: number
   /** It is the one looked at. */
   peeking: boolean
@@ -32,80 +36,118 @@ type Props = {
 function whereOf({ project, session }: Placed) {
   const name = project.configured ? project.name : project.display
   const agent = AGENT_NAMES[session.kind ?? ''] ?? session.kind
-  return { text: [name, agent].filter(Boolean).join(' · '), title: `${name} · ${project.machine}` }
+  const text = [name, agent].filter(Boolean).join(' · ')
+  return { text, title: [text, project.machine].filter(Boolean).join(' · ') }
 }
 
-export function AgentRow({ placed, role, now, peeking, team, sharedTo, onOpen }: Props) {
+const OPEN =
+  'min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] leading-5 text-text outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent'
+
+export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, onOpen }: Props) {
   const t = useI18n()
   const { session } = placed
-  const { tool, topic } = useCardNote(session)
+  const { topic } = useCardNote(session)
   const blocked = session.status === 'blocked'
   // A finished one looked at stands by, as far as its dot goes.
   const seen = session.status === 'done' && !session.unread
-  const dot = (!seen && session.status && STATUS_DOTS[session.status]) || 'bg-line-strong'
   const where = whereOf(placed)
-  const under = tool ? toolLine(tool) : blocked ? t('active.waits') : undefined
+  const waits = <span className="truncate font-medium text-warn">{t('active.waits')}</span>
+  const shared = sharedTo?.length ? (
+    <Tip label={t('agentShare.to', { names: sharedTo.join(t('agentShare.and')) })} side="top">
+      <span className="relative z-[1] inline-flex flex-none text-accent">
+        <Share2 size={11} />
+      </span>
+    </Tip>
+  ) : null
+  const tail = { placed, now, team, onOpen }
   return (
     <div
-      className={`relative flex flex-none gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`}
+      className={`relative flex flex-none gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 ${role ? 'items-center' : ''} ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`}
     >
-      <span aria-hidden className={`relative mt-[7px] size-1.5 flex-none rounded-full ${dot}`} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex min-w-0 items-center gap-1">
+      {role ? (
+        <>
+          <RoleAvatar name={role} status={seen ? 'idle' : session.status} size="sm" on="bg-side" />
           <button
             type="button"
+            title={where.title}
             onClick={() => onOpen()}
-            className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[13px] leading-5 text-text outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent"
+            className={`${OPEN} flex flex-1 items-baseline gap-1.5`}
           >
-            {role ? <span className="mr-1.5 font-semibold">{role}</span> : null}
-            {session.title ?? topic ?? session.name}
+            <span className="flex-none font-semibold">{role}</span>
+            <span className="min-w-0 truncate text-[12.5px] text-muted">
+              {blocked ? waits : doing ? <TaskText doing={doing} /> : null}
+            </span>
           </button>
-          {sharedTo?.length ? (
-            <Tip label={t('agentShare.to', { names: sharedTo.join(t('agentShare.and')) })} side="top">
-              <span className="relative z-[1] inline-flex flex-none text-accent">
-                <Share2 size={11} />
-              </span>
-            </Tip>
-          ) : null}
-        </div>
-        {under ? (
+          {shared}
+          <span className="flex flex-none items-center gap-1.5">
+            <Tail {...tail} />
+          </span>
+        </>
+      ) : (
+        <>
           <span
-            className={`truncate text-[11.5px] leading-4 text-muted ${tool ? 'font-mono text-[11px]' : ''}`}
-          >
-            {under}
+            aria-hidden
+            className={`relative mt-[7px] size-1.5 flex-none rounded-full ${(!seen && STATUS_DOTS[session.status]) || 'bg-line-strong'}`}
+          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 items-center gap-1">
+              <button type="button" onClick={() => onOpen()} className={`${OPEN} truncate`}>
+                {session.title ?? topic ?? session.name}
+              </button>
+              {shared}
+            </div>
+            <span className="truncate text-[11.5px] leading-4 text-faint" title={where.title}>
+              {blocked ? waits : where.text}
+            </span>
+          </div>
+          <span className="flex flex-none flex-col items-end gap-1">
+            <Tail {...tail} />
           </span>
-        ) : (
-          <span className="truncate text-[11.5px] leading-4 text-faint" title={where.title}>
-            {where.text}
-          </span>
-        )}
-      </div>
-      <div className="flex flex-none flex-col items-end gap-1">
-        <SessionTime status={session.status} at={session.statusSince} now={now} />
-        {blocked ? (
-          <button
-            type="button"
-            onClick={() => onOpen(true)}
-            className="relative z-[1] inline-flex h-5 cursor-pointer items-center gap-1 rounded-[5px] border border-ask-line bg-raised px-1.5 text-[11px] text-text hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <SquareTerminal size={11} />
-            {t('active.answer')}
-          </button>
-        ) : null}
-        {team ? (
-          <button
-            type="button"
-            aria-expanded={team.open}
-            aria-label={t('active.team', { n: team.count })}
-            title={t('active.team', { n: team.count })}
-            onClick={team.onToggle}
-            className={`relative z-[1] inline-flex h-[18px] cursor-pointer items-center gap-px rounded-[5px] border-0 bg-transparent px-1 font-mono text-[11px] hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
-          >
-            {team.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            {team.count}
-          </button>
-        ) : null}
-      </div>
+        </>
+      )}
     </div>
+  )
+}
+
+function TaskText({ doing: { task, more } }: { doing: Doing }) {
+  return (
+    <>
+      <span className="mr-1 font-mono text-[11px] text-faint">T{task.id}</span>
+      {task.title}
+      {more ? <span className="ml-1 font-mono text-[11px] text-faint">+{more}</span> : null}
+    </>
+  )
+}
+
+/** Its time, the way to answer it while it asks, and the fold of the team it leads. */
+function Tail({ placed: { session }, now, team, onOpen }: Pick<Props, 'placed' | 'now' | 'team' | 'onOpen'>) {
+  const t = useI18n()
+  return (
+    <>
+      <SessionTime status={session.status} at={session.statusSince} now={now} />
+      {session.status === 'blocked' ? (
+        <button
+          type="button"
+          onClick={() => onOpen(true)}
+          className="relative z-[1] inline-flex h-5 cursor-pointer items-center gap-1 rounded-[5px] border border-ask-line bg-raised px-1.5 text-[11px] text-text hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <SquareTerminal size={11} />
+          {t('active.answer')}
+        </button>
+      ) : null}
+      {team ? (
+        <button
+          type="button"
+          aria-expanded={team.open}
+          aria-label={t('active.team', { n: team.count })}
+          title={t('active.team', { n: team.count })}
+          onClick={team.onToggle}
+          className={`relative z-[1] inline-flex h-[18px] cursor-pointer items-center gap-px rounded-[5px] border-0 bg-transparent px-1 font-mono text-[11px] hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
+        >
+          {team.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          {team.count}
+        </button>
+      ) : null}
+    </>
   )
 }
