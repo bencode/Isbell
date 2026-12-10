@@ -15,7 +15,6 @@ use super::output::CliError;
 use super::target::parse_remote_path;
 use crate::client::{FileRead, FileWrite};
 use crate::now_ms;
-use crate::paths::{is_drive_path, to_wire};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -149,7 +148,7 @@ fn this_machine(ctx: &Ctx) -> Result<String, CliError> {
 
 fn local_file(path: &str) -> Result<String, CliError> {
     let path = std::fs::canonicalize(path).map_err(local_error)?;
-    Ok(to_wire(&path))
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// `<n>m`, `<n>h` or `<n>d`, in milliseconds.
@@ -212,9 +211,7 @@ async fn send_all(
 /// Where a remote file is copied: `dest`, inside it when it is a directory, else the file's name
 /// in the current directory.
 fn local_path(remote: &str, dest: Option<&str>) -> PathBuf {
-    // A Windows path may use `\`, which elsewhere is part of a name.
-    let separators: &[char] = if is_drive_path(remote) { &['/', '\\'] } else { &['/'] };
-    let name = PathBuf::from(remote.rsplit(separators).next().unwrap_or_default());
+    let name = Path::new(remote).file_name().map(PathBuf::from).unwrap_or_default();
     match dest.map(PathBuf::from) {
         Some(dir) if dir.is_dir() => dir.join(name),
         Some(path) => path,
@@ -270,9 +267,6 @@ mod tests {
         assert_eq!(local_path("/a/b/notes.md", None), PathBuf::from("notes.md"));
         assert_eq!(local_path("/a/b/notes.md", Some(dir_arg)), dir.path().join("notes.md"));
         assert_eq!(local_path("/a/b/notes.md", Some("x/out.md")), PathBuf::from("x/out.md"));
-        assert_eq!(local_path(r"D:\a\notes.md", None), PathBuf::from("notes.md"));
-        assert_eq!(local_path("D:/a/notes.md", None), PathBuf::from("notes.md"));
-        assert_eq!(local_path(r"/a/b\c.md", None), PathBuf::from(r"b\c.md"));
         assert_eq!(temp_path(Path::new("x/out.md")).parent(), Some(Path::new("x")));
     }
 }

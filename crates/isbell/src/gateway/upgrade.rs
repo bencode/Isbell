@@ -9,18 +9,16 @@ use isbell_proto::frame::RpcError;
 use serde_json::{Value, json};
 
 use crate::cli::upgrade::install_command;
+use crate::env_path;
 
 const TAIL_LINES: usize = 6;
 const TAIL_BYTES: usize = 800;
 
 pub async fn upgrade() -> Result<Value, RpcError> {
-    if let Some(why) = crate::cli::upgrade::UNSUPPORTED {
-        return Err(RpcError::new("upgrade_unsupported", why));
-    }
     let failed =
         |what: &str, err: std::io::Error| RpcError::new("upgrade_failed", format!("{what}: {err}"));
-    let home = crate::platform::home()
-        .ok_or_else(|| RpcError::new("upgrade_failed", "cannot find the home directory"))?;
+    let home =
+        env_path("HOME").ok_or_else(|| RpcError::new("upgrade_failed", "HOME is not set"))?;
     let dir = crate::service::log_dir(&home);
     std::fs::create_dir_all(&dir).map_err(|err| failed("cannot create the log directory", err))?;
     let path = dir.join("upgrade.log");
@@ -28,9 +26,7 @@ pub async fn upgrade() -> Result<Value, RpcError> {
     let err_log = log.try_clone().map_err(|err| failed("cannot write upgrade.log", err))?;
     let mut command = tokio::process::Command::from(install_command());
     // Its own process group, so that the restart it ends with does not take it along.
-    command.stdin(Stdio::null()).stdout(log).stderr(err_log);
-    #[cfg(unix)]
-    command.process_group(0);
+    command.stdin(Stdio::null()).stdout(log).stderr(err_log).process_group(0);
     tracing::info!(log = %path.display(), "upgrading isbell");
     let status = command.status().await.map_err(|err| failed("cannot run sh", err))?;
     let said = match std::fs::read_to_string(&path) {

@@ -14,9 +14,7 @@ const SECRET_PREFIXES: [&str; 3] = ["id_rsa", "id_ed25519", "id_ecdsa"];
 /// hidden or secret, or leads out of `root` by a symlink.
 pub fn scoped(root: &Path, rel: &str) -> Result<PathBuf, RpcError> {
     let segments: Vec<&str> = rel.split('/').collect();
-    // On Windows `\` separates too, and `:` names a drive or a file's alternate stream.
-    let foreign = |s: &str| cfg!(windows) && s.contains(['\\', ':']);
-    if rel.is_empty() || segments.iter().any(|s| s.is_empty() || s.starts_with('.') || foreign(s)) {
+    if rel.is_empty() || segments.iter().any(|s| s.is_empty() || s.starts_with('.')) {
         return Err(refused());
     }
     if segments.last().is_some_and(|name| secret(name)) {
@@ -46,15 +44,12 @@ fn refused() -> RpcError {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::symlink;
 
     use super::*;
 
-    // Symlinks are Unix ones here.
-    #[cfg(unix)]
     #[test]
     fn reads_only_what_is_plainly_under_the_root() {
-        use std::os::unix::fs::symlink;
-
         let dir = tempfile::tempdir().unwrap();
         let (root, outside) = (dir.path().join("proj"), dir.path().join("outside.txt"));
         for path in ["design/home.html", ".env", ".git/config", "keys/server.pem", "ssh/id_rsa"] {
@@ -84,22 +79,6 @@ mod tests {
         ];
         for rel in refused {
             assert_eq!(scoped(&root, rel).unwrap_err().code, "not_found", "{rel:?}");
-        }
-    }
-
-    #[test]
-    fn a_backslash_or_colon_is_part_of_a_name_on_unix_and_refused_on_windows() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("sub")).unwrap();
-        fs::write(dir.path().join("sub/a.txt"), "a").unwrap();
-        fs::write(dir.path().join("a.txt"), "a").unwrap();
-        if cfg!(unix) {
-            fs::write(dir.path().join(r"sub\a.txt"), "a").unwrap();
-            fs::write(dir.path().join("a.txt::$DATA"), "a").unwrap();
-        }
-        // Each names a file there: on Unix one so named, on Windows sub/a.txt and a.txt's data.
-        for rel in [r"sub\a.txt", "a.txt::$DATA"] {
-            assert_eq!(scoped(dir.path(), rel).is_ok(), cfg!(unix), "{rel}");
         }
     }
 }

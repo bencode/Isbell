@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use super::caller::{Agent, Caller};
 use super::{Book, BookError, Version, is_line};
-use crate::paths::to_wire;
 
 pub const MAX_NAME: usize = 64;
 
@@ -97,13 +96,14 @@ impl Roles {
 
 /// The session of the caller, as a role keeps it.
 pub fn session_of(caller: &Caller, now: u64) -> Session {
+    let path = |p: &std::path::PathBuf| p.to_string_lossy().into_owned();
     Session {
         role: 0,
         agent: caller.agent,
         id: caller.session.clone(),
-        home: caller.home.as_deref().map(to_wire),
-        path: caller.path.as_deref().map(to_wire),
-        dir: to_wire(&caller.dir),
+        home: caller.home.as_ref().map(path),
+        path: caller.path.as_ref().map(path),
+        dir: path(&caller.dir),
         at: now,
     }
 }

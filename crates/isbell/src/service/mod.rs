@@ -99,5 +99,5 @@ fn file(home: &Path) -> PathBuf {
 }
 
 fn home() -> Result<PathBuf> {
-    crate::platform::home().context("cannot find the home directory: set HOME")
+    env_path("HOME").context("HOME is not set")
 }

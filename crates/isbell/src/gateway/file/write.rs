@@ -3,6 +3,7 @@
 //! left half written.
 
 use std::io::ErrorKind;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use isbell_proto::flow::{Grants, WINDOW};
@@ -15,8 +16,6 @@ use tokio::sync::mpsc;
 
 use super::{STALLED_FOR, absolute_path, blocking, io_error};
 use crate::gateway::stream::{Input, Output};
-use crate::paths::to_wire;
-use crate::platform::Private;
 
 #[derive(Deserialize)]
 struct WriteRequest {
@@ -91,7 +90,7 @@ pub async fn open_upload(p: Value, dir: PathBuf) -> Result<(Target, Value), RpcE
     let own = blocking(move || own_dir(&dir).map_err(io_error)).await?;
     let path = own.join(upload_name(&req.name));
     match open_at(path.clone(), req.size).await {
-        Ok(target) => Ok((Target { own: Some(own), ..target }, json!({"path": to_wire(&path)}))),
+        Ok(target) => Ok((Target { own: Some(own), ..target }, json!({"path": path}))),
         Err(err) => {
             remove_dir(&own).await;
             Err(err)
@@ -111,9 +110,9 @@ fn upload_name(name: &str) -> String {
 
 /// A new directory under `dir`, which is made when missing.
 fn own_dir(dir: &Path) -> std::io::Result<PathBuf> {
-    std::fs::DirBuilder::new().recursive(true).private().create(dir)?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     let own = dir.join(format!("{:08x}", rand::random::<u32>()));
-    std::fs::DirBuilder::new().private().create(&own)?;
+    std::fs::DirBuilder::new().mode(0o700).create(&own)?;
     Ok(own)
 }
 
@@ -215,7 +214,6 @@ async fn remove_dir(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     fn received(size: u64) -> Received {
@@ -252,8 +250,6 @@ mod tests {
         entries.map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect()
     }
 
-    // Unix file modes.
-    #[cfg(unix)]
     #[tokio::test]
     async fn replaces_the_target_once_complete_keeping_its_permissions() {
         let dir = tempfile::tempdir().unwrap();
@@ -287,8 +283,6 @@ mod tests {
         assert_eq!(names(dir.path()), ["notes.md"], "no temporary file is left");
     }
 
-    // Unix symlinks.
-    #[cfg(unix)]
     #[tokio::test]
     async fn writes_through_symlinks() {
         let dir = tempfile::tempdir().unwrap();
@@ -311,8 +305,6 @@ mod tests {
         }
     }
 
-    // Unix directory modes.
-    #[cfg(unix)]
     #[tokio::test]
     async fn an_upload_lands_in_a_private_directory_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
