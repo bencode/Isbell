@@ -1,8 +1,9 @@
 #!/bin/sh
 # Isbell's hook for Claude Code, Codex, pi and agy: records each session in ~/.isbell/sessions,
-# wherever it runs, so Isbell can list it and resume it once its pane is gone; and tells herdr, for
-# the pane the agent runs in, what the turn was asked, the tool it runs, the tool it asks leave to
-# run, and its permission mode, so Isbell's board can show them.
+# wherever it runs, so Isbell can list it and resume it once its pane is gone, under the title its
+# terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked,
+# the tool it runs, the tool it asks leave to run, and its permission mode, so Isbell's board can
+# show them.
 #
 #   sh agent-hook.sh install   claude|codex|pi|agy [--config-dir DIR]   register it with the agent
 #   sh agent-hook.sh uninstall claude|codex|pi|agy [--config-dir DIR]   remove it
@@ -19,7 +20,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=7
+ISBELL_HOOK_VERSION=8
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -29,7 +30,7 @@ EVENTS="SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse S
 AGY_EVENTS="SessionStart PreInvocation Stop"
 
 REPORT=$(cat <<'PY'
-import fcntl, hashlib, json, os, re, socket, subprocess, sys, time
+import fcntl, functools, hashlib, json, os, re, socket, subprocess, sys, time
 
 AGENT = sys.argv[1]
 STORE = os.path.expanduser("~/.isbell/sessions")
@@ -71,6 +72,8 @@ def named(tool, i):
         return "Edit", ", ".join(os.path.basename(f.strip()) for f in files) or None
     return tool, target(tool, i)
 
+# Asked for the title and for the report alike; the answer holds for the hook's run.
+@functools.lru_cache(maxsize=None)
 def in_codex_daemon():
     """Whether Codex's shared daemon runs the hook, not the codex in the pane: the daemon serves
     every session, with the env of the terminal that first started it, so its HERDR_PANE_ID, if
@@ -141,6 +144,35 @@ def put(path, value):
         json.dump(value, f, ensure_ascii=False)
     os.replace(tmp, path)
 
+def in_herdr():
+    env = os.environ.get
+    return env("HERDR_ENV") == "1" and bool(env("HERDR_PANE_ID")) and bool(env("HERDR_SOCKET_PATH"))
+
+def herdr(method, params):
+    """herdr's answer to a request on its socket, from the pane the agent runs in."""
+    request = {"id": "isbell:%s:%d" % (AGENT, time.time_ns()), "method": method, "params": params}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(0.5)
+        client.connect(os.environ["HERDR_SOCKET_PATH"])
+        client.sendall((json.dumps(request) + "\n").encode())
+        return json.loads(client.recv(65536) or b"{}")
+
+def pane_title():
+    """The title the agent gave its terminal, as herdr has it: what the session is about, which its
+    list shows once the pane is gone. None outside herdr, or from Codex's daemon, whose pane is
+    another's."""
+    if not in_herdr() or (AGENT == "codex" and in_codex_daemon()):
+        return None
+    try:
+        answer = herdr("pane.get", {"pane_id": os.environ["HERDR_PANE_ID"]})
+        if "error" in answer:
+            print("isbell hook: herdr has no title for the pane: %s" % answer["error"], file=sys.stderr)
+            return None
+        return collapse(answer["result"]["pane"].get("terminal_title_stripped")) or None
+    except Exception as err:
+        print("isbell hook: cannot read the pane's title: %s" % err, file=sys.stderr)
+        return None
+
 def record(e):
     """Keeps the session, its project, and its place among the project's latest, once it is asked
     something: a session file, a line in the month it began, the project's recent list, and the
@@ -152,6 +184,8 @@ def record(e):
     # Agents report where they work as an absolute path; another has no project to be found from.
     if not isinstance(cwd, str) or not cwd.startswith("/"):
         return
+    # At a turn's end the terminal is titled for this session, not for one the pane ran before.
+    title = pane_title() if event == "Stop" else None
     # Where the agent keeps the conversation itself, which the chat is read from.
     transcript = e.get("transcript_path")
     transcript = transcript if isinstance(transcript, str) and transcript.startswith("/") else None
@@ -194,6 +228,8 @@ def record(e):
             session["transcript"] = transcript
         if launch:
             session["launch"] = launch
+        if title:
+            session["title"] = title[:PROMPT_MAX]
         session["updated"] = now
     put(path, session)
     # Agents in one project end their turns together: the shared lists change one at a time.
@@ -277,10 +313,6 @@ def normalize_agy(e):
         out["prompt"] = unwrap_user_request(e.get("lastUserInput") or "")
     return out
 
-def in_herdr():
-    env = os.environ.get
-    return env("HERDR_ENV") == "1" and bool(env("HERDR_PANE_ID")) and bool(env("HERDR_SOCKET_PATH"))
-
 try:
     try:
         e = json.load(sys.stdin)
@@ -309,21 +341,12 @@ try:
             mode = e.get("permission_mode")
             if mode:
                 found["isbell_mode"] = mode
-            request = {
-                "id": "isbell:%s:%d" % (AGENT, time.time_ns()),
-                "method": "pane.report_metadata",
-                "params": {
-                    "pane_id": os.environ["HERDR_PANE_ID"],
-                    "source": "isbell:" + AGENT,
-                    "seq": time.time_ns(),
-                    "tokens": {k: (v or None) for k, v in found.items()},
-                },
-            }
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-                client.settimeout(0.5)
-                client.connect(os.environ["HERDR_SOCKET_PATH"])
-                client.sendall((json.dumps(request) + "\n").encode())
-                answer = json.loads(client.recv(65536) or b"{}")
+            answer = herdr("pane.report_metadata", {
+                "pane_id": os.environ["HERDR_PANE_ID"],
+                "source": "isbell:" + AGENT,
+                "seq": time.time_ns(),
+                "tokens": {k: (v or None) for k, v in found.items()},
+            })
             if "error" in answer:
                 print("isbell hook: herdr refused the report: %s" % answer["error"], file=sys.stderr)
     except Exception as err:
