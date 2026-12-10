@@ -1,8 +1,9 @@
 // When a session in a list stands as it does, said the one way in every list: how long it has
 // waited for you, how long it has worked, or else how long since it was last active; the moment
-// itself on pointing.
+// itself on pointing. A running agent's, where its face carries no status, can say it by marks.
 
 import { useI18n } from '../../core/i18n'
+import type { Session } from '../../model/projects'
 import type { AgentStatus } from '../../model/state'
 import { since } from '../../utils/time'
 
@@ -36,4 +37,31 @@ export function SessionTime({ status, at, now }: Props) {
       {d}
     </span>
   )
+}
+
+const TIME = 'font-mono text-[11.5px] tabular-nums'
+
+/** How long it has stood as it does: a spinner by it while it works, a dot while what it finished is
+ * unseen; while it asks, as every list says it. */
+export function StateTime({ session, now }: { session: Session; now: number }) {
+  const t = useI18n()
+  const d = since(session.statusSince, now)
+  if (session.status === 'working')
+    return (
+      <span title={t('time.working', { d })} className="inline-flex items-center gap-[5px]">
+        <span
+          aria-hidden
+          className="size-2.5 animate-spin rounded-full border-[1.5px] border-accent/25 border-t-accent motion-reduce:animate-none"
+        />
+        <span className={`${TIME} text-accent`}>{d}</span>
+      </span>
+    )
+  if (session.status === 'done' && session.unread)
+    return (
+      <span title={t('active.finished')} className="inline-flex items-center gap-[5px]">
+        <span aria-hidden className="size-[7px] rounded-full bg-ok" />
+        <span className={`${TIME} text-text`}>{d}</span>
+      </span>
+    )
+  return <SessionTime status={session.status} at={session.statusSince} now={now} />
 }

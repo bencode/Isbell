@@ -1,15 +1,17 @@
 // An agent in the right column. One with a role is the role, on one line: its face, its name and the
-// task it does; one without is its title, over its project and agent. What it runs is left to its
-// view. One that asks for you stands out and can be answered in its terminal; a lead folds its team.
-// Opening it looks at it.
+// task it does; one without is its title, over its project and agent. On the right, how it stands: a
+// spinner while it works, a dot while what it finished is unseen, with its time. What it runs is left
+// to its view. One that asks for you stands out and can be answered in its terminal; a lead folds its
+// team. The one looked at, and the tab on screen, stand out, the one looked at with a bar. Opening it
+// looks at it.
 
 import { ChevronDown, ChevronRight, Share2, SquareTerminal } from 'lucide-react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
-import { AGENT_NAMES, STATUS_DOTS } from '../../features/session/session-row'
-import { SessionTime } from '../../features/session/session-time'
-import { useCardNote } from '../../features/session/use-agent-note'
+import { AGENT_NAMES } from '../../features/session/session-row'
+import { StateTime } from '../../features/session/session-time'
+import { useSessionTitle } from '../../features/session/use-agent-note'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
 
@@ -25,6 +27,8 @@ type Props = {
   now: number
   /** It is the one looked at. */
   peeking: boolean
+  /** It is the tab on screen. */
+  current?: boolean
   team?: Team | undefined
   /** The notes of the shares it is in. */
   sharedTo?: string[] | undefined
@@ -40,16 +44,14 @@ function whereOf({ project, session }: Placed) {
   return { text, title: [text, project.machine].filter(Boolean).join(' · ') }
 }
 
-const OPEN =
+export const OPEN =
   'min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] leading-5 text-text outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent'
 
-export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, onOpen }: Props) {
+export function AgentRow({ placed, role, doing, now, peeking, current, team, sharedTo, onOpen }: Props) {
   const t = useI18n()
   const { session } = placed
-  const { topic } = useCardNote(session)
+  const title = useSessionTitle(session, !role)
   const blocked = session.status === 'blocked'
-  // A finished one looked at stands by, as far as its dot goes.
-  const seen = session.status === 'done' && !session.unread
   const where = whereOf(placed)
   const waits = <span className="truncate font-medium text-warn">{t('active.waits')}</span>
   const shared = sharedTo?.length ? (
@@ -59,22 +61,22 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
       </span>
     </Tip>
   ) : null
-  const tail = { placed, now, team, onOpen }
+  const tail = { session, now, team, onOpen }
   return (
     <div
-      className={`relative flex flex-none gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 ${role ? 'items-center' : ''} ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`}
+      className={`relative flex flex-none gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 ${role ? 'items-center' : ''} ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking || current ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`}
     >
       {role ? (
         <>
-          <RoleAvatar name={role} status={seen ? 'idle' : session.status} size="sm" on="bg-side" />
+          <RoleAvatar name={role} size="sm" />
           <button
             type="button"
             title={where.title}
             onClick={() => onOpen()}
             className={`${OPEN} flex flex-1 items-baseline gap-1.5`}
           >
-            <span className="flex-none font-semibold">{role}</span>
-            <span className="min-w-0 truncate text-[12.5px] text-muted">
+            <span className="min-w-0 truncate font-semibold">{role}</span>
+            <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
               {blocked ? waits : doing ? <TaskText doing={doing} /> : null}
             </span>
           </button>
@@ -85,14 +87,10 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
         </>
       ) : (
         <>
-          <span
-            aria-hidden
-            className={`relative mt-[7px] size-1.5 flex-none rounded-full ${(!seen && STATUS_DOTS[session.status]) || 'bg-line-strong'}`}
-          />
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-1">
               <button type="button" onClick={() => onOpen()} className={`${OPEN} truncate`}>
-                {session.title ?? topic ?? session.name}
+                {title}
               </button>
               {shared}
             </div>
@@ -109,7 +107,7 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
   )
 }
 
-function TaskText({ doing: { task, more } }: { doing: Doing }) {
+export function TaskText({ doing: { task, more } }: { doing: Doing }) {
   return (
     <>
       <span className="mr-1 font-mono text-[11px] text-faint">T{task.id}</span>
@@ -120,11 +118,16 @@ function TaskText({ doing: { task, more } }: { doing: Doing }) {
 }
 
 /** Its time, the way to answer it while it asks, and the fold of the team it leads. */
-function Tail({ placed: { session }, now, team, onOpen }: Pick<Props, 'placed' | 'now' | 'team' | 'onOpen'>) {
+function Tail({
+  session,
+  now,
+  team,
+  onOpen,
+}: Pick<Props, 'now' | 'team' | 'onOpen'> & { session: Placed['session'] }) {
   const t = useI18n()
   return (
     <>
-      <SessionTime status={session.status} at={session.statusSince} now={now} />
+      <StateTime session={session} now={now} />
       {session.status === 'blocked' ? (
         <button
           type="button"
@@ -135,19 +138,25 @@ function Tail({ placed: { session }, now, team, onOpen }: Pick<Props, 'placed' |
           {t('active.answer')}
         </button>
       ) : null}
-      {team ? (
-        <button
-          type="button"
-          aria-expanded={team.open}
-          aria-label={t('active.team', { n: team.count })}
-          title={t('active.team', { n: team.count })}
-          onClick={team.onToggle}
-          className={`relative z-[1] inline-flex h-[18px] cursor-pointer items-center gap-px rounded-[5px] border-0 bg-transparent px-1 font-mono text-[11px] hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
-        >
-          {team.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-          {team.count}
-        </button>
-      ) : null}
+      {team ? <TeamToggle team={team} /> : null}
     </>
+  )
+}
+
+/** The fold of the team a lead leads, saying how many are in it. */
+export function TeamToggle({ team }: { team: Team }) {
+  const t = useI18n()
+  return (
+    <button
+      type="button"
+      aria-expanded={team.open}
+      aria-label={t('active.team', { n: team.count })}
+      title={t('active.team', { n: team.count })}
+      onClick={team.onToggle}
+      className={`relative z-[1] inline-flex h-[18px] cursor-pointer items-center gap-px rounded-[5px] border-0 bg-transparent px-1 font-mono text-[11px] hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
+    >
+      {team.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+      {team.count}
+    </button>
   )
 }

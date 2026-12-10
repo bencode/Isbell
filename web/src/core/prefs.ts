@@ -40,9 +40,13 @@ export type Layout = {
   /** The root whose files the phone's Files tab last showed, by its key. */
   filesTab: string | null
   /** Which sessions the right column shows. */
-  activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
+  activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle' | 'away'
   /** Whether those standing by are unfolded on the phone's home. */
   idleOpen: boolean
+  /** Whether the roles no agent runs are unfolded on the phone's home. */
+  awayOpen: boolean
+  /** Whether the agents with no role are unfolded on the phone's home. */
+  looseOpen: boolean
   /** What the right column's Agents has folded: machines by id (`machine:<mid>`), teams by their
    * machine and their lead's role (`team:<mid>:<role in lower case>`), which outlives its sessions. */
   agentFolds: string[]
@@ -104,6 +108,8 @@ const DEFAULTS: Local = {
     filesTab: null,
     activeFilter: 'all',
     idleOpen: false,
+    awayOpen: false,
+    looseOpen: false,
     agentFolds: [],
     taskToggles: [],
     tasksTab: 'now',
@@ -178,6 +184,9 @@ export const setActiveFilter = (activeFilter: Layout['activeFilter']) =>
   updateLocal(l => ({ layout: { ...l.layout, activeFilter } }))
 
 export const toggleIdle = () => updateLocal(l => ({ layout: { ...l.layout, idleOpen: !l.layout.idleOpen } }))
+export const toggleAway = () => updateLocal(l => ({ layout: { ...l.layout, awayOpen: !l.layout.awayOpen } }))
+export const toggleLoose = () =>
+  updateLocal(l => ({ layout: { ...l.layout, looseOpen: !l.layout.looseOpen } }))
 
 export const toggleEarlier = () =>
   updateLocal(l => ({ layout: { ...l.layout, earlierOpen: !l.layout.earlierOpen } }))

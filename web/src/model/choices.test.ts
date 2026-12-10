@@ -358,9 +358,9 @@ describe('buildCandidates', () => {
         { id: 2, name: 'Euler', lead: 1 },
       ],
       sessions: [
-        { role: 1, agent: 'claude', id: 's-lead' },
-        { role: 2, agent: 'claude', id: 's-blocked' },
-        { role: 2, agent: 'claude', id: 's-free' },
+        { role: 1, agent: 'claude', id: 's-lead', dir: '/w', at: 1 },
+        { role: 2, agent: 'claude', id: 's-blocked', dir: '/w', at: 1 },
+        { role: 2, agent: 'claude', id: 's-free', dir: '/w', at: 1 },
       ],
     }
     const out = buildCandidates([proj], runs, { m1: { roles } })
@@ -408,8 +408,8 @@ describe('buildCandidates', () => {
         { id: 2, name: 'Euler', lead: 1 },
       ],
       sessions: [
-        { role: 1, agent: 'claude', id: 's-lead' },
-        { role: 2, agent: 'claude', id: 's-member' },
+        { role: 1, agent: 'claude', id: 's-lead', dir: '/w', at: 1 },
+        { role: 2, agent: 'claude', id: 's-member', dir: '/w', at: 1 },
       ],
     }
     const out = buildCandidates([proj], runs, { m1: { roles } })
