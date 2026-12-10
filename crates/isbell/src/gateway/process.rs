@@ -68,7 +68,7 @@ fn with_started(listed: Vec<Listed>) -> Result<Vec<Process>, RpcError> {
             pid: p.pid,
             name: p.name,
             argv: p.argv,
-            cwd: p.cwd,
+            cwd: p.cwd.map(|cwd| crate::paths::wire(&cwd)),
         })
         .collect())
 }

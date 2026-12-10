@@ -23,15 +23,22 @@ pub fn parse_target(target: &str) -> Result<Target<'_>, CliError> {
     }
 }
 
-/// A file on a machine: `<machine>:<absolute path>`.
+/// A file on a machine: `<machine>:<absolute path>`, the path a Unix one or a Windows one with its
+/// drive (`win:C:/x`).
 pub struct RemotePath<'a> {
     pub machine: &'a str,
     pub path: &'a str,
 }
 
 pub fn parse_remote_path(spec: &str) -> Result<RemotePath<'_>, CliError> {
+    // On Windows `C:/x` is a path of this machine, not `/x` on a machine named C.
+    let local = cfg!(windows) && crate::paths::is_drive_path(spec);
     match spec.split_once(':') {
-        Some((machine, path)) if !machine.is_empty() && path.starts_with('/') => {
+        Some((machine, path))
+            if !local
+                && !machine.is_empty()
+                && (path.starts_with('/') || crate::paths::is_drive_path(path)) =>
+        {
             Ok(RemotePath { machine, path })
         }
         _ => Err(CliError::new(
@@ -115,6 +122,11 @@ mod tests {
         for bad in ["macmini:notes.md", "macmini:~/notes.md", ":/x", "/x", "macmini"] {
             assert_eq!(parse_remote_path(bad).err().unwrap().code, "bad_path", "{bad}");
         }
+        let p = parse_remote_path("win:C:/Users/me/a.md").unwrap();
+        assert_eq!((p.machine, p.path), ("win", "C:/Users/me/a.md"));
+        assert_eq!(parse_remote_path(r"win:D:\x").unwrap().path, r"D:\x");
+        // A drive path of this machine is a local one on Windows only.
+        assert_eq!(parse_remote_path("C:/Users/me").is_err(), cfg!(windows));
     }
 
     #[test]

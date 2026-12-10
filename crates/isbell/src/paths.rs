@@ -12,6 +12,16 @@ pub(crate) fn to_wire(path: &Path) -> String {
     if cfg!(windows) { windows_wire(&path) } else { path.into_owned() }
 }
 
+/// A path string from elsewhere (herdr, an agent) in wire form.
+pub(crate) fn wire(path: &str) -> String {
+    to_wire(Path::new(path))
+}
+
+/// Whether `path` starts with a Windows drive: `C:/…` or `C:\…`.
+pub(crate) fn is_drive_path(path: &str) -> bool {
+    matches!(path.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+}
+
 /// `C:\x` → `C:/x`, `\\?\C:\x` → `C:/x`, `\\?\UNC\host\share` → `//host/share`.
 fn windows_wire(path: &str) -> String {
     let path = match path.strip_prefix(r"\\?\") {
@@ -42,6 +52,12 @@ mod tests {
         assert_eq!(windows_wire(r"\\?\UNC\host\share\x"), "//host/share/x");
         assert_eq!(windows_wire(r".claude\worktrees\inside"), ".claude/worktrees/inside");
         assert_eq!(windows_wire("C:/already"), "C:/already");
+    }
+
+    #[test]
+    fn a_drive_path_is_told_apart() {
+        assert!(is_drive_path("C:/Users") && is_drive_path(r"d:\x"));
+        assert!(!is_drive_path("C:") && !is_drive_path("/C:/x") && !is_drive_path("box:/x"));
     }
 
     #[test]

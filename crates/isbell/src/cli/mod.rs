@@ -200,7 +200,7 @@ fn book_link(link: &str) -> Result<String, CliError> {
                 .ok()
                 .filter(|p| p.is_file())
                 .ok_or_else(|| CliError::new("not_found", format!("no file {path}")))?;
-            Ok(format!("file:{}", file.display()))
+            Ok(format!("file:{}", crate::paths::to_wire(&file)))
         }
         Some(("project", path)) => Ok(format!("project:{}", project_root(path)?)),
         _ => Err(CliError::new(
@@ -220,7 +220,7 @@ fn project_root(dir: &str) -> Result<String, CliError> {
         .ok()
         .filter(|p| p.is_dir())
         .ok_or_else(|| CliError::new("not_found", format!("no directory {dir}")))?;
-    Ok(crate::book::project::root_of(&real).to_string_lossy().into_owned())
+    Ok(crate::paths::to_wire(&crate::book::project::root_of(&real)))
 }
 
 /// A `--choice` option: `label` or `label::prompt` (split on the first `::`).

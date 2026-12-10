@@ -131,6 +131,6 @@ fn from_of(caller: &Caller, roles: &Roles) -> From {
         session: caller.session.clone(),
         pane: caller.pane.clone(),
         role: role_name(caller, roles),
-        dir: caller.dir.to_string_lossy().into_owned(),
+        dir: crate::paths::to_wire(&caller.dir),
     }
 }

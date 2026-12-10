@@ -131,7 +131,7 @@ fn home_disk_now() -> Option<Disk> {
     let kind = DiskRefreshKind::nothing().with_storage();
     let disks = optional("the disks", Disks::new_with_refreshed_list_specifics(kind))?;
     let found = disks.iter().map(|d| Disk {
-        mount: d.mount_point().to_string_lossy().into_owned(),
+        mount: crate::paths::to_wire(d.mount_point()),
         total: d.total_space(),
         free: d.available_space(),
     });

@@ -148,7 +148,7 @@ fn this_machine(ctx: &Ctx) -> Result<String, CliError> {
 
 fn local_file(path: &str) -> Result<String, CliError> {
     let path = std::fs::canonicalize(path).map_err(local_error)?;
-    Ok(path.to_string_lossy().into_owned())
+    Ok(crate::paths::to_wire(&path))
 }
 
 /// `<n>m`, `<n>h` or `<n>d`, in milliseconds.

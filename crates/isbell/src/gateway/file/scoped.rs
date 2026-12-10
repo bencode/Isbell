@@ -14,7 +14,9 @@ const SECRET_PREFIXES: [&str; 3] = ["id_rsa", "id_ed25519", "id_ecdsa"];
 /// hidden or secret, or leads out of `root` by a symlink.
 pub fn scoped(root: &Path, rel: &str) -> Result<PathBuf, RpcError> {
     let segments: Vec<&str> = rel.split('/').collect();
-    if rel.is_empty() || segments.iter().any(|s| s.is_empty() || s.starts_with('.')) {
+    // On Windows `\` separates too, and `:` names a drive or a file's alternate stream.
+    let foreign = |s: &str| cfg!(windows) && s.contains(['\\', ':']);
+    if rel.is_empty() || segments.iter().any(|s| s.is_empty() || s.starts_with('.') || foreign(s)) {
         return Err(refused());
     }
     if segments.last().is_some_and(|name| secret(name)) {
@@ -80,6 +82,26 @@ mod tests {
         ];
         for rel in refused {
             assert_eq!(scoped(&root, rel).unwrap_err().code, "not_found", "{rel:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod paths_tests {
+    use super::*;
+
+    #[test]
+    fn a_windows_separator_or_drive_in_a_segment_is_refused_there() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+        assert!(scoped(dir.path(), "a.txt").is_ok());
+        for odd in [r"x\..\a.txt", "C:a.txt", "a.txt:stream"] {
+            assert!(scoped(dir.path(), odd).is_err(), "{odd}");
+        }
+        // On Unix such a name is a file name like any other.
+        if cfg!(unix) {
+            std::fs::write(dir.path().join("C:a.txt"), "a").unwrap();
+            assert!(scoped(dir.path(), "C:a.txt").is_ok());
         }
     }
 }
