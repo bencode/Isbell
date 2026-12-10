@@ -1,9 +1,8 @@
-// A role no agent runs, in the right column: its face greyed, its name and the task it follows, and,
+// A role no agent runs, in the right column: an empty ring where a face would be, its name and the task it follows, and,
 // leading a team, the team's fold. Opening it opens the session that took it last, in the project it
 // ran in, where it can be resumed; one with no such session here does not open.
 
 import { Link } from 'react-router'
-import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
 import { projectHolding } from '../../model/files/worktrees'
@@ -30,8 +29,9 @@ export function AwayRow({ away: { machine, role, last }, doing, team }: Props) {
   const look = 'flex flex-1 items-baseline gap-1.5'
   return (
     <div className="relative flex flex-none items-center gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 hover:bg-hover">
-      <span className="flex-none opacity-50 grayscale">
-        <RoleAvatar name={role.name} size="sm" />
+      {/* In a face's place, the mark the Away filter has. */}
+      <span aria-hidden className="grid size-[22px] flex-none place-items-center">
+        <span className="size-2 rounded-full shadow-[inset_0_0_0_1.5px_var(--faint)]" />
       </span>
       {last && at ? (
         <Link
