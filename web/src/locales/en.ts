@@ -148,6 +148,8 @@ export const en = {
   'active.markAllSeen': 'Mark all seen',
   'active.team': '{n} in the team',
   'active.asking': '{n} asking',
+  'active.loose': 'Unnamed',
+  'active.looseRunning': '{n} running',
   'workbench.tasks': 'Tasks',
   'tasks.summary': '{doing} doing · {todo} to do',
   'tasks.now': 'Now',

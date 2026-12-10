@@ -64,8 +64,13 @@ test('the terminal title is the task, unless it only names the agent, the comman
   expect(title('codex', 'codex')).toBeUndefined()
   expect(title('codex', 'codex --no-daemon | Isbell')).toBeUndefined()
   expect(title('codex', 'codex fixes the build | Isbell')).toBe('codex fixes the build')
+  expect(title('agy', 'agy --conversation 7f8d5dd3-07ec-432c-8eed-29d79a1b2c3d')).toBeUndefined()
+  expect(title('agy', 'agy --resume fix the build')).toBe('agy --resume fix the build')
   expect(title('codex', 'Isbell')).toBeUndefined()
   expect(title('pi', 'π - Isbell')).toBeUndefined()
+  expect(title('pi', 'π - /var/folders/6b/w6bfz8hd/T/tmp.x1')).toBeUndefined()
+  expect(title('pi', '/var/folders/6b/w6bfz8hd/T/tmp.x1')).toBeUndefined()
+  expect(title('claude', '/review the diff')).toBe('/review the diff')
   expect(title('claude', ' ')).toBeUndefined()
 })
 

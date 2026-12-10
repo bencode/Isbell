@@ -149,6 +149,8 @@ export const zh: Record<Key, string> = {
   'active.markAllSeen': '全部标为已看',
   'active.team': '{n} 个组员',
   'active.asking': '等你 {n}',
+  'active.loose': '未命名',
+  'active.looseRunning': '{n} 在跑',
   'workbench.tasks': 'Tasks',
   'tasks.summary': '{doing} 进行中 · {todo} 待办',
   'tasks.now': 'Now',
