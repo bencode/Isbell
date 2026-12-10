@@ -1,5 +1,6 @@
 // Files for an agent: each goes to its machine as soon as it is picked, and the reply names where it
-// landed there. As useAttachments and Attachments in web/src/features/session/attachments.tsx.
+// landed there, or it is handed over as it lands. As useAttachments and Attachments in
+// web/src/features/session/attachments.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -23,9 +24,13 @@ final class Attachments {
     private(set) var items: [Item] = []
     @ObservationIgnored private let mid: String
     @ObservationIgnored private var lastId = 0
+    @ObservationIgnored private let landed: (@MainActor (String) -> Void)?
 
-    init(mid: String) {
+    /// With `landed`, each is handed over as soon as it is on the machine and leaves the list;
+    /// without it, `paths` holds them until they are sent.
+    init(mid: String, landed: (@MainActor (String) -> Void)? = nil) {
         self.mid = mid
+        self.landed = landed
     }
 
     /// Where those landed on the machine, in the order added.
@@ -44,7 +49,11 @@ final class Attachments {
                 let path = try await upload(space.open, mid: mid, name: name, bytes: data) { sent in
                     self.patch(id) { $0.sent = sent }
                 }
-                patch(id) { $0.path = path }
+                guard let landed else { return patch(id) { $0.path = path } }
+                // Taken off the list while on its way: it still lands, but is not handed over.
+                guard items.contains(where: { $0.id == id }) else { return }
+                landed(path)
+                items.removeAll { $0.id == id }
             } catch {
                 patch(id) { $0.error = error.msg }
             }

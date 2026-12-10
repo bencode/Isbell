@@ -1,6 +1,6 @@
 // A pane's terminal, a session's or a shell's, full screen and dark, with the key bar under it, above the keyboard when it is
-// up. It holds the pane while shown and lets it go when closed. What is said is pasted at the cursor.
-// As web/src/shell/mobile/terminal.tsx.
+// up. It holds the pane while shown and lets it go when closed. What is said is pasted at the cursor,
+// as is where each file sent from the corner landed. As web/src/shell/mobile/terminal.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -10,19 +10,28 @@ struct TerminalScreen: View {
     @Environment(SpaceStore.self) private var store
     @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
+    let mid: String
     let title: String
     /// Which project and machine, and the agent where there is one, in a line.
     let place: String
     @State private var model: TerminalModel
-    @State private var handle = TermHandle()
+    @State private var handle: TermHandle
     @State private var keyboard = false
     /// What is said into the terminal, pasted at its cursor.
     @State private var voice = VoiceInput()
+    /// Files sent to the machine, each typed at the cursor once it lands there.
+    @State private var attachments: Attachments
 
     init(mid: String, paneId: String, title: String, place: String) {
+        self.mid = mid
         self.title = title
         self.place = place
         _model = State(initialValue: TerminalModel(mid: mid, paneId: paneId))
+        let handle = TermHandle()
+        _handle = State(initialValue: handle)
+        _attachments = State(initialValue: Attachments(mid: mid) { [weak handle] path in
+            handle?.paste(typedPath(path) + " ")
+        })
     }
 
     init(placed: Placed) {
@@ -46,6 +55,9 @@ struct TerminalScreen: View {
                             .padding(.horizontal, 12)
                             .padding(.top, 6)
                     }
+                    if !attachments.items.isEmpty {
+                        AttachmentChips(attachments: attachments).padding(.horizontal, 8)
+                    }
                     KeyBar(live: model.phase == .open, keyboard: keyboard, press: handle.press,
                            toggleKeyboard: handle.toggleKeyboard, voice: voice, heard: handle.paste)
                 }
@@ -57,6 +69,12 @@ struct TerminalScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", systemImage: "chevron.down") { dismiss() }
+                }
+                if takesFiles {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        AttachMenu(attachments: attachments) { Label("Attach", systemImage: "paperclip") }
+                            .disabled(model.phase != .open)
+                    }
                 }
             }
         }
@@ -80,6 +98,11 @@ struct TerminalScreen: View {
     }
 
     private var ready: Bool { phase == .active && store.space.status == .open }
+
+    /// The gateway of the pane's machine takes files.
+    private var takesFiles: Bool {
+        store.space.machines.first { $0.id == mid }?.state.caps.methods.contains("isbell.file.upload") ?? false
+    }
 
     /// A lost terminal attaches again once it may and the app is ready for it.
     private struct Resume: Equatable {

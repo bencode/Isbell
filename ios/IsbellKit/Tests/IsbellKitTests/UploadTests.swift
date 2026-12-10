@@ -90,3 +90,7 @@ private final class Gateway {
     let sent = Sent(text: "look\n/tmp/isbell-uploads/0123abcd/a.png\n/tmp/isbell-uploads/89abcdef/notes.txt", at: 1, after: .start)
     #expect(sent.asked == Asked(text: "look\n/tmp/isbell-uploads/89abcdef/notes.txt", images: ["/tmp/isbell-uploads/0123abcd/a.png"]))
 }
+
+@Test func aPathIsTypedAsAShellReadsItItsLettersInAnyScriptLeftAlone() {
+    #expect(typedPath("/tmp/isbell-uploads/0f1e2d3c/截屏 2026 (1).png") == #"/tmp/isbell-uploads/0f1e2d3c/截屏\ 2026\ \(1\).png"#)
+}
