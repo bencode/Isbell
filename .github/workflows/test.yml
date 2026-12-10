@@ -22,7 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo clippy --locked -p isbell --all-targets -- -D warnings
-      - run: cargo test --locked -p isbell
+      # The end-to-end test needs Redis: the workspace job runs it.
+      - run: cargo test --locked -p isbell --lib
 
   workspace:
     runs-on: ubuntu-24.04
