@@ -6,16 +6,14 @@
 // looks at it.
 
 import { ChevronDown, ChevronRight, Share2, SquareTerminal } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
 import { AGENT_NAMES } from '../../features/session/session-row'
-import { SessionTime } from '../../features/session/session-time'
-import { useCardNote } from '../../features/session/use-agent-note'
+import { StateTime } from '../../features/session/session-time'
+import { useSessionTitle } from '../../features/session/use-agent-note'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
-import { since } from '../../utils/time'
 
 /** The team a lead leads: how many are in it, whether they show, and whether one hidden asks. */
 export type Team = { count: number; open: boolean; asking: boolean; onToggle: () => void }
@@ -52,7 +50,7 @@ export const OPEN =
 export function AgentRow({ placed, role, doing, now, peeking, current, team, sharedTo, onOpen }: Props) {
   const t = useI18n()
   const { session } = placed
-  const { topic } = useCardNote(session)
+  const title = useSessionTitle(session, !role)
   const blocked = session.status === 'blocked'
   const where = whereOf(placed)
   const waits = <span className="truncate font-medium text-warn">{t('active.waits')}</span>
@@ -63,7 +61,7 @@ export function AgentRow({ placed, role, doing, now, peeking, current, team, sha
       </span>
     </Tip>
   ) : null
-  const tail = { session, team, onOpen }
+  const tail = { session, now, team, onOpen }
   return (
     <div
       className={`relative flex flex-none gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 ${role ? 'items-center' : ''} ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking || current ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`}
@@ -84,7 +82,7 @@ export function AgentRow({ placed, role, doing, now, peeking, current, team, sha
           </button>
           {shared}
           <span className="flex flex-none items-center gap-1.5">
-            <Tail {...tail} time={<StateTime session={session} now={now} />} />
+            <Tail {...tail} />
           </span>
         </>
       ) : (
@@ -92,7 +90,7 @@ export function AgentRow({ placed, role, doing, now, peeking, current, team, sha
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-1">
               <button type="button" onClick={() => onOpen()} className={`${OPEN} truncate`}>
-                {session.title ?? topic ?? session.name}
+                {title}
               </button>
               {shared}
             </div>
@@ -101,7 +99,7 @@ export function AgentRow({ placed, role, doing, now, peeking, current, team, sha
             </span>
           </div>
           <span className="flex flex-none flex-col items-end gap-1">
-            <Tail {...tail} time={<StateTime session={session} now={now} />} />
+            <Tail {...tail} />
           </span>
         </>
       )}
@@ -119,44 +117,17 @@ export function TaskText({ doing: { task, more } }: { doing: Doing }) {
   )
 }
 
-const TIME = 'font-mono text-[11.5px] tabular-nums'
-
-/** How long it has stood as it does: a spinner by it while it works, a dot while what it finished is
- * unseen; while it asks, as every list says it. */
-function StateTime({ session, now }: { session: Placed['session']; now: number }) {
-  const t = useI18n()
-  const d = since(session.statusSince, now)
-  if (session.status === 'working')
-    return (
-      <span title={t('time.working', { d })} className="inline-flex items-center gap-[5px]">
-        <span
-          aria-hidden
-          className="size-2.5 animate-spin rounded-full border-[1.5px] border-accent/25 border-t-accent motion-reduce:animate-none"
-        />
-        <span className={`${TIME} text-accent`}>{d}</span>
-      </span>
-    )
-  if (session.status === 'done' && session.unread)
-    return (
-      <span title={t('active.finished')} className="inline-flex items-center gap-[5px]">
-        <span aria-hidden className="size-[7px] rounded-full bg-ok" />
-        <span className={`${TIME} text-text`}>{d}</span>
-      </span>
-    )
-  return <SessionTime status={session.status} at={session.statusSince} now={now} />
-}
-
 /** Its time, the way to answer it while it asks, and the fold of the team it leads. */
 function Tail({
   session,
-  time,
+  now,
   team,
   onOpen,
-}: Pick<Props, 'team' | 'onOpen'> & { session: Placed['session']; time: ReactNode }) {
+}: Pick<Props, 'now' | 'team' | 'onOpen'> & { session: Placed['session'] }) {
   const t = useI18n()
   return (
     <>
-      {time}
+      <StateTime session={session} now={now} />
       {session.status === 'blocked' ? (
         <button
           type="button"
