@@ -25,11 +25,10 @@ TIMES = ("started", "updated")
 # What each registers the agents to run, as JSON writes it, its home written `~`.
 RUNS_SH = "sh '~/.isbell/hooks/agent-hook.sh' report"
 RUNS_PS = 'powershell -NoProfile -ExecutionPolicy Bypass -File \\"~/.isbell/hooks/agent-hook.ps1\\" report'
-# A user's settings, which install and uninstall must keep as they were: written with `\/`, as
-# JavaScriptSerializer takes `"\/Date(0)\/"` for a date.
+# A user's settings, which install and uninstall must keep as they were.
 SETTINGS = {
     "env": {"KEY": "\u4f60\u597d", "Keys": "x", "Count": 0},
-    "n": [1, 1.5, True, None, {}, [], "/Date(0)/"],
+    "n": [1, 1.5, True, None, {}, []],
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}]},
 }
 
@@ -115,6 +114,7 @@ class Case(unittest.TestCase):
         os.makedirs(config)
         path = os.path.join(config, "settings.json")
         with open(path, "w", encoding="utf-8") as f:
+            # Written with `\/`, as JavaScriptSerializer takes `"\/Date(0)\/"` for a date.
             f.write(json.dumps(settings).replace("/Date(0)/", "\\/Date(0)\\/"))
         home_written = home.replace("\\", "/")
         out = {}
@@ -265,8 +265,9 @@ class WindowsPowerShell(Case):
         self.assertEqual(store[key + "/recent.json"], [agy, session])
 
     def test_install(self):
-        # Keys only their case tells apart, which pwsh cannot read, but Windows PowerShell's reader can.
-        settings = {**SETTINGS, "env": {**SETTINGS["env"], "key": "case"}}
+        # What pwsh, which runs it in the Linux tests, cannot read, but Windows PowerShell's reader can:
+        # keys only their case tells apart, a string .NET would take for a date.
+        settings = {**SETTINGS, "env": {**SETTINGS["env"], "key": "case", "date": "/Date(0)/"}}
         out = self.installs(WINDOWS_PS, settings)
         self.assertEqual([out[step][0] for step in ("install", "status", "uninstall", "status again")], [0, 0, 0, 1])
         self.assertEqual(json.loads(out["uninstall"][1]), settings)
