@@ -98,6 +98,10 @@ const ITEMS: Readonly<Record<string, (it: Record<string, unknown>, id: string) =
     },
   ],
   ContextCompaction: () => [{ kind: 'note', note: 'compacted' }],
+  Plan: it => {
+    const plan = text(it.text)
+    return plan.trim() ? [{ kind: 'plan', text: plan }] : []
+  },
 }
 
 const contentOf = (it: Record<string, unknown>) =>

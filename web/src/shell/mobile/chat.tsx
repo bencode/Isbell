@@ -6,7 +6,6 @@ import { AskingBanner } from '../../features/session/asking'
 import { ToEndButton } from '../../features/session/chat'
 import { ComposerStatus, ContextUse } from '../../features/session/composer-status'
 import { SessionBody, useSession } from '../../features/session/session-parts'
-import { useAgentFooter } from '../../features/session/use-agent-footer'
 import type { Project, Session } from '../../model/projects'
 import { PhoneComposer } from './composer'
 import { usePageChat } from './page-chat'
@@ -25,7 +24,7 @@ export function PhoneChat({
   const { log } = state
   const asking = state.asks
   const { follow, earlier } = usePageChat(log, asking)
-  const { footer, unread, stepping, stuck, step } = useAgentFooter(mid, paneId, session.kind, session.status)
+  const { footer, unread, stepping, stuck, step } = state.footer
   const model = log.turns?.at(-1)?.model
 
   return (

@@ -30,6 +30,8 @@ export type ChatItem =
   | { kind: 'thinking'; text: string; ms?: number }
   | ToolItem
   | { kind: 'note'; note: 'interrupted' | 'failed' | 'compacted'; text?: string }
+  /** A plan put to the user, in Markdown: Claude Code's ExitPlanMode, Codex's proposed plan. */
+  | { kind: 'plan'; text: string }
 
 /** What was asked: its words, the images sent along by path, and those sent as data URLs. */
 export type Asked = { text: string; images: string[]; data: string[] }

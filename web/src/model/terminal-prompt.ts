@@ -12,9 +12,10 @@ export type TerminalPromptOption = {
   selected: boolean
   /** Shown under the label, where the agent tells it apart (Claude Code's AskUserQuestion). */
   description?: string
-  /** A menu's free-text row, typed in the terminal rather than chosen here. */
+  /** A menu's free-text row, whose words are typed into it (Claude Code's AskUserQuestion, and
+   * what to change in its plan). */
   writeIn?: boolean
-  /** The words in the free-text row, where some are typed (Claude Code's AskUserQuestion). */
+  /** The words in the free-text row, where some are typed. */
   typed?: string
 }
 
@@ -76,7 +77,15 @@ const BULLET_OR_MARKER = /^[•⏺○●>❯›▸*·✢✳✶✻✽]/
 
 const FOOTER_HINT =
   /(?:esc\s+(?:to\s+)?(?:cancel|skip|close)|↑\/↓|↑↓|(?:arrow\s+keys|arrows)\s+to\s+navigate|enter\s+(?:to\s+)?(?:confirm|select|continue|submit)|space\s+(?:to\s+)?(?:toggle|select)|tab\s+(?:to\s+)?amend|ctrl\+[a-z]\s+(?:edit|to\s+explain|to\s+toggle)|\?\s+for\s+shortcuts|\bf\s+full\s+diff\b)/i
-const CANCEL_HINT = /(?:\besc\s+(?:to\s+)?(?:cancel|skip)\b|\(esc\))/i
+const CANCEL_HINT = /(?:\besc\s+(?:to\s+)?(?:cancel|skip|back)\b|\(esc\))/i
+/** A key hint under an option, as Claude Code's `shift+tab to approve with this feedback`. */
+const KEY_HINT = /^(?:shift\+tab|tab|ctrl\+\S+|esc|enter)\s+to\s/i
+/** Claude Code's row for what to change in its plan: its words, once typed, take its place, but the
+ * hint under it stays. */
+const WRITE_IN = /^Tell Claude what to change$/
+const WRITE_IN_HINT = /\bwith this feedback\b/i
+/** A label and, after a gap, what it does, as Codex sets them side by side. */
+const COLUMNS = /^(\S.*?)[ \t]{2,}(\S.*)$/
 const MULTI_SELECT_HINT = /\bspace\s+(?:to\s+)?(?:toggle|select)\b/i
 const STATUS_TRAILING_LINE =
   /(?:^\s*\d+\s+tasks?\s+\(|^\s*[◻◼✔]\s+\S|^\s*…\s+\+\d+\s+pending\s*$|·\s*(?:low|medium|high|max|auto)\s*$)/i
@@ -336,11 +345,22 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
             .map(l => l.trim())
             .filter(Boolean)
         : afterLast
-    const label = [hit.firstLine, ...contLines].join(' ').replace(/\s+/g, ' ').trim()
+    const hints = contLines.filter(l => KEY_HINT.test(l))
+    const words = contLines.filter(l => !KEY_HINT.test(l))
+    const join = (lines: string[]) => lines.join(' ').replace(/\s+/g, ' ').trim()
+    // Words typed in a free-text row are not split, whatever spaces they have.
+    const writeIn = WRITE_IN.test(join([hit.firstLine, ...words])) || hints.some(h => WRITE_IN_HINT.test(h))
+    const [, first = hit.firstLine, beside] = (writeIn ? undefined : COLUMNS.exec(hit.firstLine)) ?? []
+    // A description wraps within its own column.
+    const label = join(beside ? [first] : [first, ...words])
+    const description = beside ? join([beside, ...words]) : undefined
     return {
       number: hit.number,
       label,
       selected: hit.selected,
+      ...(description ? { description } : {}),
+      ...(writeIn ? { writeIn: true } : {}),
+      ...(writeIn && !WRITE_IN.test(label) ? { typed: label } : {}),
     }
   })
 
@@ -398,6 +418,19 @@ export function answerKeySteps(selectedIndex: number, targetIndex: number): stri
   const delta = targetIndex - selectedIndex
   const dir = delta > 0 ? 'down' : 'up'
   return [...Array<string>(Math.abs(delta)).fill(dir), 'enter']
+}
+
+/** Keys that move to option `targetIndex`, the free-text row, clear any words typed there, type
+ * `words` and press Enter. */
+export function writeInKeySteps(
+  selectedIndex: number,
+  targetIndex: number,
+  words: string,
+  typed: boolean,
+): string[] {
+  const moves = answerKeySteps(selectedIndex, targetIndex).slice(0, -1)
+  const keys = [...words.replace(/\s+/g, ' ').trim()].map(c => (c === ' ' ? 'space' : c))
+  return [...moves, ...(typed ? ['ctrl+u'] : []), ...keys, 'enter']
 }
 
 /** Computes minimal `up`/`down` + `space` steps to reach `desiredChecked` (by 1-based option
