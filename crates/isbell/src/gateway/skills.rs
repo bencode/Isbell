@@ -282,10 +282,8 @@ fn truncate_description(s: &str, max_bytes: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
-    #[cfg(unix)]
     fn write_skill(base: &Path, dir_name: &str, content: &str) -> PathBuf {
         let dir = base.join(dir_name);
         std::fs::create_dir_all(&dir).unwrap();
@@ -324,8 +322,6 @@ mod tests {
         assert!(cut.ends_with('…'));
     }
 
-    // Unix symlinks.
-    #[cfg(unix)]
     #[test]
     fn scans_project_first_follows_symlinks_and_marks_overrides() {
         let tmp = tempfile::tempdir().unwrap();

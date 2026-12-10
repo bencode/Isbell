@@ -10,8 +10,9 @@ use clap::Subcommand;
 use isbell_proto::flow::WINDOW;
 use isbell_proto::frame::RpcError;
 use serde_json::{Value, json};
+use tokio::signal::unix::Signal;
 
-use self::local::{Resizes, Screen, read_stdin, terminal_size, watch_resizes};
+use self::local::{Screen, read_stdin, recv_resize, terminal_size, watch_resizes};
 use super::Ctx;
 use super::output::CliError;
 use super::target::parse_target;
@@ -106,7 +107,7 @@ fn outcome(ended: Ended, reattach: Option<String>) -> Result<String, CliError> {
     }
 }
 
-async fn attached(mut stream: Stream, control: bool, mut resized: Resizes) -> Ended {
+async fn attached(mut stream: Stream, control: bool, mut resized: Option<Signal>) -> Ended {
     let mut keys = read_stdin();
     let mut ping = tokio::time::interval(PING_EVERY);
     let mut stdout = std::io::stdout();
@@ -138,7 +139,7 @@ async fn attached(mut stream: Stream, control: bool, mut resized: Resizes) -> En
                     stream.input(bytes);
                 }
             }
-            Some(()) = resized.next() => {
+            Some(()) = recv_resize(&mut resized) => {
                 if control && let Ok((cols, rows)) = terminal_size() {
                     stream.resize(cols, rows);
                 }

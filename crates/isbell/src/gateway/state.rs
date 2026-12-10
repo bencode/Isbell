@@ -1,7 +1,7 @@
 //! The reported `MachineState`, derived from herdr's session snapshot.
 
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use isbell_proto::state::{
     Agent, AgentStatus, Caps, HerdrState, MachineInfo, MachineState, ShareInfo,
@@ -82,19 +82,9 @@ pub fn agent_kinds(path: Option<&OsStr>) -> Vec<String> {
     let dirs: Vec<PathBuf> = path.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
     AGENT_KINDS
         .iter()
-        .filter(|(_, exe)| dirs.iter().any(|d| has_program(d, exe)))
+        .filter(|(_, exe)| dirs.iter().any(|d| d.join(exe).is_file()))
         .map(|(kind, _)| (*kind).to_owned())
         .collect()
-}
-
-/// Whether `dir` holds the program `name`: on Windows, by one of the `PATHEXT` extensions
-/// (`claude.exe`, an npm `codex.cmd`).
-fn has_program(dir: &Path, name: &str) -> bool {
-    if !cfg!(windows) {
-        return dir.join(name).is_file();
-    }
-    let exts = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-    exts.split(';').filter(|e| !e.is_empty()).any(|ext| dir.join(format!("{name}{ext}")).is_file())
 }
 
 /// What the gateway reports about itself besides herdr's state; fixed for the process.
@@ -189,9 +179,8 @@ mod tests {
     #[test]
     fn agent_kinds_are_those_on_the_path() {
         let (bin, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let ext = if cfg!(windows) { ".exe" } else { "" };
-        std::fs::write(bin.path().join(format!("claude{ext}")), "").unwrap();
-        std::fs::write(other.path().join(format!("cursor-agent{ext}")), "").unwrap();
+        std::fs::write(bin.path().join("claude"), "").unwrap();
+        std::fs::write(other.path().join("cursor-agent"), "").unwrap();
         let path = std::env::join_paths([bin.path(), other.path()]).unwrap();
         assert_eq!(agent_kinds(Some(&path)), ["claude", "cursor"]);
         assert!(agent_kinds(None).is_empty());

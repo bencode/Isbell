@@ -130,8 +130,6 @@ mod tests {
         (dir, file)
     }
 
-    // A FIFO, made by mkfifo.
-    #[cfg(unix)]
     #[tokio::test]
     async fn refuses_what_it_cannot_read_as_a_file() {
         let code = async |p: Value| open_read(p).await.err().unwrap().code;

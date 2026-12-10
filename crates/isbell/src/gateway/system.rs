@@ -9,6 +9,8 @@ use serde::Serialize;
 use serde_json::Value;
 use sysinfo::{CpuRefreshKind, DiskRefreshKind, Disks, MemoryRefreshKind, RefreshKind, System};
 
+use crate::env_path;
+
 /// Keeps one `System` across calls: CPU usage is the change between two refreshes, so each read
 /// reports the load since the one before.
 pub struct Sampler(Mutex<Option<Sample>>);
@@ -127,7 +129,7 @@ fn report(sys: &System) -> Report {
 }
 
 fn home_disk_now() -> Option<Disk> {
-    let home = crate::platform::home()?;
+    let home = env_path("HOME")?;
     let kind = DiskRefreshKind::nothing().with_storage();
     let disks = optional("the disks", Disks::new_with_refreshed_list_specifics(kind))?;
     let found = disks.iter().map(|d| Disk {

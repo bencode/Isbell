@@ -102,7 +102,6 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     fn tree(files: &[&str]) -> tempfile::TempDir {
@@ -115,7 +114,6 @@ mod tests {
         dir
     }
 
-    #[cfg(unix)]
     fn depth(path: &str) -> usize {
         path.matches('/').count()
     }
@@ -124,8 +122,6 @@ mod tests {
         Instant::now() + SEARCH_FOR
     }
 
-    // Unix symlinks.
-    #[cfg(unix)]
     #[test]
     fn finds_files_by_any_part_of_their_path_shallow_first() {
         let dir = tree(&[

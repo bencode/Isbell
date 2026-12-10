@@ -1,9 +1,7 @@
 //! relay + gateway + client session against a fake herdr: calls, agent start, terminals, files (also
 //! over a direct link), and what happens to calls in flight when the gateway reconnects, is taken
 //! over, or goes offline.
-//! Needs a real Redis (`docker compose up -d redis`, or REDIS_URL). Unix only: the fake herdr is a
-//! Unix socket and a shell script.
-#![cfg(unix)]
+//! Needs a real Redis (`docker compose up -d redis`, or REDIS_URL).
 
 mod agent_share;
 mod checks;

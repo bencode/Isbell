@@ -77,12 +77,12 @@ fn read_dir(path: &Path) -> Result<impl Iterator<Item = DirEntry> + use<>, RpcEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::env_path;
 
     #[test]
     fn a_path_is_absolute_or_under_the_home() {
-        let abs = if cfg!(windows) { "C:/tmp/x" } else { "/tmp/x" };
-        assert_eq!(absolute_path(abs).unwrap(), Path::new(abs));
-        if let Some(home) = crate::platform::home() {
+        assert_eq!(absolute_path("/tmp/x").unwrap(), Path::new("/tmp/x"));
+        if let Some(home) = env_path("HOME") {
             assert_eq!(absolute_path("~/.isbell/x").unwrap(), home.join(".isbell/x"));
         }
         for path in ["relative", "~other/x", ""] {

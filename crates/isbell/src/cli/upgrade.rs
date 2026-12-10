@@ -22,16 +22,7 @@ esac"#;
     command
 }
 
-/// Why this system cannot upgrade itself yet, if it cannot: the install script is a shell script.
-pub(crate) const UNSUPPORTED: Option<&str> = match cfg!(windows) {
-    true => Some("isbell cannot upgrade itself on Windows yet: build the new version from source"),
-    false => None,
-};
-
 pub fn run() -> Result<(), CliError> {
-    if let Some(why) = UNSUPPORTED {
-        return Err(CliError::new("upgrade_unsupported", why));
-    }
     let status = install_command()
         .status()
         .map_err(|err| CliError::new("upgrade_failed", format!("cannot run sh: {err}")))?;
