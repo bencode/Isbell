@@ -597,6 +597,7 @@ export const en = {
   'mode.hint': 'Click or tap for the next mode, or press ⇧Tab in the input box',
   'effort.hint': 'Click or tap for the next thinking level, or press ⇧Tab in the input box',
   'mode.stuck': '⇧Tab was not taken; see the',
+  'chat.plan': 'Plan',
   'context.used': 'Context {n}%',
   'context.title': '{used} of {window} context used',
   'ns.starting': 'Starting…',

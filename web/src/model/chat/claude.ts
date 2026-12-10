@@ -142,6 +142,8 @@ export function claudeEntries(lines: unknown[]): Entry[] {
           ]
         if (b.type !== 'tool_use') return []
         const name = text(b.name)
+        const plan = name === 'ExitPlanMode' && isObject(b.input) ? text(b.input.plan) : ''
+        if (plan.trim()) return [{ kind: 'item', at, item: { kind: 'plan', text: plan } }]
         const edit = editOf(name, b.input)
         const questions = name === 'AskUserQuestion' ? questionsOf(b.input) : undefined
         return [

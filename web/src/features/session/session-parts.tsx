@@ -46,6 +46,7 @@ export function useSession(
     ? lent?.transcript
     : own && (recent?.find(r => r.agent === own.agent && r.id === own.id)?.transcript ?? own.file)
   const log = useChatLog(mid, session.kind, transcript, session.status)
+  const footer = useAgentFooter(mid, paneId, session.kind, session.status)
 
   // Looking at a finished session marks it read.
   useEffect(() => {
@@ -58,8 +59,11 @@ export function useSession(
     // Until the project's records are read, a record may still be found.
     read: shared ? lent !== undefined : recent !== undefined,
     // The agent waits on an answer: herdr sees it ask, or Claude Code's record has a question open,
-    // which herdr misses while a multiple choice is up.
-    asks: session.status === 'blocked' || log.ask !== undefined,
+    // which herdr misses while a multiple choice is up, or it has stopped with a menu up, as Codex
+    // asks whether to carry out its plan.
+    asks: session.status === 'blocked' || log.ask !== undefined || footer.menu,
+    /** What it shows under its input box, and its own ⇧Tab. */
+    footer,
   }
 }
 
@@ -207,7 +211,7 @@ export function SessionDock({
   onSent,
 }: Parts & { onDraft: () => void; onSent: (text: string) => void }) {
   const t = useI18n()
-  const { footer, unread, stepping, stuck, step } = useAgentFooter(mid, paneId, session.kind, session.status)
+  const { footer, unread, stepping, stuck, step } = state.footer
   if (state.asks)
     return (
       <p className="m-0 text-[12.5px] text-muted">

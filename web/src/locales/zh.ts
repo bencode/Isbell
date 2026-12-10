@@ -583,6 +583,7 @@ export const zh: Record<Key, string> = {
   'mode.hint': '点一下切到下一个模式；在输入框按 ⇧Tab 也一样',
   'effort.hint': '点一下切到下一个思考档位；在输入框按 ⇧Tab 也一样',
   'mode.stuck': '⇧Tab 没生效，到',
+  'chat.plan': '计划',
   'context.used': '上下文 {n}%',
   'context.title': '上下文已用 {used}，共 {window}',
   'ns.starting': '正在启动……',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerKeySteps, multiSelectKeySteps, parseTerminalPrompt } from './terminal-prompt'
+import { answerKeySteps, multiSelectKeySteps, parseTerminalPrompt, writeInKeySteps } from './terminal-prompt'
 
 describe('parseTerminalPrompt', () => {
   it('parses an agy Command permission prompt with wrapped multi-line options', () => {
@@ -132,6 +132,90 @@ describe('parseTerminalPrompt', () => {
     ])
   })
 
+  // As Claude Code 2.1.341 asks, with the hint under the row for what to change.
+  const claudePlan = (third: string, cursor: 1 | 3) =>
+    [
+      '─'.repeat(117),
+      '   Would you like to proceed?',
+      '',
+      `   ${cursor === 1 ? '❯' : ' '} 1. Yes, and use auto mode`,
+      '     2. Yes, manually approve edits',
+      `   ${cursor === 3 ? '❯' : ' '} 3. ${third}`,
+      '        shift+tab to approve with this feedback',
+      '',
+      '   ctrl+g to edit in Vim · ~/.claude/plans/ancient-wishing-eagle.md · esc to cancel',
+    ].join('\n')
+
+  it("takes Claude Code's row for what to change in its plan as one to type in, without the hint under it", () => {
+    const parsed = parseTerminalPrompt(claudePlan('Tell Claude what to change', 1))
+    if (parsed?.kind !== 'menu') throw new Error('not a menu')
+    expect(parsed.options[2]).toEqual({
+      number: 3,
+      label: 'Tell Claude what to change',
+      selected: false,
+      writeIn: true,
+    })
+  })
+
+  it('reads the words typed in that row, which take its label', () => {
+    const parsed = parseTerminalPrompt(claudePlan('call it farewell.txt instead', 3))
+    if (parsed?.kind !== 'menu') throw new Error('not a menu')
+    expect(parsed.options[2]).toMatchObject({ writeIn: true, typed: 'call it farewell.txt instead' })
+  })
+
+  it("parses Codex's plan menu, each option apart from what it does, Esc going back", () => {
+    const screen = [
+      '  • If the file already exists, stop and report instead of overwriting.',
+      '  Worked for 6s • 00:57',
+      '  Implement this plan?',
+      '› 1. Yes, implement this plan          Switch to Default and start coding',
+      '  2. Yes, clear context and implement  Start a fresh thread (current context: 1% used)',
+      '  3. No, stay in Plan mode             Continue planning with the model',
+      '  enter select · esc back',
+    ].join('\n')
+    const parsed = parseTerminalPrompt(screen)
+    expect(parsed).toMatchObject({ kind: 'menu', selectedIndex: 0, canCancel: true })
+    if (parsed?.kind !== 'menu') return
+    expect(parsed.options.map(({ label, description }) => [label, description])).toEqual([
+      ['Yes, implement this plan', 'Switch to Default and start coding'],
+      ['Yes, clear context and implement', 'Start a fresh thread (current context: 1% used)'],
+      ['No, stay in Plan mode', 'Continue planning with the model'],
+    ])
+  })
+
+  it('keeps the words typed in a free-text row whole, and a description wrapped in its column', () => {
+    const typed = parseTerminalPrompt(claudePlan('call it  farewell.txt', 3))
+    if (typed?.kind !== 'menu') throw new Error('not a menu')
+    expect(typed.options[2]).toMatchObject({ label: 'call it farewell.txt', typed: 'call it farewell.txt' })
+    expect(typed.options[2]?.description).toBeUndefined()
+
+    const narrow = parseTerminalPrompt(
+      [
+        '  Implement this plan?',
+        '› 1. Yes, implement this plan          Switch to Default and start coding',
+        '  2. Yes, clear context and implement  Start a fresh thread (current context:',
+        '                                       1% used)',
+        '  enter select · esc back',
+      ].join('\n'),
+    )
+    if (narrow?.kind !== 'menu') throw new Error('not a menu')
+    expect(narrow.options[1]).toMatchObject({
+      label: 'Yes, clear context and implement',
+      description: 'Start a fresh thread (current context: 1% used)',
+    })
+  })
+
+  it('finds no menu on an agent waiting at its input box', () => {
+    const screen = [
+      '⏺ Plan updated.',
+      '─'.repeat(117),
+      '❯ ',
+      '─'.repeat(117),
+      '  ⏸ plan mode on (shift+tab to cycle) · ← 1 agent',
+    ].join('\n')
+    expect(parseTerminalPrompt(screen)?.kind).not.toBe('menu')
+  })
+
   it('parses Codex prompt and excludes prior bullet/spinner lines from body and fingerprint', () => {
     const makeScreen = (elapsed: string) =>
       [
@@ -253,5 +337,27 @@ describe('multiSelectKeySteps', () => {
 
   it('moves off a Write-in row onto a checkbox row before pressing enter', () => {
     expect(multiSelectKeySteps(3, options, new Set([2]))).toEqual(['up', 'up', 'up', 'enter'])
+  })
+})
+
+describe('writeInKeySteps', () => {
+  it('moves to the row, clears what is typed there, types the words and sends them', () => {
+    expect(writeInKeySteps(0, 2, ' call  it\nbye ', false)).toEqual([
+      'down',
+      'down',
+      'c',
+      'a',
+      'l',
+      'l',
+      'space',
+      'i',
+      't',
+      'space',
+      'b',
+      'y',
+      'e',
+      'enter',
+    ])
+    expect(writeInKeySteps(2, 2, 'ok', true)).toEqual(['ctrl+u', 'o', 'k', 'enter'])
   })
 })

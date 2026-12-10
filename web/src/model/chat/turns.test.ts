@@ -310,3 +310,39 @@ test("pi's messages: tools by Claude Code's names, their results, and replies th
     { kind: 'note', note: 'failed', text: '503' },
   ])
 })
+
+test("a plan put to the user, from Claude Code's ExitPlanMode and from Codex's proposed plan", () => {
+  const plan = '# Add bye.txt\n\n1. Create it.\n2. Read it back.'
+  const claude = read('claude', [
+    { type: 'user', uuid: 'u1', timestamp: at(1), message: { content: 'plan it' } },
+    {
+      type: 'assistant',
+      timestamp: at(2),
+      message: { content: [{ type: 'tool_use', id: 'p1', name: 'ExitPlanMode', input: { plan } }] },
+    },
+    {
+      type: 'user',
+      timestamp: at(3),
+      message: {
+        content: [{ type: 'tool_result', tool_use_id: 'p1', content: 'User has approved your plan.' }],
+      },
+    },
+  ])
+  expect(claude.at(-1)?.items).toEqual([{ kind: 'plan', text: plan }])
+
+  const codex = read('codex', [
+    {
+      type: 'event_msg',
+      payload: {
+        type: 'item_completed',
+        item: { type: 'UserMessage', id: 'q1', content: [{ type: 'text', text: 'plan it' }] },
+        completed_at_ms: 1,
+      },
+    },
+    {
+      type: 'event_msg',
+      payload: { type: 'item_completed', item: { type: 'Plan', id: 'p1', text: plan }, completed_at_ms: 2 },
+    },
+  ])
+  expect(codex.at(-1)?.items).toEqual([{ kind: 'plan', text: plan }])
+})

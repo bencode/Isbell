@@ -1,6 +1,6 @@
 // What an agent said and did in a turn, as the chat shows it: its words (in Markdown when its record
-// was read), its thinking folded away, and its tool calls, those in a row sharing one box that folds
-// to a line when nothing in it changed a file or went wrong.
+// was read), its thinking folded away, a plan it puts to the user, and its tool calls, those in a row
+// sharing one box that folds to a line when nothing in it changed a file or went wrong.
 
 import { ChevronRight, FileText } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -26,7 +26,7 @@ const runsOf = (items: ChatItem[]) =>
 const runKey = (run: Run) =>
   Array.isArray(run)
     ? `tools ${run[0]?.id}`
-    : run.kind === 'text' || run.kind === 'thinking'
+    : run.kind === 'text' || run.kind === 'thinking' || run.kind === 'plan'
       ? run.text
       : run.kind === 'note'
         ? `note ${run.note}`
@@ -43,6 +43,8 @@ export function Items({ items, working }: { items: ChatItem[]; working: boolean 
       <Thinking key={key} text={run.text} ms={run.ms} />
     ) : run.kind === 'note' ? (
       <Note key={key} note={run.note} text={run.text} />
+    ) : run.kind === 'plan' ? (
+      <Plan key={key} text={run.text} />
     ) : null,
   )
 }
@@ -81,6 +83,25 @@ function Note({ note, text }: { note: 'interrupted' | 'failed' | 'compacted'; te
       {t(`chat.${note}`)}
       {text ? ` · ${text}` : ''}
     </p>
+  )
+}
+
+// A line break within a paragraph, kept as the agent shows it: a plan is often written a step a line.
+// Code fenced in it is left as it is.
+const keepBreaks = (text: string) =>
+  text
+    .split(/(^[ \t]*```[\s\S]*?^[ \t]*```)/m)
+    .map((part, i) => (i % 2 ? part : part.replace(/([^\n])\n(?=[^\n])/g, '$1  \n')))
+    .join('')
+
+/** A plan the agent puts to the user, whole, for it is what they are asked to approve. */
+function Plan({ text }: { text: string }) {
+  const t = useI18n()
+  return (
+    <section className="flex flex-col gap-1 rounded-lg border border-line bg-raised px-3.5 pt-2 pb-1">
+      <h3 className="m-0 text-[11.5px] font-medium tracking-wide text-faint uppercase">{t('chat.plan')}</h3>
+      <ChatText text={keepBreaks(text)} />
+    </section>
   )
 }
 

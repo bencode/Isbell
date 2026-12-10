@@ -18,6 +18,7 @@ import {
   parseTerminalPrompt,
   type TerminalPrompt,
   type TerminalPromptOption,
+  writeInKeySteps,
 } from '../../model/terminal-prompt'
 import { TerminalLink, useShowTerminal } from './context'
 import { useAgentNote } from './use-agent-note'
@@ -45,6 +46,12 @@ type ScreenState = {
 function initialChecked(prompt: TerminalPrompt | undefined): Set<number> {
   if (prompt?.kind !== 'multiselect') return new Set()
   return new Set(prompt.options.filter(o => o.checked === true).map(o => o.number))
+}
+
+/** The keys that type `words` into a menu's free-text row, where it has one. */
+const generalWriteIn = (menu: Extract<TerminalPrompt, { kind: 'menu' }>, words: string) => {
+  const at = menu.options.findIndex(o => o.writeIn)
+  return at < 0 ? undefined : writeInKeySteps(menu.selectedIndex, at, words, !!menu.options[at]?.typed)
 }
 
 /** The row taking words, for a goal on this screen. */
@@ -294,9 +301,10 @@ export function AskingBanner({
     </span>
   )
 
-  // A row taking words: typed here for Claude Code's question, in the terminal otherwise.
+  // A row taking words: typed here for Claude Code's question and a menu's free-text row, in the
+  // terminal otherwise.
   const renderWriteIn = (option: TerminalPromptOption, submit?: () => void) =>
-    ask ? (
+    ask || (prompt?.kind === 'menu' && option.writeIn) ? (
       <div key={option.number} className="flex items-center gap-2">
         <input
           value={words}
@@ -307,8 +315,8 @@ export function AskingBanner({
             submit?.()
           }}
           disabled={sending}
-          placeholder={t('ask.writeIn')}
-          aria-label={t('ask.writeIn')}
+          placeholder={ask || option.typed ? t('ask.writeIn') : option.label}
+          aria-label={ask || option.typed ? t('ask.writeIn') : option.label}
           className={`min-w-0 flex-1 rounded-lg border border-dashed border-line bg-raised/85 text-text outline-none placeholder:text-muted focus:border-solid focus:border-accent/60 disabled:opacity-55 ${
             isDock ? 'min-h-11 px-3 text-[16px]' : 'px-3 py-2 text-[13px]'
           }`}
@@ -345,9 +353,11 @@ export function AskingBanner({
 
   const submitWords = () =>
     void dispatchKeys('writeIn', fresh =>
-      fresh.kind === 'menu' && words.trim()
-        ? { kind: 'writeIn', typed: words, ...writeInOf(fresh) }
-        : undefined,
+      fresh.kind !== 'menu' || !words.trim()
+        ? undefined
+        : askRef.current
+          ? { kind: 'writeIn', typed: words, ...writeInOf(fresh) }
+          : generalWriteIn(fresh, words),
     )
 
   const typed = words.trim()
