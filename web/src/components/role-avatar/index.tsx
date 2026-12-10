@@ -29,13 +29,10 @@ export function RoleAvatar({
   name,
   status,
   size = 'md',
-  on = 'bg-raised',
 }: {
   name: string
   status?: AgentStatus
   size?: keyof typeof SIZES
-  /** The colour it is on, round its dot to set it off. */
-  on?: string
 }) {
   return (
     <span
@@ -44,7 +41,7 @@ export function RoleAvatar({
     >
       {[...name.trim()][0]?.toUpperCase() ?? '·'}
       {status ? (
-        <span className={`absolute grid place-items-center rounded-full ${DOTS[size]} ${on}`}>
+        <span className={`absolute grid place-items-center rounded-full ${DOTS[size]} bg-raised`}>
           <StatusDot status={status} />
         </span>
       ) : null}

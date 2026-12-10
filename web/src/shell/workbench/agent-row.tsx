@@ -1,9 +1,11 @@
 // An agent in the right column. One with a role is the role, on one line: its face, its name and the
-// task it does; one without is its title, over its project and agent. What it runs is left to its
+// task it does, and on the right how it stands: a spinner while it works, a dot while what it
+// finished is unseen, with its time; one without is its title, over its project and agent. What it runs is left to its
 // view. One that asks for you stands out and can be answered in its terminal; a lead folds its team.
 // Opening it looks at it.
 
 import { ChevronDown, ChevronRight, Share2, SquareTerminal } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
@@ -12,6 +14,7 @@ import { SessionTime } from '../../features/session/session-time'
 import { useCardNote } from '../../features/session/use-agent-note'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
+import { since } from '../../utils/time'
 
 /** The team a lead leads: how many are in it, whether they show, and whether one hidden asks. */
 export type Team = { count: number; open: boolean; asking: boolean; onToggle: () => void }
@@ -59,14 +62,14 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
       </span>
     </Tip>
   ) : null
-  const tail = { placed, now, team, onOpen }
+  const tail = { session, team, onOpen }
   return (
     <div
       className={`relative flex flex-none gap-2 rounded-[7px] px-2 py-[5px] transition-colors duration-75 ${role ? 'items-center' : ''} ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`}
     >
       {role ? (
         <>
-          <RoleAvatar name={role} status={seen ? 'idle' : session.status} size="sm" on="bg-side" />
+          <RoleAvatar name={role} size="sm" />
           <button
             type="button"
             title={where.title}
@@ -80,7 +83,7 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
           </button>
           {shared}
           <span className="flex flex-none items-center gap-1.5">
-            <Tail {...tail} />
+            <Tail {...tail} time={<RoleTime session={session} now={now} />} />
           </span>
         </>
       ) : (
@@ -101,7 +104,10 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
             </span>
           </div>
           <span className="flex flex-none flex-col items-end gap-1">
-            <Tail {...tail} />
+            <Tail
+              {...tail}
+              time={<SessionTime status={session.status} at={session.statusSince} now={now} />}
+            />
           </span>
         </>
       )}
@@ -119,12 +125,44 @@ export function TaskText({ doing: { task, more } }: { doing: Doing }) {
   )
 }
 
+const TIME = 'font-mono text-[11.5px] tabular-nums'
+
+/** How long a role has stood as it does: a spinner by it while it works, a dot while what it
+ * finished is unseen; while it asks, as every list says it. */
+function RoleTime({ session, now }: { session: Placed['session']; now: number }) {
+  const t = useI18n()
+  const d = since(session.statusSince, now)
+  if (session.status === 'working')
+    return (
+      <span title={t('time.working', { d })} className="inline-flex items-center gap-[5px]">
+        <span
+          aria-hidden
+          className="size-2.5 animate-spin rounded-full border-[1.5px] border-accent/25 border-t-accent motion-reduce:animate-none"
+        />
+        <span className={`${TIME} text-accent`}>{d}</span>
+      </span>
+    )
+  if (session.status === 'done' && session.unread)
+    return (
+      <span title={t('active.finished')} className="inline-flex items-center gap-[5px]">
+        <span aria-hidden className="size-[7px] rounded-full bg-ok" />
+        <span className={`${TIME} text-text`}>{d}</span>
+      </span>
+    )
+  return <SessionTime status={session.status} at={session.statusSince} now={now} />
+}
+
 /** Its time, the way to answer it while it asks, and the fold of the team it leads. */
-function Tail({ placed: { session }, now, team, onOpen }: Pick<Props, 'placed' | 'now' | 'team' | 'onOpen'>) {
+function Tail({
+  session,
+  time,
+  team,
+  onOpen,
+}: Pick<Props, 'team' | 'onOpen'> & { session: Placed['session']; time: ReactNode }) {
   const t = useI18n()
   return (
     <>
-      <SessionTime status={session.status} at={session.statusSince} now={now} />
+      {time}
       {session.status === 'blocked' ? (
         <button
           type="button"
