@@ -40,7 +40,7 @@ function whereOf({ project, session }: Placed) {
   return { text, title: [text, project.machine].filter(Boolean).join(' · ') }
 }
 
-const OPEN =
+export const OPEN =
   'min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] leading-5 text-text outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent'
 
 export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, onOpen }: Props) {
@@ -109,7 +109,7 @@ export function AgentRow({ placed, role, doing, now, peeking, team, sharedTo, on
   )
 }
 
-function TaskText({ doing: { task, more } }: { doing: Doing }) {
+export function TaskText({ doing: { task, more } }: { doing: Doing }) {
   return (
     <>
       <span className="mr-1 font-mono text-[11px] text-faint">T{task.id}</span>
@@ -135,19 +135,25 @@ function Tail({ placed: { session }, now, team, onOpen }: Pick<Props, 'placed' |
           {t('active.answer')}
         </button>
       ) : null}
-      {team ? (
-        <button
-          type="button"
-          aria-expanded={team.open}
-          aria-label={t('active.team', { n: team.count })}
-          title={t('active.team', { n: team.count })}
-          onClick={team.onToggle}
-          className={`relative z-[1] inline-flex h-[18px] cursor-pointer items-center gap-px rounded-[5px] border-0 bg-transparent px-1 font-mono text-[11px] hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
-        >
-          {team.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-          {team.count}
-        </button>
-      ) : null}
+      {team ? <TeamToggle team={team} /> : null}
     </>
+  )
+}
+
+/** The fold of the team a lead leads, saying how many are in it. */
+export function TeamToggle({ team }: { team: Team }) {
+  const t = useI18n()
+  return (
+    <button
+      type="button"
+      aria-expanded={team.open}
+      aria-label={t('active.team', { n: team.count })}
+      title={t('active.team', { n: team.count })}
+      onClick={team.onToggle}
+      className={`relative z-[1] inline-flex h-[18px] cursor-pointer items-center gap-px rounded-[5px] border-0 bg-transparent px-1 font-mono text-[11px] hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
+    >
+      {team.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+      {team.count}
+    </button>
   )
 }

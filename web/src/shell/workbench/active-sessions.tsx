@@ -1,8 +1,9 @@
-// The right column's Agents: every agent on the machines online, whichever project it is in, under
-// its machine, named once there is more than one. The roles come first: each with the running agent
-// it reports to on that machine, as a team, its members on a line down from the lead; each machine's
-// teams go by the most urgent of them: asking, then working, then finished unseen, then standing by.
-// The agents with no role follow, as one group, but one asking you goes before the roles. A machine,
+// The right column's Agents: every role in the books of the machines online, and every agent there
+// with none, under its machine, named once there is more than one. The roles come first, each once,
+// run or not: each with the one it reports to on that machine, as a team, its members on a line down
+// from the lead; each machine's teams go by the most urgent of them: asking, then working, then
+// finished unseen, then standing by, then run by no agent. The agents with no role follow, as one
+// group, but one asking you goes before the roles. A machine,
 // a team or that group folds away, and stays so. Opening one looks at it over the workspace, unless
 // it is the tab on screen.
 
@@ -14,11 +15,26 @@ import { useProjects, useSpaceView } from '../../core/space'
 import { sharedTo } from '../../model/agent-share'
 import { doingFor } from '../../model/goals'
 import { lanes, type Placed, paneKey } from '../../model/projects'
-import { clustered, LANES, type Lane, membersOf, type Placing, teamBlocks, teams } from '../../model/roles'
+import {
+  awayRoles,
+  clustered,
+  LANES,
+  type Lane,
+  type Member,
+  membersOf,
+  oneEach,
+  PLACES,
+  type Place,
+  type Placing,
+  roleKey,
+  teamBlocks,
+  teams,
+} from '../../model/roles'
 import { keysIn, usePinned } from '../../utils/held-order'
 import { useNow } from '../../utils/time'
 import { AgentRow, type Team } from './agent-row'
 import { SharePanel, ShareToggle } from './agent-share/share-panel'
+import { AwayRow } from './away-row'
 import { MachineHeading } from './machine-heading'
 import { usePeek } from './peek'
 import { SharedWithMe } from './shared-with-me'
@@ -31,6 +47,7 @@ const FILTERS: { value: Filter; label: Key }[] = [
   { value: 'working', label: 'active.running' },
   { value: 'finished', label: 'active.finished' },
   { value: 'idle', label: 'active.idle' },
+  { value: 'away', label: 'active.away' },
 ]
 
 /** Each state's dot, as its agents' rows have it, without the ring a working one's has there. */
@@ -39,19 +56,19 @@ const FILTER_DOTS: Readonly<Record<Exclude<Filter, 'all'>, string>> = {
   working: 'bg-accent',
   finished: 'bg-ok',
   idle: 'bg-line-strong',
+  away: 'shadow-[inset_0_0_0_1.5px_var(--faint)]',
 }
 
-/** The filter that shows a team, by the lane the team is in. */
-const FILTER_OF: Readonly<Record<Lane, Filter>> = {
+/** The filter that shows a team, by the place the team is in. */
+const FILTER_OF: Readonly<Record<Place, Filter>> = {
   asking: 'blocked',
   running: 'working',
   finished: 'finished',
   standing: 'idle',
+  away: 'away',
 }
 
 const keyOf = ({ session }: Placed) => paneKey(session.mid, session.paneId)
-
-const asks = ({ session }: Placed) => session.status === 'blocked'
 
 export function ActiveSessions() {
   const t = useI18n()
@@ -65,6 +82,7 @@ export function ActiveSessions() {
   const books = useBooks()
   const { machines } = useSpaceView()
   const shares = sharedTo(useAgentShares())
+  const mids = machines.filter(m => m.online).map(m => m.state.machine.id)
 
   const lanesNow: Record<Lane, Placed[]> = {
     asking: live.asking,
@@ -72,18 +90,27 @@ export function ActiveSessions() {
     finished: [...live.finished].reverse(),
     standing: live.standing,
   }
-  const members = membersOf(lanesNow, roleFor)
+  const running = oneEach(membersOf(lanesNow, roleFor))
+  const held = new Set(running.flatMap(m => (m.role ? [roleKey(m.machine, m.role.name)] : [])))
+  const aways = mids.flatMap(mid => {
+    const book = books[mid]?.roles
+    return book ? awayRoles(mid, book, held) : []
+  })
+  // Every role once, run or not, and every agent with none.
+  const members: Member[] = [
+    ...running,
+    ...aways.map(({ key, machine, role }) => ({ key, machine, lane: 'away' as const, role })),
+  ]
   const placings = new Map<string, Placing>(teams(members).map(p => [p.key, p]))
   const roles = new Map(members.flatMap(m => (m.role ? [[m.key, m.role.name] as const] : [])))
   const teamLane = new Map(members.map(m => [m.key, placings.get(m.key)?.lane ?? m.lane]))
-  const mids = machines.filter(m => m.online).map(m => m.state.machine.id)
   // With agents on one machine only, as most have, its name says nothing: it is left out, with its fold.
   const named = new Set(members.map(m => m.machine)).size > 1
-  // On each machine, the teams by their lane, each one together.
+  // On each machine, the teams by their place, each one together.
   const ordered = mids.flatMap(mid =>
-    LANES.flatMap(lane =>
+    PLACES.flatMap(place =>
       clustered(
-        members.filter(m => m.machine === mid && teamLane.get(m.key) === lane).map(m => m.key),
+        members.filter(m => m.machine === mid && teamLane.get(m.key) === place).map(m => m.key),
         placings,
       ).map(key => ({ key, group: mid })),
     ),
@@ -91,6 +118,8 @@ export function ActiveSessions() {
   // The one looked at stays in its place on its machine, as looking marks it seen.
   const slots = usePinned(ordered, peek ? paneKey(peek.mid, peek.paneId) : undefined)
   const placedBy = new Map(LANES.flatMap(lane => lanesNow[lane].map(p => [keyOf(p), p] as const)))
+  const awayBy = new Map(aways.map(a => [a.key, a]))
+  const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
 
   const all = filter === 'all'
   const filterOf = (key: string) => FILTER_OF[teamLane.get(key) ?? 'standing']
@@ -98,33 +127,35 @@ export function ActiveSessions() {
     value === 'all' ? members.length : members.filter(m => filterOf(m.key) === value).length
   // Folds hold for all of them: a filter shows each it picks.
   const folded = (key: string) => all && agentFolds.includes(key)
+  const doingOf = (mid: string, role: string | undefined) =>
+    role ? doingFor(books[mid]?.goals, role) : undefined
 
-  const propsOf = (placed: Placed) => {
+  const row = (key: string, team?: Team) => {
+    const placed = placedBy.get(key)
+    const away = awayBy.get(key)
+    if (away)
+      return <AwayRow key={key} away={away} doing={doingOf(away.machine, away.role.name)} team={team} />
+    if (!placed) return null
     const { mid, paneId } = placed.session
-    return {
-      placed,
-      now,
-      peeking: peek?.mid === mid && peek.paneId === paneId,
-      onOpen: (terminal?: boolean) => open(placed, terminal),
-    }
-  }
-  const row = (p: Placed, team?: Team) => {
-    const role = roles.get(keyOf(p))
+    const role = roles.get(key)
     return (
       <AgentRow
-        key={keyOf(p)}
+        key={key}
+        placed={placed}
         role={role}
-        doing={role ? doingFor(books[p.session.mid]?.goals, role) : undefined}
+        doing={doingOf(mid, role)}
         team={team}
-        sharedTo={shares.get(keyOf(p))}
-        {...propsOf(p)}
+        sharedTo={shares.get(key)}
+        now={now}
+        peeking={peek?.mid === mid && peek.paneId === paneId}
+        onOpen={terminal => open(placed, terminal)}
       />
     )
   }
   // Each team as one block: its lead, then the others on a line down from the lead's face.
-  const teamRows = (mid: string, list: Placed[]) =>
-    teamBlocks(list, placings).map(({ team, lead, members }) => {
-      const name = lead && roles.get(keyOf(lead))
+  const teamRows = (mid: string, keys: string[]) =>
+    teamBlocks(keys, key => key, placings).map(({ team, lead, members }) => {
+      const name = lead && roles.get(lead)
       const foldKey = name ? `team:${mid}:${name.toLowerCase()}` : undefined
       const shut = foldKey ? folded(foldKey) : false
       const toggle =
@@ -141,7 +172,7 @@ export function ActiveSessions() {
           {lead ? row(lead, toggle) : null}
           {members.length && !shut ? (
             <div className="ml-[19px] flex flex-col border-l border-line-strong pl-[3px]">
-              {members.map(p => row(p))}
+              {members.map(key => row(key))}
             </div>
           ) : null}
         </div>
@@ -149,41 +180,41 @@ export function ActiveSessions() {
     })
 
   // The roles, with any agent without one that asks before them, and the others after them, as a group.
-  const machineAgents = (mid: string, list: Placed[]) => {
-    const loose = list.filter(p => !roles.has(keyOf(p)))
-    const rest = loose.filter(p => !asks(p))
+  const machineAgents = (mid: string, keys: string[]) => {
+    const loose = keys.filter(key => !roles.has(key))
+    const rest = loose.filter(key => !asks(key))
     const foldKey = `loose:${mid}`
     const shut = folded(foldKey)
     return (
       <>
-        {loose.filter(asks).map(p => row(p))}
+        {loose.filter(asks).map(key => row(key))}
         {teamRows(
           mid,
-          list.filter(p => roles.has(keyOf(p))),
+          keys.filter(key => roles.has(key)),
         )}
         {rest.length ? (
           // A line apart from the roles over it, as not one of them.
-          <div className={rest.length < list.length ? 'border-t border-line pt-1' : ''}>
+          <div className={rest.length < keys.length ? 'border-t border-line pt-1' : ''}>
             <MachineHeading
               name={t('active.loose')}
               count={rest.length}
               asking={0}
-              running={rest.filter(p => p.session.status === 'working').length}
+              running={rest.filter(key => placedBy.get(key)?.session.status === 'working').length}
               open={!shut}
               {...(all ? { onToggle: () => toggleAgentFold(foldKey) } : {})}
             />
           </div>
         ) : null}
-        {shut ? null : rest.map(p => row(p))}
+        {shut ? null : rest.map(key => row(key))}
       </>
     )
   }
 
   const groups = mids.flatMap(mid => {
-    const list = keysIn(slots, mid)
-      .filter(key => all || filterOf(key) === filter)
-      .flatMap(key => placedBy.get(key) ?? [])
-    if (!list.length) return []
+    const keys = keysIn(slots, mid).filter(
+      key => (placedBy.has(key) || awayBy.has(key)) && (all || filterOf(key) === filter),
+    )
+    if (!keys.length) return []
     const foldKey = `machine:${mid}`
     const shut = named && folded(foldKey)
     const name = machines.find(m => m.state.machine.id === mid)?.state.machine.name ?? mid
@@ -192,13 +223,13 @@ export function ActiveSessions() {
         {named ? (
           <MachineHeading
             name={name}
-            count={list.length}
-            asking={list.filter(asks).length}
+            count={keys.length}
+            asking={keys.filter(asks).length}
             open={!shut}
             {...(all ? { onToggle: () => toggleAgentFold(foldKey) } : {})}
           />
         ) : null}
-        {shut ? null : machineAgents(mid, list)}
+        {shut ? null : machineAgents(mid, keys)}
       </section>,
     ]
   })
