@@ -34,7 +34,18 @@ struct ReplyBar: View {
                 if voice.state == .recording {
                     recording
                 } else {
-                    if takesFiles { AttachMenu(attachments: attachments).disabled(voice.state == .working) }
+                    if takesFiles {
+                        AttachMenu(attachments: attachments) {
+                            Label("Attach", systemImage: "plus")
+                                .labelStyle(.iconOnly)
+                                .font(.body.weight(.semibold))
+                                .frame(width: 32, height: 32)
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .disabled(voice.state == .working)
+                    }
                     if voice.state == .working { transcribing } else { field }
                     if message.isEmpty && !attachments.uploading && session.status == .working && voice.state == .idle {
                         button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }

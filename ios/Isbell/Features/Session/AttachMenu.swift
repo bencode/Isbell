@@ -1,4 +1,5 @@
-// The ＋ by the reply: photos, the camera, files, each sent to the machine as soon as it is picked.
+// Photos, the camera, files, each sent to the machine as soon as it is picked: by the reply, and in
+// the terminal. The caller gives the button its look.
 // A photo goes as a JPEG no larger than 2048 px across: the library's are often HEIC, which agents
 // do not read, and an agent scales larger ones down anyway. A file goes as it is.
 
@@ -8,9 +9,10 @@ import SwiftUI
 import UIKit
 import os
 
-struct AttachMenu: View {
+struct AttachMenu<Label: View>: View {
     @Environment(SpaceStore.self) private var store
     let attachments: Attachments
+    @ViewBuilder let label: Label
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var shooting = false
@@ -24,14 +26,8 @@ struct AttachMenu: View {
             }
             Button("Files", systemImage: "folder") { importing = true }
         } label: {
-            Label("Attach", systemImage: "plus")
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .frame(width: 32, height: 32)
+            label
         }
-        .menuStyle(.button)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
         .photosPicker(isPresented: $choosingPhotos, selection: $photos, matching: .images)
         .onChange(of: photos) { _, picked in
             guard !picked.isEmpty else { return }
