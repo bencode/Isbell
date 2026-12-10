@@ -69,7 +69,7 @@ pub async fn nested(root: &Path) -> HashSet<String> {
     for (path, _) in parse(&stdout) {
         let Ok(real) = tokio::fs::canonicalize(&path).await else { continue };
         let inside = real.strip_prefix(&base).ok().filter(|rel| !rel.as_os_str().is_empty());
-        found.extend(inside.map(|rel| rel.to_string_lossy().into_owned()));
+        found.extend(inside.map(crate::paths::to_wire));
     }
     found
 }

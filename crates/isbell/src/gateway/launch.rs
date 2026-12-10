@@ -67,17 +67,30 @@ fn launch_line(command: &str, kind: &str, args: Vec<String>) -> Result<String, R
     if command.is_empty() || command.chars().any(char::is_control) {
         return Err(RpcError::new("bad_request", "the command must be one non-empty line"));
     }
-    let words: Vec<String> = agent_args(kind, args).iter().map(|a| shell_word(a)).collect();
+    let words: Vec<String> = agent_args(kind, args).iter().map(|a| shell_word(a, SHELL)).collect();
     Ok(std::iter::once(command.to_owned()).chain(words).collect::<Vec<_>>().join(" "))
 }
 
-/// `word` as the shell reads one word: as is when it needs no quoting, else single-quoted.
-fn shell_word(word: &str) -> String {
+/// The shell a pane runs: herdr's default on Windows is PowerShell (`pwsh`, else Windows
+/// PowerShell), elsewhere a POSIX shell.
+#[derive(Debug, Clone, Copy)]
+enum Shell {
+    Posix,
+    PowerShell,
+}
+
+const SHELL: Shell = if cfg!(windows) { Shell::PowerShell } else { Shell::Posix };
+
+/// `word` as the shell reads one word: as is when it needs no quoting, else single-quoted, a quote
+/// inside written as `'\''` for a POSIX shell and as `''` for PowerShell.
+fn shell_word(word: &str, shell: Shell) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
     if !word.is_empty() && word.chars().all(plain) {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
+        return word.to_owned();
+    }
+    match shell {
+        Shell::Posix => format!("'{}'", word.replace('\'', r"'\''")),
+        Shell::PowerShell => format!("'{}'", word.replace('\'', "''")),
     }
 }
 
@@ -112,9 +125,16 @@ mod tests {
         );
         assert_eq!(
             line("codex", "codex", &["resume", "it's a test", ""]).unwrap(),
-            r"codex --no-daemon resume 'it'\''s a test' ''"
+            match SHELL {
+                Shell::Posix => r"codex --no-daemon resume 'it'\''s a test' ''",
+                Shell::PowerShell => "codex --no-daemon resume 'it''s a test' ''",
+            }
         );
         assert_eq!(line("  ", "claude", &[]).unwrap_err().code, "bad_request");
+        assert_eq!(shell_word("it's a test", Shell::Posix), r"'it'\''s a test'");
+        assert_eq!(shell_word("it's a test", Shell::PowerShell), "'it''s a test'");
+        assert_eq!(shell_word("", Shell::PowerShell), "''");
+        assert_eq!(shell_word("a-1", Shell::PowerShell), "a-1");
         assert_eq!(line("claude\nrm -rf x", "claude", &[]).unwrap_err().code, "bad_request");
     }
 }

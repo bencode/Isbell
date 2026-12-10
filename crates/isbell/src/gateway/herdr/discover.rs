@@ -64,16 +64,16 @@ async fn server_status() -> Option<ServerStatus> {
         .ok()
 }
 
-/// Starts `herdr server` in its own process group, so it outlives this gateway; nothing here ever
-/// stops it. Dropping the child leaves it running.
+/// Starts `herdr server` detached, so it outlives this gateway; nothing here ever stops it.
+/// Dropping the child leaves it running.
 fn start_server() {
-    let started = tokio::process::Command::new(herdr_bin())
-        .arg("server")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn();
+    let started = crate::platform::spawn_detached(
+        tokio::process::Command::new(herdr_bin())
+            .arg("server")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null()),
+    );
     match started {
         Ok(child) => tracing::info!(pid = child.id(), "started the herdr server"),
         Err(err) => tracing::warn!(%err, "cannot start the herdr server"),

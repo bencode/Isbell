@@ -5,8 +5,6 @@
 
 use std::path::Path;
 
-use crate::env_path;
-
 const BUNDLED: &str = include_str!("../../../../integrations/agent-hook.sh");
 const VERSION: &str = "ISBELL_HOOK_VERSION=";
 
@@ -21,7 +19,7 @@ fn should_replace(installed: &str, bundled: &str) -> bool {
 
 /// Replaces the installed hook when it is older; never fails the gateway.
 pub fn refresh() {
-    let Some(home) = env_path("HOME") else { return };
+    let Some(home) = crate::platform::home() else { return };
     let path = home.join(".isbell/hooks/agent-hook.sh");
     if let Err(err) = replace(&path) {
         tracing::warn!(%err, path = %path.display(), "cannot update the agent hook");
@@ -67,6 +65,8 @@ mod tests {
         assert!(!should_replace(&v("4"), "not a hook"));
     }
 
+    // Unix file modes.
+    #[cfg(unix)]
     #[test]
     fn replaces_the_file_keeping_its_mode() {
         use std::os::unix::fs::PermissionsExt;

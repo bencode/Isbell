@@ -1,11 +1,18 @@
 //! The project a directory is in, as the agent hook tells it (`root_of` in agent-hook.sh): the
 //! deepest repository holding it, a worktree's being the one it was added from, else the directory.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-/// Directories too broad to be a project: `/`, `/root`, `/Users`, `/home` and a home directory.
+/// Directories too broad to be a project: `/`, `/root`, `/Users`, `/home` and a home directory;
+/// on Windows a drive's root, `C:\Users` and a home directory there.
 fn broad(dir: &Path) -> bool {
-    let parts: Vec<_> = dir.components().skip(1).map(|c| c.as_os_str()).collect();
+    let parts: Vec<_> = dir
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(part) => Some(part),
+            _ => None,
+        })
+        .collect();
     match parts.as_slice() {
         [] => true,
         [top] => ["root", "Users", "home"].iter().any(|b| top == b),
@@ -28,8 +35,7 @@ fn main_of(repo: &Path) -> PathBuf {
         .ok()
         .and_then(|text| text.lines().next()?.strip_prefix("gitdir:").map(|g| g.trim().to_owned()));
     let main = gitdir.and_then(|g| {
-        let joined = normalize(&repo.join(g));
-        let joined = joined.to_str()?;
+        let joined = crate::paths::to_wire(&normalize(&repo.join(g)));
         joined.split_once("/.git/worktrees/").map(|(main, _)| PathBuf::from(main))
     });
     main.filter(|m| m.is_dir()).unwrap_or_else(|| repo.to_path_buf())
@@ -39,8 +45,8 @@ fn main_of(repo: &Path) -> PathBuf {
 fn normalize(path: &Path) -> PathBuf {
     path.components().fold(PathBuf::new(), |mut out, c| {
         match c {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
+            Component::CurDir => {}
+            Component::ParentDir => {
                 out.pop();
             }
             other => out.push(other),
@@ -74,5 +80,10 @@ mod tests {
         assert!(broad(Path::new("/")));
         assert!(broad(Path::new("/Users/me")));
         assert!(!broad(Path::new("/Users/me/work")));
+        if cfg!(windows) {
+            assert!(broad(Path::new("C:/")));
+            assert!(broad(Path::new(r"C:\Users\me")));
+            assert!(!broad(Path::new("C:/Users/me/work")));
+        }
     }
 }

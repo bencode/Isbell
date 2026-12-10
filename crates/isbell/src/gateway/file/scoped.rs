@@ -41,7 +41,8 @@ fn refused() -> RpcError {
     RpcError::new("not_found", "no such file")
 }
 
-#[cfg(test)]
+// Symlinks are Unix ones here.
+#[cfg(all(test, unix))]
 mod tests {
     use std::fs;
     use std::os::unix::fs::symlink;

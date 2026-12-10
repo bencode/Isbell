@@ -2,6 +2,7 @@
 //! CLI commands only the executable offers.
 
 mod discover;
+mod transport;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,9 +12,9 @@ use std::time::Duration;
 use isbell_proto::frame::RpcError;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
 
 pub use self::discover::discover;
+use self::transport::Stream;
 
 /// How long a herdr request may take unless the caller says otherwise.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -124,8 +125,7 @@ impl Herdr {
 
     async fn exchange(&self, method: &str, params: Value) -> Result<Value, HerdrError> {
         let id = format!("isbell:{}", self.next_id.fetch_add(1, Ordering::Relaxed));
-        let mut stream =
-            UnixStream::connect(&self.socket).await.map_err(HerdrError::unavailable)?;
+        let mut stream = transport::connect(&self.socket).await.map_err(HerdrError::unavailable)?;
         write_line(&mut stream, &json!({"id": id, "method": method, "params": params})).await?;
         let mut reader = BufReader::new(stream).take(MAX_RESPONSE);
         let response = read_line(&mut reader)
@@ -142,15 +142,14 @@ impl Herdr {
         let params = json!({"subscriptions": subscriptions(panes)});
         let request =
             json!({"id": "isbell:events", "method": "events.subscribe", "params": params});
-        let mut stream =
-            UnixStream::connect(&self.socket).await.map_err(HerdrError::unavailable)?;
+        let mut stream = transport::connect(&self.socket).await.map_err(HerdrError::unavailable)?;
         write_line(&mut stream, &request).await?;
         Ok(Events(BufReader::new(stream)))
     }
 }
 
 /// A live subscription. herdr treats any further byte on its socket as a disconnect: read only.
-pub struct Events(BufReader<UnixStream>);
+pub struct Events(BufReader<Stream>);
 
 impl Events {
     /// The next event; `None` once herdr ends the subscription (closed, `events_lost`).
@@ -164,7 +163,7 @@ impl Events {
     }
 }
 
-async fn write_line(stream: &mut UnixStream, value: &Value) -> Result<(), HerdrError> {
+async fn write_line(stream: &mut Stream, value: &Value) -> Result<(), HerdrError> {
     stream.write_all(format!("{value}\n").as_bytes()).await.map_err(HerdrError::unavailable)
 }
 
@@ -200,10 +199,10 @@ mod tests {
     #[tokio::test]
     async fn an_answer_to_another_request_is_a_herdr_error() {
         let dir = tempfile::tempdir().unwrap();
-        let socket = dir.path().join("herdr.sock");
-        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let socket = transport::fake::endpoint(dir.path());
+        let mut listener = transport::fake::Listener::bind(&socket);
         tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut stream = listener.accept().await;
             let mut line = String::new();
             BufReader::new(&mut stream).read_line(&mut line).await.unwrap();
             stream.write_all(b"{\"id\":\"another\",\"result\":{}}\n").await.unwrap();
