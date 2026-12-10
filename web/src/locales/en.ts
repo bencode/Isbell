@@ -270,7 +270,7 @@ export const en = {
   'workbench.removeProject': 'Remove from projects',
   'workbench.projectActions': 'Project actions',
   'workbench.fullPath':
-    'This machine has no project to tell its home from yet. Use a full path, starting with /.',
+    'This machine has no project to tell its home from yet. Use a full path, starting with / (or a drive, like C:/).',
   'workbench.noProjects': 'No projects yet',
   'workbench.brokenProjects': 'cannot read projects.json',
   'workbench.unwritableProjects': 'cannot write projects.json',

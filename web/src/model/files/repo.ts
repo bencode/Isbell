@@ -2,11 +2,15 @@
 
 import type { Caller } from '../herdr'
 import { CallError } from '../streams'
+import { isAbsPath } from './paths'
 import { list, worktrees } from './remote'
 
 /** A home directory or above is never a project's root, even when it is a repository. */
 export const isBroad = (path: string) =>
-  path === '/' || path === '/root' || /^\/(?:Users|home)(?:\/[^/]+)?$/.test(path)
+  path === '/' ||
+  path === '/root' ||
+  /^\/(?:Users|home)(?:\/[^/]+)?$/.test(path) ||
+  /^[A-Z]:\/(?:Users(?:\/[^/]+)?)?$/.test(path)
 
 /** The directories from `dir` up that may be a repository's root, deepest first. A home and the
  * directories above it never are, so a dotfiles repository in ~ groups nothing. */
@@ -15,7 +19,7 @@ export const repoCandidates = (dir: string): string[] =>
     .replace(/\/+$/, '')
     .split('/')
     .map((_, i, parts) => parts.slice(0, parts.length - i).join('/'))
-    .filter(path => path.startsWith('/') && !isBroad(path))
+    .filter(path => isAbsPath(path) && !isBroad(path))
 
 /** The root of the git repository that `dir` is in, on machine `mid`: its main checkout, for a
  * directory in a worktree; undefined when it is in none. */

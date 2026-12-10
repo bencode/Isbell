@@ -3,6 +3,7 @@
 // order to do them. Read only here.
 
 import { type Choice, parseChoices } from './choices'
+import { toWire } from './files/paths'
 
 export const goalsPath = '~/.isbell/goals.json'
 
@@ -120,6 +121,8 @@ export function parseGoals(text: string): Goals | undefined {
     })[]
   ).map(t => ({
     ...t,
+    // isbell on Windows writes it with '\'.
+    ...(t.project === undefined ? {} : { project: toWire(t.project) }),
     sessions: t.sessions ?? [],
     choices: parseChoices(t.choices) ?? [],
   }))

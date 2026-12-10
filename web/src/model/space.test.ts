@@ -21,6 +21,8 @@ const relay = vi.hoisted(() => ({
   /** Hears what is sent on a stream, and that all of it was. */
   sent: undefined as ((body: Uint8Array) => void) | undefined,
   finished: undefined as (() => void) | undefined,
+  /** What a stream's opening answers, when a test sets it. */
+  opened: undefined as unknown,
 }))
 const direct = vi.hoisted(() => ({
   tries: 0,
@@ -47,7 +49,7 @@ vi.mock('./connection', () => ({
       },
       open: async (_mid: string, m: string, p: unknown, _ms: number, events: StreamEvents) => {
         relay.stream?.(m, p, events)
-        return { result: {}, stream }
+        return { result: relay.opened ?? {}, stream }
       },
       openThenEnd: async () => ({}),
       failMachine: () => {},
@@ -370,4 +372,32 @@ describe('changing the projects a machine lists', () => {
     relay.on?.snapshot([{ online: true, state }])
     await vi.waitFor(() => expect(config(space)).toEqual({ state: 'broken' }))
   })
+})
+
+test("a Windows machine's paths reach the web as C:/…; another machine's as they are said", async () => {
+  const windows = {
+    ...machineState(1),
+    machine: { ...machineState(1).machine, os: 'windows' },
+    agents: [{ paneId: 'p1', name: 'a', cwd: 'C:\\Users\\me\\app', status: 'idle', statusSince: 1 }],
+  }
+  const space = createSpace('wss://relay.test/v1/ws', parseKey(vectors.identity.key))
+  relay.on?.snapshot([{ online: true, state: windows }])
+  expect(space.getSnapshot().machines[0]?.state.agents[0]?.cwd).toBe('C:/Users/me/app')
+  relay.answer = async () => ({ snapshot: { panes: [{ cwd: 'c:\\w' }] } })
+  expect(await space.call(MID, 'session.snapshot', {}, 1_000)).toEqual({
+    snapshot: { panes: [{ cwd: 'C:/w' }] },
+  })
+  relay.on?.state({ ...windows, rev: 2, agents: [{ ...windows.agents[0], cwd: 'C:\\Users\\me\\b' }] })
+  expect(space.getSnapshot().machines[0]?.state.agents[0]?.cwd).toBe('C:/Users/me/b')
+  relay.opened = { path: 'C:\\Temp\\up\\a.png' }
+  const events = { data: () => {}, end: () => {} }
+  const { result } = await space.openStream(MID, 'isbell.file.write', {}, 1_000, events, 'relay')
+  expect(result).toEqual({ path: 'C:/Temp/up/a.png' })
+  relay.opened = undefined
+  space.close()
+
+  const mac = spaceWithMachine()
+  relay.answer = async () => ({ text: 'C:\\w' })
+  expect(await mac.call(MID, 'agent.read', {}, 1_000)).toEqual({ text: 'C:\\w' })
+  mac.close()
 })

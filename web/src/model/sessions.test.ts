@@ -170,3 +170,15 @@ test('sessions fall in today, yesterday, the rest of the week from Monday, then 
     [{ kind: 'month', year: 2026, month: 9 }, 1],
   ])
 })
+
+test("a Windows machine's records and roots are read with its paths in the web's form", () => {
+  const roots = parseRoots(JSON.stringify({ 'C:\\Users\\me\\app': { key: 'k', updated: 1 } }))
+  expect(Object.keys(roots)).toEqual(['C:/Users/me/app'])
+  const record = { ...session, cwd: 'C:\\w\\a', last: 'x', updated: 2, transcript: 'C:\\t\\s.jsonl' }
+  expect(parseRecent(JSON.stringify([record]))[0]).toMatchObject({
+    cwd: 'C:/w/a',
+    transcript: 'C:/t/s.jsonl',
+  })
+  expect(parseMonth(JSON.stringify({ ...session, cwd: 'C:\\w' }))[0]?.cwd).toBe('C:/w')
+  expect(parseRecent(JSON.stringify([{ ...record, cwd: '/srv/a\\b' }]))[0]?.cwd).toBe('/srv/a\\b')
+})
