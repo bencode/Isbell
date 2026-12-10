@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::herdr::{Herdr, REQUEST_TIMEOUT};
+use crate::paths::to_wire;
 
 #[derive(Debug, Deserialize)]
 struct Listed {
@@ -68,7 +69,7 @@ fn with_started(listed: Vec<Listed>) -> Result<Vec<Process>, RpcError> {
             pid: p.pid,
             name: p.name,
             argv: p.argv,
-            cwd: p.cwd.map(|cwd| crate::paths::wire(&cwd)),
+            cwd: p.cwd.map(to_wire),
         })
         .collect())
 }

@@ -22,6 +22,7 @@ use isbell_proto::state::MachineState;
 use crate::book::{BookError, Choice};
 use crate::client::Session;
 use crate::config::{Config, Paths, resolve_relay};
+use crate::paths::to_wire;
 use output::{CliError, Output};
 use target::resolve_machine;
 
@@ -200,7 +201,7 @@ fn book_link(link: &str) -> Result<String, CliError> {
                 .ok()
                 .filter(|p| p.is_file())
                 .ok_or_else(|| CliError::new("not_found", format!("no file {path}")))?;
-            Ok(format!("file:{}", crate::paths::to_wire(&file)))
+            Ok(format!("file:{}", to_wire(&file)))
         }
         Some(("project", path)) => Ok(format!("project:{}", project_root(path)?)),
         _ => Err(CliError::new(
@@ -220,7 +221,7 @@ fn project_root(dir: &str) -> Result<String, CliError> {
         .ok()
         .filter(|p| p.is_dir())
         .ok_or_else(|| CliError::new("not_found", format!("no directory {dir}")))?;
-    Ok(crate::paths::to_wire(&crate::book::project::root_of(&real)))
+    Ok(to_wire(crate::book::project::root_of(&real)))
 }
 
 /// A `--choice` option: `label` or `label::prompt` (split on the first `::`).

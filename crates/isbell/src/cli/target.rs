@@ -4,6 +4,7 @@
 use isbell_proto::state::MachineState;
 
 use super::output::{CliError, short_id};
+use crate::paths::is_drive_path;
 
 const MIN_ID_PREFIX: usize = 4;
 
@@ -32,12 +33,10 @@ pub struct RemotePath<'a> {
 
 pub fn parse_remote_path(spec: &str) -> Result<RemotePath<'_>, CliError> {
     // On Windows `C:/x` is a path of this machine, not `/x` on a machine named C.
-    let local = cfg!(windows) && crate::paths::is_drive_path(spec);
+    let local = cfg!(windows) && is_drive_path(spec);
     match spec.split_once(':') {
         Some((machine, path))
-            if !local
-                && !machine.is_empty()
-                && (path.starts_with('/') || crate::paths::is_drive_path(path)) =>
+            if !local && !machine.is_empty() && (path.starts_with('/') || is_drive_path(path)) =>
         {
             Ok(RemotePath { machine, path })
         }

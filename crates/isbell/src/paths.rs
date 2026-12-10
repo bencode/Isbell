@@ -6,15 +6,11 @@
 
 use std::path::Path;
 
-/// `path` in wire form; a relative path stays relative.
-pub(crate) fn to_wire(path: &Path) -> String {
-    let path = path.to_string_lossy();
+/// `path` in wire form, be it ours or a string from elsewhere (herdr, an agent); a relative path
+/// stays relative.
+pub(crate) fn to_wire(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref().to_string_lossy();
     if cfg!(windows) { windows_wire(&path) } else { path.into_owned() }
-}
-
-/// A path string from elsewhere (herdr, an agent) in wire form.
-pub(crate) fn wire(path: &str) -> String {
-    to_wire(Path::new(path))
 }
 
 /// Whether `path` starts with a Windows drive: `C:/…` or `C:\…`.

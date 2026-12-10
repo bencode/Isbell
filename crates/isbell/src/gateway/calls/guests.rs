@@ -21,6 +21,7 @@ use crate::gateway::herdr::{Herdr, HerdrError, REQUEST_TIMEOUT};
 use crate::gateway::link::Link;
 use crate::gateway::stream::Input;
 use crate::gateway::{HerdrSlot, direct, file, rpc, terminal};
+use crate::paths::to_wire;
 
 /// The herdr methods a guest may call, each on a pane shared.
 const HERDR_METHODS: &[&str] =
@@ -280,7 +281,7 @@ async fn session_of(herdr: &Herdr, pane: &str, records: Option<&Path>) -> Result
     let herdrs = (found["agent"].as_str() == Some(agent) && found["kind"].as_str() == Some("path"))
         .then(|| found["value"].as_str().map(str::to_owned))
         .flatten();
-    let transcript = recorded.or(herdrs).map(|t| crate::paths::wire(&t));
+    let transcript = recorded.or(herdrs).map(to_wire);
     Ok(json!({"agent": agent, "id": live.session, "transcript": transcript}))
 }
 

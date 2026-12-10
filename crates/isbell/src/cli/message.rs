@@ -10,6 +10,7 @@ use crate::book::messages::{self, Draft, From, Kind, Messages, Reply, Update};
 use crate::book::roles::Roles;
 use crate::book::{BookError, Books, Choice};
 use crate::now_ms;
+use crate::paths::to_wire;
 
 #[derive(Subcommand)]
 pub enum MessageCmd {
@@ -131,6 +132,6 @@ fn from_of(caller: &Caller, roles: &Roles) -> From {
         session: caller.session.clone(),
         pane: caller.pane.clone(),
         role: role_name(caller, roles),
-        dir: crate::paths::to_wire(&caller.dir),
+        dir: to_wire(&caller.dir),
     }
 }

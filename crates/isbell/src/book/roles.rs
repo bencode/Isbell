@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::caller::{Agent, Caller};
 use super::{Book, BookError, Version, is_line};
+use crate::paths::to_wire;
 
 pub const MAX_NAME: usize = 64;
 
@@ -96,7 +97,6 @@ impl Roles {
 
 /// The session of the caller, as a role keeps it.
 pub fn session_of(caller: &Caller, now: u64) -> Session {
-    use crate::paths::to_wire;
     Session {
         role: 0,
         agent: caller.agent,

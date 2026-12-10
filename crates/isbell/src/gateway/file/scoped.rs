@@ -43,16 +43,18 @@ fn refused() -> RpcError {
     RpcError::new("not_found", "no such file")
 }
 
-// Symlinks are Unix ones here.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::symlink;
 
     use super::*;
 
+    // Symlinks are Unix ones here.
+    #[cfg(unix)]
     #[test]
     fn reads_only_what_is_plainly_under_the_root() {
+        use std::os::unix::fs::symlink;
+
         let dir = tempfile::tempdir().unwrap();
         let (root, outside) = (dir.path().join("proj"), dir.path().join("outside.txt"));
         for path in ["design/home.html", ".env", ".git/config", "keys/server.pem", "ssh/id_rsa"] {
@@ -84,24 +86,20 @@ mod tests {
             assert_eq!(scoped(&root, rel).unwrap_err().code, "not_found", "{rel:?}");
         }
     }
-}
-
-#[cfg(test)]
-mod paths_tests {
-    use super::*;
 
     #[test]
-    fn a_windows_separator_or_drive_in_a_segment_is_refused_there() {
+    fn a_backslash_or_colon_is_part_of_a_name_on_unix_and_refused_on_windows() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
-        assert!(scoped(dir.path(), "a.txt").is_ok());
-        for odd in [r"x\..\a.txt", "C:a.txt", "a.txt:stream"] {
-            assert!(scoped(dir.path(), odd).is_err(), "{odd}");
-        }
-        // On Unix such a name is a file name like any other.
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        fs::write(dir.path().join("sub/a.txt"), "a").unwrap();
+        fs::write(dir.path().join("a.txt"), "a").unwrap();
         if cfg!(unix) {
-            std::fs::write(dir.path().join("C:a.txt"), "a").unwrap();
-            assert!(scoped(dir.path(), "C:a.txt").is_ok());
+            fs::write(dir.path().join(r"sub\a.txt"), "a").unwrap();
+            fs::write(dir.path().join("a.txt::$DATA"), "a").unwrap();
+        }
+        // Each names a file there: on Unix one so named, on Windows sub/a.txt and a.txt's data.
+        for rel in [r"sub\a.txt", "a.txt::$DATA"] {
+            assert_eq!(scoped(dir.path(), rel).is_ok(), cfg!(unix), "{rel}");
         }
     }
 }

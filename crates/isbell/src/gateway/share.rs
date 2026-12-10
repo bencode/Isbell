@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, watch};
 use super::calls::readers::{self, Readers};
 use super::file::{absolute_path, scoped};
 use super::{nudge, uplink};
+use crate::paths::to_wire;
 use crate::{AbortOnDrop, now_ms};
 
 const SHORTEST: u64 = 60 * 1000;
@@ -84,7 +85,7 @@ impl Shares {
         let running = self.running.lock().expect("shares poisoned");
         let info = |(id, share): (&String, &Running)| ShareInfo {
             id: id.clone(),
-            path: crate::paths::to_wire(&share.path),
+            path: to_wire(&share.path),
             expires_at: *share.expires_at.borrow(),
         };
         running.iter().map(info).collect()
@@ -164,7 +165,7 @@ fn shareable(root: &Path, path: &Path) -> Result<String, RpcError> {
         || RpcError::new("not_shareable", "only a file under the root, not hidden, can be shared");
     let real_root = root.canonicalize().map_err(|_| outside())?;
     let real = path.canonicalize().map_err(|_| outside())?;
-    let entry = crate::paths::to_wire(real.strip_prefix(&real_root).map_err(|_| outside())?);
+    let entry = to_wire(real.strip_prefix(&real_root).map_err(|_| outside())?);
     let real = scoped(root, &entry).map_err(|_| outside())?;
     if !real.is_file() {
         return Err(outside());
