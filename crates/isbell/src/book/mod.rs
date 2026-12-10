@@ -13,17 +13,15 @@ pub mod messages;
 pub mod project;
 pub mod roles;
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rustix::fs::{FlockOperation, flock};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::env_path;
+use crate::platform::Private;
 
 /// How long a command waits for another to finish with the books before it gives up.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
@@ -82,9 +80,9 @@ pub struct Books {
 impl Books {
     /// `~/.isbell`, where the books of this machine are.
     pub fn home() -> Result<Self, BookError> {
-        env_path("HOME")
+        crate::platform::home()
             .map(|home| Self::at(home.join(".isbell")))
-            .ok_or_else(|| BookError::invalid("HOME is not set"))
+            .ok_or_else(|| BookError::invalid("cannot find the home directory: set HOME"))
     }
 
     pub fn at(dir: PathBuf) -> Self {
@@ -131,17 +129,17 @@ impl Books {
             .create(true)
             .truncate(false)
             .write(true)
-            .mode(0o600)
+            .private()
             .open(&path)
             .map_err(|err| BookError::io(&path, err))?;
         let deadline = Instant::now() + wait;
         loop {
-            match flock(&file, FlockOperation::NonBlockingLockExclusive) {
+            match file.try_lock() {
                 Ok(()) => return Ok(file),
-                Err(rustix::io::Errno::WOULDBLOCK) if Instant::now() < deadline => {
+                Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                     std::thread::sleep(LOCK_RETRY)
                 }
-                Err(rustix::io::Errno::WOULDBLOCK) => {
+                Err(TryLockError::WouldBlock) => {
                     return Err(BookError {
                         code: "book_busy",
                         message: format!(
@@ -151,7 +149,7 @@ impl Books {
                         ),
                     });
                 }
-                Err(err) => return Err(BookError::io(&path, err.into())),
+                Err(TryLockError::Error(err)) => return Err(BookError::io(&path, err)),
             }
         }
     }
@@ -165,7 +163,7 @@ impl Books {
             .create(true)
             .truncate(true)
             .write(true)
-            .mode(0o600)
+            .private()
             .open(&tmp)
             .and_then(|mut f| f.write_all(&data).and_then(|()| f.sync_all()))
             .and_then(|()| fs::rename(&tmp, &path));
@@ -183,7 +181,7 @@ impl Books {
     fn ensure_dir(&self) -> Result<(), BookError> {
         fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
+            .private()
             .create(&self.dir)
             .map_err(|err| BookError::io(&self.dir, err))
     }
@@ -328,8 +326,9 @@ mod tests {
 
     #[test]
     fn links_name_sessions_only_where_asked() {
-        assert!(check_link("file:/a/b.md", false).is_ok());
-        assert!(check_link("project:/a", false).is_ok());
+        let root = if cfg!(windows) { "C:/" } else { "/" };
+        assert!(check_link(&format!("file:{root}a/b.md"), false).is_ok());
+        assert!(check_link(&format!("project:{root}a"), false).is_ok());
         assert!(check_link("file:b.md", false).is_err());
         assert!(check_link("session:claude:1f2e", false).is_err());
         assert!(check_link("session:claude:1f2e", true).is_ok());

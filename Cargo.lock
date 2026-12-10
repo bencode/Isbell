@@ -1741,6 +1741,7 @@ dependencies = [
  "tracing-subscriber",
  "web-push-native",
  "webrtc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

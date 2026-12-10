@@ -84,8 +84,11 @@ fn listing(mut entries: Vec<Entry>) -> (Vec<Entry>, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
+    // Unix symlinks.
+    #[cfg(unix)]
     #[tokio::test]
     async fn lists_directories_first_then_by_name_with_links_as_what_they_point_to() {
         let dir = tempfile::tempdir().unwrap();
@@ -145,7 +148,9 @@ mod tests {
         let code = async |p: Value| list(p).await.err().unwrap().code;
         assert_eq!(code(json!({"path": "docs"})).await, "bad_request");
         assert_eq!(code(json!({})).await, "bad_request");
-        assert_eq!(code(json!({"path": "/nonexistent/isbell/dir"})).await, "not_found");
+        let missing =
+            if cfg!(windows) { "C:/nonexistent/isbell/dir" } else { "/nonexistent/isbell/dir" };
+        assert_eq!(code(json!({"path": missing})).await, "not_found");
         let file = tempfile::NamedTempFile::new().unwrap();
         assert_eq!(code(json!({"path": file.path()})).await, "not_a_directory");
     }
