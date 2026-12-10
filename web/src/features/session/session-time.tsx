@@ -1,6 +1,7 @@
 // When a session in a list stands as it does, said the one way in every list: how long it has
-// waited for you, how long it has worked, or else how long since it was last active; the moment
-// itself on pointing. A running agent's, where its face carries no status, can say it by marks.
+// waited for you, how long it has worked (its dot says it works), or else how long since it was last
+// active; the moment itself on pointing. A running agent's, where its face carries no status, can say
+// it by marks.
 
 import { useI18n } from '../../core/i18n'
 import type { Session } from '../../model/projects'
@@ -29,7 +30,7 @@ export function SessionTime({ status, at, now }: Props) {
   if (status === 'working')
     return (
       <span title={moment} className={`${base} text-accent`}>
-        {t('time.working', { d })}
+        {d}
       </span>
     )
   return (

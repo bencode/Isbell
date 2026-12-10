@@ -1,7 +1,7 @@
-// A project's sessions in the second column: those open, the ones that need you or work first, then
-// the latest standing by and the rest folded; under them those that ran, by when they were last
-// active, the months before as asked for; and its shells last. Found by part of a name, of what they
-// were asked, or of where they ran: a search reads every month. Each opens in a tab.
+// A project's sessions in the second column: those open, set apart, the ones that need you or work
+// first, then the latest standing by and the rest folded; under them those that ran, by when they
+// were last active, the months before as asked for; and its shells last. Found by part of a name, of
+// what they were asked, or of where they ran: a search reads every month. Each opens in a tab.
 
 import { ChevronDown, ChevronRight, Clock, Search, Trash2, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -9,6 +9,7 @@ import { type To, useNavigate } from 'react-router'
 import { Button } from '../../components/button'
 import { IconButton } from '../../components/icon-button'
 import type { MenuItem } from '../../components/menu'
+import { useRoleOf } from '../../core/books'
 import { errorText, useI18n } from '../../core/i18n'
 import { changeLoops, useLoops } from '../../core/loops'
 import { rememberView, toggleEarlier, useLocal } from '../../core/prefs'
@@ -44,6 +45,8 @@ type Row = {
   agent?: string
   status?: AgentStatus
   name: string
+  /** The role it took. */
+  role?: string | undefined
   /** What you last asked it. */
   said?: string | undefined
   /** Its herdr name, said on hovering it. */
@@ -60,7 +63,11 @@ const rank = (s: Session) =>
 
 /** The project's agents as the list shows them, those that need you first; what each is about is
  * the title its agent gives its terminal, else what it was first asked. */
-function agentRows(project: Project, recordOf: (paneId: string) => SessionLine | undefined): Row[] {
+function agentRows(
+  project: Project,
+  recordOf: (paneId: string) => SessionLine | undefined,
+  roleOf: (s: Session) => string | undefined,
+): Row[] {
   return project.sessions
     .map(s => {
       const record = recordOf(s.paneId)
@@ -79,6 +86,7 @@ function agentRows(project: Project, recordOf: (paneId: string) => SessionLine |
         // A finished session looked at stands by, as far as this list goes.
         status: s.status === 'done' && !s.unread ? 'idle' : s.status,
         name,
+        role: roleOf(s),
         said: said === name ? undefined : said,
         herdrName: s.name,
         cwd: s.cwd ?? project.path,
@@ -160,8 +168,8 @@ function PaneRow({ r, roots, now, looping, needle, link, onTerminal, onEnd }: Pa
     <SessionRow
       mark={r.agent ? { agent: r.agent, status: r.status } : 'shell'}
       name={r.name}
+      role={r.role}
       detail={r.said}
-      said
       branch={branchOf(roots, r.cwd)}
       time={r.at === undefined ? undefined : <SessionTime status={r.status} at={r.at} now={now} />}
       looping={looping}
@@ -213,6 +221,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
     terminalViews,
   } = useLocal()
   const now = useNow()
+  const roleFor = useRoleOf()
   const [query, setQuery] = useState('')
   const [ending, setEnding] = useState<Row>()
   const needle = query.trim().toLowerCase()
@@ -229,7 +238,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
     return key === undefined ? undefined : lines.get(key)
   }
   const found = (r: Row) => !needle || r.words.toLowerCase().includes(needle)
-  const open = agentRows(project, recordOf).filter(found)
+  const open = agentRows(project, recordOf, session => roleFor({ session, project })?.name).filter(found)
   const shells = shellRows(project).filter(found)
   const folded = open.filter(standing).length - LATEST_IDLE
   const history = records.history.filter(
@@ -311,8 +320,10 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
         ) : null}
         {open.length ? (
           <Group title={t('sessions.open')} count={open.length}>
-            <OpenRows rows={open} all={earlierOpen || !!needle} opened={shown} render={paneRow} />
-            {folded > 0 && !needle ? <FoldButton open={earlierOpen} more={folded} /> : null}
+            <div className="rounded-[9px] border border-line bg-raised p-[3px]">
+              <OpenRows rows={open} all={earlierOpen || !!needle} opened={shown} render={paneRow} />
+              {folded > 0 && !needle ? <FoldButton open={earlierOpen} more={folded} /> : null}
+            </div>
           </Group>
         ) : null}
         {ended.length ? (

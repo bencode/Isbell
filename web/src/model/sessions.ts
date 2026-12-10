@@ -3,6 +3,7 @@
 // latest, and every one by the month it began. A session is resumed from its record, in a new pane
 // in the directory it ran in.
 
+import { titleOf } from './agent-note'
 import { isAbsPath, isUnder, toWire } from './files/paths'
 
 /** A session as last recorded: what it was first and last asked, in milliseconds since the epoch. */
@@ -18,10 +19,12 @@ export type SessionRecord = {
   transcript?: string
   /** The command it was started with, where that was a template's own (hook v6), which resumes it. */
   launch?: string
+  /** Its terminal's title at its last turn's end, in herdr (hook v8): what it was about. */
+  title?: string
 }
 
 /** A session as recorded when it began, in its month's list. */
-export type MonthLine = Omit<SessionRecord, 'last' | 'updated' | 'transcript'>
+export type MonthLine = Omit<SessionRecord, 'last' | 'updated' | 'transcript' | 'title'>
 
 /** Every project a session ran in, by its root: where the project's records are, and when one of
  * them last changed. */
@@ -68,7 +71,11 @@ const isLine = (v: unknown): v is MonthLine => {
 const isRecord = (v: unknown): v is SessionRecord => {
   const s = v as Partial<SessionRecord> | null
   return (
-    isText(s?.last) && isTime(s?.updated) && (s.transcript === undefined || isText(s.transcript)) && isLine(s)
+    isText(s?.last) &&
+    isTime(s?.updated) &&
+    (s.transcript === undefined || isText(s.transcript)) &&
+    (s.title === undefined || isText(s.title)) &&
+    isLine(s)
   )
 }
 
@@ -153,7 +160,7 @@ export const keptElsewhere = (s: { agent: string; transcript?: string; launch?: 
 }
 
 /** A session in a list: as the project's latest keep it, or only as its month's line. */
-export type SessionLine = MonthLine & { last?: string; updated?: number; transcript?: string }
+export type SessionLine = MonthLine & { last?: string; updated?: number; transcript?: string; title?: string }
 
 /** What names a session among every agent's. */
 export const sessionKey = (s: { agent: string; id: string }) => `${s.agent}/${s.id}`
@@ -223,9 +230,14 @@ export const mergeMonths = (lists: MonthLine[][], seen: ReadonlySet<string>): Mo
 /** When a session was last seen active. */
 export const lineTime = (s: SessionLine) => s.updated ?? s.started
 
-/** Whether what the session was asked, or where it ran, holds `needle` (lower case). */
+/** What a session was about: its terminal's title, where that names a task, else what it was first
+ * asked. */
+export const sessionName = (s: SessionLine) =>
+  titleOf({ agent: s.agent, cwd: s.cwd, terminal_title_stripped: s.title ?? null }) ?? s.first
+
+/** Whether its name, what it was asked, or where it ran holds `needle` (lower case). */
 export const matches = (s: SessionLine, needle: string) =>
-  [s.first, s.last ?? '', s.cwd].some(text => text.toLowerCase().includes(needle))
+  [sessionName(s), s.first, s.last ?? '', s.cwd].some(text => text.toLowerCase().includes(needle))
 
 const BEFORE_MATCH = 10
 
@@ -267,3 +279,65 @@ export const byPeriod = <T>(items: T[], at: (item: T) => number, now: number) =>
     else runs.push({ period, items: [item] })
     return runs
   }, [])
+
+/** When a session was last active, as its period's heading leaves to say: the time of day, the
+ * day of the week, or the month and day. */
+export function periodClock(at: number, period: Period, locale: string): string {
+  const d = new Date(at)
+  if (period.kind === 'today' || period.kind === 'yesterday')
+    return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  if (period.kind === 'week') return d.toLocaleDateString(locale, { weekday: 'short' })
+  return d.toLocaleDateString(locale, { month: 'numeric', day: 'numeric' })
+}
+
+/** A piece of what a session was asked, as a list shows it: words; a name in a tag (whoever a
+ * message is from, or a file a path leads to); or what an agent's own markup stands for. */
+export type TextPart = { text: string } | { tag: string } | { mark: 'image' | 'agentMessage' | 'voiceEnded' }
+
+const VOICE_ENDED = /^\s*\[voice call ended\]/
+const AGENT_MESSAGE = /^\s*<agent-message\b[^>]*>\s*/
+/** Who a message is from, in brackets before it; not a checkbox's `[x]` or a note's `[1]`. */
+const SENDER = /^\s*\[(?!\d+\])([^\]\s#]{2,24})\]\s*/
+/** A character of a path as a shell takes it (`typedPath` in files/uploads.ts): an escaped one
+ * (`\ `, `\(`), or any but a space, a separator, a quote and a sentence's punctuation in Chinese. */
+const ESCAPED = String.raw`\\[^\p{L}\p{N}]`
+const IN_PART = String.raw`[^\s/\\"'<>|*?，。！？；：、（）【】「」]`
+/** A part's last character: not a full stop, comma or bracket of the sentence around the path. */
+const PART_END = String.raw`[^\s/\\"'<>|*?，。！？；：、（）【】「」.,;:!?)\]}]`
+const PART = String.raw`[/\\](?:${ESCAPED}|${IN_PART})*(?:${ESCAPED}|${PART_END})`
+/** An absolute path of three parts or more, from the root, home or a Windows drive: not the end of a
+ * relative one or of an address (`https://…`). */
+const PATH = String.raw`(?<![\p{L}\p{N}_:/\\.~-])(?:~|[A-Za-z]:)?(?:${PART}){3,}`
+/** A Windows path with a space in it, which `typedPath` quotes. */
+const QUOTED = String.raw`"(?:[A-Za-z]:)?(?:[/\\][^"/\\]+){3,}"`
+/** An image pasted into Claude Code, or a path; kept by `split`. */
+const INLINE = new RegExp(String.raw`(\[Image #\d+\]|${QUOTED}|${PATH})`, 'u')
+
+/** The file a path leads to, unquoted and unescaped: a `\` before a letter or digit parts a Windows
+ * path, before anything else it escapes it. */
+const SEPARATOR = /\/|\\(?=[\p{L}\p{N}])/u
+const fileOf = (path: string) => {
+  const last = path.replace(/^"|"$/g, '').split(SEPARATOR).at(-1) ?? path
+  return last.replace(/\\([^\p{L}\p{N}])/gu, '$1')
+}
+
+/** A piece of `split(INLINE)`: words at even places, what INLINE found at odd ones. */
+const inlinePart = (piece: string, at: number): TextPart[] => {
+  if (!piece) return []
+  if (at % 2 === 0) return [{ text: piece }]
+  return piece.startsWith('[') ? [{ mark: 'image' }] : [{ tag: fileOf(piece) }]
+}
+
+/** What was said, in parts: its markup and paths each standing for what it means. */
+export function promptParts(text: string): TextPart[] {
+  if (VOICE_ENDED.test(text)) return [{ mark: 'voiceEnded' }]
+  const message = text.match(AGENT_MESSAGE)
+  const rest = message ? text.slice(message[0].length).replace(/<\/agent-message>/g, '') : text
+  const sender = rest.match(SENDER)
+  const body = sender ? rest.slice(sender[0].length) : rest
+  return [
+    ...(message ? [{ mark: 'agentMessage' } as const] : []),
+    ...(sender?.[1] ? [{ tag: sender[1] }] : []),
+    ...body.split(INLINE).flatMap(inlinePart),
+  ]
+}
