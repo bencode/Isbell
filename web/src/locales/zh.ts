@@ -274,7 +274,8 @@ export const zh: Record<Key, string> = {
   'workbench.add': '添加',
   'workbench.removeProject': '从项目中移除',
   'workbench.projectActions': '项目操作',
-  'workbench.fullPath': '这台机器还没有项目，看不出 home 在哪。请用 / 开头的完整路径。',
+  'workbench.fullPath':
+    '这台机器还没有项目，看不出 home 在哪。请用完整路径，以 / 开头（Windows 以盘符开头，如 C:/）。',
   'workbench.noProjects': '还没有项目',
   'workbench.brokenProjects': '读不了 projects.json',
   'workbench.unwritableProjects': '写不了 projects.json',

@@ -13,6 +13,7 @@ import {
   frequentParents,
   splitTyped,
 } from '../../model/files/complete'
+import { isAbsPath } from '../../model/files/paths'
 import { type Entry, isMissing, type Listing, list } from '../../model/files/remote'
 import { expandHome, judgeDir, projectsAt } from '../../model/projects'
 
@@ -63,7 +64,7 @@ function useTypedDir(mid: string, typed: string, helps: boolean) {
   const projects = useProjects()
   const { dir, part } = splitTyped(typed)
   const abs = expandHome(projects, mid, dir)
-  const listed = useDirListing(mid, helps && abs.startsWith('/') ? abs : undefined)
+  const listed = useDirListing(mid, helps && isAbsPath(abs) ? abs : undefined)
   const listing = listed?.listing
   // A listing cut short may just not show it.
   const absent = part !== '' && listing !== undefined && !listing.truncated

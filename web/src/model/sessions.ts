@@ -3,6 +3,8 @@
 // latest, and every one by the month it began. A session is resumed from its record, in a new pane
 // in the directory it ran in.
 
+import { isAbsPath, isUnder, toWire } from './files/paths'
+
 /** A session as last recorded: what it was first and last asked, in milliseconds since the epoch. */
 export type SessionRecord = {
   agent: string
@@ -70,6 +72,13 @@ const isRecord = (v: unknown): v is SessionRecord => {
   )
 }
 
+/** A record as the web reads its paths: the hook on Windows may write them with '\'. */
+const wired = <T extends { cwd: string; transcript?: string }>(s: T): T => ({
+  ...s,
+  cwd: toWire(s.cwd),
+  ...(s.transcript === undefined ? {} : { transcript: toWire(s.transcript) }),
+})
+
 /** Text that may not be JSON, as a file the hook writes can be cut short by a full disk. */
 const json = (text: string): unknown => {
   try {
@@ -84,19 +93,23 @@ export function parseRoots(text: string): Roots {
   const found = json(text)
   if (typeof found !== 'object' || found === null) return {}
   return Object.fromEntries(
-    Object.entries(found).filter(([root, value]) => {
-      const at = value as { key?: unknown; updated?: unknown } | null
-      return root.startsWith('/') && isText(at?.key) && at.key !== '' && isTime(at.updated)
-    }),
+    Object.entries(found)
+      .map(([root, value]) => [toWire(root), value] as const)
+      .filter(([root, value]) => {
+        const at = value as { key?: unknown; updated?: unknown } | null
+        return isAbsPath(root) && isText(at?.key) && at.key !== '' && isTime(at.updated)
+      }),
   )
 }
 
 export function parseRecent(text: string): SessionRecord[] {
   const found = json(text)
   return Array.isArray(found)
-    ? found
-        .filter(isRecord)
-        .map(s => ({ ...s, first: withoutPasteMarks(s.first), last: withoutPasteMarks(s.last) }))
+    ? found.filter(isRecord).map(s => ({
+        ...wired(s),
+        first: withoutPasteMarks(s.first),
+        last: withoutPasteMarks(s.last),
+      }))
     : []
 }
 
@@ -107,7 +120,7 @@ export const parseMonth = (text: string): MonthLine[] =>
     .filter(line => line.trim())
     .map(json)
     .filter(isLine)
-    .map(s => ({ ...s, first: withoutPasteMarks(s.first) }))
+    .map(s => ({ ...wired(s), first: withoutPasteMarks(s.first) }))
     .sort((a, b) => b.started - a.started)
 
 const RESUME = new Map<string, (id: string) => string[]>([
@@ -150,19 +163,18 @@ export const sessionKey = (s: { agent: string; id: string }) => `${s.agent}/${s.
 export type RecordSource = { key: string; only?: string }
 
 /** Whether `dir` is `top` or below it. */
-export const under = (dir: string, top: string) => dir === top || dir.startsWith(`${top}/`)
 
 /** The roots recorded where a project's sessions may be: itself and below it, each of its worktrees
  * and below, and a repository it is inside of. */
 export const recordSources = (roots: Roots, path: string, worktrees: readonly string[]): RecordSource[] =>
   Object.entries(roots).flatMap(([root, { key }]): RecordSource[] => {
-    if ([path, ...worktrees].some(dir => under(root, dir))) return [{ key }]
-    return under(path, root) ? [{ key, only: path }] : []
+    if ([path, ...worktrees].some(dir => isUnder(root, dir))) return [{ key }]
+    return isUnder(path, root) ? [{ key, only: path }] : []
   })
 
 /** Whether a session the source holds belongs to the project. */
 export const within = (source: RecordSource, cwd: string) =>
-  source.only === undefined || under(cwd, source.only)
+  source.only === undefined || isUnder(cwd, source.only)
 
 /** The lists as one, each session once as it was last updated, the last active first. */
 export function mergeRecent(lists: SessionRecord[][]): SessionRecord[] {
