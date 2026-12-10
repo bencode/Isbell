@@ -136,9 +136,10 @@ function Frame({ blocked, face, title, lead, right, line, members, now, children
       className={`relative flex flex-col rounded-2xl border active:border-line-strong ${blocked ? 'border-ask-line bg-ask' : 'border-line bg-raised'}`}
     >
       <div className="flex min-w-0 items-start gap-2.5 px-3 pt-2.5 pb-2.5">
-        <span className="pt-0.5">{face}</span>
+        {face}
         <div className="flex min-w-0 flex-1 flex-col gap-px">
-          <div className="flex min-w-0 items-center gap-1.5">
+          {/* As tall as its face, the two centred on one line. */}
+          <div className="flex min-h-[30px] min-w-0 items-center gap-1.5">
             {title}
             {lead ? (
               <span className="flex-none rounded-[5px] bg-accent-soft px-[5px] text-[10px] leading-4 font-semibold tracking-wide text-accent uppercase">

@@ -49,7 +49,7 @@ export function AwayFace({ size }: { size: 'md' | 'sm' }) {
   return (
     <span
       aria-hidden
-      className={`grid flex-none place-items-center ${size === 'md' ? 'size-7' : 'size-[22px]'}`}
+      className={`grid flex-none place-items-center ${size === 'md' ? 'size-[30px]' : 'size-[22px]'}`}
     >
       <span className="size-2.5 rounded-full shadow-[inset_0_0_0_1.5px_var(--faint)]" />
     </span>
