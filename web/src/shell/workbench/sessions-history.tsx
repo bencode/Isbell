@@ -1,15 +1,26 @@
-// The sessions of a project that ran, under the period they were last active in: what each was first
-// asked, and under it what it was last asked. Those hidden are left out, shown faded as asked, and
-// found by a search all the same.
+// The sessions of a project that ran, under the period they were last active in, a line each: the
+// role it took and what it was about (its terminal's title, else what it was first asked), and when
+// within the period; a search shows under it what it was found by. Those hidden are left out, shown
+// faded as asked, and found by a search all the same.
 
 import { type ReactNode, useState } from 'react'
 import type { To } from 'react-router'
+import { useBooks } from '../../core/books'
 import { useHiddenSessions } from '../../core/hidden-sessions'
 import { errorText, type T, useI18n } from '../../core/i18n'
 import { toggleHiddenShown, useLocal } from '../../core/prefs'
 import { SessionRow } from '../../features/session/session-row'
-import { SessionTime } from '../../features/session/session-time'
-import { byPeriod, excerpt, lineTime, type Period, type SessionLine, sessionKey } from '../../model/sessions'
+import { roleOf } from '../../model/roles'
+import {
+  byPeriod,
+  excerpt,
+  lineTime,
+  type Period,
+  periodClock,
+  type SessionLine,
+  sessionKey,
+  sessionName,
+} from '../../model/sessions'
 import { closedTabId } from '../../model/tabs'
 
 /** A heading of the list, the rows under it. */
@@ -46,19 +57,18 @@ function periodTitle(t: T, p: Period, now: number) {
   })
 }
 
-/** What shows under its first ask: what a search found it by, or else what it was last asked. */
-function detailOf(s: SessionLine, needle: string) {
+/** What a search found it by, where its name does not show it. */
+function foundBy(s: SessionLine, name: string, needle: string) {
   const has = (text: string) => text.toLowerCase().includes(needle)
-  if (needle && !has(s.first)) {
-    if (s.last && has(s.last)) return { detail: excerpt(s.last, needle), said: true }
-    return { detail: excerpt(s.cwd, needle), said: false }
-  }
-  return s.last && s.last !== s.first ? { detail: s.last, said: true } : { detail: undefined, said: false }
+  if (!needle || has(name)) return undefined
+  const said = [s.first, s.last ?? ''].find(has)
+  return excerpt(said ?? s.cwd, needle)
 }
 
 export function SessionsHistory({ mid, history, needle, now, branchOf, row }: Props) {
   const t = useI18n()
   const { hidden, able, setHidden } = useHiddenSessions(mid)
+  const roles = useBooks()[mid]?.roles
   const { hiddenShown } = useLocal().layout
   const [failed, setFailed] = useState<string>()
   const hiddenCount = history.filter(s => hidden.has(sessionKey(s))).length
@@ -78,15 +88,26 @@ export function SessionsHistory({ mid, history, needle, now, branchOf, row }: Pr
             const id = closedTabId(mid, s.agent, s.id)
             const key = sessionKey(s)
             const isHidden = hidden.has(key)
+            const name = sessionName(s)
+            const at = lineTime(s)
             return (
               <SessionRow
                 key={id}
                 mark={{ agent: s.agent }}
-                name={s.first}
-                {...detailOf(s, needle)}
-                time={<SessionTime at={lineTime(s)} now={now} />}
+                name={name}
+                role={roles ? roleOf(roles, s)?.name : undefined}
+                detail={foundBy(s, name, needle)}
+                time={
+                  <span
+                    title={new Date(at).toLocaleString(t.locale)}
+                    className="font-mono text-[11.5px] text-faint tabular-nums"
+                  >
+                    {periodClock(at, period, t.locale)}
+                  </span>
+                }
                 hint={[s.first, branchOf(s.cwd)].filter(Boolean).join(' · ')}
                 faded={isHidden}
+                past
                 menuLabel={t('sessions.menu')}
                 menu={
                   able

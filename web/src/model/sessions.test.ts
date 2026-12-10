@@ -1,15 +1,19 @@
 import { expect, test } from 'vitest'
+import { typedPath } from './files/uploads'
 import {
   byPeriod,
   codexRecordFor,
   keptElsewhere,
+  matches,
   mergeMonths,
   mergeRecent,
   parseMonth,
   parseRecent,
   parseRoots,
+  promptParts,
   recordSources,
   resumeArgs,
+  sessionName,
   within,
 } from './sessions'
 
@@ -30,6 +34,69 @@ test('records the hook left half written, or of another shape, are passed over',
   ]
   expect(parseRecent(JSON.stringify(recent))).toEqual([recent[0]])
   expect(parseRecent('{}')).toEqual([])
+  const titled = [
+    { ...recent[0], title: 'fix-login' },
+    { ...recent[0], id: 's3', title: 3 },
+  ]
+  expect(parseRecent(JSON.stringify(titled))).toEqual([titled[0]])
+})
+
+test("a session is named by its terminal's title where that names a task, and found by the name shown", () => {
+  const titled = { ...session, title: 'fix-login' }
+  const command = { ...session, agent: 'codex', title: 'codex --no-daemon | a' }
+  expect(sessionName(titled)).toBe('fix-login')
+  expect(sessionName(command)).toBe('fix it')
+  expect(matches(titled, 'login')).toBe(true)
+  expect(matches(command, 'daemon')).toBe(false)
+})
+
+test("what was asked reads without an agent's markup, a sender in a tag and paths by their file", () => {
+  expect(promptParts('fix the login')).toEqual([{ text: 'fix the login' }])
+  expect(promptParts('[voice call ended] Back to text: reply as usual.')).toEqual([{ mark: 'voiceEnded' }])
+  expect(promptParts('<agent-message from="ab03"> [Subagent handoff] done</agent-message>')).toEqual([
+    { mark: 'agentMessage' },
+    { text: '[Subagent handoff] done' },
+  ])
+  expect(promptParts('[达芬奇派活] 部署 Isbell Web')).toEqual([
+    { tag: '达芬奇派活' },
+    { text: '部署 Isbell Web' },
+  ])
+  expect(promptParts('[Image #1]再启动一个')).toEqual([{ mark: 'image' }, { text: '再启动一个' }])
+  expect(promptParts('对了, /var/folders/6b/T/isbell-uploads/image.png 这个按钮')).toEqual([
+    { text: '对了, ' },
+    { tag: 'image.png' },
+    { text: ' 这个按钮' },
+  ])
+  expect(promptParts('read ~/.isbell/hooks/agent-hook.sh.')).toEqual([
+    { text: 'read ' },
+    { tag: 'agent-hook.sh' },
+    { text: '.' },
+  ])
+  for (const file of ['截屏 2026 (1).png', 'a.png'])
+    for (const dir of [
+      '/tmp/isbell-uploads/0f1e2d3c',
+      'C:/Users/me/AppData/Local/Temp/isbell-uploads/0f1e2d3c',
+    ])
+      expect(promptParts(`看看 ${typedPath(`${dir}/${file}`)} 这个`)).toEqual([
+        { text: '看看 ' },
+        { tag: file },
+        { text: ' 这个' },
+      ])
+  expect(promptParts('/Users/me/work/文档/计划.md，看下')).toEqual([{ tag: '计划.md' }, { text: '，看下' }])
+  expect(promptParts('C:\\Users\\me\\Desktop\\shot.png 看看')).toEqual([
+    { tag: 'shot.png' },
+    { text: ' 看看' },
+  ])
+  expect(promptParts('see C:/work/Isbell/web/app.ts')).toEqual([{ text: 'see ' }, { tag: 'app.ts' }])
+  for (const plain of [
+    'see https://github.com/bencode/Isbell/pull/12',
+    'edit web/src/model/sessions.ts',
+    'edit web\\src\\model\\sessions.ts',
+    'see src/model and /tmp/x',
+    '[x] done',
+    '[1] as noted',
+  ])
+    expect(promptParts(plain)).toEqual([{ text: plain }])
 })
 
 test('what was asked is read without the marks around pasted text, even with the last cut short', () => {
