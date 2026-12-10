@@ -108,7 +108,7 @@ class Case(unittest.TestCase):
 
     def installs(self, hook, settings=SETTINGS):
         """What install, status and uninstall leave in a Claude Code settings.json beside the user's
-        own, with their exit codes; and what install writes for agy and pi."""
+        own, with their exit codes and what they said wrong; and what install writes for agy and pi."""
         home = self.home(hook)
         flag = "--config-dir" if hook is SH else "-ConfigDir"
         config = os.path.join(home, "claude")
@@ -122,6 +122,7 @@ class Case(unittest.TestCase):
             ran = self.run_hook(hook, [step.split()[0], "claude", flag, config])
             with open(path, encoding="utf-8") as f:
                 out[step] = (ran.returncode, f.read().replace(home_written, "~"))
+            out["stderr"] = out.get("stderr", "") + ran.stderr.decode(errors="replace")
         for agent, name in (("agy", "hooks.json"), ("pi", "extensions/isbell-agent-hook.ts")):
             ran = self.run_hook(hook, ["install", agent, flag, os.path.join(home, agent)])
             self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors="replace"))
@@ -226,7 +227,7 @@ class Parity(Case):
     def test_install(self):
         sh, ps = self.installs(SH), self.installs(PS)
         for step in ("install", "status", "uninstall", "status again"):
-            self.assertEqual((ps[step][0], ps[step][1].replace(RUNS_PS, RUNS_SH)), sh[step], step)
+            self.assertEqual((ps[step][0], ps[step][1].replace(RUNS_PS, RUNS_SH)), sh[step], step + ": " + ps["stderr"])
         self.assertEqual(json.loads(ps["uninstall"][1]), SETTINGS)
         self.assertEqual(ps["agy"].replace(RUNS_PS, RUNS_SH), sh["agy"])
         # pi's extension differs only in what it runs.
