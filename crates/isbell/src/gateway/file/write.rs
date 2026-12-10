@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 
 use super::{STALLED_FOR, absolute_path, blocking, io_error};
 use crate::gateway::stream::{Input, Output};
+use crate::paths::to_wire;
 use crate::platform::Private;
 
 #[derive(Deserialize)]
@@ -90,7 +91,7 @@ pub async fn open_upload(p: Value, dir: PathBuf) -> Result<(Target, Value), RpcE
     let own = blocking(move || own_dir(&dir).map_err(io_error)).await?;
     let path = own.join(upload_name(&req.name));
     match open_at(path.clone(), req.size).await {
-        Ok(target) => Ok((Target { own: Some(own), ..target }, json!({"path": path}))),
+        Ok(target) => Ok((Target { own: Some(own), ..target }, json!({"path": to_wire(&path)}))),
         Err(err) => {
             remove_dir(&own).await;
             Err(err)
