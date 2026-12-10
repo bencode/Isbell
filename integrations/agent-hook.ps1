@@ -44,7 +44,8 @@ function Say([string]$text) { [Console]::Error.WriteLine("isbell hook: $text") }
 
 function Read-Json([string]$text) {
     $text = $text.TrimStart([char]0xFEFF)
-    # -NoEnumerate: an array is one value, not its items.
+    # pwsh, which runs it in the tests alone: -NoEnumerate, as an array is one value, not its items.
+    # (It cannot read keys only their case tells apart.)
     if ($PSVersionTable.PSVersion.Major -ge 6) { return , (ConvertFrom-Json -InputObject $text -AsHashtable -NoEnumerate) }
     if (-not $script:Json) {
         [void][Reflection.Assembly]::LoadWithPartialName('System.Web.Extensions')

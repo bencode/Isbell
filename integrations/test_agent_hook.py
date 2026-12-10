@@ -28,7 +28,7 @@ RUNS_PS = 'powershell -NoProfile -ExecutionPolicy Bypass -File \\"~/.isbell/hook
 # A user's settings, which install and uninstall must keep as they were: written with `\/`, as
 # JavaScriptSerializer takes `"\/Date(0)\/"` for a date.
 SETTINGS = {
-    "env": {"KEY": "\u4f60\u597d", "key": "case", "Keys": "x", "Count": 0},
+    "env": {"KEY": "\u4f60\u597d", "Keys": "x", "Count": 0},
     "n": [1, 1.5, True, None, {}, [], "/Date(0)/"],
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}]},
 }
@@ -106,7 +106,7 @@ class Case(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors="replace"))
         return ran.stdout.decode().strip()
 
-    def installs(self, hook):
+    def installs(self, hook, settings=SETTINGS):
         """What install, status and uninstall leave in a Claude Code settings.json beside the user's
         own, with their exit codes; and what install writes for agy and pi."""
         home = self.home(hook)
@@ -115,7 +115,7 @@ class Case(unittest.TestCase):
         os.makedirs(config)
         path = os.path.join(config, "settings.json")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(SETTINGS).replace("/Date(0)/", "\\/Date(0)\\/"))
+            f.write(json.dumps(settings).replace("/Date(0)/", "\\/Date(0)\\/"))
         home_written = home.replace("\\", "/")
         out = {}
         for step in ("install", "status", "uninstall", "status again"):
@@ -264,11 +264,13 @@ class WindowsPowerShell(Case):
         self.assertEqual(store[key + "/recent.json"], [agy, session])
 
     def test_install(self):
-        out = self.installs(WINDOWS_PS)
+        # Keys only their case tells apart, which pwsh cannot read, but Windows PowerShell's reader can.
+        settings = {**SETTINGS, "env": {**SETTINGS["env"], "key": "case"}}
+        out = self.installs(WINDOWS_PS, settings)
         self.assertEqual([out[step][0] for step in ("install", "status", "uninstall", "status again")], [0, 0, 0, 1])
-        self.assertEqual(json.loads(out["uninstall"][1]), SETTINGS)
+        self.assertEqual(json.loads(out["uninstall"][1]), settings)
         installed = json.loads(out["install"][1])
-        self.assertEqual({k: v for k, v in installed.items() if k != "hooks"}, {k: v for k, v in SETTINGS.items() if k != "hooks"})
+        self.assertEqual({k: v for k, v in installed.items() if k != "hooks"}, {k: v for k, v in settings.items() if k != "hooks"})
         self.assertEqual(len(installed["hooks"]), 6)
         stop = installed["hooks"]["Stop"]
         self.assertEqual(stop[0], SETTINGS["hooks"]["Stop"][0])
