@@ -63,7 +63,7 @@ pub(super) fn status(file: &Path) -> Result<Status> {
 
 /// Whether this user's services run without them logged in (loginctl enable-linger).
 pub(super) fn lingers() -> Result<bool> {
-    let uid = rustix::process::getuid().as_raw().to_string();
+    let uid = super::uid().to_string();
     let output = Command::new("loginctl")
         .args(["show-user", &uid, "--property", "Linger", "--value"])
         .output()
