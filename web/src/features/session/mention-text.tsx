@@ -1,7 +1,7 @@
 // The paths an agent mentions, made into links that open them where the reply's project is known:
 // a file in its tab, a directory in the project's files; elsewhere the words as they are.
 
-import { Fragment, useContext } from 'react'
+import { Fragment, useContext, useMemo } from 'react'
 import { Link } from 'react-router'
 import { useFilesRoots } from '../../core/worktrees'
 import { lineParam } from '../../model/files/lines'
@@ -22,12 +22,20 @@ export function useMentions() {
   const root = useContext(PathRoot)
   // Paths may lead into the project's other worktrees too, where they can be opened.
   const { roots } = useFilesRoots(root?.project)
-  if (!root) return null
-  return {
-    find: (text: string) => mentions(text, roots, root.cwd),
-    link: (href: string) => linked(href, roots, root.cwd),
-    href: mentionHref,
-  }
+  const known = root !== null
+  const cwd = root?.cwd ?? ''
+  // The same while the roots and the folder are: a reply's Markdown is made again when it changes.
+  return useMemo(
+    () =>
+      known
+        ? {
+            find: (text: string) => mentions(text, roots, cwd),
+            link: (href: string) => linked(href, roots, cwd),
+            href: mentionHref,
+          }
+        : null,
+    [known, roots, cwd],
+  )
 }
 
 export function MentionText({ text }: { text: string }) {
