@@ -97,16 +97,33 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   `VERSION` and follows the checkout instead.
 - Mirror the release to the server, which serves `/root/isbell-releases` at
   `isbell.fmap.dev/releases`: `install.sh` and `install.ps1`, and so `isbell upgrade` and the web
-  app's update, download from there, as many networks reach GitHub's downloads too slowly. Then
-  point `latest` at it:
+  app's update, download from there, as many networks reach GitHub's downloads too slowly. Leave
+  `latest` where it is until the release is tried:
 
   ```sh
   v=v<version>; d=$(mktemp -d)
   gh release download "$v" -R bencode/Isbell -D "$d" && (cd "$d" && shasum -a 256 -c ./*.sha256)
   ssh i "mkdir -p /root/isbell-releases/$v" && scp "$d"/* "i:/root/isbell-releases/$v/"
-  ssh i "ln -sfn $v /root/isbell-releases/latest"
   ```
 
-- Deploy the web app only once the release is mirrored. The app is built with the version in
-  `Cargo.toml` and tells every machine on an older one to upgrade; deployed first, it would send
-  them to a release that does not exist yet.
+- Try it at isbell-next.fmap.dev first; everyone else stays on isbell.fmap.dev:
+  - Deploy the tag's web app there: `/srv/isbell-next`, checked out at the tag, runs
+    `deploy/compose.next.yml`. Set up once: clone the repository there, copy `/srv/isbell`'s
+    `deploy/.env` (`VITE_VOICE_URL` relative, `/voice`), point isbell-next.fmap.dev at machine i, and
+    reload Caddy there with the site in skylab's `machines/i/Caddyfile`.
+  - Each tester upgrades to it, macOS and Linux: `ISBELL_VERSION=v<version> isbell upgrade`.
+    Windows, from isbell-next, whose install.ps1 isbell.fmap.dev may not have yet:
+    `$env:ISBELL_VERSION='v<version>'; irm https://isbell-next.fmap.dev/install.ps1 | iex`, then
+    its agents' hooks as the next page's machine setup says.
+  - A tester using pi installs its hook again once the upgrade is done and the gateway has replaced
+    the hook: `sh ~/.isbell/hooks/agent-hook.sh install pi`. install.sh leaves the hook alone for an
+    explicit version.
+  - The page there is another origin: paste the space key again. Share links made there lead there.
+  - Try the new features, and a machine still on the last release through the new page.
+  - Meanwhile, the update the page offers a machine on the last release installs `latest`: that
+    release again.
+- Then move everyone: point `latest` at the release (`ssh i "ln -sfn $v /root/isbell-releases/latest"`),
+  and deploy the tag's web app at isbell.fmap.dev (`/srv/isbell`, `deploy/compose.yml`). The app is
+  built with the version in `Cargo.toml` and tells every machine on an older one to upgrade, so it
+  goes after `latest`.
+- A release with the web app alone skips the tag and the mirror, not isbell-next.
