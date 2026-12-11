@@ -10,6 +10,7 @@ import {
 import { type ChatAppearance, chatAppearance, DEFAULT_CHAT } from '../model/chat/appearance'
 import type { Seen } from '../model/projects'
 import type { Tabs } from '../model/tabs'
+import { DEFAULT_TERMINAL, type TerminalAppearance, terminalAppearance } from '../model/terminal-appearance'
 
 export type Prefs = {
   notify: boolean
@@ -75,6 +76,8 @@ export type Local = {
   reader: Reader
   /** How the chat reads, in every session. */
   chat: ChatAppearance
+  /** How the terminal looks on desktop, in every session. */
+  terminal: TerminalAppearance
   /** The tabs open in each project, by project key, read back by `restore` in model/tabs. */
   projectTabs: Record<string, Tabs>
   /** Where each project was last left, as an address, by project key. */
@@ -113,6 +116,7 @@ const DEFAULTS: Local = {
   },
   reader: { ...DEFAULT_APPEARANCE, outline: true },
   chat: DEFAULT_CHAT,
+  terminal: DEFAULT_TERMINAL,
   projectTabs: {},
   projectAt: {},
   lastProject: null,
@@ -159,6 +163,7 @@ let current: Local = {
   layout: away ? { ...loaded.layout, activeFilter: 'all' } : loaded.layout,
   reader: { ...readingAppearance(savedReader), outline: savedReader.outline !== false },
   chat: chatAppearance(isRecord(loaded.chat) ? loaded.chat : {}),
+  terminal: terminalAppearance(isRecord(loaded.terminal) ? loaded.terminal : {}),
 }
 const listeners = new Set<() => void>()
 
@@ -283,6 +288,9 @@ export const setReader = (change: Partial<Reader>) =>
 export const setChat = (change: Partial<ChatAppearance>) =>
   updateLocal(l => ({ chat: { ...l.chat, ...change } }))
 
+export const setTerminal = (change: Partial<TerminalAppearance>) =>
+  updateLocal(l => ({ terminal: { ...l.terminal, ...change } }))
+
 /** Notes that a finished session was seen as it stood at `since`, which makes it read. */
 export function markSeen(key: string, since: number) {
   if ((current.seen[key] ?? 0) >= since) return
@@ -322,3 +330,20 @@ export function applyTheme(theme: Prefs['theme']) {
   if (theme === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
 }
+
+const darkQuery = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : undefined
+
+const subscribeSystemDark = (listener: () => void) => {
+  const query = darkQuery()
+  if (!query) return () => {}
+  query.addEventListener('change', listener)
+  return () => query.removeEventListener('change', listener)
+}
+
+const getSystemDark = () => darkQuery()?.matches ?? false
+
+/** Whether the OS color scheme is currently dark. */
+export const useSystemDark = () => useSyncExternalStore(subscribeSystemDark, getSystemDark, () => false)

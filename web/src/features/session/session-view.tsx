@@ -18,6 +18,7 @@ import { EndPane } from './end-pane-dialog'
 import { LoopButton } from './loops/loop-button'
 import { PaneFacts } from './session-parts'
 import { Subbar, type View } from './subbar'
+import { TerminalAppearanceControl } from './terminal-appearance'
 
 // With xterm, which a chat alone does not need.
 const Terminal = lazy(() => import('./terminal').then(m => ({ default: m.Terminal })))
@@ -79,12 +80,10 @@ export function SessionView({
           branch={branch}
           view={agent ? { shown, onShow: show } : undefined}
           tools={
-            agent ? (
-              <>
-                {shown === 'chat' ? <ChatAppearanceControl /> : null}
-                <LoopButton mid={mid} paneId={paneId} project={project.path} />
-              </>
-            ) : undefined
+            <>
+              {shown === 'chat' ? <ChatAppearanceControl /> : <TerminalAppearanceControl />}
+              {agent ? <LoopButton mid={mid} paneId={paneId} project={project.path} /> : null}
+            </>
           }
           facts={
             <PaneFacts mid={mid} project={project} pane={pane} via={shown === 'terminal' ? via : 'calls'} />

@@ -2,13 +2,7 @@
 // running.
 
 import { FitAddon } from '@xterm/addon-fit'
-import {
-  type IBufferLine,
-  type ILinkHandler,
-  type ILinkProvider,
-  type ITheme,
-  Terminal as XTerm,
-} from '@xterm/xterm'
+import { type IBufferLine, type ILinkHandler, type ILinkProvider, Terminal as XTerm } from '@xterm/xterm'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useSpace } from '../../core/space'
@@ -18,6 +12,7 @@ import { type BarKey, barKeyBytes } from '../../model/term-keys'
 import { type Cell, type FindPaths, lineAround, lineLinks } from '../../model/term-links'
 import { cellAt, isClick, modifiersOf, type Position, turnWheel } from '../../model/term-pointer'
 import { openTerminal, type Terminal } from '../../model/terminal'
+import { type ResolvedTerminalTheme, TERMINAL_FONT_SIZE, terminalLook } from '../../model/terminal-appearance'
 import { COARSE } from '../../utils/phone'
 import { useMentions } from './mention-text'
 
@@ -41,35 +36,10 @@ const fontReady: Promise<void> = document.fonts.load('13px "IBM Plex Mono"').the
 const RESIZE_SETTLE_MS = 100
 const utf8 = new TextEncoder()
 
-/** The terminal stays on the night page in either theme: programs such as agents pick many of their
- * colors for a dark background, and on paper those fade. Its background is `--term`. Bright black
- * is the shade a program lays under text where it cannot learn the background (herdr answers no
- * OSC 11), as Codex does under your messages, so it is only a little lighter than the background;
- * as text, it is lightened to `MIN_CONTRAST`. */
-const NIGHT: ITheme = {
-  foreground: '#e9e5d9',
-  cursor: '#8fb0ff',
-  selectionBackground: '#1c2747',
-  black: '#283143',
-  red: '#f08a80',
-  green: '#6fd39a',
-  yellow: '#e6b45e',
-  blue: '#8fb0ff',
-  magenta: '#d39be0',
-  cyan: '#7fc8cf',
-  white: '#c9c5ba',
-  brightBlack: '#2a303c',
-  brightRed: '#ffa69d',
-  brightGreen: '#8fe3b2',
-  brightYellow: '#f2c77c',
-  brightBlue: '#adc6ff',
-  brightMagenta: '#e3b5ec',
-  brightCyan: '#9edbe1',
-  brightWhite: '#e9e5d9',
+const DEFAULT_APPEARANCE: { theme: ResolvedTerminalTheme; fontSize: number } = {
+  theme: 'dark',
+  fontSize: TERMINAL_FONT_SIZE.base,
 }
-
-/** The least contrast text keeps with what is under it; the terminal lightens text below it. */
-const MIN_CONTRAST = 3
 
 /** How the paths on the screen are found, and opened, where the pane's project is known. */
 type Links = {
@@ -172,11 +142,16 @@ export function useTerminal(
   mid: string,
   paneId: string,
   takesKeys = true,
+  appearance: { theme: ResolvedTerminalTheme; fontSize: number } = DEFAULT_APPEARANCE,
 ) {
   const space = useSpace()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<TerminalState>({ phase: 'opening' })
   const xterm = useRef<XTerm | null>(null)
+  const fitAddon = useRef<FitAddon | null>(null)
+  const liveTerm = useRef<Terminal | null>(null)
+  const appearanceRef = useRef(appearance)
+  appearanceRef.current = appearance
   const mentioned = useMentions()
   const navigate = useNavigate()
   const links = useRef<Links | null>(null)
@@ -187,6 +162,23 @@ export function useTerminal(
       open: m => navigate(mentioned.href(m)),
     }
   }, [mentioned, navigate])
+
+  // Apply theme and font-size changes in place without re-attaching the pane's stream.
+  useEffect(() => {
+    const term = xterm.current
+    if (!term) return
+    const look = terminalLook(appearance.theme)
+    term.options.minimumContrastRatio = look.minimumContrastRatio
+    term.options.theme = look.palette
+    if (term.options.fontSize !== appearance.fontSize) {
+      term.options.fontSize = appearance.fontSize
+      const host = el.current
+      if (host && host.clientWidth > 0) {
+        fitAddon.current?.fit()
+        liveTerm.current?.resize(term.cols, term.rows)
+      }
+    }
+  }, [el, appearance.theme, appearance.fontSize])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is how Reconnect re-attaches; `attach` reads only what is listed, and refs.
   useEffect(() => {
@@ -216,12 +208,14 @@ export function useTerminal(
 
   /** Opens an xterm in `host` and attaches it to the pane; returns how to let go of both. */
   function attach(host: HTMLDivElement) {
+    const initial = appearanceRef.current
+    const initialLook = terminalLook(initial.theme)
     const term = new XTerm({
       fontFamily: FONT,
-      fontSize: 13,
+      fontSize: initial.fontSize,
       cursorBlink: true,
-      minimumContrastRatio: MIN_CONTRAST,
-      theme: { ...NIGHT, background: getComputedStyle(host).backgroundColor },
+      minimumContrastRatio: initialLook.minimumContrastRatio,
+      theme: initialLook.palette,
       linkHandler: writtenLinks(links),
     })
     const fit = new FitAddon()
@@ -231,6 +225,7 @@ export function useTerminal(
     if (takesKeys) term.focus()
     const linking = term.registerLinkProvider(termLinks(term, links))
     xterm.current = term
+    fitAddon.current = fit
     setState({ phase: 'opening' })
 
     let live: Terminal | null = null
@@ -252,6 +247,9 @@ export function useTerminal(
       t => {
         if (!gone) {
           live = t
+          liveTerm.current = t
+          // Reconcile any font-size change that happened while the stream was opening.
+          t.resize(term.cols, term.rows)
           setState(s => ({ ...s, via: t.via, phase: s.phase === 'ended' ? 'ended' : 'open' }))
         }
         return t
@@ -349,6 +347,8 @@ export function useTerminal(
       binary.dispose()
       linking.dispose()
       void attached.then(t => t?.close())
+      fitAddon.current = null
+      liveTerm.current = null
       xterm.current = null
       term.dispose()
     }

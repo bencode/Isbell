@@ -5,12 +5,14 @@
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '../../components/button'
+import { IconButton, iconButtonClass } from '../../components/icon-button'
 import { errorText, useI18n } from '../../core/i18n'
 import { typedPath } from '../../model/files/uploads'
 import type { Via } from '../../model/space'
 import { COARSE } from '../../utils/phone'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { KeyBar } from './key-bar'
+import { useTerminalAppearance } from './terminal-appearance'
 import { useTerminal } from './use-terminal'
 import { useVisibleArea, type VisibleArea } from './visible-area'
 import { useVoice, useVoiceKey, VOICE_KEY, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
@@ -32,7 +34,11 @@ export function Terminal({
 }) {
   const t = useI18n()
   const box = useRef<HTMLDivElement>(null)
-  const { state, reconnect, paste, press, toggleKeyboard } = useTerminal(box, mid, paneId, !COARSE)
+  const { appearance, resolved, look } = useTerminalAppearance()
+  const { state, reconnect, paste, press, toggleKeyboard } = useTerminal(box, mid, paneId, !COARSE, {
+    theme: resolved,
+    fontSize: appearance.fontSize,
+  })
   const area = useVisibleArea()
   useAboveKeyboard(COARSE && shown && area?.keyboard ? area : undefined)
   const files = useAttachments(mid, machine, path => paste(`${typedPath(path)} `))
@@ -44,16 +50,36 @@ export function Terminal({
     if (voiceOpen) voice.toggle()
   })
   useEffect(() => onVia(state.via), [onVia, state.via])
+  const statusText =
+    state.phase === 'opening'
+      ? t('terminal.opening')
+      : state.phase === 'ended'
+        ? t('terminal.disconnected')
+        : state.via
+          ? t(`via.${state.via}`)
+          : ''
+  const statusDot =
+    state.phase === 'open'
+      ? 'bg-ok'
+      : state.phase === 'opening'
+        ? 'bg-warn animate-pulse motion-reduce:animate-none'
+        : 'bg-faint/50'
+  const voiceTip =
+    voice.state === 'idle'
+      ? `${t(VOICE_LABEL.idle)} (${t('voice.keyHint', { key: VOICE_KEY })})`
+      : `${t(VOICE_LABEL[voice.state])} (${VOICE_KEY})`
+  const canvasStyle = { backgroundColor: look.palette.background }
   return (
     <div className="flex h-full flex-col">
       {/* In capture, before xterm: it would take a paste of files for a paste of no text. */}
       <div
-        className="relative min-h-0 flex-1 overflow-hidden bg-term px-3 py-2"
+        className="relative min-h-0 flex-1 overflow-hidden px-3 py-2"
+        style={canvasStyle}
         onPasteCapture={files.paste}
         {...files.drop}
         {...(voice.available ? voiceKey : {})}
       >
-        <div ref={box} className="h-full w-full bg-term" />
+        <div ref={box} className="h-full w-full" style={canvasStyle} />
         <VoicePill
           voice={voice}
           hint={t('voice.again', { key: VOICE_KEY })}
@@ -73,45 +99,50 @@ export function Terminal({
         ) : null}
       </div>
       {/* Of a fixed height: a taller one would shrink the terminal, and the pane with it. */}
-      <footer className="flex h-8 flex-none items-center gap-4 border-t border-line px-4 font-mono text-xs text-faint">
-        <span className="truncate">
-          {state.phase === 'opening' ? t('terminal.opening') : state.via ? t(`via.${state.via}`) : ''}
-        </span>
-        <span className="truncate">{t('terminal.control')}</span>
-        {state.size ? (
-          <span className="truncate">
-            {state.size.cols}×{state.size.rows}
-          </span>
-        ) : null}
-        {/* Short of room, the hint gives way first, and the paperclip stays. */}
-        <div className="ml-auto flex min-w-6 shrink-[100] items-center justify-end gap-2 overflow-hidden">
-          <div className="max-h-[26px] min-w-0 overflow-hidden">
-            <Attachments items={files.items} onRemove={files.remove} />
-          </div>
-          {files.problem ? <span className="truncate text-danger">{files.problem}</span> : null}
-          {files.taken ? (
-            <>
-              <span className="truncate">{t('terminal.sendFiles')}</span>
-              <PickFiles onPick={files.add} />
-            </>
+      <footer className="flex h-8 flex-none items-center gap-3 border-t border-line px-3 text-xs text-faint">
+        <div className="flex min-w-0 items-center gap-1.5 font-mono">
+          <span aria-hidden className={`size-1.5 flex-none rounded-full ${statusDot}`} />
+          {statusText ? <span className="truncate">{statusText}</span> : null}
+          {statusText && state.size ? <span aria-hidden>·</span> : null}
+          {state.size ? (
+            <span className="flex-none tabular-nums">
+              {state.size.cols}×{state.size.rows}
+            </span>
           ) : null}
         </div>
-        {voice.error ? <span className="truncate text-danger">{voice.error}</span> : null}
-        {voice.available && !voice.error && !COARSE ? (
-          <span className="min-w-0 shrink-[50] truncate">{t('voice.keyHint', { key: VOICE_KEY })}</span>
-        ) : null}
-        {voice.available && !COARSE ? (
-          <button
-            type="button"
-            onClick={voice.toggle}
-            disabled={!voiceOpen}
-            aria-label={t(VOICE_LABEL[voice.state])}
-            title={`${t(VOICE_LABEL[voice.state])} (${VOICE_KEY})`}
-            className={`-mr-1 inline-flex size-6 flex-none cursor-pointer items-center justify-center rounded-md border-0 bg-transparent hover:bg-raised-2 disabled:cursor-default disabled:opacity-50 ${voice.state === 'recording' ? 'text-danger' : 'text-muted hover:text-text'}`}
-          >
-            <VoiceIcon state={voice.state} size={14} />
-          </button>
-        ) : null}
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 overflow-hidden">
+          {files.items.length ? (
+            <div className="max-h-[26px] min-w-0 overflow-hidden">
+              <Attachments items={files.items} onRemove={files.remove} />
+            </div>
+          ) : null}
+          {files.problem ? <span className="min-w-0 truncate text-danger">{files.problem}</span> : null}
+          {voice.error ? <span className="min-w-0 truncate text-danger">{voice.error}</span> : null}
+        </div>
+        <div className="flex flex-none items-center gap-1">
+          {files.taken ? (
+            <PickFiles
+              onPick={files.add}
+              size={14}
+              strokeWidth={1.5}
+              tip={`${t('upload.attach')} (${t('terminal.sendFiles')})`}
+              tipSide="top"
+              className={iconButtonClass('small')}
+            />
+          ) : null}
+          {voice.available && !COARSE ? (
+            <IconButton
+              side="top"
+              size="small"
+              label={voiceTip}
+              onClick={voice.toggle}
+              disabled={!voiceOpen}
+              className={voice.state === 'recording' ? 'text-danger! hover:text-danger!' : ''}
+            >
+              <VoiceIcon state={voice.state} size={14} />
+            </IconButton>
+          ) : null}
+        </div>
       </footer>
       {COARSE ? (
         <div className="flex-none bg-[#161c27]">
