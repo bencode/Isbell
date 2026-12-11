@@ -247,6 +247,13 @@ class Parity(Case):
             ("codex", {"hook_event_name": "PreToolUse", "session_id": "c", "tool_name": "apply_patch",
                        "tool_input": {"command": "*** Begin Patch\n*** Update File: /x/a.rs\n*** Add File: b.md\n"}}),
             ("pi", {"hook_event_name": "PreToolUse", "session_id": "p", "tool_name": "Write", "tool_input": {"file_path": "/a/b.md"}}),
+            # What pi is set to, told with its events and as it is chosen: no share right after a
+            # compaction, no context where the window is unknown.
+            ("pi", {"hook_event_name": "Stop", "session_id": "p",
+                    "isbell_pi": {"model": "m", "thinking": "high", "context_used": 12.34, "context_window": 200000}}),
+            ("pi", {"hook_event_name": "PiState", "session_id": "p",
+                    "isbell_pi": {"model": "m", "context_used": None, "context_window": 1000000}}),
+            ("pi", {"hook_event_name": "PiState", "session_id": "p", "isbell_pi": {"model": "m"}}),
             ("agy", {"hookEventName": "PreInvocation", "conversationId": "g", "lastUserInput": "<USER_REQUEST>\nhey\n</USER_REQUEST>"}),
         ]
         reports = {}
@@ -258,7 +265,10 @@ class Parity(Case):
         for report in reports["sh"] + reports["pwsh"]:
             self.assertTrue(report.pop("id").startswith("isbell:"))
             self.assertIsInstance(report["params"].pop("seq"), int)
-        self.assertEqual(len(reports["sh"]), 15)
+        self.assertEqual(len(reports["sh"]), 18)
+        told = [r["params"]["tokens"] for r in reports["sh"] if "isbell_model" in r["params"]["tokens"]]
+        self.assertEqual([t.get("isbell_context") for t in told], ["12.3/200000", "?/1000000", None])
+        self.assertEqual([t.get("isbell_effort") for t in told], ["high", None, None])
         self.assertEqual(reports["pwsh"], reports["sh"])
 
     def test_install(self):
