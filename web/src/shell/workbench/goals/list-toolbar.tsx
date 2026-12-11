@@ -1,13 +1,13 @@
 // What the All tasks list is narrowed to and how it is grouped: the machine, words, a state chip,
 // the owner, and the grouping. It knows only what it is given, for the archived list to use too.
 
-import { Check, ChevronDown, Search, X } from 'lucide-react'
+import { Check, ChevronDown, RotateCw, Search, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { DropdownMenu } from '../../../components/menu'
 import { Segmented } from '../../../components/segmented'
 import { type Key, useI18n } from '../../../core/i18n'
 import { ownerLabel } from '../../../model/goals'
-import { CHIPS, type Chip, type GroupBy, type ListFilter, ownerOrder } from '../../../model/task-list'
+import { type Chip, type GroupBy, type ListFilter, ownerOrder } from '../../../model/task-list'
 
 const CHIP_LABELS: Record<Chip, Key> = {
   all: 'list.chip.all',
@@ -17,8 +17,9 @@ const CHIP_LABELS: Record<Chip, Key> = {
   doing: 'goals.doing',
   review: 'goals.review',
   ended: 'list.chip.ended',
+  done: 'goals.done',
+  dropped: 'goals.dropped',
 }
-const GROUPS: GroupBy[] = ['goal', 'state', 'owner', 'none']
 
 const FIELD =
   'inline-flex h-[26px] max-w-[180px] cursor-pointer items-center gap-1 rounded-md border border-line bg-raised px-2 text-xs text-text outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent'
@@ -57,21 +58,38 @@ function Pick<T>({
   )
 }
 
+/** The archives to choose from, by name, as they are called and with how many tasks each holds. */
+export type ArchivePick = {
+  names: { name: string; label: string; count: number }[]
+  value: 'all' | string
+  onPick: (value: 'all' | string) => void
+  onReload: () => void
+}
+
 export function ListToolbar({
   machines,
+  anyMachine,
   filter,
+  chips,
   counts,
   owners,
+  groups,
   groupBy,
+  archive,
   onFilter,
   onGroupBy,
 }: {
-  /** Shown to choose from only when there is more than one. */
+  /** Shown to choose from when there is more than one, or when one must be chosen. */
   machines: { mid: string; name: string }[]
+  /** Whether all machines at once may be chosen; archives are each on their own machine. */
+  anyMachine: boolean
   filter: ListFilter
+  chips: readonly Chip[]
   counts: Record<Chip, number>
   owners: string[]
+  groups: readonly GroupBy[]
   groupBy: GroupBy
+  archive?: ArchivePick | undefined
   onFilter: (filter: ListFilter) => void
   onGroupBy: (groupBy: GroupBy) => void
 }) {
@@ -80,16 +98,38 @@ export function ListToolbar({
   const people = [...owners].sort(ownerOrder)
   return (
     <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line px-[18px] py-2.5">
-      {machines.length > 1 ? (
+      {machines.length > 1 || !anyMachine ? (
         <Pick
           label={t('list.machine')}
           value={filter.mid}
           options={[
-            { value: undefined, label: t('list.anyMachine') },
+            ...(anyMachine ? [{ value: undefined, label: t('list.anyMachine') }] : []),
             ...machines.map(m => ({ value: m.mid as string | undefined, label: m.name })),
           ]}
           onPick={mid => onFilter({ ...filter, mid })}
         />
+      ) : null}
+      {archive ? (
+        <>
+          <Pick
+            label={t('list.archive')}
+            value={archive.value}
+            options={[
+              { value: 'all', label: t('list.archive.all', { n: archive.names.length }) },
+              ...archive.names.map(a => ({ value: a.name, label: `${a.label} (${a.count})` })),
+            ]}
+            onPick={archive.onPick}
+          />
+          <button
+            type="button"
+            onClick={archive.onReload}
+            title={t('list.archive.reload')}
+            aria-label={t('list.archive.reload')}
+            className="inline-flex size-[26px] cursor-pointer items-center justify-center rounded-md border border-line bg-raised text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <RotateCw size={12} />
+          </button>
+        </>
       ) : null}
       <label className="flex h-[26px] w-[200px] items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-accent">
         <Search size={12} className="flex-none text-faint" />
@@ -121,7 +161,7 @@ export function ListToolbar({
         label={t('goals.state')}
         value={filter.chip}
         onChange={chip => onFilter({ ...filter, chip })}
-        segments={CHIPS.map(chip => ({
+        segments={chips.map(chip => ({
           value: chip,
           label: (
             <>
@@ -147,7 +187,7 @@ export function ListToolbar({
       <Pick
         label={t('list.group')}
         value={groupBy}
-        options={GROUPS.map(g => ({ value: g, label: t(`list.group.${g}`) }))}
+        options={groups.map(g => ({ value: g, label: t(`list.group.${g}`) }))}
         onPick={onGroupBy}
       />
     </div>

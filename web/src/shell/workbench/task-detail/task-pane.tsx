@@ -18,6 +18,7 @@ import {
   ownerLabel,
   periodLabel,
   type Task,
+  type TaskDetail,
   USER,
 } from '../../../model/goals'
 import type { MessageKind } from '../../../model/messages'
@@ -63,6 +64,8 @@ export function TaskPane({
   task,
   goals,
   onClose,
+  archived,
+  detail: given,
 }: {
   mid: string
   /** Shown first in the crumb, where there is more than one machine. */
@@ -71,10 +74,15 @@ export function TaskPane({
   /** Its machine's goals. */
   goals: Goal[]
   onClose: () => void
+  /** Where the task was archived: it is then only to read, with its detail given. */
+  archived?: { name: string; at: number } | undefined
+  /** The task's detail, when the page has it already, as an archive does. */
+  detail?: TaskDetail | undefined
 }) {
   const t = useI18n()
   const now = useNow()
-  const detail = useTaskDetail(mid, task)
+  const read = useTaskDetail(mid, given ? undefined : task)
+  const detail = given ?? read
   const feed = useMessageFeed()
   const agents = useRunningRoles()
   const projects = useProjects()
@@ -84,12 +92,16 @@ export function TaskPane({
   const chain = goalChain(goals, task.goal)
   const goal = chain.at(-1)
   const day = (ms: number) => shortDay(t.locale, ms, now, t('sessions.yesterday'))
-  const messages = feed
-    .filter(p => p.mid === mid && p.message.task === task.id)
-    .map(p => p.message)
-    .sort((a, b) => b.time - a.time)
+  // Archived, a task is only to read: what was said of it stays in Messages.
+  const messages = archived
+    ? []
+    : feed
+        .filter(p => p.mid === mid && p.message.task === task.id)
+        .map(p => p.message)
+        .sort((a, b) => b.time - a.time)
   const files = outputs(detail.link, messages)
-  const agent = task.owner && task.owner !== USER ? agents.get(roleKey(mid, task.owner)) : undefined
+  const agent =
+    !archived && task.owner && task.owner !== USER ? agents.get(roleKey(mid, task.owner)) : undefined
   const mine = task.owner === USER
 
   const dueDay = ended(task.state) ? undefined : task.due
@@ -216,6 +228,14 @@ export function TaskPane({
             </span>
           ) : null}
         </div>
+        {archived ? (
+          <p
+            className="m-0 mt-2.5 truncate rounded-md bg-raised-2 px-2.5 py-1.5 text-[12.5px] text-muted"
+            title={archived.name}
+          >
+            {t('task.archivedAt', { d: day(archived.at), name: archived.name })}
+          </p>
+        ) : null}
       </header>
 
       <section className="border-b border-line px-[18px] pt-3 pb-3.5">
@@ -271,7 +291,7 @@ export function TaskPane({
         </section>
       ) : null}
 
-      {!ended(task.state) ? (
+      {!archived && !ended(task.state) ? (
         <Section title={t('task.next')} n={task.choices.length || undefined}>
           <NextStep mid={mid} task={task} onSent={peekAt} />
         </Section>

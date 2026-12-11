@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import type { Goal, Goals, Task } from './goals'
-import { CHIPS, chipCounts, groupRows, matches, ownerOrder, type Row, sortRows } from './task-list'
+import {
+  ARCHIVED_CHIPS,
+  CHIPS,
+  chipCounts,
+  groupRows,
+  matches,
+  ownerOrder,
+  type Row,
+  sortRows,
+} from './task-list'
 
 const goal = (id: number, extra: Partial<Goal> = {}): Goal => ({
   id,
@@ -136,4 +145,25 @@ test('sortRows: an ended task sorts as having no due day', () => {
 
 test('ownerOrder: the user first, then names whatever their case, no one last', () => {
   expect(['bob', undefined, 'Ada', '@user'].sort(ownerOrder)).toEqual(['@user', 'Ada', 'bob', undefined])
+})
+
+describe('archived', () => {
+  const rows = [
+    { ...row(1, { state: 'done' }), archive: '2026-11-20-T1.json' },
+    { ...row(2, { state: 'dropped' }), archive: '2026-12-11-G3.json' },
+    { ...row(3, { state: 'done' }), archive: '2026-12-11-G3.json' },
+  ]
+  test('the done and dropped chips', () => {
+    expect(ids(rows.filter(r => matches({ chip: 'done' }, r)))).toEqual([1, 3])
+    expect(ids(rows.filter(r => matches({ chip: 'dropped' }, r)))).toEqual([2])
+    const counts = chipCounts(rows, {})
+    expect(ARCHIVED_CHIPS.map(c => counts[c])).toEqual([3, 2, 1])
+  })
+  test('grouped by archive file, in the order of the names given', () => {
+    const groups = groupRows(rows, 'archive', new Map(), ['a'], ['2026-12-11-G3.json', '2026-11-20-T1.json'])
+    expect(groups.map(g => [g.key, ids(g.rows)])).toEqual([
+      ['archive:2026-12-11-G3.json', [3, 2]],
+      ['archive:2026-11-20-T1.json', [1]],
+    ])
+  })
 })

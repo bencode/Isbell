@@ -13,12 +13,16 @@ import {
   USER,
 } from './goals'
 
-/** A task on the list, with its machine. */
-export type Row = { mid: string; task: Task }
+/** A task on the list, with its machine; `archive`, the archive file it is in, for a task archived. */
+export type Row = { mid: string; task: Task; archive?: string }
 
 /** The state chips: everything, the user's own not ended, one state, or ended. */
-export type Chip = 'all' | 'mine' | 'backlog' | 'todo' | 'doing' | 'review' | 'ended'
+export type Chip = 'all' | 'mine' | 'backlog' | 'todo' | 'doing' | 'review' | 'ended' | 'done' | 'dropped'
+/** The chips of the tasks not archived. */
 export const CHIPS: readonly Chip[] = ['all', 'mine', 'backlog', 'todo', 'doing', 'review', 'ended']
+/** The chips of the tasks archived, every one ended. */
+export const ARCHIVED_CHIPS: readonly Chip[] = ['all', 'done', 'dropped']
+const ALL_CHIPS: readonly Chip[] = [...CHIPS, 'done', 'dropped']
 
 export type ListFilter = {
   chip: Chip
@@ -53,7 +57,7 @@ export const matches = (filter: ListFilter, { mid, task }: Row) =>
 export function chipCounts(rows: Row[], filter: Omit<ListFilter, 'chip'>): Record<Chip, number> {
   const kept = rows.filter(row => matches({ ...filter, chip: 'all' }, row))
   return Object.fromEntries(
-    CHIPS.map(chip => [chip, kept.filter(r => inChip(chip, r.task)).length]),
+    ALL_CHIPS.map(chip => [chip, kept.filter(r => inChip(chip, r.task)).length]),
   ) as Record<Chip, number>
 }
 
@@ -63,7 +67,7 @@ export function ownerOrder(a: string | undefined, b: string | undefined): number
   return place(a) - place(b) || (a ?? '').toLowerCase().localeCompare((b ?? '').toLowerCase())
 }
 
-export type GroupBy = 'goal' | 'state' | 'owner' | 'none'
+export type GroupBy = 'goal' | 'state' | 'owner' | 'none' | 'archive'
 
 /** A group of rows under its head; a goal group is under its top goal. */
 export type Group =
@@ -71,6 +75,7 @@ export type Group =
   | { kind: 'state'; key: string; state: TaskState; rows: Row[] }
   | { kind: 'owner'; key: string; owner: string | undefined; rows: Row[] }
   | { kind: 'none'; key: 'all'; rows: Row[] }
+  | { kind: 'archive'; key: string; name: string; rows: Row[] }
 
 /** The order states come in: what moves first, what ended last. */
 export const STATE_ORDER: readonly TaskState[] = ['doing', 'review', 'todo', 'backlog', 'done', 'dropped']
@@ -98,14 +103,30 @@ function bucket<K>(rows: Row[], key: (row: Row) => K): Map<K, Row[]> {
   return groups
 }
 
-/** `rows` in groups. `books` by machine; `machines` in the order they show. */
+/** `rows` in groups. `books` by machine; `machines` in the order they show; `names`, the archive
+ * files in the order they show, the newest first. */
 export function groupRows(
   rows: Row[],
   by: GroupBy,
   books: ReadonlyMap<string, Goals>,
   machines: string[],
+  names: string[] = [],
 ): Group[] {
   if (by === 'none') return [{ kind: 'none', key: 'all', rows: inOrder(rows) }]
+  if (by === 'archive') {
+    const at = (name: string) => {
+      const i = names.indexOf(name)
+      return i < 0 ? names.length : i
+    }
+    return [...bucket(rows, r => r.archive ?? '')]
+      .sort(([a], [b]) => at(a) - at(b))
+      .map(([name, kept]) => ({
+        kind: 'archive' as const,
+        key: `archive:${name}`,
+        name,
+        rows: inOrder(kept),
+      }))
+  }
   if (by === 'state')
     return STATE_ORDER.flatMap(state => {
       const kept = rows.filter(r => r.task.state === state)

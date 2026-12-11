@@ -12,10 +12,14 @@ import { shortDay } from '../../../utils/time'
 import { DueTag, OwnerFace, StateRing } from '../task-bits'
 import { PRIORITIES } from '../task-row'
 import { GoalDetail } from './goal-detail'
+import { RestoreButton } from './restore-button'
 
 // Narrow, as beside both right columns, a row leaves out its goal and priority.
 const COLS =
   'grid-cols-[14px_40px_minmax(0,1fr)_150px_110px_64px_36px] @max-[620px]:grid-cols-[14px_40px_minmax(0,1fr)_110px_64px]'
+// Archived, every task ended: one more column, when it ended.
+const ARCHIVED_COLS =
+  'grid-cols-[14px_40px_minmax(0,1fr)_150px_110px_64px_36px_56px] @max-[620px]:grid-cols-[14px_40px_minmax(0,1fr)_110px_64px]'
 const WIDE = '@max-[620px]:hidden'
 const ROW = 'relative grid min-h-[30px] items-center gap-2 rounded-[7px] pr-2 pl-2 text-[13px]'
 const OVER =
@@ -63,6 +67,8 @@ export function TaskTable({
   agentOf,
   progressOf,
   needle,
+  archived = false,
+  archiveLabel,
 }: {
   groups: Group[]
   goalsOf: (mid: string) => Goal[]
@@ -71,7 +77,8 @@ export function TaskTable({
   machineName: (mid: string) => string
   sort: Sort | undefined
   onSort: (key: SortKey) => void
-  picked: { mid: string; id: number } | null
+  /** `archive`, when given, tells apart the same task in two archive files. */
+  picked: { mid: string; id: number; archive?: string } | null
   onPick: (row: Row) => void
   folds: ReadonlySet<string>
   onFold: (key: string) => void
@@ -83,8 +90,17 @@ export function TaskTable({
   agentOf: (mid: string, owner: string) => Placed | undefined
   progressOf: (mid: string, goal: number) => Progress | undefined
   needle: string | undefined
+  /** Whether the rows are archived: then each shows when it ended, and its due day as it was. */
+  archived?: boolean
+  /** How an archive file is called, for its group's head. */
+  archiveLabel?: (name: string) => { day: string; what: string } | undefined
 }) {
   const t = useI18n()
+  const cols = archived ? ARCHIVED_COLS : COLS
+  const isPicked = (r: Row) =>
+    r.mid === picked?.mid &&
+    r.task.id === picked.id &&
+    (picked.archive === undefined || r.archive === picked.archive)
   const day = (ms: number) => shortDay(t.locale, ms, now, t('sessions.yesterday'))
   const byGoal = groups[0]?.kind === 'goal'
 
@@ -105,15 +121,19 @@ export function TaskTable({
     )
   }
 
-  const row = ({ mid, task }: Row) => {
-    const opened = picked?.mid === mid && picked.id === task.id
+  const row = (r: Row) => {
+    const { mid, task } = r
+    const opened = isPicked(r)
     const chain = goalChain(goalsOf(mid), task.goal)
     const own = chain.at(-1)
     // By goal, the head names the top goal: the column says only a goal under it.
     const goal = byGoal ? (chain.length > 1 ? own : undefined) : chain[0]
     const owner = task.owner ? ownerLabel(task.owner, t('tasks.me')) : undefined
     return (
-      <div key={`${mid}:${task.id}`} className={`${ROW} ${COLS} ${opened ? SELECTED : 'hover:bg-hover'}`}>
+      <div
+        key={`${mid}:${r.archive ?? ''}:${task.id}`}
+        className={`${ROW} ${cols} ${opened ? SELECTED : 'hover:bg-hover'}`}
+      >
         <StateRing state={task.state} />
         <span className="font-mono text-[11px] text-faint">T{task.id}</span>
         <button
@@ -142,7 +162,11 @@ export function TaskTable({
           )}
         </span>
         <span className="flex">
-          {ended(task.state) ? (
+          {archived ? (
+            <span className="font-mono text-[10.5px] text-faint">
+              {task.due ? (periodLabel(t.locale, task.due) ?? task.due) : '—'}
+            </span>
+          ) : ended(task.state) ? (
             <span className="font-mono text-[10.5px] text-faint">
               {task.endedAt ? day(task.endedAt) : null}
             </span>
@@ -157,16 +181,24 @@ export function TaskTable({
         >
           {task.priority}
         </span>
+        {archived ? (
+          <span className={`font-mono text-[10.5px] text-faint ${WIDE}`}>
+            {task.endedAt ? day(task.endedAt) : null}
+          </span>
+        ) : null}
       </div>
     )
   }
 
-  const fold = (key: string, open: boolean) => (
+  // Held open, a group's fold does nothing, and says why.
+  const fold = (key: string, open: boolean, held: boolean) => (
     <button
       type="button"
       aria-expanded={open}
+      disabled={held}
+      title={held ? t('list.forcedOpen') : undefined}
       onClick={() => onFold(key)}
-      className="flex flex-none cursor-pointer justify-center rounded border-0 bg-transparent p-0 text-faint hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex flex-none cursor-pointer justify-center rounded border-0 bg-transparent p-0 text-faint hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40 disabled:hover:text-faint"
     >
       <ChevronDown size={12} className={open ? '' : '-rotate-90'} />
     </button>
@@ -176,9 +208,9 @@ export function TaskTable({
   const group = (g: Group) => {
     if (g.kind === 'none') return <div key={g.key}>{g.rows.map(row)}</div>
     const { key: foldKey, folded } = foldOf(g)
-    // Folded only by default, a group opens to show what was searched for or picked in it.
-    const shows = !!needle || g.rows.some(r => r.mid === picked?.mid && r.task.id === picked.id)
-    const open = folded ? folds.has(foldKey) || shows : !folds.has(foldKey)
+    // Folded by default or by hand, a group opens to show what was searched for or picked in it.
+    const held = !!needle || g.rows.some(isPicked)
+    const open = held || (folded ? folds.has(foldKey) : !folds.has(foldKey))
     let head: ReactNode
     if (g.kind === 'goal') {
       const goal = g.goal
@@ -191,7 +223,7 @@ export function TaskTable({
         : undefined
       head = (
         <>
-          {fold(foldKey, open)}
+          {fold(foldKey, open, held)}
           {named ? <span className="flex-none text-xs text-faint">{machineName(g.mid)} ·</span> : null}
           {goal ? (
             <button
@@ -221,16 +253,30 @@ export function TaskTable({
     } else if (g.kind === 'state') {
       head = (
         <>
-          {fold(foldKey, open)}
+          {fold(foldKey, open, held)}
           <StateRing state={g.state} />
           <span className="font-semibold">{t(`goals.${g.state}`)}</span>
           {count(g.rows.length)}
         </>
       )
+    } else if (g.kind === 'archive') {
+      const label = archiveLabel?.(g.name)
+      const mid = g.rows[0]?.mid
+      head = (
+        <>
+          {fold(foldKey, open, held)}
+          <span className="min-w-0 truncate font-semibold">
+            {label ? `${label.day} · ${label.what}` : g.name}
+          </span>
+          {count(g.rows.length)}
+          <span className="min-w-0 truncate font-mono text-[11px] text-faint">{g.name}</span>
+          <span className="ml-auto flex-none">{mid ? <RestoreButton mid={mid} name={g.name} /> : null}</span>
+        </>
+      )
     } else {
       head = (
         <>
-          {fold(foldKey, open)}
+          {fold(foldKey, open, held)}
           {g.owner ? <OwnerFace owner={g.owner} /> : null}
           <span className="font-semibold">
             {g.owner ? ownerLabel(g.owner, t('tasks.me')) : t('list.noOwner')}
@@ -258,14 +304,20 @@ export function TaskTable({
 
   return (
     <>
-      <div className={`sticky top-0 z-[2] -mt-2 grid gap-2 bg-bg pt-2 pr-2 pb-1 pl-2 ${COLS}`}>
+      <div className={`sticky top-0 z-[2] -mt-2 grid gap-2 bg-bg pt-2 pr-2 pb-1 pl-2 ${cols}`}>
         <span />
         {sortHead('id', t('list.col.id'))}
         <span className="text-[11px] text-faint">{t('list.col.title')}</span>
         <span className={`text-[11px] text-faint ${WIDE}`}>{t('list.col.goal')}</span>
         <span className="text-[11px] text-faint">{t('list.col.owner')}</span>
-        {sortHead('due', t('list.col.due'))}
+        {/* Archived, every task has ended, and an ended task's due day sorts as none. */}
+        {archived ? (
+          <span className="text-[11px] text-faint">{t('list.col.due')}</span>
+        ) : (
+          sortHead('due', t('list.col.due'))
+        )}
         {sortHead('priority', t('list.col.priority'), WIDE)}
+        {archived ? <span className={`text-[11px] text-faint ${WIDE}`}>{t('list.col.ended')}</span> : null}
       </div>
       {groups.map(group)}
     </>

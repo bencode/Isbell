@@ -143,6 +143,27 @@ const parsed = (text: string): unknown => {
   }
 }
 
+/** A goal as a book or an archive holds it; undefined when it is none. */
+export const readGoal = (v: unknown): Goal | undefined => (isGoal(v) ? (v as Goal) : undefined)
+
+/** A task as a book or an archive holds it; undefined when it is none. `detailed`: whether it holds
+ * its detail itself, as version 1 did. */
+export function readTask(v: unknown, detailed: boolean): Task | undefined {
+  if (!isTask(v)) return undefined
+  const t = v as Omit<Task, 'sessions' | 'choices' | 'detailed'> & {
+    sessions?: TaskSession[]
+    choices?: Choice[]
+  }
+  return {
+    ...t,
+    // isbell on Windows writes it with '\'.
+    ...(t.project === undefined ? {} : { project: toWire(t.project) }),
+    sessions: t.sessions ?? [],
+    choices: parseChoices(t.choices) ?? [],
+    detailed,
+  }
+}
+
 /** The goals and tasks `text` holds; undefined when it is no such file. */
 export function parseGoals(text: string): Goals | undefined {
   const file = parsed(text)
@@ -155,20 +176,10 @@ export function parseGoals(text: string): Goals | undefined {
     file.tasks.every(isTask)
   if (!ok) return undefined
   const detailed = file.version === 1
-  const tasks = (
-    file.tasks as (Omit<Task, 'sessions' | 'choices' | 'detailed'> & {
-      sessions?: TaskSession[]
-      choices?: Choice[]
-    })[]
-  ).map(t => ({
-    ...t,
-    // isbell on Windows writes it with '\'.
-    ...(t.project === undefined ? {} : { project: toWire(t.project) }),
-    sessions: t.sessions ?? [],
-    choices: parseChoices(t.choices) ?? [],
-    detailed,
-  }))
-  return { goals: file.goals as Goal[], tasks }
+  return {
+    goals: (file.goals as unknown[]).flatMap(g => readGoal(g) ?? []),
+    tasks: (file.tasks as unknown[]).flatMap(t => readTask(t, detailed) ?? []),
+  }
 }
 
 const isActivity = (v: unknown) =>
@@ -178,10 +189,12 @@ const isActivity = (v: unknown) =>
   typeof v.kind === 'string' &&
   ['session', 'from', 'to', 'field', 'text'].every(k => optional(v[k], 'string'))
 
-/** The detail `text` holds; undefined when it is no such file. Kinds of activity the page does not
- * know are left out. */
-export function parseTaskDetail(text: string): TaskDetail | undefined {
-  const file = parsed(text)
+/** The detail `text` holds; undefined when it is no such file. */
+export const parseTaskDetail = (text: string): TaskDetail | undefined => readTaskDetail(parsed(text))
+
+/** A task's detail as its file or an archive holds it; undefined when it is none. Kinds of activity
+ * the page does not know are left out. */
+export function readTaskDetail(file: unknown): TaskDetail | undefined {
   const ok =
     isObject(file) &&
     ['outcome', 'text', 'link'].every(k => optional(file[k], 'string')) &&
