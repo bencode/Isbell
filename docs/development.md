@@ -107,8 +107,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   ```
 
 - Try it at isbell-next.fmap.dev first; everyone else stays on isbell.fmap.dev:
-  - Deploy the tag's web app there: `/srv/isbell-next`, checked out at the tag, runs
-    `deploy/compose.next.yml`. Set up once: clone the repository there, copy `/srv/isbell`'s
+  - Deploy the tag's web app there: `/root/repos/Isbell-next`, checked out at the tag, runs
+    `deploy/compose.next.yml`. Set up once: clone the repository there, copy `/root/repos/Isbell`'s
     `deploy/.env` (`VITE_VOICE_URL` relative, `/voice`), point isbell-next.fmap.dev at machine i, and
     reload Caddy there with the site in skylab's `machines/i/Caddyfile`.
   - Each tester upgrades to it, macOS and Linux: `ISBELL_VERSION=v<version> isbell upgrade`.
@@ -123,7 +123,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   - Meanwhile, the update the page offers a machine on the last release installs `latest`: that
     release again.
 - Then move everyone: point `latest` at the release (`ssh i "ln -sfn $v /root/isbell-releases/latest"`),
-  and deploy the tag's web app at isbell.fmap.dev (`/srv/isbell`, `deploy/compose.yml`). The app is
+  and deploy the tag's web app at isbell.fmap.dev (`/root/repos/Isbell`, on main;
+  `docker compose -f deploy/compose.yml up -d --build web`, the relay left running unless it changed). The app is
   built with the version in `Cargo.toml` and tells every machine on an older one to upgrade, so it
   goes after `latest`.
 - A release with the web app alone skips the tag and the mirror, not isbell-next.
