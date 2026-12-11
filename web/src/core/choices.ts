@@ -6,7 +6,7 @@ import { buildCandidates, pickTarget, type TargetCandidate } from '../model/choi
 import type { Task } from '../model/goals'
 import { prompt } from '../model/herdr'
 import type { Message } from '../model/messages'
-import { useBooks } from './books'
+import { useBooks } from './books-store'
 import { useProjects, useSpace, useSpaceView } from './space'
 
 export type PickedChoice = { fingerprint: string; choiceLabel: string; targetLabel: string }

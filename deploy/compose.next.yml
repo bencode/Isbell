@@ -1,0 +1,20 @@
+# Isbell's next web app at isbell-next.fmap.dev, on 172.17.0.1:5804, behind the host's TLS reverse
+# proxy: a release tried there before isbell.fmap.dev moves to it (docs/development.md). The web app
+# alone: it reaches the relay at isbell.fmap.dev, pages are previewed at isbell-preview.fmap.dev,
+# and voice goes to the same service. From its own checkout, /srv/isbell-next, with a deploy/.env
+# like /srv/isbell's:
+#   docker compose -f deploy/compose.next.yml up -d --build
+name: isbell-next
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        VITE_VOICE_URL: ${VITE_VOICE_URL:-}
+    # isbell's releases, as isbell.fmap.dev serves them.
+    volumes:
+      - /root/isbell-releases:/srv/releases:ro
+    ports:
+      - "172.17.0.1:5804:80"
+    restart: unless-stopped

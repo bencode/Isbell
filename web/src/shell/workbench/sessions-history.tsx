@@ -5,7 +5,7 @@
 
 import { type ReactNode, useState } from 'react'
 import type { To } from 'react-router'
-import { useBooks } from '../../core/books'
+import { useBooks } from '../../core/books-store'
 import { useHiddenSessions } from '../../core/hidden-sessions'
 import { errorText, type T, useI18n } from '../../core/i18n'
 import { toggleHiddenShown, useLocal } from '../../core/prefs'

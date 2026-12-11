@@ -4,6 +4,8 @@
 import type { Run } from './herdr'
 import { type Placed, placedKey } from './projects'
 import { formatSkillDirective } from './skills'
+import type { MachineEntry } from './space'
+import { knowsRoles } from './state'
 
 export const rolesPath = '~/.isbell/roles.json'
 
@@ -73,6 +75,29 @@ export function roleOf(book: Roles, run: Run): RoleOf | undefined {
   const session = book.sessions.find(s => s.agent === run.agent && s.id === run.id)
   const role = session && book.roles.find(r => r.id === session.role)
   return role && named(book, role)
+}
+
+/** For each machine whose gateway puts no role on its agents (before 0.17), the role each pane's
+ * session took, as its book has it, by machine id and pane id: how the page told roles before. */
+export function bookRoles(
+  machines: MachineEntry[],
+  runs: Readonly<Record<string, Record<string, Run>>>,
+  books: Readonly<Record<string, Roles>>,
+): Record<string, Record<string, string>> {
+  return Object.fromEntries(
+    machines
+      .filter(m => !knowsRoles(m.state))
+      .flatMap(({ state }) => {
+        const mid = state.machine.id
+        const book = books[mid]
+        if (!book) return []
+        const panes = Object.entries(runs[mid] ?? {}).flatMap(([pane, run]) => {
+          const role = roleOf(book, run)
+          return role ? [[pane, role.name] as const] : []
+        })
+        return [[mid, Object.fromEntries(panes)] as const]
+      }),
+  )
 }
 
 /** The role of the name an agent's pane shows (`Session.role`), with its lead from the book. */

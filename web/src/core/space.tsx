@@ -13,7 +13,9 @@ import {
 import { parseKey } from '../model/identity'
 import { listedPaths, projectActions } from '../model/project-config'
 import { deriveProjects, type Project } from '../model/projects'
+import { bookRoles } from '../model/roles'
 import { createSpace, projectsSettled, type Space, type SpaceView } from '../model/space'
+import { useRoleBooks } from './books-store'
 import { updateLocal, useLocal } from './prefs'
 
 export const RELAY_URL: string = import.meta.env.VITE_RELAY_URL ?? 'wss://isbell.fmap.dev/v1/ws'
@@ -71,6 +73,8 @@ export function useSpaceView(): SpaceView {
 export function useProjects(): Project[] {
   const view = useSpaceView()
   const { seen, projectPaths } = useLocal()
+  // Roles from the books, for machines whose gateway gives none.
+  const roleBooks = useRoleBooks()
   return useMemo(
     () =>
       deriveProjects(
@@ -81,8 +85,20 @@ export function useProjects(): Project[] {
         view.recorded,
         listedPaths(view.configs, projectPaths),
         view.titles,
+        bookRoles(view.machines, view.runs, roleBooks),
       ),
-    [view.machines, view.shells, seen, view.repos, view.recorded, view.configs, projectPaths, view.titles],
+    [
+      view.machines,
+      view.shells,
+      seen,
+      view.repos,
+      view.recorded,
+      view.configs,
+      projectPaths,
+      view.titles,
+      view.runs,
+      roleBooks,
+    ],
   )
 }
 

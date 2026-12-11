@@ -2,14 +2,15 @@
 // read by one pull for every view: each machine's file every 15 seconds while the page shows, sent
 // only when it changed. Read only: agents write them.
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect } from 'react'
 import { type FileRead, read } from '../model/files/remote'
 import { type Goals, goalsPath, parseGoals } from '../model/goals'
-import { feed, type Message, type Messages, messagesPath, parseMessages } from '../model/messages'
+import { feed, type Message, messagesPath, parseMessages } from '../model/messages'
 import { lanes, type Placed } from '../model/projects'
-import { parseRoles, type RoleOf, type Roles, roleKey, roleNamed, rolesPath } from '../model/roles'
+import { parseRoles, type RoleOf, roleKey, roleNamed, rolesPath } from '../model/roles'
 import type { Space } from '../model/space'
 import { CallError } from '../model/streams'
+import { booksNow, settle, useBooks } from './books-store'
 import { useProjects, useSpace, useSpaceView } from './space'
 
 const EVERY_MS = 15_000
@@ -24,26 +25,8 @@ const KINDS = {
 }
 type Kind = keyof typeof KINDS
 
-/** A machine's books; one it has none of is left out, as on a machine whose isbell predates it. */
-export type Books = { roles?: Roles; goals?: Goals; messages?: Messages }
-
-let books: Readonly<Record<string, Books>> = {}
 // The last read of each file, by machine id and kind, to read against.
 const reads = new Map<string, FileRead>()
-const listeners = new Set<() => void>()
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-function settle(mid: string, kind: Kind, book: Books[Kind] | undefined) {
-  const { [kind]: _, ...rest } = books[mid] ?? {}
-  books = { ...books, [mid]: book === undefined ? rest : { ...rest, [kind]: book } }
-  for (const listener of listeners) listener()
-}
 
 /** Reads one file again; a file as it was is left as it was, and one that cannot be read keeps the
  * last one read. */
@@ -61,7 +44,7 @@ async function pull(open: Space['openStream'], mid: string, kind: Kind) {
   } catch (err) {
     if (err instanceof CallError && err.code === 'not_found') {
       reads.delete(at)
-      if (books[mid]?.[kind]) settle(mid, kind, undefined)
+      if (booksNow()[mid]?.[kind]) settle(mid, kind, undefined)
     } else console.warn('could not read', path, 'of', mid, err)
   }
 }
@@ -122,9 +105,6 @@ export function useBooksPull() {
     }
   }, [space])
 }
-
-/** Every machine's books, by machine id. */
-export const useBooks = (): Readonly<Record<string, Books>> => useSyncExternalStore(subscribe, () => books)
 
 /** The role an agent took, as its pane shows it, with its lead from its machine's book. */
 export function useRoleOf(): (placed: Placed) => RoleOf | undefined {

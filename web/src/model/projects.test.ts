@@ -75,6 +75,13 @@ describe('deriveProjects', () => {
     expect(titled?.name).toBe('Fix logout')
   })
 
+  test("a pane's role from the books stands in where the gateway gives none, never over its own", () => {
+    const agents = [agent('w1:p1', '/srv/a'), { ...agent('w2:p1', '/srv/a'), role: 'Euler' }]
+    const fromBooks = { [MID]: { 'w1:p1': 'Gauss', 'w2:p1': 'Noether' } }
+    const sessions = deriveProjects([machine(agents)], [], {}, {}, {}, {}, {}, fromBooks)[0]?.sessions ?? []
+    expect(sessions.map(s => s.role)).toEqual(['Gauss', 'Euler'])
+  })
+
   test('a finished session is unread until looked at after it finished', () => {
     const entry = machine([agent('p1', '/srv/a', 'done', 50)])
     expect(deriveProjects([entry], [], {}, {})[0]?.sessions[0]?.unread).toBe(true)

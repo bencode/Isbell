@@ -97,7 +97,8 @@ const holderOf = (dir: string, listed: string[]) =>
  * them; then those with panes by name, so each keeps its place as its sessions change; then the rest,
  * the last active first. `recorded`: the roots of each machine's recorded sessions, by machine id.
  * `listed`: the directories of each machine that lists its projects, by machine id. `titles`: the
- * task of each agent's pane, by machine id and pane id. */
+ * task of each agent's pane, by machine id and pane id. `bookRoles`: the role of each agent's pane
+ * where its gateway gives none (`roles.ts` `bookRoles`), by machine id and pane id. */
 export function deriveProjects(
   machines: MachineEntry[],
   shells: Shell[],
@@ -106,6 +107,7 @@ export function deriveProjects(
   recorded: Readonly<Record<string, Roots>> = {},
   listed: Readonly<Record<string, string[]>> = {},
   titles: Readonly<Record<string, Record<string, string>>> = {},
+  bookRoles: Readonly<Record<string, Record<string, string>>> = {},
 ): Project[] {
   const rank = (p: Project) => {
     const at = listed[p.mid]?.indexOf(p.path) ?? -1
@@ -124,6 +126,7 @@ export function deriveProjects(
       }
       const agents = state.agents.map(a => ({
         ...a,
+        role: a.role ?? bookRoles[mid]?.[a.paneId],
         cwd: trimSlash(a.cwd ?? ''),
         root: rootOf(a.cwd),
         title: titles[mid]?.[a.paneId],

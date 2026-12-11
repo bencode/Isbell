@@ -147,13 +147,15 @@ impl Following<'_> {
 
 /// Keeps each pane's role as roles.json has it for the pane's session (see `live::to_mend`). The
 /// roles are read again only when their file changed; each pane's session is looked at once in
-/// each, again when the write failed.
+/// each, and again until herdr takes its role, which the log says once.
 #[derive(Default)]
 struct Mend {
     /// When the roles' file read last was changed, none before it was there; none before any read.
     read: Option<Option<SystemTime>>,
     book: Option<Roles>,
     looked: HashSet<(String, String)>,
+    /// Those whose role herdr did not take, said in the log.
+    failed: HashSet<(String, String)>,
 }
 
 impl Mend {
@@ -163,15 +165,27 @@ impl Mend {
         let mended = live::to_mend(agents, book);
         let mut here: HashSet<_> =
             agents.iter().filter_map(live::live_of).map(|l| (l.pane, l.session)).collect();
+        self.failed.retain(|at| here.contains(at));
         for (l, name) in mended {
             let at = (l.pane.clone(), l.session.clone());
             if self.looked.contains(&at) {
                 continue;
             }
-            tracing::info!(pane = %l.pane, role = ?name, "setting a pane's role as the roles have it");
+            if !self.failed.contains(&at) {
+                tracing::info!(pane = %l.pane, role = ?name, "setting a pane's role as the roles have it");
+            }
             let tokens = live::role_tokens(l.agent, &l.session, name.as_deref());
-            if !live::leave_role(herdr, &l.pane, l.agent, tokens).await {
-                here.remove(&at);
+            match live::leave_role(herdr, &l.pane, l.agent, tokens).await {
+                Ok(()) => {
+                    self.failed.remove(&at);
+                }
+                Err(err) => {
+                    if !self.failed.contains(&at) {
+                        tracing::warn!(pane = %l.pane, code = %err.code, message = %err.message, "herdr did not take a pane's role");
+                    }
+                    here.remove(&at);
+                    self.failed.insert(at);
+                }
             }
         }
         self.looked = here;

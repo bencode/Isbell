@@ -4,14 +4,14 @@
 //! pane's agent runs as, which `isbell role name` leaves on its pane (`isbell_role`).
 
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
 use super::caller::{Agent, Caller};
 use super::roles::{Live, Roles, Session};
 use crate::env_path;
-use crate::gateway::herdr::{Herdr, REQUEST_TIMEOUT};
+use crate::gateway::herdr::{Herdr, HerdrError, REQUEST_TIMEOUT};
 
 /// The sessions herdr runs, by the socket of the pane the command runs in (or
 /// `$ISBELL_HERDR_SOCKET`). Outside herdr, or with herdr not answering, none: said on stderr, as
@@ -50,7 +50,9 @@ pub async fn report_role(caller: &Caller, name: Option<&str>) {
     if name.is_some() {
         tokens["isbell_session"] = json!(caller.session);
     }
-    leave_role(&Herdr::new(socket), &pane, caller.agent, tokens).await;
+    if let Err(err) = leave_role(&Herdr::new(socket), &pane, caller.agent, tokens).await {
+        tracing::warn!(code = %err.code, message = %err.message, "herdr did not take the role's name");
+    }
 }
 
 /// What leaves on a pane the role `name` its `agent`'s `session` runs as, or clears it.
@@ -62,20 +64,22 @@ pub fn role_tokens(agent: Agent, session: &str, name: Option<&str>) -> Value {
     }
 }
 
-/// Leaves `tokens` (`role_tokens`) on `pane`; false, said on stderr, when herdr does not take them.
-pub async fn leave_role(herdr: &Herdr, pane: &str, agent: Agent, tokens: Value) -> bool {
+/// How long herdr gets to take a role: the gateway's state, and `isbell role name`, wait on it.
+const ROLE_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Leaves `tokens` (`role_tokens`) on `pane`.
+pub async fn leave_role(
+    herdr: &Herdr,
+    pane: &str,
+    agent: Agent,
+    tokens: Value,
+) -> Result<(), HerdrError> {
     let seq = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
     // A source of its own: herdr drops a report whose seq is older than the last one from its
     // source, and the hook reports from other processes meanwhile. Tokens of all sources merge.
     let source = format!("isbell-role:{}", agent.as_str());
     let params = json!({"pane_id": pane, "source": source, "seq": seq, "tokens": tokens});
-    match herdr.request("pane.report_metadata", params, Some(REQUEST_TIMEOUT)).await {
-        Ok(_) => true,
-        Err(err) => {
-            tracing::warn!(code = %err.code, message = %err.message, "herdr did not take the role's name");
-            false
-        }
-    }
+    herdr.request("pane.report_metadata", params, Some(ROLE_WRITE_TIMEOUT)).await.map(|_| ())
 }
 
 /// The agents of herdr's `agents` whose pane does not show the role roles.json gives their session,

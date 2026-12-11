@@ -4,7 +4,7 @@
 
 import { Pin, X } from 'lucide-react'
 import { useState } from 'react'
-import { useBooks } from '../../../core/books'
+import { useBooks } from '../../../core/books-store'
 import { useI18n } from '../../../core/i18n'
 import { asksYou } from '../../../model/messages'
 

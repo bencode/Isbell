@@ -5,6 +5,8 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.16.1"
 edition = "2024"
+# sysinfo's, the highest of any dependency.
+rust-version = "1.95"
 publish = false
 
 [workspace.dependencies]
