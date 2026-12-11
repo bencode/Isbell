@@ -171,14 +171,14 @@ pub fn running(book: &Roles, live: &[Live]) -> HashSet<u64> {
     live.iter().filter_map(|l| book.of(l.agent, &l.session)).map(|r| r.id).collect()
 }
 
-/// The book with the `running` roles open and those whose agent `ended` not; none when that changes
-/// nothing. A role both ran and ended, its session moved to another agent, stays open.
-pub fn keep_open(mut book: Roles, running: &HashSet<u64>, ended: &HashSet<u64>) -> Option<Roles> {
-    let changed = opens_differ(&book, running, ended);
+/// Opens the `running` roles and closes those whose agent `ended`, saying whether that changed the
+/// book. A role both ran and ended, its session moved to another agent, stays open.
+pub fn keep_open(book: &mut Roles, running: &HashSet<u64>, ended: &HashSet<u64>) -> bool {
+    let changed = opens_differ(book, running, ended);
     for r in &mut book.roles {
         r.open = open_now(r, running, ended);
     }
-    changed.then_some(book)
+    changed
 }
 
 /// Whether `keep_open` changes the book.
@@ -360,13 +360,14 @@ mod tests {
         assert!(book.roles.iter().all(|r| r.open), "taken by a running agent");
         let (euler, gauss) = (book.named("Euler").unwrap().id, book.named("Gauss").unwrap().id);
         let none = HashSet::new();
-        assert!(keep_open(named(&[("Euler", "s1")]), &HashSet::from([1]), &none).is_none());
-        let book = keep_open(book, &HashSet::from([gauss]), &HashSet::from([euler])).unwrap();
+        assert!(!keep_open(&mut named(&[("Euler", "s1")]), &HashSet::from([1]), &none));
+        let mut book = book;
+        assert!(keep_open(&mut book, &HashSet::from([gauss]), &HashSet::from([euler])));
         assert!(!book.named("Euler").unwrap().open && book.named("Gauss").unwrap().open);
         // herdr went down: none ended, so Gauss stays open though nothing runs it.
-        assert!(keep_open(book.clone(), &none, &none).is_none());
-        let back = keep_open(book, &HashSet::from([euler]), &none).unwrap();
-        assert!(back.named("Euler").unwrap().open);
+        assert!(!keep_open(&mut book, &none, &none));
+        assert!(keep_open(&mut book, &HashSet::from([euler]), &none));
+        assert!(book.named("Euler").unwrap().open);
     }
 
     #[test]
@@ -377,7 +378,8 @@ mod tests {
         let book = set_lead(book, c, Some("A")).unwrap(); // C → A
         let names = |rs: Vec<&Role>| rs.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(cut_short(&book, &[live("b")])), ["A", "C"]);
-        let book = keep_open(book, &HashSet::new(), &HashSet::from([a])).unwrap();
+        let mut book = book;
+        assert!(keep_open(&mut book, &HashSet::new(), &HashSet::from([a])));
         assert_eq!(names(cut_short(&book, &[])), ["C", "B"]);
         assert!(book.check().is_ok());
     }

@@ -150,19 +150,16 @@ impl Following<'_> {
 /// moment herdr does not see it, nor as the machine goes down, agents before herdr.
 const ENDED_AFTER: Duration = Duration::from_secs(15);
 
-/// The roles in `ran` that no agent runs now and none ran for `ENDED_AFTER`, taken out of it; those
-/// `running` noted as run at `now`.
+/// The roles in `ran` that no agent has run for `ENDED_AFTER`, `running` noted as run at `now`.
+/// They stay in `ran` until the book has them closed.
 fn ended(ran: &mut HashMap<u64, Instant>, running: &HashSet<u64>, now: Instant) -> HashSet<u64> {
     for &id in running {
         ran.insert(id, now);
     }
-    let gone: HashSet<u64> = ran
-        .iter()
+    ran.iter()
         .filter(|&(_, &at)| now.duration_since(at) >= ENDED_AFTER)
         .map(|(&id, _)| id)
-        .collect();
-    ran.retain(|id, _| !gone.contains(id));
-    gone
+        .collect()
 }
 
 /// Keeps each pane's role as roles.json has it for the pane's session (see `live::to_mend`). The
@@ -228,22 +225,29 @@ impl Mend {
                 HashSet::new()
             }
         };
-        if !self.book().is_some_and(|book| roles::opens_differ(book, &running, &ended)) {
-            return;
-        }
-        let written = tokio::task::spawn_blocking(move || {
-            // As the book stands by then: unchanged, it is written as it was.
-            Books::home()?.change(|_, book: Roles| {
-                Ok((roles::keep_open(book.clone(), &running, &ended).unwrap_or(book), ()))
+        if self.book().is_some_and(|book| roles::opens_differ(book, &running, &ended)) {
+            let gone = ended.clone();
+            let written = tokio::task::spawn_blocking(move || {
+                // As the book stands by then: unchanged, it is written as it was.
+                Books::home()?.change(|_, mut book: Roles| {
+                    roles::keep_open(&mut book, &running, &gone);
+                    Ok((book, ()))
+                })
             })
-        })
-        .await;
-        match written {
-            Ok(Ok(_)) => {}
-            Ok(Err(err)) => {
-                tracing::warn!(error = %err.message, "cannot keep which roles are open")
+            .await;
+            let failed = match written {
+                Ok(Ok(_)) => None,
+                Ok(Err(err)) => Some(err.message),
+                Err(err) => Some(err.to_string()),
+            };
+            if let Some(error) = failed {
+                // Kept as ended, to be closed at the next snapshot.
+                tracing::warn!(%error, "cannot keep which roles are open");
+                return;
             }
-            Err(err) => tracing::warn!(%err, "cannot keep which roles are open"),
+        }
+        if let Some(ran) = &mut self.ran {
+            ran.retain(|id, _| !ended.contains(id));
         }
     }
 
@@ -304,8 +308,10 @@ mod tests {
         let now: HashSet<u64> = [1].into();
         assert!(ended(&mut ran, &now, start + Duration::from_secs(5)).is_empty());
         assert_eq!(ended(&mut ran, &now, start + ENDED_AFTER), HashSet::from([2]));
-        // Ended, it is not ended again; the one running ends a while after it went.
-        assert_eq!(ended(&mut ran, &HashSet::new(), start + ENDED_AFTER * 2), HashSet::from([1]));
-        assert!(ran.is_empty());
+        // Not yet closed in the book, it is ended again, as often as it takes.
+        assert_eq!(ended(&mut ran, &now, start + ENDED_AFTER * 2), HashSet::from([2]));
+        ran.remove(&2);
+        // The one running ends a while after it went.
+        assert_eq!(ended(&mut ran, &HashSet::new(), start + ENDED_AFTER * 3), HashSet::from([1]));
     }
 }
