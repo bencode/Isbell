@@ -22,6 +22,29 @@ herdr's own installer when herdr is missing. Then:
     you to log in after a boot, unless you linger: `sudo loginctl enable-linger $USER`.
 - `gateway status` and `gateway uninstall` check and remove it.
 
+## Windows
+
+In PowerShell:
+
+```powershell
+irm https://isbell.fmap.dev/install.ps1 | iex
+```
+
+- Installs the latest release to `%LOCALAPPDATA%\isbell\bin\isbell.exe` after checking its
+  checksum, and adds that directory to the user's `PATH` (open a new terminal).
+- Says how to install herdr when it is missing: `irm https://herdr.dev/install.ps1 | iex`.
+- Says how to let PowerShell run scripts when it may not: agents installed with npm (`claude.ps1`)
+  cannot start in herdr without it. `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- No `isbell gateway install` here: once the machine is in a space (`isbell space init` or
+  `isbell space join <key>`), run the install command again. It registers the scheduled task
+  `isbell-gateway`, started at login with no window and again a minute after a failure, logging to
+  `%LOCALAPPDATA%\isbell\logs\gateway.log`, and starts it.
+- Check: `Get-ScheduledTask isbell-gateway` and `isbell machine list`.
+- `isbell upgrade`, the web app's update and the install command each upgrade it; an upgrade
+  restarts the gateway. `$env:ISBELL_VERSION = 'v0.1.0'` first installs that release instead.
+- Not yet on Windows: `isbell terminal attach` (the web app's terminal works) and the isbell-tools
+  skill.
+
 ## Upgrade and uninstall
 
 - `isbell upgrade` installs the latest release and restarts the gateway. The web app marks a machine
@@ -31,7 +54,7 @@ herdr's own installer when herdr is missing. Then:
 
 ## From source
 
-On other systems, such as an Intel Mac or Windows through WSL, or to run `main`, with Rust
+On other systems, such as an Intel Mac, or to run `main`, with Rust
 (<https://rustup.rs>) and herdr installed:
 
 ```bash

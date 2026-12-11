@@ -63,7 +63,8 @@ jobs:
             asset=isbell-${{ matrix.target }}.tar.gz
             tar -C target/${{ matrix.target }}/release -czf "$asset" isbell
           fi
-          shasum -a 256 "$asset" > "$asset.sha256"
+          # Git Bash on Windows has sha256sum, not shasum.
+          if command -v shasum >/dev/null; then shasum -a 256 "$asset"; else sha256sum "$asset"; fi > "$asset.sha256"
 
       - uses: actions/upload-artifact@v4
         with:

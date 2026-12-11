@@ -88,14 +88,14 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
 - Release when the gateway or the CLI changed; a change to the web app alone needs none.
 - Bump `version` in the root `Cargo.toml` (the patch for fixes, the minor for features), commit,
   then push the tag `v<version>`.
-- `.github/workflows/release.yml` builds isbell for Apple silicon and for Linux (x86_64 and arm64,
-  static with musl) and publishes them as a GitHub release, with `integrations/isbell-tools`
+- `.github/workflows/release.yml` builds isbell for Apple silicon, for Linux (x86_64 and arm64,
+  static with musl) and for Windows (x64, a zip) and publishes them as a GitHub release, with `integrations/isbell-tools`
   packaged as `isbell-tools.tar.gz`; it fails when the tag and the version differ. A pull request
   that changes the workflow builds them too, without publishing. A change to the skill reaches users with the next release: their agents'
   `update.sh` fetches the skill of the isbell installed. A skill linked from a checkout, as on a
   development Mac, has no `VERSION` and follows the checkout instead.
 - Mirror the release to the server, which serves `/root/isbell-releases` at
-  `isbell.fmap.dev/releases`: `install.sh`, and so `isbell upgrade` and the web app's update, download
+  `isbell.fmap.dev/releases`: `install.sh` and `install.ps1`, and so `isbell upgrade` and the web app's update, download
   from there, as many networks reach GitHub's downloads too slowly. Then point `latest` at it:
 
   ```sh

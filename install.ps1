@@ -11,6 +11,8 @@
 # Run by iex in the user's own session: a block of its own keeps its variables there, and it throws
 # rather than exits, which would close their window.
 & {
+    # Cmdlets of script modules (Expand-Archive, Get-FileHash, the scheduled tasks') do not see this:
+    # they are told to stop each time.
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     # Windows PowerShell may offer TLS 1.0 only, which the site refuses.
@@ -57,8 +59,8 @@
         try { Fetch "$url/$Asset" "$tmp\$Asset" } catch { Fail "cannot download $url/$Asset" }
         try { Fetch "$url/$Asset.sha256" "$tmp\$Asset.sha256" } catch { Fail "cannot download $url/$Asset.sha256" }
         $want = ((Get-Content -LiteralPath "$tmp\$Asset.sha256" -TotalCount 1) -split '\s+')[0]
-        if ((Get-FileHash -Algorithm SHA256 -LiteralPath "$tmp\$Asset").Hash -ne $want) { Fail 'the download does not match its checksum' }
-        Expand-Archive -LiteralPath "$tmp\$Asset" -DestinationPath "$tmp\x"
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath "$tmp\$Asset" -ErrorAction Stop).Hash -ne $want) { Fail 'the download does not match its checksum' }
+        Expand-Archive -LiteralPath "$tmp\$Asset" -DestinationPath "$tmp\x" -ErrorAction Stop
 
         # The gateway runs the binary: stopped first, by its process, as ending the task ends only
         # the cmd it runs it in.
@@ -138,8 +140,11 @@
     }
     $envKey.Close()
 
-    # herdr runs agents in PowerShell, which runs npm's agents (claude.ps1) only where scripts may run.
-    if (@('Restricted', 'AllSigned', 'Undefined') -contains [string](Get-ExecutionPolicy)) {
+    # herdr runs agents in PowerShell, which runs npm's agents (claude.ps1) only where scripts may run:
+    # the policy a new PowerShell gets, whatever this one was started with.
+    $policy = @('MachinePolicy', 'UserPolicy', 'CurrentUser', 'LocalMachine' | ForEach-Object { [string](Get-ExecutionPolicy -Scope $_) } |
+        Where-Object { $_ -ne 'Undefined' })
+    if (-not $policy -or @('Restricted', 'AllSigned') -contains $policy[0]) {
         Say ''
         Say 'PowerShell will not run scripts here, so agents installed with npm cannot start in herdr. Allow them with:'
         Say '  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned'
@@ -155,19 +160,20 @@
     # a headless console, again a minute after it fails, for as long as it runs.
     if (Test-Quiet $Bin space show) {
         [void](New-Item -ItemType Directory -Force -Path $LogDir)
-        $user = "$env:USERDOMAIN\$env:USERNAME"
+        # As Windows names the account: USERDOMAIN is the workgroup's in some sessions (ssh's).
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $log = Join-Path $LogDir 'gateway.log'
         $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\conhost.exe') `
-            -Argument "--headless cmd /c `"`"$Bin`" gateway run >> `"$log`" 2>&1`""
+            -Argument "--headless cmd /c `"`"$Bin`" gateway run >> `"$log`" 2>&1`"" -ErrorAction Stop
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
             -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
-            -MultipleInstances IgnoreNew
-        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
-        [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force)
+            -MultipleInstances IgnoreNew -ErrorAction Stop
+        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
+        [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop)
         # The instance that ran the old binary ends with it; a new one starts only once it has.
-        for ($i = 0; $i -lt 50 -and (Get-ScheduledTask -TaskName $Task).State -eq 'Running'; $i++) { Start-Sleep -Milliseconds 200 }
-        Start-ScheduledTask -TaskName $Task
+        for ($i = 0; $i -lt 50 -and (Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running'; $i++) { Start-Sleep -Milliseconds 200 }
+        Start-ScheduledTask -TaskName $Task -ErrorAction Stop
         Say "Started the gateway (scheduled task $Task, logging to $log)"
     } else {
         Say ''
