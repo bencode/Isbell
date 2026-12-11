@@ -57,6 +57,13 @@ export const isNewer = (a: MachineState, b: MachineState): boolean =>
 /** Whether the machine is a Windows one, whose paths the web reads in its own form (files/paths.ts). */
 export const isWindows = (state: MachineState | undefined) => state?.machine.os === 'windows'
 
+/** Whether a pane's title can be given from here: herdr's `pane.rename`, let through since 0.17. */
+export const canRetitle = (state: MachineState | undefined) => !!state?.caps.methods.includes('pane.rename')
+
+/** Whether the gateway puts on each agent the role its pane shows (`Agent.role`). It came in the
+ * release that let `pane.rename` through, which is how an older gateway is told. */
+export const knowsRoles = (state: MachineState) => canRetitle(state)
+
 export function readState(value: unknown): MachineState | undefined {
   const s = value as Partial<MachineState> | null
   const ok =

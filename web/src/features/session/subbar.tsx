@@ -10,8 +10,11 @@ import { Segmented } from '../../components/segmented'
 import { StatusDot } from '../../components/status-dot'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
+import { useSpaceView } from '../../core/space'
 import { isFallback } from '../../model/agent-name'
 import type { Pane } from '../../model/projects'
+import { machineOf } from '../../model/space'
+import { canRetitle } from '../../model/state'
 import { TitleEditor } from './title-editor'
 
 export type View = 'chat' | 'terminal'
@@ -25,7 +28,8 @@ type Props = {
   /** What it has to offer beyond its facts, before them. */
   tools?: ReactNode
   facts: ReactNode
-  /** Absent for a pane shared with the user: its owner titles and ends it. */
+  /** Absent for a pane shared with the user: its owner titles and ends it. Titling also needs its
+   * gateway to let it. */
   onEnd?: (() => void) | undefined
   /** What the place it is in adds, at its end. */
   actions?: ReactNode
@@ -33,6 +37,9 @@ type Props = {
 
 export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Props) {
   const t = useI18n()
+  const { machines } = useSpaceView()
+  // Titled here where its owner may, and where its gateway lets it (0.17 on).
+  const titled = !!onEnd && 'session' in pane && canRetitle(machineOf(machines, pane.session.mid)?.state)
   // A fallback name says its kind already.
   const about =
     'session' in pane
@@ -43,7 +50,7 @@ export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Pro
       {'session' in pane ? (
         <>
           <StatusDot status={pane.session.status} />
-          {onEnd ? (
+          {titled ? (
             <TitleEditor session={pane.session} />
           ) : (
             <span

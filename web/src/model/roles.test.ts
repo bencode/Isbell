@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   awayRoles,
+  bookRoles,
   clustered,
   type Member,
   newTask,
@@ -14,6 +15,7 @@ import {
   teamBlocks,
   teams,
 } from './roles'
+import type { MachineEntry } from './space'
 
 const book: Roles = {
   roles: [
@@ -192,4 +194,32 @@ test("an agent's role is the name its pane shows, with its lead from the book", 
   expect(roleNamed(book, '麦克斯韦')).toEqual({ name: '麦克斯韦', lead: '达芬奇' })
   expect(roleNamed(book, 'Ada')).toEqual({ name: 'Ada' })
   expect(roleNamed(undefined, '麦克斯韦')).toEqual({ name: '麦克斯韦' })
+})
+
+describe('bookRoles', () => {
+  const entry = (id: string, methods: string[]): MachineEntry => ({
+    online: true,
+    state: {
+      machine: { id, name: id, hostname: id, os: 'macos', version: '0.16.1' },
+      boot: 1,
+      rev: 1,
+      herdr: { status: 'ready' },
+      caps: { methods, agentKinds: [] },
+      agents: [],
+    },
+  })
+  const runs = {
+    old: { 'w1:p1': { agent: 'claude', id: 'b' }, 'w1:p2': { agent: 'claude', id: 'z' } },
+    new: { 'w1:p1': { agent: 'claude', id: 'b' } },
+  }
+  const books = { old: book, new: book }
+
+  test("tells the role of each pane's session from the book, where the gateway gives none", () => {
+    const roles = bookRoles([entry('old', []), entry('new', ['pane.rename'])], runs, books)
+    expect(roles).toEqual({ old: { 'w1:p1': '麦克斯韦' } })
+  })
+
+  test('tells none without the book', () => {
+    expect(bookRoles([entry('old', [])], runs, {})).toEqual({})
+  })
 })

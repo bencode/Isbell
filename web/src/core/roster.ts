@@ -17,7 +17,8 @@ import {
   roleKey,
   teams,
 } from '../model/roles'
-import { useBooks, useRoleOf } from './books'
+import { useRoleOf } from './books'
+import { useBooks } from './books-store'
 import { useProjects, useSpaceView } from './space'
 
 export type Roster = {
