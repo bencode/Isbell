@@ -14,7 +14,7 @@ import { type Layout, markAllSeen, setActiveFilter, toggleAgentFold, useLocal } 
 import { useRoster } from '../../core/roster'
 import { useProjects, useSpaceView } from '../../core/space'
 import { sharedTo } from '../../model/agent-share'
-import { listFit } from '../../model/list-fit'
+import { foldedIdle, listFit } from '../../model/list-fit'
 import { lanes, paneKey, placedKey } from '../../model/projects'
 import { type Lane, listOrder, teamBlocks } from '../../model/roles'
 import { sessionTabId, tabOf } from '../../model/tabs'
@@ -82,8 +82,9 @@ export function ActiveSessions() {
       placings,
     ).map(key => ({ key, group: mid })),
   )
+  const peekKey = peek ? paneKey(peek.mid, peek.paneId) : undefined
   // The one looked at stays in its place, as looking marks it seen.
-  const slots = usePinned(ordered, peek ? paneKey(peek.mid, peek.paneId) : undefined)
+  const slots = usePinned(ordered, peekKey)
   const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
 
   const all = filter === 'all'
@@ -98,9 +99,7 @@ export function ActiveSessions() {
 
   // Each machine's teams, as blocks, with what each shows of itself: a folded team its lead alone.
   const listed = mids.flatMap(mid => {
-    const keys = keysIn(slots, mid).filter(
-      key => placedBy.has(key) && (all || FILTER_OF[laneOf(key)] === filter),
-    )
+    const keys = keysIn(slots, mid).filter(key => all || FILTER_OF[laneOf(key)] === filter)
     if (!keys.length) return []
     const blocks = teamBlocks(keys, key => key, placings).map(block => {
       const foldKey = block.lead ? teamFold(mid, block.lead) : undefined
@@ -109,10 +108,11 @@ export function ActiveSessions() {
     })
     return [{ mid, keys, blocks, shut: named && folded(`machine:${mid}`) }]
   })
-  const { compact, foldIdle } = listFit(
+  const fit = listFit(
     height,
     listed.map(m => ({ heading: named, blocks: m.shut ? [] : m.blocks.map(b => b.rows) })),
   )
+  const { compact } = fit
 
   const row = (key: string, team?: Team) => {
     const placed = placedBy.get(key)
@@ -171,11 +171,18 @@ export function ActiveSessions() {
     )
   }
 
-  // How each stands is on its row. The teams standing by, the last, fold into a line only for want
-  // of room; unfolded is what the fold keeps.
+  // How each stands is on its row. The teams standing by, the last, fold into a line for want of
+  // room (model/list-fit); unfolded is what the fold keeps.
   const machineRows = (mid: string, blocks: Block[]) => {
-    const idle = blocks.filter(b => laneOf(b.team) === 'standing')
-    if (!foldIdle || idleShown.has(mid) || !idle.length) return blocks.map(team)
+    const idle = idleShown.has(mid)
+      ? []
+      : foldedIdle(blocks, {
+          fit,
+          all,
+          standing: b => laneOf(b.team) === 'standing',
+          looked: b => !!peekKey && (b.lead === peekKey || b.members.includes(peekKey)),
+        })
+    if (!idle.length) return blocks.map(team)
     const keys = idle.flatMap(b => [...(b.lead ? [b.lead] : []), ...b.members])
     const names = keys.slice(0, 4).map(key => roles.get(key) ?? placedBy.get(key)?.session.name ?? '')
     return [

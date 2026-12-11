@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { listFit, listHeight } from './list-fit'
+import { foldedIdle, listFit, listHeight } from './list-fit'
 
 const solo = (n: number) => Array<number>(n).fill(1)
 
@@ -34,5 +34,23 @@ describe('listFit', () => {
       compact: false,
       foldIdle: false,
     })
+  })
+})
+
+describe('foldedIdle', () => {
+  const blocks = ['asks', 'idle', 'looked', 'idle2']
+  const standing = (b: string) => b !== 'asks'
+  const looked = (b: string) => b === 'looked'
+  const fold = { compact: true, foldIdle: true }
+
+  test('those standing by fold for want of room, but the one looked at', () => {
+    expect(foldedIdle(blocks, { fit: fold, all: true, standing, looked })).toEqual(['idle', 'idle2'])
+  })
+
+  test('none fold with room, nor under a filter, which shows each it picks', () => {
+    expect(
+      foldedIdle(blocks, { fit: { compact: true, foldIdle: false }, all: true, standing, looked }),
+    ).toEqual([])
+    expect(foldedIdle(blocks, { fit: fold, all: false, standing, looked })).toEqual([])
   })
 })

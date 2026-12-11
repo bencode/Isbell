@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use clap::ValueEnum;
-use isbell_proto::state::{Agent, MachineState};
+use isbell_proto::state::{Agent, AgentStatus, MachineState};
 use serde_json::{Map, Value, json};
 
 use crate::cli::output::CliError;
@@ -150,16 +150,26 @@ pub fn typed(text: &str) -> Vec<String> {
     text.chars().map(String::from).chain(["enter".to_owned()]).collect()
 }
 
-/// Why the agent cannot be stopped now: one at work or asking would lose what it does.
-pub fn stop_refused(agent: &Agent) -> Option<CliError> {
-    use isbell_proto::state::AgentStatus;
-    let busy = match agent.status {
+pub fn get(agent: &str) -> HerdrRequest {
+    request("agent.get", json!({"target": agent}), Some(CALL_TIMEOUT))
+}
+
+/// The status of the agent herdr's `agent.get` answered with, as herdr has it now: unknown when it
+/// says none.
+pub fn status_in(got: &Value) -> AgentStatus {
+    serde_json::from_value(got["agent"]["agent_status"].clone()).unwrap_or(AgentStatus::Unknown)
+}
+
+/// Why the agent `label` names cannot be stopped as it stands: one at work or asking would lose
+/// what it does.
+pub fn stop_refused(label: &str, status: AgentStatus) -> Option<CliError> {
+    let busy = match status {
         AgentStatus::Idle | AgentStatus::Done => return None,
         AgentStatus::Working => "it is working",
         AgentStatus::Blocked => "it is waiting for an answer",
         AgentStatus::Unknown => "its status is not known",
     };
-    let message = format!("{} is not stopped: {busy}; stop it once it is idle", agent.label());
+    let message = format!("{label} is not stopped: {busy}; stop it once it is idle");
     Some(CliError::new("agent_busy", message))
 }
 
@@ -190,26 +200,21 @@ mod tests {
 
     #[test]
     fn an_agent_is_stopped_by_its_own_command_and_only_when_idle_or_done() {
-        use isbell_proto::state::AgentStatus;
         assert_eq!(exit_command(Some("claude")), Some("/exit"));
         assert_eq!(exit_command(Some("codex")), Some("/quit"));
         assert_eq!(exit_command(Some("pi")), Some("/quit"));
         assert_eq!(exit_command(Some("vim")), None);
         assert_eq!(typed("/quit"), ["/", "q", "u", "i", "t", "enter"]);
-        let agent = |status| Agent {
-            pane_id: "p1".into(),
-            name: None,
-            role: Some("Euler".into()),
-            kind: Some("claude".into()),
-            status,
-            status_since: 0,
-            cwd: None,
-            title: None,
-        };
-        assert!(stop_refused(&agent(AgentStatus::Idle)).is_none());
-        assert!(stop_refused(&agent(AgentStatus::Done)).is_none());
-        assert!(stop_refused(&agent(AgentStatus::Working)).is_some());
-        assert!(stop_refused(&agent(AgentStatus::Blocked)).is_some());
+        assert!(stop_refused("Euler", AgentStatus::Idle).is_none());
+        assert!(stop_refused("Euler", AgentStatus::Done).is_none());
+        assert!(stop_refused("Euler", AgentStatus::Working).is_some());
+        assert!(stop_refused("Euler", AgentStatus::Blocked).is_some());
+        // As herdr has it now, which the published state may not have caught up with.
+        let got = |status: &str| json!({"agent": {"pane_id": "p1", "agent_status": status}});
+        assert_eq!(status_in(&got("working")), AgentStatus::Working);
+        assert_eq!(status_in(&got("idle")), AgentStatus::Idle);
+        assert_eq!(status_in(&got("thinking")), AgentStatus::Unknown);
+        assert_eq!(status_in(&json!({})), AgentStatus::Unknown);
         let list = json!({"agents": [{"pane_id": "p1", "agent": "claude"}]});
         assert!(runs_in(&list, "p1", Some("claude")));
         assert!(!runs_in(&list, "p1", Some("codex")) && !runs_in(&list, "p2", None));

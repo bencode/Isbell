@@ -172,7 +172,7 @@ const STOP_POLL: std::time::Duration = std::time::Duration::from_millis(300);
 async fn stop(ctx: &Ctx, target: &str) -> Result<(), CliError> {
     let (session, state, found) = open(ctx, target).await?;
     let agent = find_agent(&state, &found)?;
-    if let Some(err) = request::stop_refused(agent) {
+    if let Some(err) = request::stop_refused(agent.label(), agent.status) {
         return Err(err);
     }
     let kind = agent.kind.as_deref();
@@ -181,6 +181,12 @@ async fn stop(ctx: &Ctx, target: &str) -> Result<(), CliError> {
     })?;
     let (mid, pane) = (state.machine.id.as_str(), agent.pane_id.as_str());
     let call = |req: HerdrRequest| session.call(mid, "herdr", req.passthrough(), req.timeout);
+    // The state the space publishes may lag by a few seconds: one that just took a prompt would
+    // queue the exit command and end once its turn is over.
+    let now = request::status_in(&call(request::get(pane)).await?);
+    if let Some(err) = request::stop_refused(agent.label(), now) {
+        return Err(err);
+    }
     // The exit command would join what the user has typed there, and send it.
     let screen = call(request::read(pane, Source::Visible, None, true)).await?;
     if draft::has_draft(kind, &value_str(&screen["read"]["text"])) {

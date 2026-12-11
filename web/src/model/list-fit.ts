@@ -3,13 +3,13 @@
 // standing by folded into one line. The heights and gaps are the column's own.
 
 /** Heights, in pixels. */
-export const ROW_TWO = 44
-export const ROW_ONE = 28
-export const HEADING = 24
+const ROW_TWO = 44
+const ROW_ONE = 28
+const HEADING = 24
 /** Between the rows of a team, between the teams and the heading of a machine, between machines. */
-export const ROW_GAP = 2
-export const BLOCK_GAP = 4
-export const MACHINE_GAP = 12
+const ROW_GAP = 2
+const BLOCK_GAP = 4
+const MACHINE_GAP = 12
 
 /** What a machine lists: whether under its name, and how many rows each of its teams shows. */
 export type MachineShape = { heading: boolean; blocks: number[] }
@@ -34,4 +34,18 @@ export function listFit(height: number | undefined, machines: MachineShape[]): F
     compact: listHeight(machines, ROW_TWO) > height,
     foldIdle: listHeight(machines, ROW_ONE) > height,
   }
+}
+
+/** The teams that fold into one line, for want of room, when `fit` says so: those standing by, with
+ * all the agents listed (a filter for those standing by shows each), but the one looked at. */
+export function foldedIdle<B>(
+  blocks: B[],
+  {
+    fit,
+    all,
+    standing,
+    looked,
+  }: { fit: Fit; all: boolean; standing: (b: B) => boolean; looked: (b: B) => boolean },
+): B[] {
+  return fit.foldIdle && all ? blocks.filter(b => standing(b) && !looked(b)) : []
 }
