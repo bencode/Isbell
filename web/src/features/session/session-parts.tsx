@@ -224,6 +224,8 @@ export function SessionDock({
       paneId={paneId}
       kind={session.kind}
       project={project.path}
+      cwd={session.cwd ?? project.path}
+      self={session.role}
       onSent={onSent}
       onDraft={onDraft}
       machine={project.machine}
