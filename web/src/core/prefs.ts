@@ -54,6 +54,8 @@ export type Layout = {
   taskToggles: string[]
   /** Which the right column's Tasks shows: what is being done now, or the goals. */
   tasksTab: 'now' | 'goals'
+  /** The task opened on the All tasks page, by machine and number; kept for it to stay open. */
+  taskPick: { mid: string; id: number } | null
   /** Whether a project's list shows the sessions hidden from it. */
   hiddenShown: boolean
   /** Whether the right column's Agents shows the user's agent shares over its list. */
@@ -111,6 +113,7 @@ const DEFAULTS: Local = {
     agentFolds: [],
     taskToggles: [],
     tasksTab: 'now',
+    taskPick: null,
     hiddenShown: false,
     agentSharesOpen: false,
   },
@@ -227,6 +230,9 @@ export const toggleTaskKey = (key: string) =>
 
 export const setTasksTab = (tasksTab: Layout['tasksTab']) =>
   updateLocal(l => ({ layout: { ...l.layout, tasksTab } }))
+
+export const setTaskPick = (taskPick: Layout['taskPick']) =>
+  updateLocal(l => ({ layout: { ...l.layout, taskPick } }))
 
 export const toggleRail = () => updateLocal(l => ({ layout: { ...l.layout, rail: !l.layout.rail } }))
 

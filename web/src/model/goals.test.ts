@@ -8,6 +8,7 @@ import {
   type Goals,
   goalChain,
   goalOrder,
+  isTaskState,
   localDay,
   nowBoard,
   nowTasks,
@@ -395,4 +396,9 @@ describe('goalChain', () => {
     expect(goalChain(goals, 7)).toEqual([])
     expect(goalChain(goals, 8).map(g => g.id)).toEqual([9, 8])
   })
+})
+
+test('isTaskState', () => {
+  expect(['backlog', 'review', 'dropped'].every(isTaskState)).toBe(true)
+  expect([undefined, 'open', 3].some(isTaskState)).toBe(false)
 })

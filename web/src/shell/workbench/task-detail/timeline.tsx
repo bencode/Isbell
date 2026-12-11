@@ -5,7 +5,7 @@ import { MessageSquare, Pencil, Plus, UserRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { useI18n } from '../../../core/i18n'
-import { type Activity, ownerLabel, periodLabel, type TaskDetail, type TaskState } from '../../../model/goals'
+import { type Activity, isTaskState, ownerLabel, periodLabel, type TaskDetail } from '../../../model/goals'
 import { byDay, type Entry, mergeActivity } from '../../../model/task-pane'
 import { usePeek } from '../peek'
 import { StateRing } from '../task-bits'
@@ -16,9 +16,6 @@ const SHOWN = 7
 const DAY_MS = 86_400_000
 /** Fields short enough to show what they were and became. */
 const SHORT = new Set(['title', 'due', 'priority', 'goal', 'project', 'link'])
-
-const isState = (v: string | undefined): v is TaskState =>
-  v === 'backlog' || v === 'todo' || v === 'doing' || v === 'review' || v === 'done' || v === 'dropped'
 
 export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail; now: number }) {
   const t = useI18n()
@@ -49,7 +46,7 @@ export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail
   const clock = (ms: number) =>
     new Date(ms).toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit' })
 
-  const stateName = (v: string | undefined) => (isState(v) ? t(`goals.${v}`) : (v ?? '—'))
+  const stateName = (v: string | undefined) => (isTaskState(v) ? t(`goals.${v}`) : (v ?? '—'))
   const part = (a: Activity, i: number): ReactNode => {
     switch (a.kind) {
       case 'created':
@@ -57,8 +54,8 @@ export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail
       case 'state':
         return (
           <span key={i} className="inline-flex items-center gap-1">
-            {isState(a.from) ? <StateRing state={a.from} size={11} /> : null}
-            {stateName(a.from)} →{isState(a.to) ? <StateRing state={a.to} size={11} /> : null}
+            {isTaskState(a.from) ? <StateRing state={a.from} size={11} /> : null}
+            {stateName(a.from)} →{isTaskState(a.to) ? <StateRing state={a.to} size={11} /> : null}
             {stateName(a.to)}
           </span>
         )
@@ -85,7 +82,7 @@ export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail
   }
   const icon = (entry: Entry) => {
     const state = [...entry.items].reverse().find(a => a.kind === 'state')
-    if (state && isState(state.to)) return <StateRing state={state.to} size={14} />
+    if (state && isTaskState(state.to)) return <StateRing state={state.to} size={14} />
     const kind = entry.items[0]?.kind
     const Icon =
       kind === 'note' ? MessageSquare : kind === 'owner' ? UserRound : kind === 'change' ? Pencil : Plus

@@ -3,12 +3,17 @@
 
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { type Activity, dueState, ownerLabel, periodLabel, type TaskState, USER } from '../../model/goals'
+import {
+  type Activity,
+  dueState,
+  isTaskState,
+  ownerLabel,
+  periodLabel,
+  type TaskState,
+  USER,
+} from '../../model/goals'
 import type { Placed } from '../../model/projects'
 import { shortDay } from '../../utils/time'
-
-const isState = (v: string | undefined): v is TaskState =>
-  v === 'backlog' || v === 'todo' || v === 'doing' || v === 'review' || v === 'done' || v === 'dropped'
 
 const TONES: Readonly<Record<TaskState, string>> = {
   backlog: 'text-faint',
@@ -102,7 +107,7 @@ export function ActivityLine({ a, now }: { a: Activity; now: number }) {
       case 'created':
         return t('activity.created')
       case 'state':
-        return isState(a.from) && isState(a.to) ? (
+        return isTaskState(a.from) && isTaskState(a.to) ? (
           <span className="inline-flex items-center gap-1">
             <StateRing state={a.from} size={11} />→<StateRing state={a.to} size={11} />
           </span>

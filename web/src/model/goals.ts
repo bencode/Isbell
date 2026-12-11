@@ -20,6 +20,9 @@ export const USER = '@user'
 /** Backlog: noted, not yet decided on. Review: handed in, waiting to be accepted. */
 export type TaskState = 'backlog' | 'todo' | 'doing' | 'review' | 'done' | 'dropped'
 const TASK_STATES: readonly TaskState[] = ['backlog', 'todo', 'doing', 'review', 'done', 'dropped']
+
+/** Whether `v` is one of the states a task can be in. */
+export const isTaskState = (v: unknown): v is TaskState => TASK_STATES.includes(v as TaskState)
 export type GoalState = 'open' | 'done' | 'dropped'
 
 export type Goal = {
@@ -210,7 +213,7 @@ export const ownerLabel = (owner: string, me: string) => (owner === USER ? me : 
 export const ended = (state: TaskState | GoalState) => state === 'done' || state === 'dropped'
 
 const RANK = { P0: 0, P1: 1 }
-const rank = (task: Task) => (task.priority ? RANK[task.priority] : 2)
+export const rank = (task: Task) => (task.priority ? RANK[task.priority] : 2)
 
 /** Doing, or handed in and waiting to be accepted. */
 export const underWay = (state: TaskState) => state === 'doing' || state === 'review'

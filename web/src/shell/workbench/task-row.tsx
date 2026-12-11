@@ -5,22 +5,17 @@
 
 import { Popover } from '@base-ui/react/popover'
 import { useState } from 'react'
+import { Link, useLocation } from 'react-router'
 import { useI18n } from '../../core/i18n'
+import { setTaskPick } from '../../core/prefs'
 import { useTaskDetail } from '../../core/task-detail'
-import { ended, type Goal, ownerLabel, type Task, type TaskState } from '../../model/goals'
+import { ended, type Goal, ownerLabel, type Task } from '../../model/goals'
 import type { Placed } from '../../model/projects'
+import { withTab } from '../../model/tabs'
+import { GOALS_TAB } from './tab-kinds'
 import { ActivityLine, DueTag, OwnerFace, StateRing } from './task-bits'
 import { NextStep } from './task-detail/next-step'
 import { SessionList } from './task-detail/sessions'
-
-export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>> = {
-  backlog: { glyph: '◌', tone: 'text-faint' },
-  todo: { glyph: '○', tone: 'text-faint' },
-  doing: { glyph: '◐', tone: 'text-accent' },
-  review: { glyph: '◑', tone: 'text-warn' },
-  done: { glyph: '✓', tone: 'text-ok' },
-  dropped: { glyph: '✕', tone: 'text-faint' },
-}
 
 export const PRIORITIES = { P0: 'text-danger', P1: 'text-warn' }
 
@@ -130,6 +125,7 @@ function Detail({
   onClose: () => void
 }) {
   const t = useI18n()
+  const { pathname } = useLocation()
   const detail = useTaskDetail(mid, task)
   const sessions = detail.sessions
   const recent = detail.activity.slice(-3).reverse()
@@ -141,10 +137,23 @@ function Detail({
 
   return (
     <>
-      <p className="m-0 text-[13px] leading-5 font-semibold [overflow-wrap:anywhere]">
-        <span className="mr-1.5 font-mono text-[11px] font-normal text-faint">T{task.id}</span>
-        {task.title}
-      </p>
+      <div className="flex items-start gap-2">
+        <p className="m-0 min-w-0 flex-1 text-[13px] leading-5 font-semibold [overflow-wrap:anywhere]">
+          <span className="mr-1.5 font-mono text-[11px] font-normal text-faint">T{task.id}</span>
+          {task.title}
+        </p>
+        {/* Opened again, the All tasks tab is shown where it stands, with this task picked. */}
+        <Link
+          to={{ pathname, search: withTab('', GOALS_TAB) }}
+          onClick={() => {
+            setTaskPick({ mid, id: task.id })
+            onClose()
+          }}
+          className="flex-none pt-0.5 text-[11.5px] whitespace-nowrap text-accent no-underline hover:underline"
+        >
+          {t('tasks.openDetail')}
+        </Link>
+      </div>
       <p className="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted">
         <span className="inline-flex items-center gap-1">
           <StateRing state={task.state} size={11} />
