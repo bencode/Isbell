@@ -139,7 +139,9 @@ runs=
 if [ "$TARGET" = aarch64-apple-darwin ]; then
   service=$HOME/Library/LaunchAgents/$LABEL.plist
   [ -f "$service" ] && runs=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$service" 2>/dev/null || true)
-  restart() { launchctl kickstart -k "gui/$(id -u)/$LABEL"; }
+  # Unload and load it again rather than kickstart it: launchd can hold the old binary's code hash
+  # for the agent, and then refuses to start the new binary, at times until the agent is reloaded.
+  restart() { launchctl bootout "gui/$(id -u)/$LABEL" && launchctl bootstrap "gui/$(id -u)" "$service"; }
 else
   service=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT
   # ExecStart="<binary>" gateway run
