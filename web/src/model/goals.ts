@@ -249,6 +249,77 @@ export const todoTasks = <T extends { task: Task }>(items: T[]): T[] => [
   ...items.filter(({ task }) => task.state === 'backlog'),
 ]
 
+/** A due day against today, both YYYY-MM-DD in local time; `days` is due less today. */
+export type Due = { kind: 'over' | 'soon' | 'later'; days: number }
+
+const SOON_DAYS = 3
+
+const dayNumber = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number)
+  return Math.round(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) / 86_400_000)
+}
+
+/** How near `due` is: past it, within three days, or later. */
+export function dueState(due: string, today: string): Due {
+  const days = dayNumber(due) - dayNumber(today)
+  return { kind: days < 0 ? 'over' : days <= SOON_DAYS ? 'soon' : 'later', days }
+}
+
+/** The day `ms` falls on, as YYYY-MM-DD in local time. */
+export function localDay(ms: number): string {
+  const d = new Date(ms)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+/** Each goal's place when the tree is walked depth first, parents before children, by its id. */
+export function goalOrder(book: Goals): Map<number, number> {
+  const order = new Map<number, number>()
+  const walk = (nodes: GoalNode[]) => {
+    for (const node of nodes) {
+      order.set(node.goal.id, order.size)
+      walk(node.children)
+    }
+  }
+  walk(treeOf(book.goals, []))
+  return order
+}
+
+/** The Now view of the right column. Each task not ended is in exactly one of the first four parts:
+ * the user's own, then by state; `doneToday` holds those done since `dayStart`. */
+export type NowBoard<T> = { mine: T[]; underWay: T[]; todo: T[]; backlog: T[]; doneToday: T[] }
+
+export function nowBoard<T extends { task: Task }>(items: T[], dayStart: number): NowBoard<T> {
+  const open = items.filter(({ task }) => !ended(task.state))
+  const others = open.filter(({ task }) => task.owner !== USER)
+  const byRank = (list: T[]) =>
+    list.map((item, i) => ({ item, i })).sort((a, b) => rank(a.item.task) - rank(b.item.task) || a.i - b.i)
+  return {
+    mine: byRank(open.filter(({ task }) => task.owner === USER)).map(x => x.item),
+    underWay: others
+      .filter(({ task }) => underWay(task.state))
+      .sort((a, b) => rank(a.task) - rank(b.task) || (a.task.startedAt ?? 0) - (b.task.startedAt ?? 0)),
+    todo: byRank(others.filter(({ task }) => task.state === 'todo')).map(x => x.item),
+    backlog: others.filter(({ task }) => task.state === 'backlog'),
+    doneToday: items
+      .filter(({ task }) => task.state === 'done' && (task.endedAt ?? 0) >= dayStart)
+      .sort((a, b) => (a.task.endedAt ?? 0) - (b.task.endedAt ?? 0)),
+  }
+}
+
+/** `items` grouped by `key`, the groups sorted by `order` of their first item, each keeping its
+ * items' order. */
+export function byGoal<T>(
+  items: T[],
+  key: (item: T) => string,
+  order: (item: T) => number,
+): { key: string; items: T[] }[] {
+  return [...groupBy(items, key)]
+    .map(([k, group]) => ({ key: k, items: group, at: order(group[0] as T) }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ key: k, items: group }) => ({ key: k, items: group }))
+}
+
 /** `items` by `key`, each group in their order. */
 function groupBy<T, K>(items: T[], key: (item: T) => K) {
   const groups = new Map<K, T[]>()

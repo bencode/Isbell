@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import {
+  byGoal,
   doingFor,
+  dueState,
   type Goal,
   type GoalNode,
   type Goals,
+  goalOrder,
+  localDay,
+  nowBoard,
   nowTasks,
   openTree,
   ownerLabel,
@@ -15,6 +20,7 @@ import {
   type TaskFilter,
   taskCount,
   todoTasks,
+  USER,
 } from './goals'
 
 const goal = (id: number, extra: Partial<Goal> = {}): Goal => ({
@@ -303,4 +309,72 @@ describe('the full list', () => {
       { done: 1, total: 2 },
     ])
   })
+})
+
+describe('dueState', () => {
+  test.each([
+    ['2026-12-11', 'over', -1],
+    ['2026-12-12', 'soon', 0],
+    ['2026-12-15', 'soon', 3],
+    ['2026-12-16', 'later', 4],
+    ['2027-01-02', 'later', 21],
+  ] as const)('%s against 2026-12-12 is %s', (due, kind, days) => {
+    expect(dueState(due, '2026-12-12')).toEqual({ kind, days })
+  })
+
+  test('across a month', () => {
+    expect(dueState('2026-12-01', '2026-11-30')).toEqual({ kind: 'soon', days: 1 })
+  })
+
+  test('the local day', () => {
+    expect(localDay(new Date(2026, 0, 5, 23, 59).getTime())).toBe('2026-01-05')
+  })
+})
+
+describe('nowBoard', () => {
+  const items = [
+    task(1, { state: 'review', owner: USER, startedAt: 1 }),
+    task(2, { state: 'todo', owner: USER }),
+    task(3, { state: 'review', owner: 'Ada', startedAt: 2 }),
+    task(4, { state: 'doing', owner: 'Bob', priority: 'P0', startedAt: 9 }),
+    task(5, { state: 'todo' }),
+    task(6, { state: 'todo', priority: 'P1' }),
+    task(7, { state: 'backlog' }),
+    task(8, { state: 'done', endedAt: 120 }),
+    task(9, { state: 'done', endedAt: 50 }),
+    task(10, { state: 'dropped', endedAt: 130, owner: USER }),
+  ].map(t => ({ task: t }))
+  const board = nowBoard(items, 100)
+  const ids = (list: { task: Task }[]) => list.map(i => i.task.id)
+
+  test("the user's own come first, whatever their state, then by state", () => {
+    expect(ids(board.mine)).toEqual([1, 2])
+    expect(ids(board.underWay)).toEqual([4, 3])
+    expect(ids(board.todo)).toEqual([6, 5])
+    expect(ids(board.backlog)).toEqual([7])
+    expect(ids(board.doneToday)).toEqual([8])
+  })
+
+  test('each task not ended is in exactly one part', () => {
+    const parts = [board.mine, board.underWay, board.todo, board.backlog].flatMap(ids)
+    expect(new Set(parts).size).toBe(parts.length)
+    expect(parts.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7])
+  })
+})
+
+test('goals in the order of the tree, and items grouped by them', () => {
+  const book: Goals = { goals: [goal(1), goal(2), goal(3, { parent: 1 })], tasks: [] }
+  const order = goalOrder(book)
+  expect([1, 3, 2].map(id => order.get(id))).toEqual([0, 1, 2])
+  const items = [task(1, { goal: 2 }), task(2, { goal: 3 }), task(3, { goal: 2 }), task(4, { goal: 1 })]
+  const groups = byGoal(
+    items,
+    t => String(t.goal),
+    t => order.get(t.goal) ?? 0,
+  )
+  expect(groups.map(g => [g.key, g.items.map(t => t.id)])).toEqual([
+    ['1', [4]],
+    ['3', [2]],
+    ['2', [1, 3]],
+  ])
 })
