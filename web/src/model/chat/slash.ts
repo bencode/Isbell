@@ -2,8 +2,9 @@
 // takes them, sent as typed; no command of Isbell's own. The rest are the Terminal's, typed there.
 // One that opens the agent's own picker is sent and the Terminal shown, as is one sent without the
 // words it needs, where the agent asks for them in its own way. One that, given what to set, would
-// set it for good rather than for this session (Claude Code's `/model x` and `/effort x`, agy's
-// `/model x`) is sent bare, to the agent's own picker. Hints are mostly the agents' own words.
+// set it for every session (Claude Code's `/model x` and `/effort x`, agy's `/model x`) is sent bare,
+// to the agent's own picker, where what is chosen is seen: Claude Code's keeps it to this session by
+// `s`; agy's sets the default either way. Hints are mostly the agents' own words.
 
 import type { ChatAgent } from '../setup-check'
 import type { SkillEntry } from '../skills'
@@ -24,7 +25,7 @@ const send = (name: string, hint: string, args?: string): SlashCommand => ({
   hint,
   ...(args ? { args } : {}),
 })
-/** The agent's own picker, where this session alone can be chosen. */
+/** The agent's own picker, answered in the Terminal. */
 const picker = (name: string, hint: string): SlashCommand => ({ name, hint, terminal: true, bare: true })
 
 export const SLASH: Readonly<Record<ChatAgent, readonly SlashCommand[]>> = {
@@ -115,8 +116,8 @@ export function slashItems(
 /** The words a chosen item leaves in the reply box: a space after it where more is written. */
 export const chosen = (item: SlashItem) => (item.args || item.skill ? `${item.insert} ` : item.insert)
 
-/** Where a reply goes: as typed, the Terminal shown after a command shown there or one missing the
- * words it needs; a command that would set the agent's default goes alone, any words after it
+/** Where a reply goes: as typed, the Terminal shown after a picker or a command missing the words it
+ * needs; a command that would set the agent's default goes alone, any words after it
  * dropped. */
 export function routeSlash(kind: string | undefined, text: string): { send: string; terminal: boolean } {
   const word = text.trim().split(/\s/, 1)[0] ?? ''
