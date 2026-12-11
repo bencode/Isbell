@@ -34,10 +34,12 @@ SETTINGS = {
 
 
 class Herdr:
-    """A herdr that takes reports on a socket, as herdr does, and keeps them."""
+    """A herdr that takes reports on a socket, as herdr does, and keeps them; asked for its pane, it
+    answers with `title` for the terminal's, or with an error when that is None."""
 
     def __init__(self, path):
         self.reports = []
+        self.title = ""
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
         self.server.listen()
@@ -51,8 +53,15 @@ class Herdr:
                 return
             with client:
                 request = json.loads(client.makefile().readline())
-                self.reports.append(request)
-                client.sendall((json.dumps({"id": request["id"], "result": {}}) + "\n").encode())
+                answer = {"id": request["id"], "result": {}}
+                if request["method"] == "pane.get":
+                    if self.title is None:
+                        answer = {"id": request["id"], "error": {"code": "pane_not_found", "message": "no pane"}}
+                    else:
+                        answer["result"] = {"pane": {"pane_id": request["params"]["pane_id"], "terminal_title_stripped": self.title}}
+                else:
+                    self.reports.append(request)
+                client.sendall((json.dumps(answer) + "\n").encode())
 
 
 def untimed(value):
@@ -182,6 +191,34 @@ class Parity(Case):
         # The two projects, the worktree's being the project's.
         self.assertEqual(len([k for k in sh if k.endswith("/recent.json")]), 2)
         self.assertIn("from agy", json.dumps(sh, ensure_ascii=False))
+
+    def test_title(self):
+        """At a turn's end the session keeps its terminal's title, as herdr has it, cut and collapsed."""
+        socket_path = os.path.join(self.tmp, "herdr.sock")
+        herdr = Herdr(socket_path)
+        self.addCleanup(herdr.server.close)
+        env = {"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p2", "HERDR_SOCKET_PATH": socket_path}
+        long = "  Fix\n the   bug \u4f60\u597d \U0001f600 " + "word " * 60
+        events = [
+            ("", "claude", {"hook_event_name": "UserPromptSubmit", "session_id": "a", "cwd": self.project, "prompt": "hi"}),
+            (long, "claude", {"hook_event_name": "Stop", "session_id": "a", "cwd": self.project}),
+            # Only a turn's end takes it; an empty title, or herdr's error, keeps the one before.
+            ("other", "claude", {"hook_event_name": "UserPromptSubmit", "session_id": "a", "cwd": self.project, "prompt": "more"}),
+            (" \t ", "claude", {"hook_event_name": "Stop", "session_id": "a", "cwd": self.project}),
+            (None, "claude", {"hook_event_name": "Stop", "session_id": "a", "cwd": self.project}),
+            ("", "codex", {"hook_event_name": "UserPromptSubmit", "session_id": "c", "cwd": self.plain, "prompt": "x"}),
+            ("Codex here", "codex", {"hook_event_name": "Stop", "session_id": "c", "cwd": self.plain}),
+        ]
+        for hook in (SH, PS):
+            for title, agent, event in events:
+                herdr.title = title
+                self.report(hook, agent, event, env)
+        sh, ps = store_of(self.home(SH)), store_of(self.home(PS))
+        self.assertEqual(ps, sh)
+        titles = sorted(v["title"] for k, v in sh.items() if "/sessions/" in k)
+        self.assertEqual(titles[0], "Codex here")
+        self.assertTrue(titles[1].startswith("Fix the bug \u4f60\u597d \U0001f600 word"))
+        self.assertEqual(len(titles[1]), 200)
 
     def test_herdr(self):
         socket_path = os.path.join(self.tmp, "herdr.sock")

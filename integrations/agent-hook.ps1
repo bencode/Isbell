@@ -1,7 +1,7 @@
-# Isbell's hook for Claude Code, Codex, pi and agy on Windows, as agent-hook.sh is elsewhere: records
-# each session in ~/.isbell/sessions, so Isbell can list it and resume it once its pane is gone; and
-# tells herdr, for the pane the agent runs in, what the turn was asked, the tool it runs, the tool it
-# asks leave to run, and its permission mode, so Isbell's board can show them.
+# Isbell's hook for Claude Code, Codex, pi and agy on Windows, as agent-hook.sh is elsewhere: records each
+# session in ~/.isbell/sessions, so Isbell can list it and resume it once its pane is gone, under the title
+# its terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked, the
+# tool it runs, the tool it asks leave to run, and its permission mode, so Isbell's board can show them.
 #
 #   powershell -File agent-hook.ps1 install   claude|codex|pi|agy [-ConfigDir DIR]   register it with the agent
 #   powershell -File agent-hook.ps1 uninstall claude|codex|pi|agy [-ConfigDir DIR]   remove it
@@ -18,7 +18,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 7
+$ISBELL_HOOK_VERSION = 8
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -228,6 +228,8 @@ function Save-Session($e) {
     # Agents report where they work as an absolute path; another has no project to be found from.
     $cwd = Get-AbsolutePath (Get-Field $e 'cwd')
     if (-not $cwd) { return }
+    # At a turn's end the terminal is titled for this session, not for one the pane ran before.
+    $title = if ($event -ceq 'Stop') { Get-PaneTitle }
     # Where the agent keeps the conversation itself, which the chat is read from.
     $transcript = Get-AbsolutePath (Get-Field $e 'transcript_path')
     $prompt = if ($event -ceq 'UserPromptSubmit') { [string](Get-Field $e 'prompt') } else { '' }
@@ -254,6 +256,7 @@ function Save-Session($e) {
         if ($asked) { $session['last'] = $asked }
         if ($transcript) { $session['transcript'] = $transcript }
         if ($launch) { $session['launch'] = $launch }
+        if ($title) { $session['title'] = Get-Head $title $PROMPT_MAX }
         $session['updated'] = $now
     }
     Write-Stored $path $session
@@ -349,8 +352,15 @@ function Get-Tokens($e) {
 
 # Whether Codex's shared daemon runs the hook, not the codex in the pane: the daemon serves every
 # session, with the env of the terminal that first started it, so its HERDR_PANE_ID, if any, names
-# some other pane. The nearest codex above the hook says which.
+# some other pane. The nearest codex above the hook says which. Asked for the title and for the report
+# alike; the answer holds for the hook's run.
 function Test-InCodexDaemon {
+    if ($null -ne $script:inCodexDaemon) { return $script:inCodexDaemon }
+    $script:inCodexDaemon = Find-CodexDaemon
+    $script:inCodexDaemon
+}
+
+function Find-CodexDaemon {
     # By its key, the quickest way WMI has (a query costs 0.1 s more).
     $process = { param($id) try { [wmi]"Win32_Process.Handle='$id'" } catch { $null } }
     $id = (& $process $PID).ParentProcessId
@@ -367,8 +377,10 @@ function Test-InHerdr { $env:HERDR_ENV -eq '1' -and $env:HERDR_PANE_ID -and $env
 
 function Get-Nanos { ([DateTimeOffset]::UtcNow.UtcTicks - 621355968000000000) * 100 }
 
-# Tells herdr, through the named pipe it names after its socket path, as herdr's own clients do.
-function Send-Herdr($request) {
+# herdr's answer to a request from the pane the agent runs in, through the named pipe it names after
+# its socket path, as herdr's own clients ask.
+function Invoke-Herdr([string]$method, $params) {
+    $request = [ordered]@{ id = "isbell:${Agent}:$(Get-Nanos)"; method = $method; params = $params }
     $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $env:HERDR_SOCKET_PATH, [IO.Pipes.PipeDirection]::InOut)
     try {
         $pipe.Connect(500)
@@ -376,10 +388,25 @@ function Send-Herdr($request) {
         $pipe.Write($bytes, 0, $bytes.Length)
         $pipe.Flush()
         $read = [IO.StreamReader]::new($pipe, $UTF8).ReadLineAsync()
-        if (-not $read.Wait(500)) { Say 'herdr did not answer'; return }
-        $err = Get-Field $(if ($read.Result) { Read-Json $read.Result }) 'error'
-        if ($err) { Say "herdr refused the report: $(ConvertTo-JsonText $err)" }
+        if (-not $read.Wait(500)) { throw 'herdr did not answer' }
+        if ($read.Result) { Read-Json $read.Result } else { [ordered]@{} }
     } finally { $pipe.Dispose() }
+}
+
+# The title the agent gave its terminal, as herdr has it: what the session is about, which its list
+# shows once the pane is gone. None outside herdr, or from Codex's daemon, whose pane is another's.
+function Get-PaneTitle {
+    if (-not (Test-InHerdr) -or ($Agent -ceq 'codex' -and (Test-InCodexDaemon))) { return $null }
+    try {
+        $answer = Invoke-Herdr 'pane.get' ([ordered]@{ pane_id = $env:HERDR_PANE_ID })
+        $err = Get-Field $answer 'error'
+        if ($err) { Say "herdr has no title for the pane: $(ConvertTo-JsonText $err)"; return $null }
+        $title = Get-Collapsed (Get-Field (Get-Field (Get-Field $answer 'result') 'pane') 'terminal_title_stripped')
+        if ($title) { $title } else { $null }
+    } catch {
+        Say "cannot read the pane's title: $($_.Exception.Message)"
+        $null
+    }
 }
 
 # --- agy ----------------------------------------------------------------------------------------
@@ -449,11 +476,9 @@ function Invoke-Report {
             $mode = Get-Field $e 'permission_mode'
             if ($mode) { $tokens['isbell_mode'] = $mode }
             foreach ($k in @($tokens.Keys)) { if (-not $tokens[$k]) { $tokens[$k] = $null } }
-            Send-Herdr ([ordered]@{
-                    id = "isbell:${Agent}:$(Get-Nanos)"
-                    method = 'pane.report_metadata'
-                    params = [ordered]@{ pane_id = $env:HERDR_PANE_ID; source = "isbell:$Agent"; seq = (Get-Nanos); tokens = $tokens }
-                })
+            $answer = Invoke-Herdr 'pane.report_metadata' ([ordered]@{ pane_id = $env:HERDR_PANE_ID; source = "isbell:$Agent"; seq = (Get-Nanos); tokens = $tokens })
+            $err = Get-Field $answer 'error'
+            if ($err) { Say "herdr refused the report: $(ConvertTo-JsonText $err)" }
         }
         # Never in the agent's way: the board shows less, and the agent's hook output says why.
         catch { Say $_.Exception.Message }
