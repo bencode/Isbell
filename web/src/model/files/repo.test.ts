@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Caller } from '../herdr'
 import { CallError } from '../streams'
-import { isBroad, repoCandidates, repoRootOf } from './repo'
+import { repoRootOf } from './repo'
 
 test('a directory is in the deepest repository above it, never one at home or above', async () => {
   // A repository at Isbell, a worktree (a .git file) at wt, and a dotfiles repository at home.
@@ -43,16 +43,4 @@ describe('a directory in a worktree', () => {
     })
     expect(await repoRootOf(call, 'm', '/w/app.wt/x/src')).toBe('/w/app.wt/x')
   })
-})
-
-test("a Windows drive, its Users and a profile are never a project's root", () => {
-  expect(isBroad('C:/')).toBe(true)
-  expect(isBroad('C:/Users')).toBe(true)
-  expect(isBroad('C:/Users/me')).toBe(true)
-  expect(isBroad('C:/Users/me/work')).toBe(false)
-  expect(repoCandidates('C:/Users/me/work/app/src')).toEqual([
-    'C:/Users/me/work/app/src',
-    'C:/Users/me/work/app',
-    'C:/Users/me/work',
-  ])
 })

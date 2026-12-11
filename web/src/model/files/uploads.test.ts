@@ -25,14 +25,3 @@ test('the images uploaded with a prompt are told from its words and other paths'
     ],
   })
 })
-
-test('on Windows a path is typed as Windows Terminal drops it: its own \\, quoted for a space', () => {
-  const dir = 'C:/Users/me/AppData/Local/Temp/isbell-uploads/0f1e2d3c'
-  expect(typedPath(`${dir}/a.png`)).toBe(
-    'C:\\Users\\me\\AppData\\Local\\Temp\\isbell-uploads\\0f1e2d3c\\a.png',
-  )
-  expect(typedPath(`${dir}/截屏 1.png`)).toBe(
-    '"C:\\Users\\me\\AppData\\Local\\Temp\\isbell-uploads\\0f1e2d3c\\截屏 1.png"',
-  )
-  expect(splitUploads(`hi\n${dir}/a.png`)).toEqual({ text: 'hi', images: [`${dir}/a.png`] })
-})

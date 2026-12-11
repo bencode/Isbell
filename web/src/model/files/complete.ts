@@ -1,13 +1,12 @@
 // Completing a directory path as it is typed, the way a shell's Tab does, over one directory's
 // listing at a time.
 
-import { toWire } from './paths'
 import type { Entry, Listing } from './remote'
 
 /** What is typed, split at its last '/': the directory to list and the part to complete. A bare
- * `~` is the home directory itself; a Windows path may be typed with '\\'. */
+ * `~` is the home directory itself. */
 export function splitTyped(typed: string): { dir: string; part: string } {
-  const text = typed.trimStart() === '~' ? '~/' : toWire(typed.trimStart())
+  const text = typed.trimStart() === '~' ? '~/' : typed.trimStart()
   const at = text.lastIndexOf('/')
   return { dir: text.slice(0, at + 1), part: text.slice(at + 1) }
 }
@@ -43,9 +42,7 @@ export function frequentParents(paths: string[], n: number): string[] {
   const counts = new Map<string, number>()
   for (const path of paths) {
     const parent = path.slice(0, path.lastIndexOf('/'))
-    // Not a drive's root (`C:`), as the root is not.
-    if (parent && parent !== '~' && !/^[A-Za-z]:$/.test(parent))
-      counts.set(parent, (counts.get(parent) ?? 0) + 1)
+    if (parent && parent !== '~') counts.set(parent, (counts.get(parent) ?? 0) + 1)
   }
   return [...counts]
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))

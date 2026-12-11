@@ -51,9 +51,6 @@ export const isNewer = (a: MachineState, b: MachineState): boolean =>
   a.boot > b.boot || (a.boot === b.boot && a.rev > b.rev)
 
 /** A state from the relay, if it has the shape this client reads. */
-/** Whether the machine is a Windows one, whose paths the web reads in its own form (files/paths.ts). */
-export const isWindows = (state: MachineState | undefined) => state?.machine.os === 'windows'
-
 export function readState(value: unknown): MachineState | undefined {
   const s = value as Partial<MachineState> | null
   const ok =

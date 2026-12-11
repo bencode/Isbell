@@ -106,9 +106,3 @@ test.each([
 ])('the link %s', (link, found) => {
   expect(parseLink(link)).toEqual(found)
 })
-
-test("a Windows machine's link names its file as the web reads it", () => {
-  expect(parseLink('file:C:\\Users\\me\\a.md')).toEqual({ kind: 'file', path: 'C:/Users/me/a.md' })
-  expect(parseLink('project:C:/w/app')).toEqual({ kind: 'project', path: 'C:/w/app' })
-  expect(parseLink('file:/srv/a\\b.md')).toEqual({ kind: 'file', path: '/srv/a\\b.md' })
-})

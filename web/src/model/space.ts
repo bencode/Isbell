@@ -6,7 +6,6 @@
 import { sharedWithMe } from './agent-share'
 import { type ConnStatus, connect } from './connection'
 import { type DirectLink, openDirect, type Path } from './direct'
-import { wirePaths } from './files/paths'
 import { read, writeText } from './files/remote'
 import { repoRootOf } from './files/repo'
 import { type Caller, panes as fetchPanes, type Run, type Shell } from './herdr'
@@ -14,7 +13,7 @@ import type { Identity } from './identity'
 import { type ProjectConfig, projectsPath, readProjects, serializeProjects } from './project-config'
 import { dirKey, type Repos } from './projects'
 import { parseRoots, type Roots, rootsPath } from './sessions'
-import { isNewer, isWindows, type MachineState, readState } from './state'
+import { isNewer, type MachineState, readState } from './state'
 import { CallError, type Opened, type StreamEvents } from './streams'
 
 export type MachineEntry = { state: MachineState; online: boolean }
@@ -85,9 +84,6 @@ export type SpaceView = {
 /** Whether the projects are as they will stay: a project or pane not among them now is gone, not
  * still to come. */
 export const projectsSettled = (view: SpaceView) => view.loaded && !view.pulling && !view.looking.size
-
-/** A Windows machine's state, its paths in the form the web reads (`C:/x`). */
-const wiredState = (state: MachineState | undefined) => (isWindows(state) ? wirePaths(state) : state)
 
 export type Space = {
   subscribe: (listener: () => void) => () => void
@@ -235,26 +231,18 @@ export function createSpace(url: string, id: Identity): Space {
     return link?.pieces ? link : undefined
   }
 
-  /** What machine `mid` says, its Windows paths in the form the web reads (`C:/x`). */
-  const heard = <T>(mid: string, said: T) => (isWindows(machines.get(mid)?.state) ? wirePaths(said) : said)
-
-  const call: Caller = async (mid, m, p, timeoutMs) => {
+  const call: Caller = (mid, m, p, timeoutMs) => {
     const link = callLink(mid)
-    if (link) return heard(mid, await link.call(m, p, timeoutMs))
+    if (link) return link.call(m, p, timeoutMs)
     // Not waited for, unlike a stream: it serves the calls after this one.
     void directTo(mid)
-    return heard(mid, await conn.call(mid, m, p, timeoutMs))
+    return conn.call(mid, m, p, timeoutMs)
   }
-
-  const openThenEnd: Caller = async (mid, m, p, timeoutMs) =>
-    heard(mid, await conn.openThenEnd(mid, m, p, timeoutMs))
 
   const openStream: Space['openStream'] = async (mid, m, p, timeoutMs, events, transport = 'auto') => {
     const link = transport === 'auto' ? await within(directTo(mid), DIRECT_WAIT_MS) : undefined
-    const opened = link
-      ? await link.open(m, p, timeoutMs, events)
-      : await conn.open(mid, m, p, timeoutMs, events)
-    return { ...opened, result: heard(mid, opened.result), via: link ? link.path : 'relay' }
+    if (link) return { ...(await link.open(m, p, timeoutMs, events)), via: link.path }
+    return { ...(await conn.open(mid, m, p, timeoutMs, events)), via: 'relay' }
   }
 
   const directStatus = (mid: string): DirectStatus => {
@@ -385,7 +373,7 @@ export function createSpace(url: string, id: Identity): Space {
       shellsKnown.clear()
       configs = {}
       for (const entry of entries) {
-        const state = wiredState(readState(entry.state))
+        const state = readState(entry.state)
         if (state) machines.set(state.machine.id, { state, online: entry.online })
       }
       for (const mid of shells.keys()) {
@@ -406,7 +394,7 @@ export function createSpace(url: string, id: Identity): Space {
       for (const mid of machines.keys()) void refreshFiles(mid)
     },
     state: value => {
-      const state = wiredState(readState(value))
+      const state = readState(value)
       if (!state) return
       const mid = state.machine.id
       const old = machines.get(mid)
@@ -451,7 +439,7 @@ export function createSpace(url: string, id: Identity): Space {
     getSnapshot: () => view,
     call,
     callVia: mid => callLink(mid)?.path ?? 'relay',
-    openThenEnd,
+    openThenEnd: conn.openThenEnd,
     openStream,
     directStatus,
     refreshShells,

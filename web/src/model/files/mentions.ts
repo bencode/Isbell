@@ -4,7 +4,7 @@
 // already meant as one: any path in it that leads into them counts.
 
 import { LINE, type Lines, linesAfter } from './lines'
-import { decode, fromFileUrl, isAbsPath, onDrive, resolveLink, toWire } from './paths'
+import { decode, resolveLink } from './paths'
 import { type FilesRoot, rootHolding } from './worktrees'
 
 /** `root`: the key of the root the path leads into; `rel`, where it leads in it; `line`, the lines
@@ -31,8 +31,8 @@ const NAMED =
   /^(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Justfile|Rakefile|Gemfile|Procfile|Brewfile|Vagrantfile|Jenkinsfile|LICENSE|CODEOWNERS)$/
 // Library names such as Node.js read as files otherwise.
 const LIBRARY = /^[A-Z][a-z]+\.js$/
-// A Windows drive, which reads as a label but starts a path: `C:/x`, `C:\x`.
-const DRIVE_LABEL = /(?:^|[^A-Za-z])[A-Za-z]:$/
+// A `file:` URL on this machine, before the path it names.
+const FILE_URL = /^file:\/\/(?:localhost)?(?=\/)/i
 
 /** `text` cut into plain runs and the paths in it that lead into one of `roots`, as read from `cwd`. */
 export function mentions(text: string, roots: FilesRoot[], cwd: string): Piece[] {
@@ -56,9 +56,7 @@ function inWord(word: string, roots: FilesRoot[], cwd: string): Piece[] | undefi
   const tail = TAIL.exec(rest)
   const after = tail && EXTENSION.test(rest.slice(0, tail.index).replace(LINE, '')) ? tail[0] : ''
   const body = rest.slice(0, rest.length - after.length)
-  const found = LABEL.exec(body)?.[0] ?? ''
-  const drive = onDrive(cwd) && DRIVE_LABEL.test(found) && /^[\\/]/.test(body.slice(found.length))
-  const label = drive ? found.slice(0, -2) : found
+  const label = LABEL.exec(body)?.[0] ?? ''
   const chinese = CHINESE.exec(body.slice(label.length))?.[0] ?? ''
   const leads = !chinese
     ? [label]
@@ -73,7 +71,7 @@ function inWord(word: string, roots: FilesRoot[], cwd: string): Piece[] | undefi
 }
 
 function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | undefined {
-  const path = written(text.replace(LINE, ''), cwd)
+  const path = text.replace(LINE, '')
   if (!looksLikePath(path)) return undefined
   const dir = path.endsWith('/')
   const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
@@ -84,19 +82,16 @@ function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | und
  * `roots`. Unlike a path in words, it needs no extension: one with none may be a directory, which
  * opening it tells. */
 export function linked(href: string, roots: FilesRoot[], cwd: string): Mention | undefined {
-  const address = written(fromFileUrl(href), cwd)
+  const address = href.replace(FILE_URL, '')
   const bare = address.replace(LINE, '').replace(/[?#].*$/, '')
-  if (!bare || (!isAbsPath(bare) && /^[a-z][a-z\d+.-]*:/i.test(bare))) return undefined
+  if (!bare || /^[a-z][a-z\d+.-]*:/i.test(bare)) return undefined
   // An address is written with its spaces and its Chinese escaped; a relative one is read so anyway.
-  const path = isAbsPath(bare) || bare.startsWith('~/') ? decode(bare) : bare
+  const path = /^~?\//.test(bare) ? decode(bare) : bare
   const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
   return at?.rel
     ? { text: href, root: at.root.key, rel: at.rel, dir: bare.endsWith('/'), ...withLine(address) }
     : undefined
 }
-
-/** `path` as the web reads it: on a Windows machine an agent may write it with '\'. */
-const written = (path: string, cwd: string) => (onDrive(cwd) ? toWire(path).replaceAll('\\', '/') : path)
 
 /** The lines written at the end of `text`, as a mention's own, where there are any. */
 function withLine(text: string): { line?: Lines } {
@@ -108,14 +103,12 @@ function looksLikePath(path: string) {
   if (!path || path.includes('://')) return false
   if (!path.includes('/')) return (KNOWN.test(path) && !LIBRARY.test(path)) || NAMED.test(path)
   const name = path.slice(path.lastIndexOf('/') + 1)
-  return (
-    EXTENSION.test(name) || NAMED.test(name) || path.endsWith('/') || /^(?:\.{1,2}|~|[A-Z]:)?\//.test(path)
-  )
+  return EXTENSION.test(name) || NAMED.test(name) || path.endsWith('/') || /^(?:\.{1,2}|~)?\//.test(path)
 }
 
 /** The root `path` leads into and where in it, or undefined when it leads outside them all. */
 function resolve(path: string, roots: FilesRoot[], cwd: string) {
-  if (isAbsPath(path)) return rootHolding(roots, path)
+  if (path.startsWith('/')) return rootHolding(roots, path)
   if (path.startsWith('~/')) return rootHolding(roots, path, r => r.display)
   // From outside the roots, a relative path cannot be told to lead into one; nor above its own.
   const from = rootHolding(roots, cwd)

@@ -6,10 +6,9 @@ import { useChatLog } from '../../core/chat-log'
 import { errorText, useI18n } from '../../core/i18n'
 import { useRecordLookup, useSessionRecords } from '../../core/session-records'
 import { useSpace, useSpaceView } from '../../core/space'
-import { isUnder } from '../../model/files/paths'
 import { launchAgent, startAgent } from '../../model/herdr'
 import type { Project } from '../../model/projects'
-import { keptElsewhere, resumeArgs, sessionKey } from '../../model/sessions'
+import { keptElsewhere, resumeArgs, sessionKey, under } from '../../model/sessions'
 import { machineOf } from '../../model/space'
 import { LAUNCH_METHOD } from '../../model/start-templates'
 
@@ -79,7 +78,7 @@ export function useClosedSession(
     }
   }
   const where =
-    line && project && isUnder(line.cwd, project.path)
+    line && project && under(line.cwd, project.path)
       ? `${project.display}${line.cwd.slice(project.path.length)}`
       : (line?.cwd ?? '')
 

@@ -90,8 +90,3 @@ describe('listedPaths', () => {
     expect(listed).toEqual({ a: ['/read'], d: ['/kept'] })
   })
 })
-
-test('a project written by hand on Windows, with \\, is read as the web reads its paths', () => {
-  const text = JSON.stringify({ version: 1, projects: [{ path: 'C:\\Users\\me\\app\\' }, { path: 'D:\\' }] })
-  expect(parseProjects(text)).toEqual(['C:/Users/me/app', 'D:/'])
-})
