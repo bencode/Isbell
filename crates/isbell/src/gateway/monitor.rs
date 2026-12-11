@@ -1,11 +1,12 @@
 //! Follows the local herdr server and publishes this machine's state whenever it changes. The watch
 //! channel holds the last state published; a new one is published only when it differs.
 
+use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use isbell_proto::state::{Agent, HerdrState, MachineState, ShareInfo};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Interval;
@@ -14,6 +15,9 @@ use super::herdr::{self, Herdr, HerdrError};
 use super::share::Shares;
 use super::state::{Reporter, derive_agents, next_state, snapshot_agents};
 use super::{AbortOnDrop, HerdrSlot, nudge};
+use crate::book::Books;
+use crate::book::live;
+use crate::book::roles::Roles;
 use crate::now_ms;
 
 const POLL_EVERY: Duration = Duration::from_secs(10);
@@ -99,8 +103,14 @@ impl Following<'_> {
     ) -> HerdrError {
         let mut watcher: Option<(Vec<String>, AbortOnDrop<()>)> = None;
         let mut poll = tokio::time::interval(POLL_EVERY);
+        let mut mend = Mend::default();
         loop {
-            let agents = match self.agents().await {
+            let snapshot = match self.snapshot().await {
+                Ok(snapshot) => snapshot,
+                Err(err) => return err,
+            };
+            mend.run(self.herdr, &snapshot).await;
+            let agents = match self.agents(&snapshot) {
                 Ok(agents) => agents,
                 Err(err) => return err,
             };
@@ -123,13 +133,63 @@ impl Following<'_> {
         }
     }
 
-    async fn agents(&self) -> Result<Vec<Agent>, HerdrError> {
-        let result =
-            self.herdr.request("session.snapshot", json!({}), Some(SNAPSHOT_TIMEOUT)).await?;
-        let infos = snapshot_agents(&result).map_err(HerdrError::protocol)?;
+    async fn snapshot(&self) -> Result<Value, HerdrError> {
+        self.herdr.request("session.snapshot", json!({}), Some(SNAPSHOT_TIMEOUT)).await
+    }
+
+    fn agents(&self, snapshot: &Value) -> Result<Vec<Agent>, HerdrError> {
+        let infos = snapshot_agents(snapshot).map_err(HerdrError::protocol)?;
         let published = self.states.borrow();
         let prev = published.as_ref().map_or(&[][..], |s| &s.agents);
         Ok(derive_agents(infos, prev, now_ms()))
+    }
+}
+
+/// Keeps each pane's role as roles.json has it for the pane's session (see `live::to_mend`). The
+/// roles are read again only when their file changed; each pane's session is looked at once in
+/// each, again when the write failed.
+#[derive(Default)]
+struct Mend {
+    /// When the roles' file read last was changed, none before it was there; none before any read.
+    read: Option<Option<SystemTime>>,
+    book: Option<Roles>,
+    looked: HashSet<(String, String)>,
+}
+
+impl Mend {
+    async fn run(&mut self, herdr: &Herdr, snapshot: &Value) {
+        let agents = snapshot["snapshot"]["agents"].as_array().map_or(&[][..], Vec::as_slice);
+        let Some(book) = self.book() else { return };
+        let mended = live::to_mend(agents, book);
+        let mut here: HashSet<_> =
+            agents.iter().filter_map(live::live_of).map(|l| (l.pane, l.session)).collect();
+        for (l, name) in mended {
+            let at = (l.pane.clone(), l.session.clone());
+            if self.looked.contains(&at) {
+                continue;
+            }
+            tracing::info!(pane = %l.pane, role = ?name, "setting a pane's role as the roles have it");
+            let tokens = live::role_tokens(l.agent, &l.session, name.as_deref());
+            if !live::leave_role(herdr, &l.pane, l.agent, tokens).await {
+                here.remove(&at);
+            }
+        }
+        self.looked = here;
+    }
+
+    /// The roles as they are, read again when their file changed; none when they cannot be read.
+    fn book(&mut self) -> Option<&Roles> {
+        let books = Books::home().ok()?;
+        let changed = std::fs::metadata(books.path::<Roles>()).and_then(|m| m.modified()).ok();
+        if self.read != Some(changed) {
+            self.read = Some(changed);
+            self.looked.clear();
+            self.book = books
+                .read::<Roles>()
+                .inspect_err(|err| tracing::warn!(error = %err.message, "cannot read the roles"))
+                .ok();
+        }
+        self.book.as_ref()
     }
 }
 

@@ -3,12 +3,13 @@
 //! (`agent_session`), for an agent started where Isbell's hook is not installed. And the role a
 //! pane's agent runs as, which `isbell role name` leaves on its pane (`isbell_role`).
 
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
 use super::caller::{Agent, Caller};
-use super::roles::Live;
+use super::roles::{Live, Roles, Session};
 use crate::env_path;
 use crate::gateway::herdr::{Herdr, REQUEST_TIMEOUT};
 
@@ -44,25 +45,69 @@ pub async fn report_role(caller: &Caller, name: Option<&str>) {
     else {
         return;
     };
-    let seq = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
-    let agent = caller.agent.as_str();
-    let tokens = match name {
-        // Which agent and session run in the pane too, as the hook says when it is installed: the
-        // role holds for them alone.
-        Some(name) => json!({
-            "isbell_agent": agent, "isbell_session": caller.session,
-            ROLE: name, ROLE_SESSION: caller.session,
-        }),
+    let mut tokens = role_tokens(caller.agent, &caller.session, name);
+    // The session runs in the pane, as the hook says when it is installed: the role holds for it.
+    if name.is_some() {
+        tokens["isbell_session"] = json!(caller.session);
+    }
+    leave_role(&Herdr::new(socket), &pane, caller.agent, tokens).await;
+}
+
+/// What leaves on a pane the role `name` its `agent`'s `session` runs as, or clears it.
+pub fn role_tokens(agent: Agent, session: &str, name: Option<&str>) -> Value {
+    match name {
+        // Which agent too: a role left in a pane holds for that agent alone.
+        Some(name) => json!({"isbell_agent": agent.as_str(), ROLE: name, ROLE_SESSION: session}),
         None => json!({ROLE: null, ROLE_SESSION: null}),
-    };
+    }
+}
+
+/// Leaves `tokens` (`role_tokens`) on `pane`; false, said on stderr, when herdr does not take them.
+pub async fn leave_role(herdr: &Herdr, pane: &str, agent: Agent, tokens: Value) -> bool {
+    let seq = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
     // A source of its own: herdr drops a report whose seq is older than the last one from its
     // source, and the hook reports from other processes meanwhile. Tokens of all sources merge.
-    let source = format!("isbell-role:{agent}");
+    let source = format!("isbell-role:{}", agent.as_str());
     let params = json!({"pane_id": pane, "source": source, "seq": seq, "tokens": tokens});
-    let herdr = Herdr::new(socket);
-    if let Err(err) = herdr.request("pane.report_metadata", params, Some(REQUEST_TIMEOUT)).await {
-        tracing::warn!(code = %err.code, message = %err.message, "herdr did not take the role's name");
+    match herdr.request("pane.report_metadata", params, Some(REQUEST_TIMEOUT)).await {
+        Ok(_) => true,
+        Err(err) => {
+            tracing::warn!(code = %err.code, message = %err.message, "herdr did not take the role's name");
+            false
+        }
     }
+}
+
+/// The agents of herdr's `agents` whose pane does not show the role roles.json gives their session,
+/// with that role (none: to clear). The pane's is a copy, which herdr loses on its restart and a
+/// writer racing another can leave wrong. Of sessions of one role running at once, the latest
+/// session's pane shows it.
+pub fn to_mend(agents: &[Value], book: &Roles) -> Vec<(Live, Option<String>)> {
+    let running: Vec<_> = agents
+        .iter()
+        .filter_map(|a| {
+            let live = live_of(a)?;
+            let taken = book.of(live.agent, &live.session).and_then(|role| {
+                let mine = |s: &&Session| s.agent == live.agent && s.id == live.session;
+                Some((book.memory(role.id).iter().position(mine)?, role))
+            });
+            Some((live, role_in(a), taken))
+        })
+        .collect();
+    // Where each role's latest running session is in its memory, the latest first.
+    let mut latest: HashMap<u64, usize> = HashMap::new();
+    for (at, role) in running.iter().filter_map(|(_, _, taken)| *taken) {
+        latest.entry(role.id).and_modify(|l| *l = (*l).min(at)).or_insert(at);
+    }
+    running
+        .into_iter()
+        .filter_map(|(live, shown, taken)| {
+            let want = taken
+                .filter(|(at, role)| latest[&role.id] == *at)
+                .map(|(_, role)| role.name.clone());
+            (shown != want).then_some((live, want))
+        })
+        .collect()
 }
 
 /// The role the agent in a pane runs as, from herdr's account of it: the one its session left there.
@@ -156,6 +201,47 @@ mod tests {
                 (Agent::Claude, "c1".to_owned(), "w1:p1".to_owned()),
                 (Agent::Pi, "p2".to_owned(), "w1:p2".to_owned()),
             ]
+        );
+    }
+
+    #[test]
+    fn a_pane_shows_the_role_the_roles_give_its_session() {
+        let book: Roles = serde_json::from_value(json!({"version": 1,
+        "roles": [{"id": 1, "name": "Euler"}, {"id": 2, "name": "Gauss"}],
+        "sessions": [
+            {"role": 1, "agent": "claude", "id": "old", "dir": "/w", "at": 1},
+            {"role": 1, "agent": "claude", "id": "new", "dir": "/w", "at": 2},
+            {"role": 2, "agent": "claude", "id": "g", "dir": "/w", "at": 3},
+        ]}))
+        .unwrap();
+        let bare = |pane: &str, session: &str| {
+            json!({"pane_id": pane, "agent": "claude",
+                "tokens": {"isbell_agent": "claude", "isbell_session": session}})
+        };
+        let named = |pane: &str, session: &str, role: &str| {
+            json!({"pane_id": pane, "agent": "claude", "tokens": {
+                "isbell_agent": "claude", "isbell_session": session,
+                "isbell_role": role, "isbell_role_session": session}})
+        };
+        let mend = |agents: &[Value]| -> Vec<(String, Option<String>)> {
+            to_mend(agents, &book).into_iter().map(|(l, name)| (l.pane, name)).collect()
+        };
+        let set = |pane: &str, name: &str| (pane.to_owned(), Some(name.to_owned()));
+        let clear = |pane: &str| (pane.to_owned(), None);
+        assert_eq!(mend(&[bare("p1", "g")]), [set("p1", "Gauss")], "lost");
+        assert_eq!(mend(&[named("p1", "g", "Gauss")]), [], "as it is");
+        assert_eq!(mend(&[bare("p1", "nobody")]), [], "a session that took none");
+        assert_eq!(mend(&[named("p1", "g", "Euler")]), [set("p1", "Gauss")], "another name");
+        assert_eq!(mend(&[named("p1", "nobody", "Euler")]), [clear("p1")], "a role it left");
+        assert_eq!(
+            mend(&[bare("p1", "old"), bare("p2", "new")]),
+            [set("p2", "Euler")],
+            "the latest session's"
+        );
+        assert_eq!(
+            mend(&[named("p1", "old", "Euler"), named("p2", "new", "Euler")]),
+            [clear("p1")],
+            "one pane for a role"
         );
     }
 
