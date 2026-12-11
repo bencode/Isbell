@@ -1,7 +1,8 @@
 // The Goals tab: every goal and task on the machines online, ended ones too, each machine's as a tree
 // in its order, under its name once more than one has goals. Narrowed by state, owner and words, a
-// task comes with the goals above it; one opened shows the rest of it under its row. What it is
-// narrowed to, folded and opened stays while the tab is open.
+// task comes with the goals above it. A goal opened shows the rest of it under its row; a task opens
+// in the task pane beside the list, or over it when narrow. What it is narrowed to, folded and opened
+// stays while the tab is open.
 
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -28,8 +29,9 @@ import {
 import { roleKey } from '../../../model/roles'
 import { shortDay, useNow } from '../../../utils/time'
 import { MachineHeading } from '../machine-heading'
+import { projectName as nameOf, TaskPane } from '../task-detail/task-pane'
 import { PRIORITIES, STATES } from '../task-row'
-import { GoalDetail, TaskDetail } from './goal-detail'
+import { GoalDetail } from './goal-detail'
 
 /** A goal or a task, by its machine and number. */
 type Picked = { mid: string; kind: 'goal' | 'task'; id: number }
@@ -97,10 +99,7 @@ export function GoalsTab() {
   const day = (ms: number) => shortDay(t.locale, ms, now, t('sessions.yesterday'))
   const toggle = (key: string) =>
     setFolds(was => new Set(was.has(key) ? [...was].filter(k => k !== key) : [...was, key]))
-  const projectName = (mid: string, path: string) => {
-    const project = projects.find(p => p.mid === mid && p.path === path)
-    return project ? (project.configured ? project.name : project.display) : (path.split('/').pop() ?? path)
-  }
+  const projectName = (mid: string, path: string) => nameOf(projects, mid, path)
 
   const taskRows = (shelf: Shelf, task: Task, depth: number): ReactNode[] => {
     const it: Picked = { mid: shelf.mid, kind: 'task', id: task.id }
@@ -125,7 +124,7 @@ export function GoalsTab() {
         <span className="font-mono text-[11px] text-faint">T{task.id}</span>
         <button
           type="button"
-          aria-expanded={opened}
+          aria-pressed={opened}
           onClick={() => pick(it)}
           className={`${OVER} ${ended(task.state) ? 'text-faint' : 'text-text'} ${task.state === 'dropped' ? 'line-through decoration-line-strong' : ''}`}
         >
@@ -144,17 +143,6 @@ export function GoalsTab() {
         <span className={`truncate text-xs text-muted ${WIDE}`}>{project}</span>
         <span className="text-right font-mono text-[11px] text-faint">{at ? day(at) : null}</span>
       </div>,
-      opened ? (
-        <TaskDetail
-          key={`T${task.id}:open`}
-          mid={shelf.mid}
-          task={task}
-          agent={agent}
-          project={project}
-          inset={inset(depth)}
-          day={day}
-        />
-      ) : null,
     ]
   }
 
@@ -250,6 +238,14 @@ export function GoalsTab() {
       </section>,
     ]
   })
+  // The task opened, while its machine still has it.
+  const openTask =
+    picked?.kind === 'task'
+      ? shelves.flatMap(shelf => {
+          const task = shelf.mid === picked.mid ? shelf.book.tasks.find(x => x.id === picked.id) : undefined
+          return task ? [{ shelf, task }] : []
+        })[0]
+      : undefined
   const head = 'text-[11px] text-faint'
   const owner = filter.owner
 
@@ -329,21 +325,37 @@ export function GoalsTab() {
           ) : null}
         </label>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-3 pt-2 pb-6">
-        <div className={`grid gap-2 pr-2 pb-1 pl-2 ${TASK_COLS}`}>
-          <span />
-          <span />
-          <span className={head}>{t('goals.title')}</span>
-          <span />
-          <span className={head}>{t('goals.owner')}</span>
-          <span className={`${head} ${WIDE}`}>{t('goals.project')}</span>
-          <span className={`${head} text-right`}>{t('goals.date')}</span>
+      <div className="flex min-h-0 flex-1">
+        <div
+          className={`@container min-h-0 min-w-0 flex-1 overflow-auto px-3 pt-2 pb-6 ${openTask ? '@max-[900px]:hidden' : ''}`}
+        >
+          <div className={`grid gap-2 pr-2 pb-1 pl-2 ${TASK_COLS}`}>
+            <span />
+            <span />
+            <span className={head}>{t('goals.title')}</span>
+            <span />
+            <span className={head}>{t('goals.owner')}</span>
+            <span className={`${head} ${WIDE}`}>{t('goals.project')}</span>
+            <span className={`${head} text-right`}>{t('goals.date')}</span>
+          </div>
+          {sections.length ? (
+            sections
+          ) : (
+            <p className="m-0 px-2 py-6 text-[13px] text-muted">{t('goals.empty')}</p>
+          )}
         </div>
-        {sections.length ? (
-          sections
-        ) : (
-          <p className="m-0 px-2 py-6 text-[13px] text-muted">{t('goals.empty')}</p>
-        )}
+        {openTask ? (
+          <aside className="min-h-0 w-[460px] flex-none overflow-auto border-l border-line bg-raised @max-[900px]:w-full @max-[900px]:border-l-0">
+            <TaskPane
+              key={`${openTask.shelf.mid}:${openTask.task.id}`}
+              mid={openTask.shelf.mid}
+              machine={named ? openTask.shelf.name : undefined}
+              task={openTask.task}
+              goals={openTask.shelf.book.goals}
+              onClose={() => setPicked(null)}
+            />
+          </aside>
+        ) : null}
       </div>
     </div>
   )

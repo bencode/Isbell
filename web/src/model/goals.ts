@@ -249,6 +249,20 @@ export const todoTasks = <T extends { task: Task }>(items: T[]): T[] => [
   ...items.filter(({ task }) => task.state === 'backlog'),
 ]
 
+/** The goal `id` and those above it, the top one first; none when there is no such goal. */
+export function goalChain(goals: Goal[], id: number): Goal[] {
+  const chain: Goal[] = []
+  const seen = new Set<number>()
+  for (let at: number | undefined = id; at !== undefined && !seen.has(at); ) {
+    seen.add(at)
+    const goal = goals.find(g => g.id === at)
+    if (!goal) break
+    chain.unshift(goal)
+    at = goal.parent
+  }
+  return chain
+}
+
 /** A due day against today, both YYYY-MM-DD in local time; `days` is due less today. */
 export type Due = { kind: 'over' | 'soon' | 'later'; days: number }
 

@@ -5,26 +5,13 @@
 
 import { Popover } from '@base-ui/react/popover'
 import { useState } from 'react'
-import { Link, type To } from 'react-router'
-import { ChoiceList } from '../../components/choice-list'
-import { StatusDot } from '../../components/status-dot'
-import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
-import { errorText, useI18n } from '../../core/i18n'
-import { useMachineSkills } from '../../core/skills'
+import { useI18n } from '../../core/i18n'
 import { useTaskDetail } from '../../core/task-detail'
-import { AGENT_NAMES } from '../../features/session/session-row'
-import {
-  type Choice,
-  choiceScopeKey,
-  choicesFingerprint,
-  taskChoicePrompt,
-  taskWorkPrompt,
-} from '../../model/choices'
-import { ended, type Goal, ownerLabel, type Task, type TaskSession, type TaskState } from '../../model/goals'
+import { ended, type Goal, ownerLabel, type Task, type TaskState } from '../../model/goals'
 import type { Placed } from '../../model/projects'
-import { skillsForDispatch } from '../../model/skills'
-import { shortDay } from '../../utils/time'
 import { ActivityLine, DueTag, OwnerFace, StateRing } from './task-bits'
+import { NextStep } from './task-detail/next-step'
+import { SessionList } from './task-detail/sessions'
 
 export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>> = {
   backlog: { glyph: '◌', tone: 'text-faint' },
@@ -36,9 +23,6 @@ export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>
 }
 
 export const PRIORITIES = { P0: 'text-danger', P1: 'text-warn' }
-
-/** Where a session in `task.sessions` opens: live in peek, or ended in a closed-session tab. */
-export type SessionLink = { live?: Placed; to?: To }
 
 type Props = {
   mid: string
@@ -53,15 +37,13 @@ type Props = {
   onPeek?: (() => void) | undefined
   /** Looks at any running agent (e.g. a session that worked on the task, or the target of a choice). */
   onPeekAgent: (placed: Placed) => void
-  /** Resolves a `task.sessions` entry to its live agent or closed-session tab link. */
-  sessionLink: (session: TaskSession) => SessionLink
   now: number
   /** Today, as YYYY-MM-DD in local time. */
   today: string
 }
 
 export function TaskRow(props: Props) {
-  const { mid, task, goalTag, goal, agent, onPeek, onPeekAgent, sessionLink, now, today } = props
+  const { mid, task, goalTag, goal, agent, onPeek, onPeekAgent, now, today } = props
   const t = useI18n()
   const [open, setOpen] = useState(false)
   const owner = task.owner ? ownerLabel(task.owner, t('tasks.me')) : undefined
@@ -85,7 +67,6 @@ export function TaskRow(props: Props) {
                   goal={goal}
                   now={now}
                   today={today}
-                  sessionLink={sessionLink}
                   onPeekAgent={placed => {
                     setOpen(false)
                     onPeekAgent(placed)
@@ -137,7 +118,6 @@ function Detail({
   goal,
   now,
   today,
-  sessionLink,
   onPeekAgent,
   onClose,
 }: {
@@ -146,51 +126,10 @@ function Detail({
   goal: Goal | undefined
   now: number
   today: string
-  sessionLink: (session: TaskSession) => SessionLink
   onPeekAgent: (placed: Placed) => void
   onClose: () => void
 }) {
   const t = useI18n()
-  const dispatch = useChoiceDispatch()
-  const scopeKey = choiceScopeKey(mid, 'task', task.id)
-  const fingerprint = choicesFingerprint(task.choices)
-  const picked = usePickedChoice(scopeKey, fingerprint)
-  const [pickedTarget, setPickedTarget] = useState<string>()
-  const [sending, setSending] = useState(false)
-  const [sendError, setSendError] = useState<string>()
-
-  const targets = ended(task.state) ? [] : dispatch.candidates(mid)
-  const defaultTarget = ended(task.state) ? undefined : dispatch.defaultForTask(mid, task)
-  const activeTarget = targets.find(c => c.key === pickedTarget) ?? defaultTarget
-  const { skills, status: skillsStatus } = useMachineSkills(
-    mid,
-    task.project ? [task.project] : [],
-    !ended(task.state),
-  )
-  const availableSkills = skillsForDispatch(skills, task.project)
-
-  const onPick = async (choice: Choice | null, note: string, selectedSkills: string[]) => {
-    if (!activeTarget || sending) return
-    setSending(true)
-    setSendError(undefined)
-    const text = choice
-      ? taskChoicePrompt(task, choice, note, selectedSkills)
-      : taskWorkPrompt(task, note, selectedSkills)
-    try {
-      await dispatch.send(activeTarget, text)
-      markPicked(scopeKey, {
-        fingerprint,
-        choiceLabel: choice ? choice.label : t('choices.workOn'),
-        targetLabel: activeTarget.label,
-      })
-      setSending(false)
-      onPeekAgent(activeTarget.placed)
-    } catch (err) {
-      setSendError(errorText(t, err))
-      setSending(false)
-    }
-  }
-
   const detail = useTaskDetail(mid, task)
   const sessions = detail.sessions
   const recent = detail.activity.slice(-3).reverse()
@@ -230,50 +169,14 @@ function Detail({
           {sessions.length ? (
             <div>
               <dt className="text-[11px] text-faint">{t('tasks.sessions')}</dt>
-              <dd className="m-0 mt-0.5 flex flex-col gap-1">
-                {sessions.map(s => {
-                  const link = sessionLink(s)
-                  const text = [
-                    s.role,
-                    AGENT_NAMES[s.agent] ?? s.agent,
-                    shortDay(t.locale, s.at, now, t('sessions.yesterday')),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                  const key = `${s.agent}:${s.id}:${s.at}`
-                  if (link.live) {
-                    const live = link.live
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => onPeekAgent(live)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-xs text-text underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                      >
-                        <StatusDot status={live.session.status} />
-                        <span className="min-w-0 truncate">{text}</span>
-                      </button>
-                    )
-                  }
-                  if (link.to) {
-                    return (
-                      <Link
-                        key={key}
-                        to={link.to}
-                        onClick={onClose}
-                        title={t('messages.ended')}
-                        className="truncate text-xs text-muted underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                      >
-                        {text}
-                      </Link>
-                    )
-                  }
-                  return (
-                    <span key={key} className="truncate text-xs text-faint">
-                      {text}
-                    </span>
-                  )
-                })}
+              <dd className="m-0 mt-0.5">
+                <SessionList
+                  mid={mid}
+                  sessions={sessions}
+                  now={now}
+                  onPeek={onPeekAgent}
+                  onNavigate={onClose}
+                />
               </dd>
             </div>
           ) : null}
@@ -290,51 +193,7 @@ function Detail({
       ) : null}
       {!ended(task.state) ? (
         <div className="mt-2.5 border-t border-line pt-2.5">
-          <ChoiceList
-            choices={task.choices}
-            fallbackLabel={t('choices.workOn')}
-            targets={targets}
-            selectedKey={activeTarget?.key}
-            onSelectTarget={setPickedTarget}
-            onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
-            pickedText={
-              picked
-                ? t('choices.picked', { choice: picked.choiceLabel, name: picked.targetLabel })
-                : undefined
-            }
-            onResetPicked={() => clearPicked(scopeKey)}
-            sending={sending}
-            error={sendError}
-            compact
-            showNote
-            availableSkills={availableSkills}
-            skillsReady={skillsStatus === 'ready'}
-            skillLabels={{
-              add: t('skills.add'),
-              search: t('skills.search'),
-              project: t('skills.project'),
-              global: t('skills.global'),
-              noMatch: t('skills.noMatch'),
-              remove: name => t('skills.remove', { name }),
-              recommended: t('skills.recommended'),
-              sheetTitle: t('skills.sheetTitle'),
-              done: t('skills.done'),
-            }}
-            labels={{
-              sendTo: t('choices.sendTo'),
-              noTarget: t('choices.noTarget'),
-              notePlaceholder: t('choices.note'),
-              sending: t('choices.sending'),
-              lead: t('mobile.lead'),
-              chooseAgain: t('choices.chooseAgain'),
-              send: t('choices.send'),
-              sendAction: (name, choice) => t('choices.sendAction', { name, choice }),
-              suggested: t('choices.suggested'),
-              skillsHeading: t('choices.skillsHeading'),
-              restoreRecommended: t('choices.restoreRecommended'),
-              missingSkills: names => t('choices.missingSkills', { names }),
-            }}
-          />
+          <NextStep mid={mid} task={task} onSent={onPeekAgent} compact />
         </div>
       ) : null}
     </>

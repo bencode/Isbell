@@ -6,6 +6,7 @@ import {
   type Goal,
   type GoalNode,
   type Goals,
+  goalChain,
   goalOrder,
   localDay,
   nowBoard,
@@ -377,4 +378,21 @@ test('goals in the order of the tree, and items grouped by them', () => {
     ['3', [2]],
     ['2', [1, 3]],
   ])
+})
+
+describe('goalChain', () => {
+  const goals = [
+    goal(1),
+    goal(2, { parent: 1 }),
+    goal(3, { parent: 2 }),
+    goal(8, { parent: 9 }),
+    goal(9, { parent: 8 }),
+  ]
+  test('the top goal first', () => {
+    expect(goalChain(goals, 3).map(g => g.id)).toEqual([1, 2, 3])
+  })
+  test('none for a goal not there, and a loop ends', () => {
+    expect(goalChain(goals, 7)).toEqual([])
+    expect(goalChain(goals, 8).map(g => g.id)).toEqual([9, 8])
+  })
 })
