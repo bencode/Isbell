@@ -3,6 +3,7 @@
 
 import { Paperclip, X } from 'lucide-react'
 import { type ClipboardEvent, type DragEvent, useRef, useState } from 'react'
+import { type Side, Tip } from '../../components/tip'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace, useSpaceView } from '../../core/space'
 import { UPLOAD_MAX, upload } from '../../model/files/remote'
@@ -100,14 +101,37 @@ export function PickFiles({
   className = 'inline-flex size-6 flex-none cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted hover:bg-raised-2 hover:text-text',
   disabled = false,
   size = 15,
+  strokeWidth,
+  tip,
+  tipSide = 'bottom',
 }: {
   onPick: (files: File[]) => void
   className?: string
   disabled?: boolean
   size?: number
+  strokeWidth?: number
+  /** Shown in a Tip popup instead of a native title attribute when provided. */
+  tip?: string
+  tipSide?: Side
 }) {
   const t = useI18n()
   const picker = useRef<HTMLInputElement>(null)
+  const label = tip ?? t('upload.attach')
+  const button = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => picker.current?.click()}
+      aria-label={label}
+      title={tip ? undefined : label}
+      className={className}
+    >
+      <Paperclip
+        size={size}
+        {...(strokeWidth === undefined ? {} : { strokeWidth, absoluteStrokeWidth: true })}
+      />
+    </button>
+  )
   return (
     <>
       <input
@@ -120,16 +144,13 @@ export function PickFiles({
           e.target.value = ''
         }}
       />
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => picker.current?.click()}
-        aria-label={t('upload.attach')}
-        title={t('upload.attach')}
-        className={className}
-      >
-        <Paperclip size={size} />
-      </button>
+      {tip ? (
+        <Tip label={tip} side={tipSide}>
+          {button}
+        </Tip>
+      ) : (
+        button
+      )}
     </>
   )
 }
