@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type FooterIo, readFooter, stepOnce } from '.'
+import { type Footer, type FooterIo, readFooter, reportedFooter, stepOnce, withReported } from '.'
 
 const RULE = '─'.repeat(119)
 const pad = (left: string, right: string) => `${left}${' '.repeat(119 - left.length - right.length)}${right}`
@@ -161,6 +161,36 @@ describe('stepOnce', () => {
     })
   })
 
+  it("sees pi's step in its report, the screen's footer and the report given apart", async () => {
+    const agent = fakeAgent([pi('0.9%/1.0M (auto)', 'deepseek-v4.1-flash • high')])
+    let level = 'high'
+    const reported = async () => ({ model: 'deepseek-v4.1-flash', effort: level })
+    const press = async () => {
+      level = 'xhigh'
+      return agent.io.press()
+    }
+    const stepped = await stepOnce({ ...agent.io, reported, press }, 'pi')
+    expect(stepped.end).toBe('done')
+    expect([stepped.footer?.effort, stepped.reported?.effort]).toEqual(['high', 'xhigh'])
+  })
+
+  it("takes pi's step from its screen where the report lags, the report then dropped as behind", async () => {
+    const agent = fakeAgent([
+      pi('0.9%/1.0M (auto)', 'deepseek-v4.1-flash • high'),
+      pi('0.9%/1.0M (auto)', 'deepseek-v4.1-flash • xhigh'),
+    ])
+    const reported = async () => ({ model: 'deepseek-v4.1-flash', effort: 'high' })
+    const stepped = await stepOnce({ ...agent.io, reported }, 'pi')
+    expect(stepped).toMatchObject({ end: 'done', footer: { effort: 'xhigh' }, reported: null })
+  })
+
+  it('presses nothing for a report while the screen shows no footer: a question may be up', async () => {
+    const asking = fakeAgent(['Do you want to proceed?'])
+    const reported = async () => ({ mode: 'auto' as const })
+    expect((await stepOnce({ ...asking.io, reported }, 'claude')).end).toBe('stuck')
+    expect(asking.presses()).toBe(0)
+  })
+
   it('presses nothing where no footer is on the screen, lest a ⇧Tab answer a question', async () => {
     const agent = fakeAgent(['Do you want to proceed?'])
     expect((await stepOnce(agent.io, 'claude')).end).toBe('stuck')
@@ -176,6 +206,60 @@ describe('stepOnce', () => {
     const agent = fakeAgent(CLAUDE, { drops: 1 })
     expect(await stepOnce(agent.io, 'claude')).toEqual({ end: 'stuck', footer: { mode: 'normal' } })
     expect(agent.presses()).toBe(1)
+  })
+})
+
+const tokens = (given: Record<string, string>) => (name: string) => given[name]
+
+describe('reportedFooter', () => {
+  it("takes Claude Code's permission mode as its hook reports it", () => {
+    const mode = (m: string) => reportedFooter('claude', tokens({ isbell_mode: m }))?.mode
+    expect(['default', 'auto', 'plan', 'acceptEdits', 'bypassPermissions', 'dontAsk'].map(mode)).toEqual([
+      'normal',
+      'auto',
+      'plan',
+      'edits',
+      'bypass',
+      undefined,
+    ])
+  })
+
+  it("takes pi's model, thinking level and context, the window written as pi writes it", () => {
+    const told = { isbell_model: 'deepseek-v4.1-flash', isbell_effort: 'low', isbell_context: '0.9/1000000' }
+    expect(reportedFooter('pi', tokens(told))).toEqual({
+      model: 'deepseek-v4.1-flash',
+      effort: 'low',
+      context: { used: 0.9, window: '1.0M' },
+    })
+    expect(reportedFooter('pi', tokens({ isbell_model: 'm', isbell_context: '?/200000' }))).toEqual({
+      model: 'm',
+      context: { window: '200k' },
+    })
+    expect(reportedFooter('pi', tokens({}))).toBeUndefined()
+    expect(reportedFooter('codex', tokens(told))).toBeUndefined()
+  })
+})
+
+describe('withReported', () => {
+  const screen: Footer = { model: 'old', effort: 'high', context: { used: 3, window: '1.0M' } }
+
+  it("puts pi's reports over its screen, and shows them where its screen is not read", () => {
+    expect(withReported('pi', screen, { model: 'new', effort: 'low' })).toEqual({
+      model: 'new',
+      effort: 'low',
+      context: { used: 3, window: '1.0M' },
+    })
+    expect(withReported('pi', undefined, { model: 'new' })).toEqual({ model: 'new' })
+    // A model that does not think has no level, whatever the screen last showed.
+    expect(withReported('pi', screen, { model: 'plain' })).toEqual({
+      model: 'plain',
+      context: { used: 3, window: '1.0M' },
+    })
+  })
+
+  it("keeps Claude Code's screen, which a ⇧Tab changes at once, and its hook's mode only without it", () => {
+    expect(withReported('claude', { mode: 'plan' }, { mode: 'auto' })).toEqual({ mode: 'plan' })
+    expect(withReported('claude', undefined, { mode: 'auto' })).toEqual({ mode: 'auto' })
   })
 })
 

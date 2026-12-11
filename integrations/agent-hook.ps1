@@ -1,7 +1,8 @@
 # Isbell's hook for Claude Code, Codex, pi and agy on Windows, as agent-hook.sh is elsewhere: records each
 # session in ~/.isbell/sessions, so Isbell can list it and resume it once its pane is gone, under the title
 # its terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked, the
-# tool it runs, the tool it asks leave to run, and its permission mode, so Isbell's board can show them.
+# tool it runs, the tool it asks leave to run, and its permission mode (pi: its model, thinking level and
+# how full its context is), so Isbell's board and chat can show them.
 #
 #   powershell -File agent-hook.ps1 install   claude|codex|pi|agy [-ConfigDir DIR]   register it with the agent
 #   powershell -File agent-hook.ps1 uninstall claude|codex|pi|agy [-ConfigDir DIR]   remove it
@@ -18,7 +19,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 8
+$ISBELL_HOOK_VERSION = 9
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -344,9 +345,30 @@ function Get-Tokens($e) {
         }
         'PostToolUse' { $clear = $CLEAR_WAIT }
         'Stop' { $clear = $CLEAR_TOOL + $CLEAR_WAIT }
+        # pi's extension tells what pi is set to, and nothing else (Get-PiTokens).
+        'PiState' { $clear = @() }
         default { return $null }
     }
     foreach ($k in $clear) { $t[$k] = $null }
+    $t
+}
+
+# A JSON number, as pwsh reads it (long, double) and Windows PowerShell does (int, long, decimal).
+function Test-Number($v) { $v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal] }
+
+# What pi's extension told it is set to: its model, its thinking level (none for a model that does
+# not think), and the share of its context window used ("?" while unknown) over the window.
+function Get-PiTokens($e) {
+    $t = [ordered]@{}
+    $s = Get-Field $e 'isbell_pi'
+    if (-not (Test-Object $s)) { return $t }
+    $t['isbell_model'] = Get-Field $s 'model'
+    $t['isbell_effort'] = Get-Field $s 'thinking'
+    $used, $window = (Get-Field $s 'context_used'), (Get-Field $s 'context_window')
+    $t['isbell_context'] = if ((Test-Number $window) -and $window -gt 0) {
+        $share = if (Test-Number $used) { [math]::Round([double]$used, 1).ToString('G', $INVARIANT) } else { '?' }
+        "$share/$([long][math]::Floor([double]$window))"
+    }
     $t
 }
 
@@ -468,6 +490,8 @@ function Invoke-Report {
             if (-not (Test-InHerdr) -or (Get-Field $e 'agent_id') -or ($Agent -ceq 'codex' -and (Test-InCodexDaemon))) { return }
             $tokens = Get-Tokens $e
             if ($null -eq $tokens) { return }
+            $pi = Get-PiTokens $e
+            foreach ($k in @($pi.Keys)) { $tokens[$k] = $pi[$k] }
             # Which agent reported, so what one leaves in a pane says nothing of the next there.
             $tokens['isbell_agent'] = $Agent
             # Which session runs in the pane, so Isbell's list can lead to it rather than start it again.
@@ -556,7 +580,7 @@ function Get-PiExtension {
     @'
 // Isbell's hook for pi, written by agent-hook.ps1 (install pi); installing again overwrites it.
 // pi's events, told as Claude Code tells its hooks, go to the same agent-hook.ps1, which records the
-// session and tells herdr what the turn was asked and the tool it runs.
+// session and tells herdr what the turn was asked and the tool it runs, and what pi is set to.
 // @ts-nocheck
 import { spawn } from "node:child_process";
 import os from "node:os";
@@ -599,22 +623,42 @@ function run(e) {
 const toolInput = args =>
   args && typeof args === "object" && "path" in args ? { ...args, file_path: args.path } : args;
 
+// What pi is set to: its model, its thinking level where the model thinks (as pi's footer shows
+// it), and how full its context is (no share right after a compaction).
+function settings(pi, ctx, model = ctx.model, level = pi.getThinkingLevel()) {
+  const usage = ctx.getContextUsage?.();
+  return {
+    model: model?.id,
+    thinking: model?.reasoning ? level : undefined,
+    context_used: usage?.percent ?? undefined,
+    context_window: usage?.contextWindow,
+  };
+}
+
 export default function (pi) {
-  pi.on("session_start", (_e, ctx) => report(ctx, { hook_event_name: "SessionStart" }));
+  // Each report tells what pi is set to as well, for Isbell to show without reading pi's screen.
+  const tell = (ctx, event, model, level) =>
+    report(ctx, { ...event, isbell_pi: settings(pi, ctx, model, level) });
+  pi.on("session_start", (_e, ctx) => tell(ctx, { hook_event_name: "SessionStart" }));
   pi.on("input", (e, ctx) => {
     // What an extension sends in is not what the session was asked.
-    if (e.source !== "extension") report(ctx, { hook_event_name: "UserPromptSubmit", prompt: e.text });
+    if (e.source !== "extension") tell(ctx, { hook_event_name: "UserPromptSubmit", prompt: e.text });
   });
   pi.on("tool_execution_start", (e, ctx) => {
     // A call another tool made stands in for that tool.
     if (e.parentToolCallId) return;
     const tool_name = TOOLS[e.toolName] ?? e.toolName;
-    report(ctx, { hook_event_name: "PreToolUse", tool_name, tool_input: toolInput(e.args) });
+    tell(ctx, { hook_event_name: "PreToolUse", tool_name, tool_input: toolInput(e.args) });
   });
   pi.on("tool_execution_end", (e, ctx) => {
-    if (!e.parentToolCallId) report(ctx, { hook_event_name: "PostToolUse" });
+    if (!e.parentToolCallId) tell(ctx, { hook_event_name: "PostToolUse" });
   });
-  pi.on("agent_settled", (_e, ctx) => report(ctx, { hook_event_name: "Stop" }));
+  pi.on("agent_settled", (_e, ctx) => tell(ctx, { hook_event_name: "Stop" }));
+  // A compaction, /compact's included, empties the context with no turn to tell of it.
+  pi.on("session_compact", (_e, ctx) => tell(ctx, { hook_event_name: "PiState" }));
+  // Chosen with /model, /thinking or a key: told as the event has it, ahead of pi's own state.
+  pi.on("model_select", (e, ctx) => tell(ctx, { hook_event_name: "PiState" }, e.model));
+  pi.on("thinking_level_select", (e, ctx) => tell(ctx, { hook_event_name: "PiState" }, undefined, e.level));
 }
 '@
 }

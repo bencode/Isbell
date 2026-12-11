@@ -1,6 +1,8 @@
 // What herdr knows of an agent besides its screen: the title it gives its terminal, the session it
 // made out, and what Isbell's hook in it (integrations/agent-hook.sh) reports as it works.
 
+import { type Footer, reportedFooter } from './agent-footer'
+
 export type ToolUse = { tool: string; target?: string }
 
 /** A tool and what it is used on, in a line. */
@@ -22,6 +24,8 @@ export type AgentNote = {
   session?: string
   /** The file herdr found that session kept in (pi's), for a record that does not say. */
   file?: string
+  /** What its hook reported of what the agent shows under its input box. */
+  reported?: Footer
 }
 
 /** The part of herdr's agent info read. */
@@ -105,6 +109,7 @@ export function noteOf(info: AgentInfo): AgentNote {
   const mode = token('isbell_mode')
   const session = sessionOf(info)
   const file = session ? herdrFile(info) : undefined
+  const reported = reportedFooter(info.agent ?? undefined, token)
   return {
     ...(title ? { title } : {}),
     ...(asked ? { asked } : {}),
@@ -113,5 +118,6 @@ export function noteOf(info: AgentInfo): AgentNote {
     ...(mode && mode !== 'default' ? { mode } : {}),
     ...(session ? { session } : {}),
     ...(file ? { file } : {}),
+    ...(reported ? { reported } : {}),
   }
 }
