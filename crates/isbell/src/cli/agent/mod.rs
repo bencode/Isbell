@@ -187,7 +187,7 @@ async fn stop(ctx: &Ctx, target: &str) -> Result<(), CliError> {
         let message = format!("{} has text in its input; ask the user", agent.label());
         return Err(CliError::new("agent_has_draft", message));
     }
-    call(request::prompt(pane, exit, None)).await?;
+    call(request::send_keys(pane, request::typed(exit))).await?;
     let deadline = tokio::time::Instant::now() + STOP_WAIT;
     while request::runs_in(&call(request::list()).await?, pane, kind) {
         if tokio::time::Instant::now() >= deadline {
