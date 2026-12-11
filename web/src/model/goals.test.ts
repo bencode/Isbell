@@ -6,7 +6,9 @@ import {
   type Goals,
   nowTasks,
   openTree,
+  ownerLabel,
   parseGoals,
+  parseTaskDetail,
   pickedTree,
   progressOf,
   type Task,
@@ -31,6 +33,7 @@ const task = (id: number, extra: Partial<Task> = {}): Task => ({
   createdAt: 1,
   sessions: [],
   choices: [],
+  detailed: true,
   ...extra,
 })
 
@@ -69,9 +72,37 @@ describe('parseGoals', () => {
           startedAt: 2,
           sessions: [],
           choices: [],
+          detailed: true,
         },
       ],
     })
+  })
+
+  test('reads version 2, whose tasks keep their detail in their own file, in any state, with a due date', () => {
+    const text = JSON.stringify({
+      version: 2,
+      lastGoal: 1,
+      lastTask: 2,
+      goals: [{ id: 1, title: 'Ship', outcome: 'shipped', state: 'open', createdAt: 1 }],
+      tasks: [
+        { id: 1, goal: 1, title: 'Note', state: 'backlog', createdAt: 1 },
+        {
+          id: 2,
+          goal: 1,
+          title: 'Check',
+          state: 'review',
+          owner: '@user',
+          due: '2026-12-20',
+          createdAt: 1,
+          startedAt: 2,
+        },
+      ],
+    })
+    const book = parseGoals(text)
+    expect(book?.tasks.map(t => [t.state, t.detailed, t.due])).toEqual([
+      ['backlog', false, undefined],
+      ['review', false, '2026-12-20'],
+    ])
   })
 
   test('reads task choices and rejects malformed choices', () => {
@@ -107,7 +138,7 @@ describe('parseGoals', () => {
 
   test.each([
     ['not JSON', '{'],
-    ['another version', '{"version":2,"goals":[],"tasks":[]}'],
+    ['another version', '{"version":3,"goals":[],"tasks":[]}'],
     ['a goal with no outcome', '{"version":1,"goals":[{"id":1,"title":"a","state":"open"}],"tasks":[]}'],
     [
       'a goal with no time it was added',
@@ -132,12 +163,14 @@ test('now: the tasks doing, the most pressing then the longest going, then those
     task(6, { state: 'dropped', endedAt: 130 }),
     task(7, { state: 'todo' }),
     task(8, { state: 'doing', priority: 'P1', startedAt: 2 }),
+    task(9, { state: 'review', startedAt: 3 }),
   ].map(t => ({ task: t }))
-  expect(nowTasks(items, 100).map(i => i.task.id)).toEqual([3, 8, 2, 1, 4])
+  expect(nowTasks(items, 100).map(i => i.task.id)).toEqual([3, 8, 2, 1, 9, 4])
 })
 
-test('to do: the most pressing first, else in the order of the book', () => {
+test('to do: the most pressing first, else in the order of the book; then the backlog', () => {
   const items = [
+    task(7, { state: 'backlog', priority: 'P0' }),
     task(1),
     task(2, { priority: 'P1' }),
     task(3, { state: 'doing', priority: 'P0' }),
@@ -145,7 +178,7 @@ test('to do: the most pressing first, else in the order of the book', () => {
     task(5, { priority: 'P0' }),
     task(6, { priority: 'P1' }),
   ].map(t => ({ task: t }))
-  expect(todoTasks(items).map(i => i.task.id)).toEqual([5, 2, 6, 1, 4])
+  expect(todoTasks(items).map(i => i.task.id)).toEqual([5, 2, 6, 1, 4, 7])
 })
 
 test("what a role does: the most pressing of its tasks doing, whatever its name's case, and how many more", () => {
@@ -156,11 +189,37 @@ test("what a role does: the most pressing of its tasks doing, whatever its name'
       task(2, { state: 'todo', owner: 'Luban' }),
       task(3, { state: 'doing', owner: 'luban', priority: 'P0' }),
       task(4, { state: 'doing', owner: 'Mozi' }),
+      task(5, { state: 'review', owner: 'Luban' }),
     ],
   }
-  expect(doingFor(book, 'LUBAN')).toEqual({ task: book.tasks[2], more: 1 })
+  expect(doingFor(book, 'LUBAN')).toEqual({ task: book.tasks[2], more: 2 })
   expect(doingFor(book, 'Zhang')).toBeUndefined()
   expect(doingFor(undefined, 'Luban')).toBeUndefined()
+})
+
+describe('parseTaskDetail', () => {
+  test('reads what the CLI writes, leaving out kinds of activity the page does not know', () => {
+    const text = JSON.stringify({
+      outcome: 'it holds',
+      activity: [
+        { at: 1, by: 'Ada', kind: 'created' },
+        { at: 2, by: 'Ada', session: 's1', kind: 'state', from: 'todo', to: 'doing' },
+        { at: 3, by: '@user', kind: 'later' },
+      ],
+      sessions: [{ agent: 'claude', id: 's1', dir: '/', at: 2 }],
+    })
+    const d = parseTaskDetail(text)
+    expect(d?.outcome).toBe('it holds')
+    expect(d?.activity.map(a => a.kind)).toEqual(['created', 'state'])
+    expect(d?.sessions).toHaveLength(1)
+    expect(parseTaskDetail('{}')).toEqual({ activity: [], sessions: [] })
+    expect(parseTaskDetail('{"outcome":1}')).toBeUndefined()
+  })
+
+  test('the user is shown as me', () => {
+    expect(ownerLabel('@user', 'Me')).toBe('Me')
+    expect(ownerLabel('Ada', 'Me')).toBe('Ada')
+  })
 })
 
 describe('openTree', () => {

@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::Ctx;
 use super::output::CliError;
 use crate::book::caller::{self, Agent, Caller};
+use crate::book::goals::{self, Goals};
 use crate::book::roles::{self, Live, Role, Roles, Session};
 use crate::book::{BookError, Books, live};
 use crate::now_ms;
@@ -93,8 +94,19 @@ pub async fn run(ctx: &Ctx, cmd: RoleCmd) -> Result<(), CliError> {
             let caller = in_agent()?;
             let live = live::sessions().await;
             let session = roles::session_of(&caller, now_ms());
-            let taken = books.change(|_, book: Roles| {
+            let taken = books.change(|books, book: Roles| {
+                let before = book.clone();
                 let book = roles::take(book, &name, session, &live)?;
+                // A role renamed takes its tasks along: the goals first, then the roles.
+                for r in &book.roles {
+                    if let Some(old) = before.role(r.id).filter(|o| o.name != r.name) {
+                        let was = books.read::<Goals>()?;
+                        let goals = goals::rename_owner(was.clone(), &old.name, &r.name);
+                        if goals.tasks != was.tasks {
+                            books.put(&goals)?;
+                        }
+                    }
+                }
                 // As the book spells it: an existing role's own name, whatever the case given.
                 let taken = book.of(caller.agent, &caller.session).map(|r| r.name.clone());
                 Ok((book, taken))

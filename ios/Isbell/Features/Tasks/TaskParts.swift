@@ -36,8 +36,10 @@ func bookDay(_ ms: Int64) -> String {
 
 func stateName(_ state: TaskState) -> LocalizedStringKey {
     switch state {
+    case .backlog: "Backlog"
     case .todo: "To do"
     case .doing: "Doing"
+    case .review: "In review"
     case .done: "Done"
     case .dropped: "Dropped"
     }
@@ -98,14 +100,16 @@ struct GoalRow: View {
     }
 }
 
-/// To do, hollow; doing, half full; done, full; dropped, full and grey.
+/// Backlog, hollow and grey; to do, hollow; doing, half full; in review, half full and amber; done,
+/// full; dropped, full and grey.
 struct StateRing: View {
     let state: TaskState
 
     var body: some View {
         let color: Color = switch state {
-        case .todo: .secondary
+        case .backlog, .todo: .secondary
         case .doing: Palette.accent
+        case .review: Palette.warn
         case .done: Palette.ok
         case .dropped: .secondary
         }
@@ -118,8 +122,8 @@ struct StateRing: View {
 
     private func fill(_ color: Color) -> AnyShapeStyle {
         switch state {
-        case .todo: AnyShapeStyle(.clear)
-        case .doing:
+        case .backlog, .todo: AnyShapeStyle(.clear)
+        case .doing, .review:
             AnyShapeStyle(AngularGradient(
                 stops: [.init(color: color, location: 0), .init(color: color, location: 0.5),
                         .init(color: .clear, location: 0.5), .init(color: .clear, location: 1)],
@@ -152,7 +156,9 @@ struct OwnerMark: View {
     let agent: Placed?
 
     var body: some View {
-        if let owner {
+        if owner == USER {
+            Text("Me")
+        } else if let owner {
             HStack(spacing: 4) {
                 RoleAvatar(name: owner, status: agent?.session.status ?? .unknown, size: 16)
                 Text(verbatim: owner).lineLimit(1)

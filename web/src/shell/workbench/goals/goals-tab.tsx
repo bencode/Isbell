@@ -14,6 +14,7 @@ import {
   ended,
   type Goal,
   type GoalNode,
+  ownerLabel,
   type Progress,
   periodLabel,
   pickedTree,
@@ -22,6 +23,7 @@ import {
   type Show,
   type Task,
   type TaskFilter,
+  underWay,
 } from '../../../model/goals'
 import { roleKey } from '../../../model/roles'
 import { shortDay, useNow } from '../../../utils/time'
@@ -106,7 +108,11 @@ export function GoalsTab() {
     const state = STATES[task.state]
     const agent = task.owner ? agents.get(roleKey(shelf.mid, task.owner)) : undefined
     const project = task.project ? projectName(shelf.mid, task.project) : undefined
-    const at = ended(task.state) ? task.endedAt : task.state === 'doing' ? task.startedAt : task.createdAt
+    const at = ended(task.state)
+      ? task.endedAt
+      : task.state === 'doing' || task.state === 'review'
+        ? task.startedAt
+        : task.createdAt
     return [
       <div
         key={`T${task.id}`}
@@ -133,7 +139,7 @@ export function GoalsTab() {
         <span
           className={`truncate text-xs ${agent ? 'text-text underline decoration-line-strong decoration-dotted underline-offset-[3px]' : 'text-muted'}`}
         >
-          {task.owner}
+          {task.owner && ownerLabel(task.owner, t('tasks.me'))}
         </span>
         <span className={`truncate text-xs text-muted ${WIDE}`}>{project}</span>
         <span className="text-right font-mono text-[11px] text-faint">{at ? day(at) : null}</span>
@@ -253,7 +259,11 @@ export function GoalsTab() {
       <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line px-[18px] pt-3 pb-2.5">
         <h2 className="m-0 mr-2 text-[15px] font-semibold">Goals</h2>
         <span className="mr-auto text-xs whitespace-nowrap text-muted">
-          {t('goals.summary', { doing: inState('doing'), todo: inState('todo'), done: inState('done') })}
+          {t('goals.summary', {
+            doing: tasks.filter(task => underWay(task.state)).length,
+            todo: inState('todo'),
+            done: inState('done'),
+          })}
         </span>
         <Segmented
           compact
@@ -277,7 +287,7 @@ export function GoalsTab() {
               aria-label={t('goals.owner')}
               className="inline-flex h-[26px] max-w-[160px] cursor-pointer items-center gap-1 rounded-md border border-line bg-raised px-2 text-xs text-text outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span className="truncate">{owner ?? t('goals.anyone')}</span>
+              <span className="truncate">{owner ? ownerLabel(owner, t('tasks.me')) : t('goals.anyone')}</span>
               <ChevronDown size={12} className="flex-none text-faint" />
             </button>
           }
@@ -285,7 +295,9 @@ export function GoalsTab() {
             label: (
               <>
                 <Check size={13} className={`flex-none ${value === owner ? '' : 'invisible'}`} />
-                <span className="truncate">{value ?? t('goals.anyone')}</span>
+                <span className="truncate">
+                  {value ? ownerLabel(value, t('tasks.me')) : t('goals.anyone')}
+                </span>
               </>
             ),
             onClick: () => setFilter(f => ({ ...f, owner: value })),

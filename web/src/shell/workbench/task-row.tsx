@@ -11,6 +11,7 @@ import { StatusDot } from '../../components/status-dot'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
 import { errorText, useI18n } from '../../core/i18n'
 import { useMachineSkills } from '../../core/skills'
+import { useTaskDetail } from '../../core/task-detail'
 import { AGENT_NAMES } from '../../features/session/session-row'
 import {
   type Choice,
@@ -19,14 +20,23 @@ import {
   taskChoicePrompt,
   taskWorkPrompt,
 } from '../../model/choices'
-import { ended, type Task, type TaskSession, type TaskState } from '../../model/goals'
+import {
+  ended,
+  ownerLabel,
+  periodLabel,
+  type Task,
+  type TaskSession,
+  type TaskState,
+} from '../../model/goals'
 import type { Placed } from '../../model/projects'
 import { skillsForDispatch } from '../../model/skills'
 import { shortDay } from '../../utils/time'
 
 export const STATES: Readonly<Record<TaskState, { glyph: string; tone: string }>> = {
+  backlog: { glyph: '◌', tone: 'text-faint' },
   todo: { glyph: '○', tone: 'text-faint' },
   doing: { glyph: '◐', tone: 'text-accent' },
+  review: { glyph: '◑', tone: 'text-warn' },
   done: { glyph: '✓', tone: 'text-ok' },
   dropped: { glyph: '✕', tone: 'text-faint' },
 }
@@ -90,17 +100,24 @@ export function TaskRow({ mid, task, under, onPeek, onPeekAgent, sessionLink, no
             {task.priority}
           </span>
         ) : null}
+        {task.due ? (
+          <span className="flex-none font-mono text-[10.5px] text-muted" title={t('tasks.due')}>
+            {periodLabel(t.locale, task.due)}
+          </span>
+        ) : null}
         {task.owner && onPeek ? (
           <button
             type="button"
             onClick={onPeek}
-            title={t('tasks.peek', { name: task.owner })}
+            title={t('tasks.peek', { name: ownerLabel(task.owner, t('tasks.me')) })}
             className="relative z-[1] max-w-[72px] flex-none cursor-pointer truncate rounded border-0 bg-transparent px-0.5 text-xs text-text underline decoration-line-strong decoration-dotted underline-offset-[3px] hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
           >
-            {task.owner}
+            {ownerLabel(task.owner, t('tasks.me'))}
           </button>
         ) : task.owner ? (
-          <span className="max-w-[72px] flex-none truncate px-0.5 text-xs text-muted">{task.owner}</span>
+          <span className="max-w-[72px] flex-none truncate px-0.5 text-xs text-muted">
+            {ownerLabel(task.owner, t('tasks.me'))}
+          </span>
         ) : null}
       </div>
       {under ? (
@@ -168,10 +185,12 @@ function Detail({
     }
   }
 
+  const detail = useTaskDetail(mid, task)
+  const sessions = detail.sessions
   const rows = [
-    { label: t('tasks.outcome'), value: task.outcome },
-    { label: t('tasks.text'), value: task.text },
-    { label: t('tasks.link'), value: task.link },
+    { label: t('tasks.outcome'), value: detail.outcome },
+    { label: t('tasks.text'), value: detail.text },
+    { label: t('tasks.link'), value: detail.link },
   ].filter(row => row.value)
 
   return (
@@ -180,7 +199,7 @@ function Detail({
         <span className="mr-1.5 font-mono text-[11px] font-normal text-faint">T{task.id}</span>
         {task.title}
       </p>
-      {rows.length || task.sessions.length ? (
+      {rows.length || sessions.length ? (
         <dl className="m-0 mt-2 flex flex-col gap-2">
           {rows.map(({ label, value }) => (
             <div key={label}>
@@ -188,11 +207,11 @@ function Detail({
               <dd className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
-          {task.sessions.length ? (
+          {sessions.length ? (
             <div>
               <dt className="text-[11px] text-faint">{t('tasks.sessions')}</dt>
               <dd className="m-0 mt-0.5 flex flex-col gap-1">
-                {task.sessions.map(s => {
+                {sessions.map(s => {
                   const link = sessionLink(s)
                   const text = [
                     s.role,

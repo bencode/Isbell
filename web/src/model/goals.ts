@@ -7,9 +7,19 @@ import { toWire } from './files/paths'
 
 export const goalsPath = '~/.isbell/goals.json'
 
-const VERSION = 1
+/** Where a task's detail is, from version 2 on: what counts as done, its text and link, what
+ * happened to it and the sessions that touched it. */
+export const taskDetailPath = (id: number) => `~/.isbell/tasks/T${id}.json`
 
-export type TaskState = 'todo' | 'doing' | 'done' | 'dropped'
+/** 1 held each task's detail in `goals.json`; 2 keeps it in `taskDetailPath`. */
+const VERSIONS = [1, 2]
+
+/** How an owner names the user; an agent's name never starts with `@`. */
+export const USER = '@user'
+
+/** Backlog: noted, not yet decided on. Review: handed in, waiting to be accepted. */
+export type TaskState = 'backlog' | 'todo' | 'doing' | 'review' | 'done' | 'dropped'
+const TASK_STATES: readonly TaskState[] = ['backlog', 'todo', 'doing', 'review', 'done', 'dropped']
 export type GoalState = 'open' | 'done' | 'dropped'
 
 export type Goal = {
@@ -36,11 +46,14 @@ export type Task = {
   id: number
   goal: number
   title: string
+  /** In the task with version 1 only (`detailed`); else in its detail. */
   outcome?: string
   text?: string
   link?: string
-  /** The role that follows it. */
+  /** Who handles it now: an agent's name, or `USER`. */
   owner?: string
+  /** A date, as 2026-11-28. */
+  due?: string
   /** The root of its project, as an absolute path. */
   project?: string
   state: TaskState
@@ -49,8 +62,32 @@ export type Task = {
   createdAt: number
   startedAt?: number
   endedAt?: number
+  /** Empty unless `detailed`. */
   sessions: TaskSession[]
   choices: Choice[]
+  /** Whether its detail is here, as version 1 had it, rather than in `taskDetailPath`. */
+  detailed: boolean
+}
+
+/** One thing that happened to a task: when, by whom (an agent's name, or `USER`), and what. */
+export type Activity = {
+  at: number
+  by: string
+  session?: string
+  kind: 'created' | 'state' | 'owner' | 'change' | 'note'
+  from?: string
+  to?: string
+  field?: string
+  text?: string
+}
+
+/** The rest of a task, read when it is opened. */
+export type TaskDetail = {
+  outcome?: string
+  text?: string
+  link?: string
+  activity: Activity[]
+  sessions: TaskSession[]
 }
 
 /** What the page reads of the file; the rest of it is for agents. */
@@ -85,8 +122,8 @@ const isTask = (v: unknown) =>
   typeof v.id === 'number' &&
   typeof v.goal === 'number' &&
   typeof v.title === 'string' &&
-  ['outcome', 'text', 'link', 'owner', 'project'].every(k => optional(v[k], 'string')) &&
-  ['todo', 'doing', 'done', 'dropped'].includes(v.state as string) &&
+  ['outcome', 'text', 'link', 'owner', 'project', 'due'].every(k => optional(v[k], 'string')) &&
+  TASK_STATES.includes(v.state as TaskState) &&
   (v.priority === undefined || v.priority === 'P0' || v.priority === 'P1') &&
   typeof v.createdAt === 'number' &&
   optional(v.startedAt, 'number') &&
@@ -108,14 +145,15 @@ export function parseGoals(text: string): Goals | undefined {
   const file = parsed(text)
   const ok =
     isObject(file) &&
-    file.version === VERSION &&
+    VERSIONS.includes(file.version as number) &&
     Array.isArray(file.goals) &&
     file.goals.every(isGoal) &&
     Array.isArray(file.tasks) &&
     file.tasks.every(isTask)
   if (!ok) return undefined
+  const detailed = file.version === 1
   const tasks = (
-    file.tasks as (Omit<Task, 'sessions' | 'choices'> & {
+    file.tasks as (Omit<Task, 'sessions' | 'choices' | 'detailed'> & {
       sessions?: TaskSession[]
       choices?: Choice[]
     })[]
@@ -125,20 +163,63 @@ export function parseGoals(text: string): Goals | undefined {
     ...(t.project === undefined ? {} : { project: toWire(t.project) }),
     sessions: t.sessions ?? [],
     choices: parseChoices(t.choices) ?? [],
+    detailed,
   }))
   return { goals: file.goals as Goal[], tasks }
 }
+
+const isActivity = (v: unknown) =>
+  isObject(v) &&
+  typeof v.at === 'number' &&
+  typeof v.by === 'string' &&
+  typeof v.kind === 'string' &&
+  ['session', 'from', 'to', 'field', 'text'].every(k => optional(v[k], 'string'))
+
+/** The detail `text` holds; undefined when it is no such file. Kinds of activity the page does not
+ * know are left out. */
+export function parseTaskDetail(text: string): TaskDetail | undefined {
+  const file = parsed(text)
+  const ok =
+    isObject(file) &&
+    ['outcome', 'text', 'link'].every(k => optional(file[k], 'string')) &&
+    (file.activity === undefined || (Array.isArray(file.activity) && file.activity.every(isActivity))) &&
+    (file.sessions === undefined || (Array.isArray(file.sessions) && file.sessions.every(isSession)))
+  if (!ok) return undefined
+  const kinds = ['created', 'state', 'owner', 'change', 'note']
+  return {
+    ...(file.outcome === undefined ? {} : { outcome: file.outcome as string }),
+    ...(file.text === undefined ? {} : { text: file.text as string }),
+    ...(file.link === undefined ? {} : { link: file.link as string }),
+    activity: ((file.activity ?? []) as Activity[]).filter(a => kinds.includes(a.kind)),
+    sessions: (file.sessions ?? []) as TaskSession[],
+  }
+}
+
+/** The detail a task of version 1 holds itself. */
+export const inlineDetail = (task: Task): TaskDetail => ({
+  ...(task.outcome === undefined ? {} : { outcome: task.outcome }),
+  ...(task.text === undefined ? {} : { text: task.text }),
+  ...(task.link === undefined ? {} : { link: task.link }),
+  activity: [],
+  sessions: task.sessions,
+})
+
+/** An owner as the page shows it: the user as `me`. */
+export const ownerLabel = (owner: string, me: string) => (owner === USER ? me : owner)
 
 export const ended = (state: TaskState | GoalState) => state === 'done' || state === 'dropped'
 
 const RANK = { P0: 0, P1: 1 }
 const rank = (task: Task) => (task.priority ? RANK[task.priority] : 2)
 
-/** What is being done now: the tasks doing, the most pressing first, then the longest going; then
- * those done since `dayStart`, in the order they were. */
+/** Doing, or handed in and waiting to be accepted. */
+export const underWay = (state: TaskState) => state === 'doing' || state === 'review'
+
+/** What is being done now: the tasks under way, the most pressing first, then the longest going;
+ * then those done since `dayStart`, in the order they were. */
 export function nowTasks<T extends { task: Task }>(items: T[], dayStart: number): T[] {
   const doing = items
-    .filter(({ task }) => task.state === 'doing')
+    .filter(({ task }) => underWay(task.state))
     .sort((a, b) => rank(a.task) - rank(b.task) || (a.task.startedAt ?? 0) - (b.task.startedAt ?? 0))
   const doneToday = items
     .filter(({ task }) => task.state === 'done' && (task.endedAt ?? 0) >= dayStart)
@@ -149,11 +230,11 @@ export function nowTasks<T extends { task: Task }>(items: T[], dayStart: number)
 /** A task a role does, and how many more it does. */
 export type Doing = { task: Task; more: number }
 
-/** What a role does now: the first of the tasks it follows that are doing, in `nowTasks`' order, and
- * how many more there are. A role is a name whatever its case. */
+/** What a role does now: the first of the tasks it handles that are under way, in `nowTasks`' order,
+ * and how many more there are. A role is a name whatever its case. */
 export function doingFor(book: Goals | undefined, role: string): Doing | undefined {
   const name = role.toLowerCase()
-  const mine = (book?.tasks ?? []).filter(t => t.state === 'doing' && t.owner?.toLowerCase() === name)
+  const mine = (book?.tasks ?? []).filter(t => underWay(t.state) && t.owner?.toLowerCase() === name)
   const [first, ...rest] = nowTasks(
     mine.map(task => ({ task })),
     Number.POSITIVE_INFINITY,
@@ -161,9 +242,12 @@ export function doingFor(book: Goals | undefined, role: string): Doing | undefin
   return first ? { task: first.task, more: rest.length } : undefined
 }
 
-/** The tasks to do, the most pressing first, else in the order the book has them. */
-export const todoTasks = <T extends { task: Task }>(items: T[]): T[] =>
-  items.filter(({ task }) => task.state === 'todo').sort((a, b) => rank(a.task) - rank(b.task))
+/** The tasks to do, the most pressing first, else in the order the book has them; then those in the
+ * backlog, as they come. */
+export const todoTasks = <T extends { task: Task }>(items: T[]): T[] => [
+  ...items.filter(({ task }) => task.state === 'todo').sort((a, b) => rank(a.task) - rank(b.task)),
+  ...items.filter(({ task }) => task.state === 'backlog'),
+]
 
 /** `items` by `key`, each group in their order. */
 function groupBy<T, K>(items: T[], key: (item: T) => K) {

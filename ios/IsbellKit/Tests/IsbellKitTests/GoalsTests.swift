@@ -30,12 +30,44 @@ private func shelved(_ tasks: [TaskEntry]) -> [ShelvedTask] { tasks.map { Shelve
                           choices: [Choice(label: "Review", prompt: "Use skill: bcd-review.")])]))
     let refused = [
         "{",
-        #"{"version":2,"goals":[],"tasks":[]}"#,
+        #"{"version":3,"goals":[],"tasks":[]}"#,
         #"{"version":1,"goals":[{"id":1,"title":"a","state":"open"}],"tasks":[]}"#,
         #"{"version":1,"goals":[{"id":1,"title":"a","outcome":"b","state":"open"}],"tasks":[]}"#,
         #"{"version":1,"goals":[],"tasks":[{"id":1,"goal":1,"title":"a","state":"later"}]}"#,
     ]
     #expect(refused.allSatisfy { parseGoals($0) == nil })
+}
+
+@Test func version2KeepsEachTasksDetailInItsOwnFileAndKnowsTheNewStates() {
+    let text = #"""
+    {"version":2,"lastGoal":1,"lastTask":2,
+     "goals":[{"id":1,"title":"Ship","outcome":"shipped","state":"open","createdAt":1}],
+     "tasks":[{"id":1,"goal":1,"title":"Note","state":"backlog","createdAt":1},
+              {"id":2,"goal":1,"title":"Check","state":"review","owner":"@user","due":"2026-12-20","createdAt":1,"startedAt":2}]}
+    """#
+    let book = parseGoals(text)
+    #expect(book?.tasks.map(\.state) == [.backlog, .review])
+    #expect(book?.tasks.map(\.detailed) == [false, false])
+    #expect(book?.tasks.last?.due == "2026-12-20")
+    #expect(book?.tasks.last?.owner == USER)
+}
+
+@Test func aTasksDetailIsReadAsTheCLIWritesItItsActivityLeftOut() {
+    let text = #"""
+    {"outcome":"it holds","activity":[{"at":1,"by":"Ada","kind":"created"}],
+     "sessions":[{"agent":"claude","id":"s1","dir":"/","at":2}]}
+    """#
+    let detail = parseTaskDetail(text)
+    #expect(detail?.outcome == "it holds")
+    #expect(detail?.sessions.count == 1)
+    #expect(parseTaskDetail("{}") == TaskDetail())
+    #expect(parseTaskDetail(#"{"outcome":1}"#) == nil)
+}
+
+@Test func reviewIsUnderWayAndTheBacklogComesAfterWhatIsToDo() {
+    let items = shelved([task(1, .backlog, priority: .p0), task(2), task(3, .review, startedAt: 1)])
+    #expect(nowTasks(items, dayStart: 0).map(\.task.id) == [3])
+    #expect(todoTasks(items).map(\.task.id) == [2, 1])
 }
 
 @Test func nowTheTasksDoingTheMostPressingThenTheLongestGoingThenThoseDoneToday() {

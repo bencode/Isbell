@@ -7,9 +7,10 @@ import { Link } from 'react-router'
 import { useI18n } from '../../../core/i18n'
 import { useProjects } from '../../../core/space'
 import { useTabActions } from '../../../core/tabs'
+import { useTaskDetail } from '../../../core/task-detail'
 import { AGENT_NAMES } from '../../../features/session/session-row'
 import { projectHolding } from '../../../model/files/worktrees'
-import { type Goal, type Progress, periodLabel, type Task } from '../../../model/goals'
+import { type Goal, ownerLabel, type Progress, periodLabel, type Task } from '../../../model/goals'
 import type { Placed } from '../../../model/projects'
 import { closedTabId } from '../../../model/tabs'
 import { usePeek } from '../peek'
@@ -101,6 +102,8 @@ export function TaskDetail({ mid, task, agent, project, inset, day }: TaskProps)
   const { href } = useTabActions()
   const { open: peekAt } = usePeek()
   const state = STATES[task.state]
+  const detail = useTaskDetail(mid, task)
+  const owner = task.owner && ownerLabel(task.owner, t('tasks.me'))
   const times = [
     t('goals.added', { d: day(task.createdAt) }),
     task.startedAt && t('goals.started', { d: day(task.startedAt) }),
@@ -121,17 +124,18 @@ export function TaskDetail({ mid, task, agent, project, inset, day }: TaskProps)
       <button
         type="button"
         onClick={() => peekAt(agent)}
-        title={t('tasks.peek', { name: task.owner })}
+        title={t('tasks.peek', { name: owner ?? '' })}
         className={`cursor-pointer border-0 bg-transparent p-0 ${LINK}`}
       >
-        {task.owner}
+        {owner}
       </button>
     ) : (
-      task.owner
+      owner
     )
-  const sessionsCell = task.sessions.length ? (
+  const sessions = detail.sessions
+  const sessionsCell = sessions.length ? (
     <span className="flex flex-wrap gap-x-4 gap-y-1">
-      {task.sessions.map(s => (
+      {sessions.map(s => (
         <Link key={`${s.agent}:${s.id}`} to={href(closedTabId(mid, s.agent, s.id))} className={LINK}>
           {[s.role, AGENT_NAMES[s.agent] ?? s.agent, day(s.at)].filter(Boolean).join(' · ')}
         </Link>
@@ -146,9 +150,10 @@ export function TaskDetail({ mid, task, agent, project, inset, day }: TaskProps)
         [t('goals.owner'), ownerCell],
         [t('goals.project'), project],
         [t('goals.times'), times.filter(Boolean).join(' · ')],
-        [t('tasks.outcome'), task.outcome, true],
-        [t('tasks.text'), task.text, true],
-        [t('tasks.link'), task.link && <LinkValue mid={mid} value={task.link} />, true],
+        [t('tasks.due'), task.due && periodLabel(t.locale, task.due)],
+        [t('tasks.outcome'), detail.outcome, true],
+        [t('tasks.text'), detail.text, true],
+        [t('tasks.link'), detail.link && <LinkValue mid={mid} value={detail.link} />, true],
         [t('tasks.sessions'), sessionsCell, true],
       ]}
     />

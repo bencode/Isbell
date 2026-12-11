@@ -13,6 +13,7 @@ import { projectHolding } from '../../../model/files/worktrees'
 import {
   ended,
   type Goal,
+  ownerLabel,
   type Progress,
   periodLabel,
   progressOf,
@@ -31,14 +32,18 @@ export const goalHref = (mid: string, id: number) => `/goals/${encodeURIComponen
 export type Item = { shelf: Shelf; task: Task }
 
 export const STATE_NAMES: Readonly<Record<TaskState, Key>> = {
+  backlog: 'goals.backlog',
   todo: 'goals.todo',
   doing: 'goals.doing',
+  review: 'goals.review',
   done: 'goals.done',
   dropped: 'goals.dropped',
 }
 
 const RINGS: Readonly<Record<TaskState, string>> = {
+  backlog: 'border-dashed border-line-strong',
   todo: 'border-line-strong',
+  review: 'border-warn bg-[conic-gradient(var(--warn)_0_75%,transparent_75%_100%)] bg-clip-content p-[2px]',
   doing:
     'border-accent bg-[conic-gradient(var(--accent)_0_50%,transparent_50%_100%)] bg-clip-content p-[2px]',
   done: 'border-ok bg-ok',
@@ -132,7 +137,10 @@ export function TaskList({ items, under }: ListProps) {
                 {task.priority ? <Priority priority={task.priority} /> : null}
                 {task.owner ? (
                   <span className="flex max-w-[45%] min-w-0 flex-none">
-                    <Owner name={task.owner} agent={agents.get(roleKey(shelf.mid, task.owner))} />
+                    <Owner
+                      name={ownerLabel(task.owner, t('tasks.me'))}
+                      agent={agents.get(roleKey(shelf.mid, task.owner))}
+                    />
                   </span>
                 ) : (
                   <span className="flex-none">{t('mobile.unowned')}</span>

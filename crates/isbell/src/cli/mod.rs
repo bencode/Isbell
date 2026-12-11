@@ -1,6 +1,7 @@
 //! Command line: `isbell <resource> <verb> [target]`.
 
 mod agent;
+mod archive;
 mod file;
 mod gateway;
 mod goal;
@@ -73,9 +74,12 @@ enum Command {
     /// The user's goals on this machine.
     #[command(subcommand)]
     Goal(goal::GoalCmd),
-    /// The tasks of the user's goals on this machine, each followed by one role.
+    /// The tasks of the user's goals on this machine, each with the one who handles it now.
     #[command(subcommand)]
     Task(task::TaskCmd),
+    /// Goals and tasks put away once ended, one file each archiving.
+    #[command(subcommand)]
+    Archive(archive::ArchiveCmd),
     /// Stream presence and agent status changes as NDJSON.
     Watch,
     /// Upgrade isbell to the latest release and restart its gateway service.
@@ -166,6 +170,7 @@ pub async fn run(cli: Cli) -> Result<(), CliError> {
         Command::Role(cmd) => role::run(&ctx, cmd).await,
         Command::Goal(cmd) => goal::run(&ctx, cmd),
         Command::Task(cmd) => task::run(&ctx, cmd),
+        Command::Archive(cmd) => archive::run(&ctx, cmd),
         Command::Watch => watch::run(&ctx).await,
         Command::Upgrade => upgrade::run(),
     }

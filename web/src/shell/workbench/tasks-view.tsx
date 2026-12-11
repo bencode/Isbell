@@ -21,6 +21,7 @@ import {
   type Task,
   type TaskSession,
   taskCount,
+  underWay,
 } from '../../model/goals'
 import { roleKey } from '../../model/roles'
 import { closedTabId, withTab } from '../../model/tabs'
@@ -244,7 +245,7 @@ export function TasksView() {
         </Link>
       </div>
       <p className="m-0 px-1 pb-1 text-xs text-muted">
-        {t('tasks.summary', { doing: count('doing'), todo: count('todo') })}
+        {t('tasks.summary', { doing: items.filter(i => underWay(i.task.state)).length, todo: count('todo') })}
       </p>
       {body}
     </div>
