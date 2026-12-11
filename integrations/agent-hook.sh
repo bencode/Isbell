@@ -21,7 +21,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=10
+ISBELL_HOOK_VERSION=11
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -574,7 +574,7 @@ const toolInput = args =>
 
 // What pi is set to: its model, its thinking level where the model thinks (as pi's footer shows
 // it), and how full its context is (no share right after a compaction).
-function settings(pi, ctx, model = ctx.model, level = pi.getThinkingLevel()) {
+function settings(pi, ctx, model = ctx.model, level = pi.getThinkingLevel?.()) {
   const usage = ctx.getContextUsage?.();
   return {
     model: model?.id,

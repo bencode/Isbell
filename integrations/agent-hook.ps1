@@ -20,7 +20,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 10
+$ISBELL_HOOK_VERSION = 11
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -668,7 +668,7 @@ const toolInput = args =>
 
 // What pi is set to: its model, its thinking level where the model thinks (as pi's footer shows
 // it), and how full its context is (no share right after a compaction).
-function settings(pi, ctx, model = ctx.model, level = pi.getThinkingLevel()) {
+function settings(pi, ctx, model = ctx.model, level = pi.getThinkingLevel?.()) {
   const usage = ctx.getContextUsage?.();
   return {
     model: model?.id,
