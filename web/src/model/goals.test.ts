@@ -41,6 +41,13 @@ const shape = (n: GoalNode): unknown => ({
 })
 
 describe('parseGoals', () => {
+  test("reads a task's project, which isbell on Windows writes with '\\', as the web reads paths", () => {
+    const task = { id: 1, goal: 1, title: 'Build', state: 'todo', createdAt: 1, project: 'C:\\w\\app' }
+    const goal = { id: 1, title: 'Ship', outcome: 'shipped', state: 'open', createdAt: 1 }
+    const text = JSON.stringify({ version: 1, lastGoal: 1, lastTask: 1, goals: [goal], tasks: [task] })
+    expect(parseGoals(text)?.tasks[0]?.project).toBe('C:/w/app')
+  })
+
   test('reads what the CLI writes, a task with no sessions having none', () => {
     const text = JSON.stringify({
       version: 1,

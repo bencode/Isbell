@@ -10,9 +10,8 @@ use clap::Subcommand;
 use isbell_proto::flow::WINDOW;
 use isbell_proto::frame::RpcError;
 use serde_json::{Value, json};
-use tokio::signal::unix::Signal;
 
-use self::local::{Screen, read_stdin, recv_resize, terminal_size, watch_resizes};
+use self::local::{Resizes, Screen, read_stdin, recv_resize, terminal_size, watch_resizes};
 use super::Ctx;
 use super::output::CliError;
 use super::target::parse_target;
@@ -44,6 +43,10 @@ pub enum TerminalCmd {
 }
 
 pub async fn run(ctx: &Ctx, cmd: TerminalCmd) -> Result<(), CliError> {
+    if cfg!(windows) {
+        let message = "terminal commands are not on Windows yet: open the terminal in the web app";
+        return Err(CliError::new("unsupported", message));
+    }
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         let message = "terminal commands need an interactive terminal";
         return Err(CliError::new("not_a_terminal", message));
@@ -107,7 +110,7 @@ fn outcome(ended: Ended, reattach: Option<String>) -> Result<String, CliError> {
     }
 }
 
-async fn attached(mut stream: Stream, control: bool, mut resized: Option<Signal>) -> Ended {
+async fn attached(mut stream: Stream, control: bool, mut resized: Option<Resizes>) -> Ended {
     let mut keys = read_stdin();
     let mut ping = tokio::time::interval(PING_EVERY);
     let mut stdout = std::io::stdout();

@@ -48,12 +48,44 @@ export type MachineSetup = {
 /** The hook specification built into this web app from integrations/agent-hook.sh. */
 export const HOOK_SPEC: HookSpec = __ISBELL_HOOK__
 
-export const HOOK_SCRIPT_PATH = '~/.isbell/hooks/agent-hook.sh'
+/** The installed hook script a machine runs: agent-hook.sh, or agent-hook.ps1 on Windows, and the
+ * commands, for the machine's shell, that install it for an agent. */
+export type HookScript = {
+  readonly path: string
+  readonly version: RegExp
+  /** Installs from the installed copy. */
+  readonly install: (agent: ChatAgent) => string
+  /** Fetches the current copy, then installs from it. */
+  readonly fetchInstall: (agent: ChatAgent) => string
+  /** Runs one command after another. */
+  readonly and: string
+}
+
+const SH_HOOK: HookScript = {
+  path: '~/.isbell/hooks/agent-hook.sh',
+  version: /^ISBELL_HOOK_VERSION=(\d+)\s*$/m,
+  install: agent => `sh ~/.isbell/hooks/agent-hook.sh install ${agent}`,
+  fetchInstall: agent =>
+    `curl -fsSL https://isbell.fmap.dev/agent-hook.sh -o /tmp/agent-hook.sh && sh /tmp/agent-hook.sh install ${agent}`,
+  and: ' && ',
+}
+
+// Typed in Windows PowerShell, which has no `&&` and runs no script without -ExecutionPolicy.
+const PS_HOOK: HookScript = {
+  path: '~/.isbell/hooks/agent-hook.ps1',
+  version: /^\$ISBELL_HOOK_VERSION = (\d+)\s*$/m,
+  install: agent =>
+    `powershell -ExecutionPolicy Bypass -File $HOME\\.isbell\\hooks\\agent-hook.ps1 install ${agent}`,
+  fetchInstall: agent =>
+    `irm https://isbell.fmap.dev/agent-hook.ps1 -OutFile $env:TEMP\\agent-hook.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\\agent-hook.ps1 install ${agent}`,
+  and: '; ',
+}
+
+export const hookScriptOf = (windows: boolean): HookScript => (windows ? PS_HOOK : SH_HOOK)
+
 export const SKILL_VERSION_PATH = '~/.isbell/skills/isbell-tools/VERSION'
 export const SKILL_MD_PATH = '~/.isbell/skills/isbell-tools/SKILL.md'
 
-const HOOK_MARKER = '/.isbell/hooks/agent-hook.sh'
-const FETCH_HOOK = 'curl -fsSL https://isbell.fmap.dev/agent-hook.sh -o /tmp/agent-hook.sh'
 export const SKILL_UPDATE_COMMAND = 'sh ~/.isbell/skills/isbell-tools/update.sh'
 
 /** One-line install for isbell-tools matching the machine's installed isbell version (docs/setup.md). */
@@ -95,10 +127,14 @@ export const agentPaths = (agent: ChatAgent): { config: string; herdr?: string }
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Reads `ISBELL_HOOK_VERSION=<n>` from `~/.isbell/hooks/agent-hook.sh`; null means file absent. */
-export function parseHookScript(text: string | null, spec: HookSpec = HOOK_SPEC): HookScriptState {
+/** Reads the installed hook script's version; null means file absent. */
+export function parseHookScript(
+  text: string | null,
+  hookScript: HookScript,
+  spec: HookSpec = HOOK_SPEC,
+): HookScriptState {
   if (text === null) return { state: 'missing' }
-  const match = /^ISBELL_HOOK_VERSION=(\d+)\s*$/m.exec(text)
+  const match = hookScript.version.exec(text)
   if (!match) return { state: 'unreadable' }
   const version = Number(match[1])
   if (!Number.isInteger(version)) return { state: 'unreadable' }
@@ -107,13 +143,12 @@ export function parseHookScript(text: string | null, spec: HookSpec = HOOK_SPEC)
     : { state: 'current', version }
 }
 
-function hasCommand(entry: unknown): boolean {
+/** Whether a registration runs the hook script whose path, from home, is `marker`. */
+function hasCommand(entry: unknown, marker: string): boolean {
   if (!isRecord(entry)) return false
-  if (typeof entry.command === 'string' && entry.command.includes(HOOK_MARKER)) return true
+  if (typeof entry.command === 'string' && entry.command.includes(marker)) return true
   if (Array.isArray(entry.hooks)) {
-    return entry.hooks.some(
-      h => isRecord(h) && typeof h.command === 'string' && h.command.includes(HOOK_MARKER),
-    )
+    return entry.hooks.some(h => isRecord(h) && typeof h.command === 'string' && h.command.includes(marker))
   }
   return false
 }
@@ -121,20 +156,22 @@ function hasCommand(entry: unknown): boolean {
 function checkEventMap(
   map: unknown,
   required: readonly string[],
+  marker: string,
 ): { registered: boolean; missingEvents: string[] } {
+  const ours = (entry: unknown) => hasCommand(entry, marker)
   if (!isRecord(map)) return { registered: false, missingEvents: [...required] }
   let registered = false
   const missingEvents: string[] = []
   for (const event of required) {
     const handlers = map[event]
-    const ok = Array.isArray(handlers) && handlers.some(hasCommand)
+    const ok = Array.isArray(handlers) && handlers.some(ours)
     if (ok) registered = true
     else missingEvents.push(event)
   }
   if (!registered) {
     // Also detect registration under any other event name so we report outdated rather than missing.
     for (const handlers of Object.values(map)) {
-      if (Array.isArray(handlers) && handlers.some(hasCommand)) {
+      if (Array.isArray(handlers) && handlers.some(ours)) {
         registered = true
         break
       }
@@ -148,15 +185,14 @@ function hookCommand(
   script: HookScriptState,
   needsHook: boolean,
   herdrMissing: boolean,
+  hookScript: HookScript,
 ): string | undefined {
   const parts: string[] = []
-  if (needsHook) {
-    if (script.state === 'current') parts.push(`sh ${HOOK_SCRIPT_PATH} install ${agent}`)
-    else parts.push(`${FETCH_HOOK} && sh /tmp/agent-hook.sh install ${agent}`)
-  }
+  if (needsHook)
+    parts.push(script.state === 'current' ? hookScript.install(agent) : hookScript.fetchInstall(agent))
   const target = AGENT_PATHS[agent].herdrTarget
   if (herdrMissing && target) parts.push(`herdr integration install ${target}`)
-  return parts.length ? parts.join(' && ') : undefined
+  return parts.length ? parts.join(hookScript.and) : undefined
 }
 
 /** Evaluates one agent's hook and herdr integration state from its probed files. */
@@ -165,8 +201,11 @@ export function evaluateAgentHook(
   script: HookScriptState,
   configText: string | null,
   herdrPresent: boolean,
+  hookScript: HookScript,
   spec: HookSpec = HOOK_SPEC,
 ): AgentSetup {
+  // What its registrations hold: its path, from home.
+  const marker = hookScript.path.slice(1)
   const needsHerdr = AGENT_PATHS[agent].herdr !== undefined
   const herdrMissing = needsHerdr && !herdrPresent
   const scriptOutdated = script.state !== 'current'
@@ -190,8 +229,8 @@ export function evaluateAgentHook(
     } else {
       const { registered, missingEvents } =
         agent === 'agy'
-          ? checkEventMap(parsed.isbell, spec.agyEvents)
-          : checkEventMap(parsed.hooks, spec.events)
+          ? checkEventMap(parsed.isbell, spec.agyEvents, marker)
+          : checkEventMap(parsed.hooks, spec.events, marker)
       if (!registered) hook = { state: 'missing' }
       else if (script.state !== 'current' || missingEvents.length > 0)
         hook = { state: 'outdated', scriptOutdated, missingEvents }
@@ -200,7 +239,7 @@ export function evaluateAgentHook(
   }
 
   const needsHook = hook.state === 'missing' || hook.state === 'outdated'
-  const command = hookCommand(agent, script, needsHook, herdrMissing)
+  const command = hookCommand(agent, script, needsHook, herdrMissing, hookScript)
   return command ? { agent, hook, herdrMissing, command } : { agent, hook, herdrMissing }
 }
 

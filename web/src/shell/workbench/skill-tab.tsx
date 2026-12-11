@@ -13,7 +13,7 @@ import { useTabActions, useTabQuery } from '../../core/tabs'
 import { DirTree } from '../../features/files/dir-tree'
 import { ScrollScope } from '../../features/files/file-page'
 import { Preview } from '../../features/files/preview'
-import { nameOf, resolveLink } from '../../model/files/paths'
+import { isAbsPath, nameOf, resolveLink } from '../../model/files/paths'
 import type { FilesRoot } from '../../model/files/worktrees'
 import { homeOf, tildify } from '../../model/projects'
 import { machineOf } from '../../model/space'
@@ -22,7 +22,7 @@ import { withTab } from '../../model/tabs'
 export function SkillTabPane({ id, params: { mid = '', '*': rest = '' } }: { id: string; params: Params }) {
   const t = useI18n()
   const { machines } = useSpaceView()
-  const dir = rest ? (rest.startsWith('/') ? rest : `/${rest}`) : ''
+  const dir = rest ? (isAbsPath(rest) ? rest : `/${rest}`) : ''
   const online = machineOf(machines, mid)?.online ?? false
 
   if (!online) return <p className="m-6 text-muted">{t('skills.offline')}</p>

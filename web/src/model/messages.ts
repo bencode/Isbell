@@ -3,6 +3,7 @@
 // the latest active first, shown in `feed`'s order. Read only here.
 
 import { type Choice, parseChoices } from './choices'
+import { isAbsPath, toWire } from './files/paths'
 
 export const messagesPath = '~/.isbell/messages.json'
 
@@ -113,7 +114,8 @@ export type Link = { kind: 'session'; agent: string; id: string } | { kind: 'fil
 export function parseLink(link: string): Link | undefined {
   const [kind, ...parts] = link.split(':')
   const rest = parts.join(':')
-  if (kind === 'file' || kind === 'project') return rest.startsWith('/') ? { kind, path: rest } : undefined
+  const path = toWire(rest)
+  if (kind === 'file' || kind === 'project') return isAbsPath(path) ? { kind, path } : undefined
   const [agent, ...id] = parts
   return kind === 'session' && agent && id.join(':') ? { kind, agent, id: id.join(':') } : undefined
 }

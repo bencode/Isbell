@@ -101,12 +101,16 @@ export const paneProcesses = async (call: Caller, mid: string, paneId: string): 
     }
   ).processes
 
-const CODEX = /(^|\/)codex(\.js)?$/
+const CODEX = /(^|\/)codex(\.js|\.exe)?$/
 
 /** When the pane's codex started: the native binary, or the script node runs. */
 export const codexStarted = (processes: PaneProcess[]): number | undefined =>
-  processes.find(p => p.name === 'codex' || [p.argv?.[0], p.argv?.[1]].some(arg => arg && CODEX.test(arg)))
-    ?.started ?? undefined
+  processes.find(
+    p =>
+      p.name === 'codex' ||
+      p.name === 'codex.exe' ||
+      [p.argv?.[0], p.argv?.[1]].some(arg => arg && CODEX.test(arg)),
+  )?.started ?? undefined
 
 export const prompt = (call: Caller, mid: string, paneId: string, text: string) =>
   herdr(call, mid, 'agent.prompt', { target: paneId, text })
