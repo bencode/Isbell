@@ -1,10 +1,13 @@
 //! The agent sessions running now on this machine, from herdr: what Isbell's agent hook reports of
 //! each pane (`isbell_agent`, `isbell_session`), else the session herdr's own integration made out
-//! (`agent_session`), for an agent started where Isbell's hook is not installed.
+//! (`agent_session`), for an agent started where Isbell's hook is not installed. And the role a
+//! pane's agent runs as, which `isbell role name` leaves on its pane (`isbell_role`).
+
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
-use super::caller::Agent;
+use super::caller::{Agent, Caller};
 use super::roles::Live;
 use crate::env_path;
 use crate::gateway::herdr::{Herdr, REQUEST_TIMEOUT};
@@ -25,6 +28,52 @@ pub async fn sessions() -> Vec<Live> {
             Vec::new()
         }
     }
+}
+
+/// The role's name on the pane of the agent that took it: what the pages, the agent commands and
+/// the pushes call it, without reading the roles.
+const ROLE: &str = "isbell_role";
+/// The session that took it: a role left by one before it (a new agent, `/clear`) does not hold.
+const ROLE_SESSION: &str = "isbell_role_session";
+
+/// Leaves on the pane of the command the role `name` the session `caller` runs as, or none. Outside
+/// herdr there is no pane to leave it on; herdr not taking it is said on stderr, the role taken all
+/// the same.
+pub async fn report_role(caller: &Caller, name: Option<&str>) {
+    let (Some(socket), Ok(pane)) = (env_path("HERDR_SOCKET_PATH"), std::env::var("HERDR_PANE_ID"))
+    else {
+        return;
+    };
+    let seq = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64);
+    let agent = caller.agent.as_str();
+    let tokens = match name {
+        // Which agent and session run in the pane too, as the hook says when it is installed: the
+        // role holds for them alone.
+        Some(name) => json!({
+            "isbell_agent": agent, "isbell_session": caller.session,
+            ROLE: name, ROLE_SESSION: caller.session,
+        }),
+        None => json!({ROLE: null, ROLE_SESSION: null}),
+    };
+    // A source of its own: herdr drops a report whose seq is older than the last one from its
+    // source, and the hook reports from other processes meanwhile. Tokens of all sources merge.
+    let source = format!("isbell-role:{agent}");
+    let params = json!({"pane_id": pane, "source": source, "seq": seq, "tokens": tokens});
+    let herdr = Herdr::new(socket);
+    if let Err(err) = herdr.request("pane.report_metadata", params, Some(REQUEST_TIMEOUT)).await {
+        tracing::warn!(code = %err.code, message = %err.message, "herdr did not take the role's name");
+    }
+}
+
+/// The role the agent in a pane runs as, from herdr's account of it: the one its session left there.
+pub fn role_in(a: &Value) -> Option<String> {
+    let live = live_of(a)?;
+    let tokens = &a["tokens"];
+    // Where `live_of` fell back to herdr's session, the role may still be another agent's.
+    let ours = tokens["isbell_agent"].as_str().unwrap_or("claude") == live.agent.as_str();
+    let taken = tokens[ROLE_SESSION].as_str() == Some(live.session.as_str());
+    let name = tokens[ROLE].as_str().filter(|n| !n.is_empty())?;
+    (ours && taken).then(|| name.to_owned())
 }
 
 fn of_list(list: &Value) -> Vec<Live> {
@@ -108,6 +157,23 @@ mod tests {
                 (Agent::Pi, "p2".to_owned(), "w1:p2".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn a_role_holds_for_the_session_that_left_it() {
+        let pane = |agent: &str, session: &str| {
+            json!({"pane_id": "w1:p1", "agent": "claude", "tokens": {
+                "isbell_agent": agent, "isbell_session": session,
+                "isbell_role": "Euler", "isbell_role_session": "s1",
+            }})
+        };
+        assert_eq!(role_in(&pane("claude", "s1")).as_deref(), Some("Euler"));
+        assert_eq!(role_in(&pane("claude", "s2")), None, "a session after it, as after /clear");
+        assert_eq!(role_in(&pane("codex", "s1")), None, "left by another agent");
+        let herdrs = json!({"pane_id": "w1:p1", "agent": "claude",
+            "tokens": {"isbell_role": "Euler", "isbell_role_session": "c1"},
+            "agent_session": {"agent": "claude", "kind": "id", "value": "c1"}});
+        assert_eq!(role_in(&herdrs).as_deref(), Some("Euler"), "the session as herdr made it out");
     }
 
     #[test]

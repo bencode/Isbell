@@ -151,6 +151,7 @@ mod tests {
         Agent {
             pane_id: "w1:p1".into(),
             name: None,
+            role: None,
             kind: Some("codex".into()),
             status,
             status_since,

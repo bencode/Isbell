@@ -12,6 +12,7 @@ use self::view::{list_json, list_rows, print_agent_result, print_ok, print_read}
 use super::Ctx;
 use super::output::{CliError, value_str};
 use super::target::{parse_target, resolve_machine};
+use crate::book::roles;
 use crate::client::Session;
 use crate::now_ms;
 
@@ -66,6 +67,8 @@ pub enum AgentCmd {
         cwd: String,
         #[arg(long)]
         kind: String,
+        /// Its name: the role (`isbell role`) it is asked to take, before any --prompt. It is found
+        /// by it (`<machine>/<name>`) once it took it.
         #[arg(long)]
         name: Option<String>,
         #[arg(long)]
@@ -85,13 +88,15 @@ pub enum AgentCmd {
         kind: String,
         #[arg(long)]
         command: String,
+        /// Its herdr name: a handle for these commands, not its name, which is its role.
         #[arg(long)]
         name: Option<String>,
         /// Extra arguments for the agent, after `--`.
         #[arg(last = true)]
         args: Vec<String>,
     },
-    /// Rename an agent, or clear its name.
+    /// Set or clear an agent's herdr name: a handle for these commands, not its name, which is its
+    /// role (`isbell role`).
     Rename {
         target: String,
         #[arg(required_unless_present = "clear")]
@@ -127,8 +132,14 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
             print_ok(ctx, &call_agent(ctx, &target, send).await?)
         }
         AgentCmd::Start { machine, cwd, kind, name, prompt, args } => {
-            let params =
-                json!({"cwd": cwd, "kind": kind, "name": name, "prompt": prompt, "args": args});
+            // Its name is a role, which it takes itself, asked first; herdr names it as it likes.
+            if let Some(name) = &name {
+                roles::check_name(name)?;
+            }
+            let ask = name.map(|name| format!("Name yourself {name}, as isbell-tools says."));
+            let prompt = [ask, prompt].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+            let prompt = (!prompt.is_empty()).then_some(prompt);
+            let params = json!({"cwd": cwd, "kind": kind, "prompt": prompt, "args": args});
             start(ctx, &machine, "isbell.agent.start", params).await
         }
         AgentCmd::Launch { machine, cwd, kind, command, name, args } => {
@@ -154,11 +165,15 @@ async fn get(ctx: &Ctx, target: &str) -> Result<(), CliError> {
     Ok(())
 }
 
-/// Connects and resolves `<machine>/<agent>` to (session, machine state, herdr target).
+/// Connects and resolves `<machine>/<agent>` to (session, machine state, herdr target): the pane of
+/// the agent of that pane id, herdr name or role (`find_agent`), else the name as given, for herdr
+/// to answer.
 async fn open(ctx: &Ctx, target: &str) -> Result<(Session, MachineState, String), CliError> {
     let target = parse_target(target)?;
     let (session, state) = ctx.machine(target.machine).await?;
-    Ok((session, state, target.agent.to_owned()))
+    let agent = find_agent(&state, target.agent).map_or(target.agent, |a| a.pane_id.as_str());
+    let agent = agent.to_owned();
+    Ok((session, state, agent))
 }
 
 /// Resolves the target, then sends the herdr request `build` makes for its machine and agent.

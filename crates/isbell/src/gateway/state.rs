@@ -9,6 +9,8 @@ use isbell_proto::state::{
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::book::live;
+
 /// herdr agent kinds and the executable each launches (`cursor` and `kiro` differ from their kind).
 const AGENT_KINDS: &[(&str, &str)] = &[
     ("pi", "pi"),
@@ -48,11 +50,18 @@ pub struct AgentInfo {
     cwd: Option<String>,
     foreground_cwd: Option<String>,
     title: Option<String>,
+    /// From what its session left on its pane (`live::role_in`).
+    #[serde(skip)]
+    role: Option<String>,
 }
 
 /// Agents from a `session.snapshot` result.
 pub fn snapshot_agents(result: &Value) -> Result<Vec<AgentInfo>, serde_json::Error> {
-    Vec::deserialize(&result["snapshot"]["agents"])
+    let agents = Vec::<Value>::deserialize(&result["snapshot"]["agents"])?;
+    agents
+        .iter()
+        .map(|a| Ok(AgentInfo { role: live::role_in(a), ..AgentInfo::deserialize(a)? }))
+        .collect()
 }
 
 /// `status_since` carries over from `prev` while an agent keeps its status.
@@ -67,6 +76,7 @@ pub fn derive_agents(infos: Vec<AgentInfo>, prev: &[Agent], now: u64) -> Vec<Age
             Agent {
                 pane_id: info.pane_id,
                 name: info.name,
+                role: info.role,
                 kind: info.display_agent.or(info.agent),
                 status: info.agent_status,
                 status_since,
