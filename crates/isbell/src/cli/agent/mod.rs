@@ -1,5 +1,6 @@
 //! `isbell agent …`: agents on the space's machines, driven through herdr on each machine.
 
+mod draft;
 mod request;
 mod view;
 
@@ -106,6 +107,10 @@ pub enum AgentCmd {
     },
     /// Close the agent's pane.
     Close { target: String },
+    /// End an idle agent cleanly, as its own exit command does, keeping its session (and its role)
+    /// to resume, then close its pane. One working or asking is refused; one that does not end in
+    /// time is left running, never killed.
+    Stop { target: String },
 }
 
 pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
@@ -151,12 +156,59 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
             let rename = |_: &_, agent: &str| Ok(request::rename(agent, name.filter(|_| !clear)));
             print_agent_result(ctx, &call_agent(ctx, &target, rename).await?)
         }
+        AgentCmd::Stop { target } => stop(ctx, &target).await,
         AgentCmd::Close { target } => {
             let close =
                 |state: &_, agent: &str| Ok(request::close(&find_agent(state, agent)?.pane_id));
             print_ok(ctx, &call_agent(ctx, &target, close).await?)
         }
     }
+}
+
+/// How long an agent has to end after its exit command, and how often that is looked at.
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+const STOP_POLL: std::time::Duration = std::time::Duration::from_millis(300);
+
+async fn stop(ctx: &Ctx, target: &str) -> Result<(), CliError> {
+    let (session, state, found) = open(ctx, target).await?;
+    let agent = find_agent(&state, &found)?;
+    if let Some(err) = request::stop_refused(agent) {
+        return Err(err);
+    }
+    let kind = agent.kind.as_deref();
+    let exit = request::exit_command(kind).ok_or_else(|| {
+        CliError::new("agent_unknown", format!("{} is no agent isbell knows to end", agent.label()))
+    })?;
+    let (mid, pane) = (state.machine.id.as_str(), agent.pane_id.as_str());
+    let call = |req: HerdrRequest| session.call(mid, "herdr", req.passthrough(), req.timeout);
+    // The exit command would join what the user has typed there, and send it.
+    let screen = call(request::read(pane, Source::Visible, None, true)).await?;
+    if draft::has_draft(kind, &value_str(&screen["read"]["text"])) {
+        let message = format!("{} has text in its input; ask the user", agent.label());
+        return Err(CliError::new("agent_has_draft", message));
+    }
+    call(request::prompt(pane, exit, None)).await?;
+    let deadline = tokio::time::Instant::now() + STOP_WAIT;
+    while request::runs_in(&call(request::list()).await?, pane, kind) {
+        if tokio::time::Instant::now() >= deadline {
+            let message = format!(
+                "{} did not end within {}s; its pane stays: look at it with `isbell agent read`",
+                agent.label(),
+                STOP_WAIT.as_secs()
+            );
+            return Err(CliError::new("agent_did_not_end", message));
+        }
+        tokio::time::sleep(STOP_POLL).await;
+    }
+    let closed = call(request::close(pane)).await?;
+    if !ctx.out.json {
+        println!(
+            "stopped {}/{}",
+            state.machine.name,
+            agent.role.as_deref().unwrap_or(agent.label())
+        );
+    }
+    print_ok(ctx, &closed)
 }
 
 async fn get(ctx: &Ctx, target: &str) -> Result<(), CliError> {

@@ -40,11 +40,9 @@ export type Layout = {
   /** The root whose files the phone's Files tab last showed, by its key. */
   filesTab: string | null
   /** Which sessions the right column shows. */
-  activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle' | 'away'
+  activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
   /** Whether those standing by are unfolded on the phone's home. */
   idleOpen: boolean
-  /** Whether the roles no agent runs are unfolded on the phone's home. */
-  awayOpen: boolean
   /** Whether the agents with no role are unfolded on the phone's home. */
   looseOpen: boolean
   /** What the right column's Agents has folded: machines by id (`machine:<mid>`), teams by their
@@ -106,7 +104,6 @@ const DEFAULTS: Local = {
     filesTab: null,
     activeFilter: 'all',
     idleOpen: false,
-    awayOpen: false,
     looseOpen: false,
     agentFolds: [],
     taskToggles: [],
@@ -155,8 +152,11 @@ function write(field: keyof Local, value: unknown) {
 const loaded = Object.fromEntries(FIELDS.map(f => [f, read(f)])) as Local
 // The reading settings are checked one by one: an old or broken value falls back alone.
 const savedReader: Record<string, unknown> = isRecord(loaded.reader) ? loaded.reader : {}
+// The filter of the roles no agent runs, which are listed no longer, shows all.
+const away = (loaded.layout.activeFilter as string) === 'away'
 let current: Local = {
   ...loaded,
+  layout: away ? { ...loaded.layout, activeFilter: 'all' } : loaded.layout,
   reader: { ...readingAppearance(savedReader), outline: savedReader.outline !== false },
   chat: chatAppearance(isRecord(loaded.chat) ? loaded.chat : {}),
 }
@@ -181,7 +181,6 @@ export const setActiveFilter = (activeFilter: Layout['activeFilter']) =>
   updateLocal(l => ({ layout: { ...l.layout, activeFilter } }))
 
 export const toggleIdle = () => updateLocal(l => ({ layout: { ...l.layout, idleOpen: !l.layout.idleOpen } }))
-export const toggleAway = () => updateLocal(l => ({ layout: { ...l.layout, awayOpen: !l.layout.awayOpen } }))
 export const toggleLoose = () =>
   updateLocal(l => ({ layout: { ...l.layout, looseOpen: !l.layout.looseOpen } }))
 

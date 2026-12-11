@@ -149,8 +149,6 @@ export const en = {
   'active.team': '{n} in the team',
   'active.asking': '{n} asking',
   'active.loose': 'Unnamed',
-  'active.away': 'Away',
-  'active.awayNoRecord': 'No session of it is kept in a project here',
   'active.looseRunning': '{n} running',
   'workbench.tasks': 'Tasks',
   'tasks.summary': '{doing} doing · {todo} to do',

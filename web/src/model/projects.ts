@@ -224,6 +224,10 @@ export type Lanes = {
   shells: PlacedShell[]
 }
 
+/** How an agent stands as its dot shows it, by its lane: one done whose end was seen stands by. */
+export const laneStatus = ({ status, unread }: Session): AgentStatus =>
+  status === 'done' && !unread ? 'idle' : status
+
 /** The lanes that wait on you list the longest waiting first; the ones standing, the latest. */
 export function lanes(projects: Project[]): Lanes {
   const placed = projects

@@ -27,8 +27,12 @@ pub enum RoleCmd {
         #[arg(long, default_value_t = 20)]
         limit: usize,
     },
-    /// The roles as JSON.
-    List,
+    /// The roles as JSON; with --open, those an agent took and that were cut short (herdr or the
+    /// machine went down) and no agent runs now, leads first: the roles to bring back.
+    List {
+        #[arg(long)]
+        open: bool,
+    },
     /// A role with its latest sessions.
     Show {
         name: String,
@@ -49,6 +53,9 @@ struct RoleView<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     lead: Option<&'a str>,
+    /// Taken by an agent that has not ended since; `open` without `live` was cut short.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    open: bool,
     count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     last: Option<SessionView<'a>>,
@@ -111,9 +118,11 @@ pub async fn run(ctx: &Ctx, cmd: RoleCmd) -> Result<(), CliError> {
                 mine.map(|r| view(&book, r, &live, Some(limit))).into_iter().collect();
             ctx.out.json(&views);
         }
-        RoleCmd::List => {
+        RoleCmd::List { open } => {
             let (book, live) = (books.read::<Roles>()?, live::sessions().await);
-            let views: Vec<_> = book.roles.iter().map(|r| view(&book, r, &live, None)).collect();
+            let listed =
+                if open { roles::cut_short(&book, &live) } else { book.roles.iter().collect() };
+            let views: Vec<_> = listed.into_iter().map(|r| view(&book, r, &live, None)).collect();
             ctx.out.json(&views);
         }
         RoleCmd::Show { name, limit } => {
@@ -172,6 +181,7 @@ fn view<'a>(
     RoleView {
         name: &role.name,
         lead: role.lead.and_then(|l| book.role(l)).map(|l| l.name.as_str()),
+        open: role.open,
         count: memory.len(),
         last: memory.first().map(|s| session_view(s)),
         live: running.map(|l| LiveView { pane: &l.pane, herdr: l.name.as_deref() }),

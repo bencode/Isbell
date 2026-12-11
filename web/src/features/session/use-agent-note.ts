@@ -1,6 +1,7 @@
 // What herdr knows of an agent besides its screen: read when first wanted, when the session's status
-// changes (and with it when it came to it), and when the page comes back into view. What was read under one status is not shown under
-// the next.
+// changes (and with it when it came to it), when the page comes back into view, and, where asked,
+// every so often while the page is in view. What was read under one status is not shown under the
+// next.
 
 import { useEffect, useState } from 'react'
 import { useSpace } from '../../core/space'
@@ -10,8 +11,12 @@ import type { Session } from '../../model/projects'
 
 type NoteTarget = Pick<Session, 'mid' | 'paneId' | 'status' | 'statusSince'>
 
-/** Its note, read only while `wanted`. */
-export function useAgentNote({ mid, paneId, statusSince }: NoteTarget, wanted = true): AgentNote | undefined {
+/** Its note, read only while `wanted`; every `everyMs` too, when given, for what it does as it works. */
+export function useAgentNote(
+  { mid, paneId, statusSince }: NoteTarget,
+  wanted = true,
+  everyMs?: number,
+): AgentNote | undefined {
   const { call } = useSpace()
   const [read, setRead] = useState<{ since: number; note: AgentNote }>()
 
@@ -31,11 +36,13 @@ export function useAgentNote({ mid, paneId, statusSince }: NoteTarget, wanted = 
     }
     fetchNote()
     document.addEventListener('visibilitychange', fetchNote)
+    const timer = everyMs ? setInterval(fetchNote, everyMs) : undefined
     return () => {
       live = false
       document.removeEventListener('visibilitychange', fetchNote)
+      clearInterval(timer)
     }
-  }, [call, mid, paneId, statusSince, wanted])
+  }, [call, mid, paneId, statusSince, wanted, everyMs])
 
   return wanted && read?.since === statusSince ? read.note : undefined
 }

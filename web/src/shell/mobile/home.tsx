@@ -1,21 +1,21 @@
-// A phone's first tab, Agents: every role in the books of the machines online, each once, run or not,
-// as on a computer's right column. The roles that ask you come first, with any agent with no role that
-// does, then those working, then those just finished; a role comes with those reporting to it, as a
-// team on one card, under the most urgent lane of any in it. Those standing by, the roles no agent
-// runs and the agents with no role each fold into a line, the ones standing still for a day last.
+// A phone's first tab, Agents: the agents running on the machines online, a role once, as on a
+// computer's right column. The roles that ask you come first, with any agent with no role that does,
+// then those working, then those just finished; a role comes with those reporting to it, as a team on
+// one card, under the most urgent lane of any in it. Those standing by and the agents with no role
+// each fold into a line, the ones standing still for a day last.
 // The page itself scrolls.
 
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { type Key, useI18n } from '../../core/i18n'
-import { toggleAway, toggleIdle, toggleLoose, useLocal } from '../../core/prefs'
+import { toggleIdle, toggleLoose, useLocal } from '../../core/prefs'
 import { useRoster } from '../../core/roster'
 import { useSpaceView } from '../../core/space'
 import { placedKey, splitStale } from '../../model/projects'
-import { clustered, type Lane, type Place, teamBlocks } from '../../model/roles'
+import { clustered, type Lane, teamBlocks } from '../../model/roles'
 import { useNow } from '../../utils/time'
-import { type Entry, GoneRow, IN_FOLD, LooseRow, RoleRow } from './agent-rows'
+import { IN_FOLD, LooseRow, type Named, RoleRow } from './agent-rows'
 import { PhoneBar, TAP } from './bar'
 import { AgentCard } from './card'
 import { MoreMenu } from './more-menu'
@@ -33,18 +33,16 @@ export function Home() {
   const t = useI18n()
   const now = useNow()
   const { loaded } = useSpaceView()
-  const { members, placings, roles, teamLane, placedBy, awayBy, doingOf } = useRoster()
-  const { idleOpen, awayOpen, looseOpen } = useLocal().layout
+  const { members, placings, roles, teamLane, placedBy, doingOf } = useRoster()
+  const { idleOpen, looseOpen } = useLocal().layout
 
-  const entry = (key: string): Entry | undefined => {
-    const away = awayBy.get(key)
-    if (away) return { away, doing: doingOf(away.machine, away.role.name) }
+  const entry = (key: string): Named | undefined => {
     const placed = placedBy.get(key)
     const role = roles.get(key)
     return placed && { placed, role, doing: doingOf(placed.session.mid, role) }
   }
   // Each place's keys, each team together.
-  const keysAt = (keep: (key: string, place: Place) => boolean) =>
+  const keysAt = (keep: (key: string, place: Lane) => boolean) =>
     clustered(
       [...teamLane].filter(([key, place]) => keep(key, place)).map(([key]) => key),
       placings,
@@ -81,19 +79,12 @@ export function Home() {
 
   const standing = splitStale(placedAt(keysAt((key, place) => place === 'standing' && roles.has(key))), now)
   const standingCount = standing.recent.length + standing.stale.length
-  // Those in no card: by themselves, or in a team standing by.
-  const aways = keysAt((key, place) => awayBy.has(key) && (place === 'away' || place === 'standing'))
   const loose = placedAt(keysAt((key, place) => !roles.has(key) && place !== 'asking'))
   const looseRunning = loose.filter(p => p.session.status === 'working').length
   // A role in a fold, as a line.
   const line = (key: string) => {
     const e = entry(key)
-    if (!e) return null
-    return 'away' in e ? (
-      <GoneRow key={key} gone={e} look={IN_FOLD} />
-    ) : (
-      <RoleRow key={key} member={e} now={now} look={IN_FOLD} />
-    )
+    return e ? <RoleRow key={key} member={e} now={now} look={IN_FOLD} /> : null
   }
 
   return (
@@ -121,15 +112,6 @@ export function Home() {
               .join(' · ')}
           >
             {[...standing.recent, ...standing.stale].map(p => line(placedKey(p)))}
-          </Fold>
-        ) : null}
-        {aways.length ? (
-          <Fold
-            open={awayOpen}
-            onToggle={toggleAway}
-            label={<Counted name={t('active.away')} n={aways.length} />}
-          >
-            {aways.map(line)}
           </Fold>
         ) : null}
         {loose.length ? (

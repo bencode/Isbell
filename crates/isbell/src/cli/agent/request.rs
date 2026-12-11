@@ -130,6 +130,39 @@ pub fn close(pane_id: &str) -> HerdrRequest {
     request("pane.close", json!({"pane_id": pane_id}), Some(CALL_TIMEOUT))
 }
 
+pub fn list() -> HerdrRequest {
+    request("agent.list", json!({}), Some(CALL_TIMEOUT))
+}
+
+/// The command that ends an agent of `kind` cleanly, keeping its session to resume; none for a kind
+/// not known.
+pub fn exit_command(kind: Option<&str>) -> Option<&'static str> {
+    match kind? {
+        "claude" | "agy" => Some("/exit"),
+        "codex" | "pi" => Some("/quit"),
+        _ => None,
+    }
+}
+
+/// Why the agent cannot be stopped now: one at work or asking would lose what it does.
+pub fn stop_refused(agent: &Agent) -> Option<CliError> {
+    use isbell_proto::state::AgentStatus;
+    let busy = match agent.status {
+        AgentStatus::Idle | AgentStatus::Done => return None,
+        AgentStatus::Working => "it is working",
+        AgentStatus::Blocked => "it is waiting for an answer",
+        AgentStatus::Unknown => "its status is not known",
+    };
+    let message = format!("{} is not stopped: {busy}; stop it once it is idle", agent.label());
+    Some(CliError::new("agent_busy", message))
+}
+
+/// Whether herdr's `agent.list` still has an agent of `kind` in the pane.
+pub fn runs_in(list: &Value, pane_id: &str, kind: Option<&str>) -> bool {
+    let agents = list["agents"].as_array().map_or(&[][..], Vec::as_slice);
+    agents.iter().any(|a| a["pane_id"] == pane_id && kind.is_none_or(|k| a["agent"] == k))
+}
+
 /// An agent of `state` by pane id or herdr name, else by its name: the role it runs as, in any case.
 pub fn find_agent<'s>(state: &'s MachineState, agent: &str) -> Result<&'s Agent, CliError> {
     let agents = &state.agents;
@@ -148,6 +181,32 @@ pub fn find_agent<'s>(state: &'s MachineState, agent: &str) -> Result<&'s Agent,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_is_stopped_by_its_own_command_and_only_when_idle_or_done() {
+        use isbell_proto::state::AgentStatus;
+        assert_eq!(exit_command(Some("claude")), Some("/exit"));
+        assert_eq!(exit_command(Some("codex")), Some("/quit"));
+        assert_eq!(exit_command(Some("pi")), Some("/quit"));
+        assert_eq!(exit_command(Some("vim")), None);
+        let agent = |status| Agent {
+            pane_id: "p1".into(),
+            name: None,
+            role: Some("Euler".into()),
+            kind: Some("claude".into()),
+            status,
+            status_since: 0,
+            cwd: None,
+            title: None,
+        };
+        assert!(stop_refused(&agent(AgentStatus::Idle)).is_none());
+        assert!(stop_refused(&agent(AgentStatus::Done)).is_none());
+        assert!(stop_refused(&agent(AgentStatus::Working)).is_some());
+        assert!(stop_refused(&agent(AgentStatus::Blocked)).is_some());
+        let list = json!({"agents": [{"pane_id": "p1", "agent": "claude"}]});
+        assert!(runs_in(&list, "p1", Some("claude")));
+        assert!(!runs_in(&list, "p1", Some("codex")) && !runs_in(&list, "p2", None));
+    }
 
     #[test]
     fn wait_specs_carry_only_what_is_set() {

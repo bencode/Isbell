@@ -111,21 +111,18 @@ export function roleNamed(book: Roles | undefined, name: string): RoleOf {
 export const LANES = ['asking', 'running', 'finished', 'standing'] as const
 export type Lane = (typeof LANES)[number]
 
-/** The lanes, and after them the roles no agent runs. */
-export const PLACES = [...LANES, 'away'] as const
-export type Place = (typeof PLACES)[number]
-
-/** An agent, or a role no agent runs, by its key, on the machine whose book its role is in. */
-export type Member = { key: string; machine: string; lane: Place; role?: RoleOf }
+/** A running agent, by its key, on the machine whose book its role is in. */
+export type Member = { key: string; machine: string; lane: Lane; role?: RoleOf }
 
 /** Where an agent goes: the lane of its team, its team (by its lead's key), set in under the lead or
  * not, and the agent it reports to in the team. */
-export type Placing = { key: string; lane: Place; team: string; depth: 0 | 1; under?: string }
+export type Placing = { key: string; lane: Lane; team: string; depth: 0 | 1; under?: string }
 
 /** A role is a name in one machine's book, whatever its case. */
 export const roleKey = (machine: string, name: string) => `${machine}\n${name.toLowerCase()}`
 
-/** A role no agent runs, with the session that took it last. */
+/** A role no agent runs, with the session that took it last: not listed with the agents, but one
+ * to name to an agent (`@` in the chat). */
 export type Away = { key: string; machine: string; role: RoleOf; last?: RoleSession }
 
 /** The roles in `book` of `machine` that are not among the `running`, by `roleKey`, in its order. */
@@ -173,8 +170,8 @@ export function teams(members: Member[]): Placing[] {
     return top
   }
   const tops = new Map(members.map(m => [m.key, topOf(m)]))
-  const rank = (lane: Place) => PLACES.indexOf(lane)
-  const laneOf = new Map<string, Place>()
+  const rank = (lane: Lane) => LANES.indexOf(lane)
+  const laneOf = new Map<string, Lane>()
   for (const m of members) {
     const team = tops.get(m.key)?.key ?? m.key
     const was = laneOf.get(team)
@@ -206,6 +203,16 @@ export function clustered(keys: string[], placings: ReadonlyMap<string, Placing>
   }
   const order = [...new Set(keys.map(teamOf))].flatMap(below)
   return [...order.filter(k => keys.includes(k)), ...keys.filter(k => !placed.has(k))]
+}
+
+/** The keys of `members` as listed, Jun's way: each team together, where the most urgent of it goes,
+ * the teams of a lane in their order; in a team its lead, then each one after the one it reports to. */
+export function listOrder(members: Member[], placings: ReadonlyMap<string, Placing>): string[] {
+  const laneOf = (m: Member) => placings.get(m.key)?.lane ?? m.lane
+  return clustered(
+    LANES.flatMap(lane => members.filter(m => laneOf(m) === lane).map(m => m.key)),
+    placings,
+  )
 }
 
 /** The agents of each lane, in the lanes' order, with the roles they took: what `teams` places. */

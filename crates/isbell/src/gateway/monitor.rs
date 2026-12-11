@@ -1,9 +1,9 @@
 //! Follows the local herdr server and publishes this machine's state whenever it changes. The watch
 //! channel holds the last state published; a new one is published only when it differs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use isbell_proto::state::{Agent, HerdrState, MachineState, ShareInfo};
 use serde_json::{Value, json};
@@ -17,7 +17,7 @@ use super::state::{Reporter, derive_agents, next_state, snapshot_agents};
 use super::{AbortOnDrop, HerdrSlot, nudge};
 use crate::book::Books;
 use crate::book::live;
-use crate::book::roles::Roles;
+use crate::book::roles::{self, Roles};
 use crate::now_ms;
 
 const POLL_EVERY: Duration = Duration::from_secs(10);
@@ -110,6 +110,7 @@ impl Following<'_> {
                 Err(err) => return err,
             };
             mend.run(self.herdr, &snapshot).await;
+            mend.keep_open(&snapshot).await;
             let agents = match self.agents(&snapshot) {
                 Ok(agents) => agents,
                 Err(err) => return err,
@@ -145,6 +146,25 @@ impl Following<'_> {
     }
 }
 
+/// How long a role's agent is gone from a herdr server that runs before the role ended: not for a
+/// moment herdr does not see it, nor as the machine goes down, agents before herdr.
+const ENDED_AFTER: Duration = Duration::from_secs(15);
+
+/// The roles in `ran` that no agent runs now and none ran for `ENDED_AFTER`, taken out of it; those
+/// `running` noted as run at `now`.
+fn ended(ran: &mut HashMap<u64, Instant>, running: &HashSet<u64>, now: Instant) -> HashSet<u64> {
+    for &id in running {
+        ran.insert(id, now);
+    }
+    let gone: HashSet<u64> = ran
+        .iter()
+        .filter(|&(_, &at)| now.duration_since(at) >= ENDED_AFTER)
+        .map(|(&id, _)| id)
+        .collect();
+    ran.retain(|id, _| !gone.contains(id));
+    gone
+}
+
 /// Keeps each pane's role as roles.json has it for the pane's session (see `live::to_mend`). The
 /// roles are read again only when their file changed; each pane's session is looked at once in
 /// each, and again until herdr takes its role, which the log says once.
@@ -156,6 +176,9 @@ struct Mend {
     looked: HashSet<(String, String)>,
     /// Those whose role herdr did not take, said in the log.
     failed: HashSet<(String, String)>,
+    /// When each role an agent ran at a snapshot of this herdr server was last run; none before its
+    /// first snapshot.
+    ran: Option<HashMap<u64, Instant>>,
 }
 
 impl Mend {
@@ -189,6 +212,39 @@ impl Mend {
             }
         }
         self.looked = here;
+    }
+
+    /// Keeps the roles' `open` (book/roles.rs): a role an agent runs is open, and one whose agent
+    /// is gone for `ENDED_AFTER` while this same herdr server runs ended. Nothing ends at the first
+    /// snapshot of a server, so the roles that ran when herdr or the machine went down stay open.
+    async fn keep_open(&mut self, snapshot: &Value) {
+        let agents = snapshot["snapshot"]["agents"].as_array().map_or(&[][..], Vec::as_slice);
+        let live: Vec<_> = agents.iter().filter_map(live::live_of).collect();
+        let Some(running) = self.book().map(|book| roles::running(book, &live)) else { return };
+        let ended = match &mut self.ran {
+            Some(ran) => ended(ran, &running, Instant::now()),
+            None => {
+                self.ran = Some(running.iter().map(|&id| (id, Instant::now())).collect());
+                HashSet::new()
+            }
+        };
+        if !self.book().is_some_and(|book| roles::opens_differ(book, &running, &ended)) {
+            return;
+        }
+        let written = tokio::task::spawn_blocking(move || {
+            // As the book stands by then: unchanged, it is written as it was.
+            Books::home()?.change(|_, book: Roles| {
+                Ok((roles::keep_open(book.clone(), &running, &ended).unwrap_or(book), ()))
+            })
+        })
+        .await;
+        match written {
+            Ok(Ok(_)) => {}
+            Ok(Err(err)) => {
+                tracing::warn!(error = %err.message, "cannot keep which roles are open")
+            }
+            Err(err) => tracing::warn!(%err, "cannot keep which roles are open"),
+        }
     }
 
     /// The roles as they are, read again when their file changed; none when they cannot be read.
@@ -234,5 +290,22 @@ async fn next_refresh(poll: &mut Interval, refresh_rx: &mut mpsc::Receiver<()>) 
             tokio::time::sleep(DEBOUNCE).await;
             while refresh_rx.try_recv().is_ok() {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_role_ends_once_its_agent_is_gone_a_while() {
+        let start = Instant::now();
+        let mut ran = HashMap::from([(1, start), (2, start)]);
+        let now: HashSet<u64> = [1].into();
+        assert!(ended(&mut ran, &now, start + Duration::from_secs(5)).is_empty());
+        assert_eq!(ended(&mut ran, &now, start + ENDED_AFTER), HashSet::from([2]));
+        // Ended, it is not ended again; the one running ends a while after it went.
+        assert_eq!(ended(&mut ran, &HashSet::new(), start + ENDED_AFTER * 2), HashSet::from([1]));
+        assert!(ran.is_empty());
     }
 }

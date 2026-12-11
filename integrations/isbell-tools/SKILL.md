@@ -1,6 +1,6 @@
 ---
 name: isbell-tools
-description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, and bring a role back by resuming its session. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives or `[isbell role: <name>]` appears in what the user writes.
+description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, bring a role back by resuming its session, and stop an agent cleanly. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to bring back the roles at work before herdr or the Mac went down, to stop an agent, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives or `[isbell role: <name>]` appears in what the user writes.
 ---
 
 # Isbell tools
@@ -65,6 +65,7 @@ isbell role name Euler
   agy in `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl`
   (under `home` instead when it is given). Read the end of the latest, not whole files.
 - `live` in `role list` says where a role runs now: its herdr `pane`, and its `herdr` name.
+  `open` says an agent took it and has not ended since: `open` without `live` was cut short.
   `herdr agent get <pane>` shows what it is doing now: its status, and what it asks or runs.
 - **A role named to you**: `[isbell role: <name>]` in what the user writes names a role here,
   picked by them from Isbell's list. Look it up with `isbell role show <name>`; then read its
@@ -85,6 +86,11 @@ and by the command it was started with, then tells it to take its name back and 
   Say which role and session you found, and resume it once the user agrees.
 - **A team**: `isbell role team <lead>` lists it. Bring the lead back first, then the others in the
   order listed, for each to find its lead running. Ask the user before bringing back several.
+- **All that was at work**: after herdr or the Mac went down, `isbell role list --open` lists the
+  roles that were running then and are not now, leads first. Show the user the list and bring each
+  back in that order once they agree. A role ends its `open` when its agent ends while herdr runs,
+  so the list holds only what was cut short, unless the gateway was not running when an agent
+  ended.
 - It reaches this Mac's Isbell gateway over the network: in Codex's sandbox, ask to run it outside.
 
 | Code | Meaning | What to do |
@@ -94,6 +100,19 @@ and by the command it was started with, then tells it to take its name back and 
 | 3 | An agent runs the role now | Talk to it with `agent-send` instead |
 | 4 | Resumed, but it did not get ready to be told its name | Tell the user; its pane stays |
 | 5 | It cannot be resumed here, or isbell failed | Tell the user what it said |
+
+## Stop an agent
+
+When the user or your lead asks you to stop an agent, or to retire an idle role for now,
+`isbell agent stop <machine>/<role>` ends it as its own exit command does (`/exit`, `/quit`): its
+session stays, so its role can be brought back later, and its pane closes.
+
+- It stops only an agent that is idle or done: one working or asking you is refused
+  (`agent_busy`). Wait, or ask the user.
+- One with text typed in its input is refused too (`agent_has_draft`): the user is writing to it.
+- One that does not end within 8 seconds keeps running, never killed (`agent_did_not_end`): look at
+  its screen with `isbell agent read <machine>/<role>` and tell the user.
+- The role stays in the book: nothing here takes a role away.
 
 ## Talk to another agent
 

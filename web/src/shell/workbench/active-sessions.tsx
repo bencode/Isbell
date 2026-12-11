@@ -1,26 +1,28 @@
-// The right column's Agents: every role in the books of the machines online, and every agent there
-// with none, under its machine, named once there is more than one. The roles come first, each once,
-// run or not: each with the one it reports to on that machine, as a team, its members on a line down
-// from the lead; each machine's teams go by the most urgent of them: asking, then working, then
-// finished unseen, then standing by, then run by no agent. The agents with no role follow, as one
-// group, but one asking you goes before the roles. A machine,
-// a team or that group folds away, and stays so. Opening one looks at it over the workspace, unless
-// it is the tab on screen.
+// The right column's Agents: the agents running on the machines online, a role once, under their
+// machine, named once there is more than one. Each machine's agents go by how they stand, which each
+// row shows: asking, then working, then finished unseen, then standing by; a role with the one it
+// reports to on that machine, as a team, its members on a line down from the lead, where the most
+// urgent of the team goes. A role no agent runs is not listed: it is memory, which an agent brings
+// back. While the column has room each agent takes two lines, else one, else those standing by fold
+// into a line (model/list-fit). A machine or a team folds away, and stays so. Opening one looks at it
+// over the workspace, unless it is the tab on screen.
 
+import { useRef, useState } from 'react'
 import { useAgentShares } from '../../core/agent-shares'
 import { type Key, useI18n } from '../../core/i18n'
 import { type Layout, markAllSeen, setActiveFilter, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useRoster } from '../../core/roster'
 import { useProjects, useSpaceView } from '../../core/space'
 import { sharedTo } from '../../model/agent-share'
+import { listFit } from '../../model/list-fit'
 import { lanes, paneKey, placedKey } from '../../model/projects'
-import { clustered, PLACES, type Place, teamBlocks } from '../../model/roles'
+import { type Lane, listOrder, teamBlocks } from '../../model/roles'
 import { sessionTabId, tabOf } from '../../model/tabs'
+import { useElementHeight } from '../../utils/element-height'
 import { keysIn, usePinned } from '../../utils/held-order'
 import { useNow } from '../../utils/time'
 import { AgentRow, type Team } from './agent-row'
 import { SharePanel, ShareToggle } from './agent-share/share-panel'
-import { AwayRow } from './away-row'
 import { MachineHeading } from './machine-heading'
 import { usePeek } from './peek'
 import { SharedWithMe } from './shared-with-me'
@@ -34,7 +36,6 @@ const FILTERS: { value: Filter; label: Key }[] = [
   { value: 'working', label: 'active.running' },
   { value: 'finished', label: 'active.finished' },
   { value: 'idle', label: 'active.idle' },
-  { value: 'away', label: 'active.away' },
 ]
 
 /** Each state's dot, as its agents' rows have it, without the ring a working one's has there. */
@@ -43,17 +44,18 @@ const FILTER_DOTS: Readonly<Record<Exclude<Filter, 'all'>, string>> = {
   working: 'bg-accent',
   finished: 'bg-ok',
   idle: 'bg-line-strong',
-  away: 'shadow-[inset_0_0_0_1.5px_var(--faint)]',
 }
 
-/** The filter that shows a team, by the place the team is in. */
-const FILTER_OF: Readonly<Record<Place, Filter>> = {
+/** The filter that shows a team, by the lane the team is in. */
+const FILTER_OF: Readonly<Record<Lane, Filter>> = {
   asking: 'blocked',
   running: 'working',
   finished: 'finished',
   standing: 'idle',
-  away: 'away',
 }
+
+/** What a working agent works with is read again this often, while shown. */
+const TOOLS_EVERY_MS = 5000
 
 export function ActiveSessions() {
   const t = useI18n()
@@ -63,45 +65,71 @@ export function ActiveSessions() {
   const onScreen = tabOf(search, isTab)
   // One looked at in a share is shown with the share's agents.
   const peek = peeked?.space ? null : peeked
-  const { mids, members, placings, roles, teamLane, placedBy, awayBy, doingOf } = useRoster()
+  const { mids, members, placings, roles, teamLane, placedBy, doingOf } = useRoster()
   const { machines } = useSpaceView()
   const shares = sharedTo(useAgentShares())
+  const listRef = useRef<HTMLDivElement>(null)
+  const height = useElementHeight(listRef)
+  // The machines whose agents standing by, folded for want of room, were shown: until the page goes.
+  const [idleShown, setIdleShown] = useState<ReadonlySet<string>>(new Set())
   // With agents on one machine only, as most have, its name says nothing: it is left out, with its fold.
   const named = new Set(members.map(m => m.machine)).size > 1
-  // On each machine, the teams by their place, each one together.
+  const laneOf = (key: string) => teamLane.get(key) ?? 'standing'
+  // Each machine's agents in their order: each team together, where its most urgent goes.
   const ordered = mids.flatMap(mid =>
-    PLACES.flatMap(place =>
-      clustered(
-        members.filter(m => m.machine === mid && teamLane.get(m.key) === place).map(m => m.key),
-        placings,
-      ).map(key => ({ key, group: mid })),
-    ),
+    listOrder(
+      members.filter(m => m.machine === mid),
+      placings,
+    ).map(key => ({ key, group: mid })),
   )
-  // The one looked at stays in its place on its machine, as looking marks it seen.
+  // The one looked at stays in its place, as looking marks it seen.
   const slots = usePinned(ordered, peek ? paneKey(peek.mid, peek.paneId) : undefined)
   const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
 
   const all = filter === 'all'
-  const filterOf = (key: string) => FILTER_OF[teamLane.get(key) ?? 'standing']
   const countOf = (value: Filter) =>
-    value === 'all' ? members.length : members.filter(m => filterOf(m.key) === value).length
+    value === 'all' ? members.length : members.filter(m => FILTER_OF[laneOf(m.key)] === value).length
   // Folds hold for all of them: a filter shows each it picks.
   const folded = (key: string) => all && agentFolds.includes(key)
+  const teamFold = (mid: string, lead: string) => {
+    const name = roles.get(lead)
+    return name ? `team:${mid}:${name.toLowerCase()}` : undefined
+  }
+
+  // Each machine's teams, as blocks, with what each shows of itself: a folded team its lead alone.
+  const listed = mids.flatMap(mid => {
+    const keys = keysIn(slots, mid).filter(
+      key => placedBy.has(key) && (all || FILTER_OF[laneOf(key)] === filter),
+    )
+    if (!keys.length) return []
+    const blocks = teamBlocks(keys, key => key, placings).map(block => {
+      const foldKey = block.lead ? teamFold(mid, block.lead) : undefined
+      const shut = !!foldKey && folded(foldKey)
+      return { ...block, foldKey, shut, rows: (block.lead ? 1 : 0) + (shut ? 0 : block.members.length) }
+    })
+    return [{ mid, keys, blocks, shut: named && folded(`machine:${mid}`) }]
+  })
+  const { compact, foldIdle } = listFit(
+    height,
+    listed.map(m => ({ heading: named, blocks: m.shut ? [] : m.blocks.map(b => b.rows) })),
+  )
 
   const row = (key: string, team?: Team) => {
     const placed = placedBy.get(key)
-    const away = awayBy.get(key)
-    if (away)
-      return <AwayRow key={key} away={away} doing={doingOf(away.machine, away.role.name)} team={team} />
     if (!placed) return null
     const { mid, paneId } = placed.session
     const role = roles.get(key)
+    const placing = placings.get(key)
+    const reportsTo = placing?.under && placing.under !== placing.team ? roles.get(placing.under) : undefined
     return (
       <AgentRow
         key={key}
         placed={placed}
         role={role}
         doing={doingOf(mid, role)}
+        reportsTo={reportsTo}
+        compact={compact}
+        toolsEvery={TOOLS_EVERY_MS}
         team={team}
         sharedTo={shares.get(key)}
         now={now}
@@ -111,86 +139,80 @@ export function ActiveSessions() {
       />
     )
   }
-  // Each team as one block: its lead, then the others on a line down from the lead's face.
-  const teamRows = (mid: string, keys: string[]) =>
-    teamBlocks(keys, key => key, placings).map(({ team, lead, members }) => {
-      const name = lead && roles.get(lead)
-      const foldKey = name ? `team:${mid}:${name.toLowerCase()}` : undefined
-      const shut = foldKey ? folded(foldKey) : false
-      const toggle =
-        all && foldKey && members.length
-          ? {
-              count: members.length,
-              open: !shut,
-              asking: shut && members.some(asks),
-              onToggle: () => toggleAgentFold(foldKey),
-            }
-          : undefined
-      return (
-        <div key={team} className="flex flex-none flex-col">
-          {lead ? row(lead, toggle) : null}
-          {members.length && !shut ? (
-            <div className="ml-[19px] flex flex-col border-l border-line-strong pl-[3px]">
-              {members.map(key => row(key))}
-            </div>
-          ) : null}
-        </div>
-      )
-    })
-
-  // The roles, with any agent without one that asks before them, and the others after them, as a group.
-  const machineAgents = (mid: string, keys: string[]) => {
-    const loose = keys.filter(key => !roles.has(key))
-    const rest = loose.filter(key => !asks(key))
-    const foldKey = `loose:${mid}`
-    const shut = folded(foldKey)
+  // A team: its lead, then the others on a line down from the lead's face. One whose lead stays
+  // elsewhere for now, as the one looked at does, comes without it, set in as no member.
+  type Block = (typeof listed)[number]['blocks'][number]
+  const team = ({ team, lead, members: led, foldKey, shut }: Block) => {
+    const toggle =
+      all && foldKey && led.length
+        ? {
+            count: led.length,
+            open: !shut,
+            asking: shut && led.some(asks),
+            onToggle: () => toggleAgentFold(foldKey),
+          }
+        : undefined
     return (
-      <>
-        {loose.filter(asks).map(key => row(key))}
-        {teamRows(
-          mid,
-          keys.filter(key => roles.has(key)),
-        )}
-        {rest.length ? (
-          // A line apart from the roles over it, as not one of them.
-          <div className={rest.length < keys.length ? 'border-t border-line pt-1' : ''}>
-            <MachineHeading
-              name={t('active.loose')}
-              count={rest.length}
-              asking={0}
-              running={rest.filter(key => placedBy.get(key)?.session.status === 'working').length}
-              open={!shut}
-              {...(all ? { onToggle: () => toggleAgentFold(foldKey) } : {})}
-            />
+      <div key={team} className="flex flex-none flex-col gap-0.5">
+        {lead ? row(lead, toggle) : null}
+        {led.length && !shut ? (
+          <div
+            className={
+              lead
+                ? `flex flex-col gap-0.5 border-l border-line-strong pl-[3px] ${compact ? 'ml-[13px]' : 'ml-[19px]'}`
+                : 'flex flex-col gap-0.5'
+            }
+          >
+            {led.map(key => row(key))}
           </div>
         ) : null}
-        {shut ? null : rest.map(key => row(key))}
-      </>
+      </div>
     )
   }
 
-  const groups = mids.flatMap(mid => {
-    const keys = keysIn(slots, mid).filter(
-      key => (placedBy.has(key) || awayBy.has(key)) && (all || filterOf(key) === filter),
-    )
-    if (!keys.length) return []
-    const foldKey = `machine:${mid}`
-    const shut = named && folded(foldKey)
-    const name = machines.find(m => m.state.machine.id === mid)?.state.machine.name ?? mid
+  // How each stands is on its row. The teams standing by, the last, fold into a line only for want
+  // of room; unfolded is what the fold keeps.
+  const machineRows = (mid: string, blocks: Block[]) => {
+    const idle = blocks.filter(b => laneOf(b.team) === 'standing')
+    if (!foldIdle || idleShown.has(mid) || !idle.length) return blocks.map(team)
+    const keys = idle.flatMap(b => [...(b.lead ? [b.lead] : []), ...b.members])
+    const names = keys.slice(0, 4).map(key => roles.get(key) ?? placedBy.get(key)?.session.name ?? '')
     return [
-      <section key={mid} className="flex flex-none flex-col gap-1.5">
+      ...blocks.filter(b => !idle.includes(b)).map(team),
+      <button
+        key="idle"
+        type="button"
+        aria-expanded={false}
+        onClick={() => setIdleShown(shown => new Set([...shown, mid]))}
+        className="flex h-7 flex-none cursor-pointer items-center gap-2 rounded-[7px] border-0 bg-transparent px-2 text-left text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <span aria-hidden className="grid w-3 flex-none place-items-center">
+          <span className="size-2 rounded-full shadow-[inset_0_0_0_1.5px_var(--faint)]" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">
+          {t('active.idleCount', { n: keys.length })} · {names.filter(Boolean).join(t('agentShare.and'))}
+          {keys.length > 4 ? '…' : ''}
+        </span>
+      </button>,
+    ]
+  }
+
+  const groups = listed.map(({ mid, keys, blocks, shut }) => {
+    const name = machines.find(m => m.state.machine.id === mid)?.state.machine.name ?? mid
+    return (
+      <section key={mid} className="flex flex-none flex-col gap-1">
         {named ? (
           <MachineHeading
             name={name}
             count={keys.length}
             asking={keys.filter(asks).length}
             open={!shut}
-            {...(all ? { onToggle: () => toggleAgentFold(foldKey) } : {})}
+            {...(all ? { onToggle: () => toggleAgentFold(`machine:${mid}`) } : {})}
           />
         ) : null}
-        {shut ? null : machineAgents(mid, keys)}
-      </section>,
-    ]
+        {shut ? null : machineRows(mid, blocks)}
+      </section>
+    )
   })
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -220,7 +242,7 @@ export function ActiveSessions() {
           ))}
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-2 pt-0.5 pb-3.5">
+      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-2 pt-0.5 pb-3.5">
         {groups.length ? (
           groups
         ) : (
