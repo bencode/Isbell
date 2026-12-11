@@ -130,10 +130,15 @@ pub fn close(pane_id: &str) -> HerdrRequest {
     request("pane.close", json!({"pane_id": pane_id}), Some(CALL_TIMEOUT))
 }
 
-/// An agent of `state` by pane id or name.
+/// An agent of `state` by pane id or herdr name, else by its name: the role it runs as, in any case.
 pub fn find_agent<'s>(state: &'s MachineState, agent: &str) -> Result<&'s Agent, CliError> {
-    let found =
-        state.agents.iter().find(|a| a.pane_id == agent || a.name.as_deref() == Some(agent));
+    let agents = &state.agents;
+    let role =
+        |a: &&Agent| a.role.as_ref().is_some_and(|r| r.to_lowercase() == agent.to_lowercase());
+    let found = agents
+        .iter()
+        .find(|a| a.pane_id == agent || a.name.as_deref() == Some(agent))
+        .or_else(|| agents.iter().find(role));
     found.ok_or_else(|| {
         let message = format!("no agent {agent:?} on {}", state.machine.name);
         CliError::new("agent_not_found", message)
@@ -169,6 +174,25 @@ mod tests {
             (waiting.params, waiting.timeout),
             (json!({"target": "a", "text": "hi", "wait": {}}), None)
         );
+    }
+
+    #[test]
+    fn an_agent_is_found_by_pane_or_herdr_name_before_its_role() {
+        let state: MachineState = serde_json::from_value(json!({
+            "machine": {"id": "m", "name": "mini", "hostname": "mini", "os": "macos", "version": "0"},
+            "boot": 0, "rev": 0, "herdr": {"status": "ready"},
+            "caps": {"methods": [], "agentKinds": []}, "shares": [],
+            "agents": [
+                {"paneId": "w1:p1", "name": "euler", "status": "idle", "statusSince": 0},
+                {"paneId": "w2:p1", "role": "Euler", "status": "idle", "statusSince": 0},
+            ],
+        }))
+        .unwrap();
+        let pane = |agent| find_agent(&state, agent).map(|a| a.pane_id.as_str()).ok();
+        assert_eq!(pane("euler"), Some("w1:p1"), "a herdr name first");
+        assert_eq!(pane("EULER"), Some("w2:p1"), "then a role, in any case");
+        assert_eq!(pane("w2:p1"), Some("w2:p1"));
+        assert_eq!(pane("gauss"), None);
     }
 
     #[test]

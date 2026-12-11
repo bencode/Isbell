@@ -217,7 +217,9 @@ fn due(before: &Seen, now: &MachineState) -> Vec<Notice> {
         .filter(|a| before.get(&a.pane_id).is_some_and(|was| worth_telling(*was, a)))
         .map(|a| {
             let project = a.cwd.as_deref().and_then(|cwd| cwd.rsplit('/').find(|s| !s.is_empty()));
-            let name = a.name.clone().or_else(|| a.kind.clone()).unwrap_or_else(|| "agent".into());
+            // Its name, the role it runs as; else its herdr name, else its kind.
+            let name = a.role.clone().or_else(|| a.name.clone()).or_else(|| a.kind.clone());
+            let name = name.unwrap_or_else(|| "agent".into());
             let mid = &now.machine.id;
             Notice {
                 title: if a.status == AgentStatus::Blocked {
@@ -263,6 +265,7 @@ mod tests {
         Agent {
             pane_id: pane_id.into(),
             name: None,
+            role: None,
             kind: Some("codex".into()),
             status,
             status_since: 0,
@@ -329,6 +332,33 @@ mod tests {
                 "tag": "e339299e0679d6bb/w1:p1",
                 "url": "/s/e339299e0679d6bb/w1%3Ap1",
             })
+        );
+    }
+
+    #[test]
+    fn an_agent_is_told_of_by_its_role_else_its_herdr_name_else_its_kind() {
+        let named = |pane_id: &str, role: Option<&str>, name: Option<&str>, status| Agent {
+            role: role.map(Into::into),
+            name: name.map(Into::into),
+            ..agent(pane_id, status)
+        };
+        let all = |status| {
+            state(vec![
+                named("w1:p1", Some("Euler"), Some("codex-goat"), status),
+                named("w2:p1", None, Some("codex-goat-2"), status),
+                named("w3:p1", None, None, status),
+            ])
+        };
+        let before = seen(&all(AgentStatus::Working));
+        let titles: Vec<_> =
+            due(&before, &all(AgentStatus::Blocked)).into_iter().map(|n| n.title).collect();
+        assert_eq!(
+            titles,
+            [
+                Title::Asks("Euler".into()),
+                Title::Asks("codex-goat-2".into()),
+                Title::Asks("codex".into())
+            ]
         );
     }
 

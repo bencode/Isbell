@@ -2,7 +2,8 @@
 # session in ~/.isbell/sessions, so Isbell can list it and resume it once its pane is gone, under the title
 # its terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked, the
 # tool it runs, the tool it asks leave to run, and its permission mode (pi: its model, thinking level and
-# how full its context is), so Isbell's board and chat can show them.
+# how full its context is), so Isbell's board and chat can show them. After `/clear`, the new session
+# takes the role (`isbell role`) the one before it had on the pane.
 #
 #   powershell -File agent-hook.ps1 install   claude|codex|pi|agy [-ConfigDir DIR]   register it with the agent
 #   powershell -File agent-hook.ps1 uninstall claude|codex|pi|agy [-ConfigDir DIR]   remove it
@@ -19,7 +20,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 9
+$ISBELL_HOOK_VERSION = 10
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -414,6 +415,42 @@ function Invoke-Herdr([string]$method, $params) {
     } finally { $pipe.Dispose() }
 }
 
+# What each agent tells its session by to the commands it runs, as `isbell role` reads it.
+$SESSION_VAR = @{ claude = 'CLAUDE_CODE_SESSION_ID'; codex = 'CODEX_THREAD_ID'; pi = 'PI_SESSION_ID'; agy = 'ANTIGRAVITY_CONVERSATION_ID' }
+
+# The role on the pane (`isbell role name` leaves it there) and the session that took it, as this
+# agent left them, when that session is the one the pane runs (or ran last): none when there is
+# none, or herdr cannot say.
+function Get-PaneRole {
+    try { $answer = Invoke-Herdr 'agent.get' ([ordered]@{ target = $env:HERDR_PANE_ID }) }
+    catch { Say "cannot read the pane's role: $($_.Exception.Message)"; return $null }
+    $tokens = Get-Field (Get-Field (Get-Field $answer 'result') 'agent') 'tokens'
+    $taken = Get-Field $tokens 'isbell_role_session'
+    # A role left by a session before the one the pane ran last is no one's now.
+    if ((Get-Field $tokens 'isbell_agent') -cne $Agent -or -not $taken -or $taken -cne (Get-Field $tokens 'isbell_session')) { return $null }
+    [ordered]@{ role = Get-Field $tokens 'isbell_role'; session = $taken }
+}
+
+# One argument on a Windows command line, as a program reads it back (quotes, and backslashes before
+# them, escaped).
+function Format-Argument([string]$s) { '"' + ($s -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }
+
+# The session takes the role `$name`, as `isbell role name` does, so the pane has it. Started apart,
+# hidden, so the agent does not wait: herdr already has `$session` running in the pane.
+function Start-TakeRole([string]$session, [string]$name, [string]$cwd) {
+    $var = $SESSION_VAR[$Agent]
+    $isbell = Get-Command isbell -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+    if (-not $isbell) { $isbell = Join-Path $env:LOCALAPPDATA 'isbell\bin\isbell.exe' }
+    if (-not $var -or -not (Test-Path -LiteralPath $isbell)) { return }
+    # It inherits this process's environment: herdr's pane, and the session as its own.
+    [Environment]::SetEnvironmentVariable($var, $session)
+    $start = [Diagnostics.ProcessStartInfo]::new($isbell, "role name -- $(Format-Argument $name)")
+    $start.UseShellExecute = $true
+    $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    $start.WorkingDirectory = if ($cwd -and [IO.Directory]::Exists($cwd)) { $cwd } else { $HOME }
+    [void][Diagnostics.Process]::Start($start)
+}
+
 # The title the agent gave its terminal, as herdr has it: what the session is about, which its list
 # shows once the pane is gone. None outside herdr, or from Codex's daemon, whose pane is another's.
 function Get-PaneTitle {
@@ -490,6 +527,9 @@ function Invoke-Report {
             if (-not (Test-InHerdr) -or (Get-Field $e 'agent_id') -or ($Agent -ceq 'codex' -and (Test-InCodexDaemon))) { return }
             $tokens = Get-Tokens $e
             if ($null -eq $tokens) { return }
+            # After `/clear`, the role the session before left on the pane, read before this one reports.
+            $cleared = (Get-Field $e 'hook_event_name') -ceq 'SessionStart' -and (Get-Field $e 'source') -ceq 'clear'
+            $before = if ($cleared) { Get-PaneRole }
             $pi = Get-PiTokens $e
             foreach ($k in @($pi.Keys)) { $tokens[$k] = $pi[$k] }
             # Which agent reported, so what one leaves in a pane says nothing of the next there.
@@ -507,6 +547,9 @@ function Invoke-Report {
                 })
             $err = Get-Field $answer 'error'
             if ($err) { Say "herdr refused the report: $(ConvertTo-JsonText $err)" }
+            elseif ((Get-Field $before 'role') -and (Get-Field $e 'session_id') -and (Get-Field $before 'session') -cne (Get-Field $e 'session_id')) {
+                Start-TakeRole (Get-Field $e 'session_id') (Get-Field $before 'role') (Get-Field $e 'cwd')
+            }
         }
         # Never in the agent's way: the board shows less, and the agent's hook output says why.
         catch { Say $_.Exception.Message }

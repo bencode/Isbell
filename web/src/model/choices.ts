@@ -6,7 +6,7 @@ import type { Task } from './goals'
 import type { Run } from './herdr'
 import type { Message } from './messages'
 import { lanes, type Placed, type Project, placedKey } from './projects'
-import { type Roles, roleKey, roleOf } from './roles'
+import { type Roles, roleKey, roleNamed } from './roles'
 import { formatSkillDirective, type SkillEntry, SYSTEM_SKILL } from './skills'
 
 /** One next-step option written by an agent via `isbell task|message --choice`. */
@@ -94,7 +94,7 @@ export function buildCandidates(
   const withRole = placed.map(p => {
     const run = runs[p.session.mid]?.[p.session.paneId]
     const book = books[p.session.mid]?.roles
-    return { p, run, role: run && book ? roleOf(book, run) : undefined }
+    return { p, run, role: p.session.role ? roleNamed(book, p.session.role) : undefined }
   })
   const leadKeys = new Set(
     withRole.flatMap(({ p, role }) => (role?.lead ? [roleKey(p.session.mid, role.lead)] : [])),

@@ -75,6 +75,13 @@ export function roleOf(book: Roles, run: Run): RoleOf | undefined {
   return role && named(book, role)
 }
 
+/** The role of the name an agent's pane shows (`Session.role`), with its lead from the book. */
+export function roleNamed(book: Roles | undefined, name: string): RoleOf {
+  const role = book?.roles.find(r => r.name.toLowerCase() === name.toLowerCase())
+  const lead = book && role && named(book, role).lead
+  return lead === undefined ? { name } : { name, lead }
+}
+
 /** Where an agent stands in the right column, the most urgent first. */
 export const LANES = ['asking', 'running', 'finished', 'standing'] as const
 export type Lane = (typeof LANES)[number]

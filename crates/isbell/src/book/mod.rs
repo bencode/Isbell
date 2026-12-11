@@ -89,9 +89,14 @@ impl Books {
         Self { dir }
     }
 
+    /// Where book `B` is kept.
+    pub fn path<B: Book>(&self) -> PathBuf {
+        self.dir.join(B::FILE)
+    }
+
     /// The book as it is; empty before its file is there.
     pub fn read<B: Book>(&self) -> Result<B, BookError> {
-        let path = self.dir.join(B::FILE);
+        let path = self.path::<B>();
         let data = match fs::read(&path) {
             Ok(data) => data,
             Err(err) if err.kind() == ErrorKind::NotFound => return Ok(B::default()),

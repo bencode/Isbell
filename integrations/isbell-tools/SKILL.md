@@ -47,9 +47,17 @@ isbell role name Euler
   takes the new name, keeping its lead. `isbell role name --clear` takes your session out.
 - **Lead**: `isbell role join <name>` makes that role your role's lead; `isbell role leave` drops it.
   `isbell role team <name>` lists a role and the roles reporting to it.
-- **From the phone**, a new session's first line may be `Name yourself [<name>] [and join <lead>],
-  as isbell-tools says.`: take that name if one is given, as above, though a role already yours
-  comes back first; then `isbell role join <lead>` if one is named.
+- Your name shows beside your task in Isbell's agent list and on the phone, and
+  `isbell agent <machine>/<name>` reaches you by it: `isbell role name` puts it on your herdr pane,
+  nothing else to do. Your tab shows your task, the title you give your terminal.
+- **From the page**: the user's line `Name yourself [<name>] [and join <lead>], as isbell-tools
+  says.` comes as a new session's first line (from the phone, or `isbell agent start --name`) or at
+  any time. A name given is the one to take, even when you have a role: the user is renaming you.
+  With none given, a role already yours comes back first, else pick one as above. Then
+  `isbell role join <lead>` if one is named.
+- **Resumed, or after `/clear`**, your session has its role back without you: its own when
+  resumed, else, after `/clear`, the one the pane's session before it had. `isbell role mine`
+  shows it.
 - **Read a role's memory**: `isbell role show <name> --limit 3` gives its latest sessions, the
   latest first: `agent`, `id`, `home` (the agent's directory, when not its default), `dir`, `at`.
   Find each one's file by its id: Claude Code in `~/.claude/projects/*/<id>.jsonl`, Codex in

@@ -90,8 +90,12 @@ pub struct Caps {
 #[serde(rename_all = "camelCase")]
 pub struct Agent {
     pub pane_id: String,
+    /// Its herdr name: a handle to drive it by, not what it is called (`role`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Its name: the role its session took (`isbell role name`), as it left it on its pane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     pub status: AgentStatus,

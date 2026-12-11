@@ -7,7 +7,7 @@ import { type FileRead, read } from '../model/files/remote'
 import { type Goals, goalsPath, parseGoals } from '../model/goals'
 import { feed, type Message, type Messages, messagesPath, parseMessages } from '../model/messages'
 import { lanes, type Placed } from '../model/projects'
-import { parseRoles, type RoleOf, type Roles, roleKey, roleOf, rolesPath } from '../model/roles'
+import { parseRoles, type RoleOf, type Roles, roleKey, roleNamed, rolesPath } from '../model/roles'
 import type { Space } from '../model/space'
 import { CallError } from '../model/streams'
 import { useProjects, useSpace, useSpaceView } from './space'
@@ -126,15 +126,10 @@ export function useBooksPull() {
 /** Every machine's books, by machine id. */
 export const useBooks = (): Readonly<Record<string, Books>> => useSyncExternalStore(subscribe, () => books)
 
-/** The role an agent took, by its machine's book and the session it runs. */
+/** The role an agent took, as its pane shows it, with its lead from its machine's book. */
 export function useRoleOf(): (placed: Placed) => RoleOf | undefined {
   const books = useBooks()
-  const { runs } = useSpaceView()
-  return ({ session }) => {
-    const run = runs[session.mid]?.[session.paneId]
-    const book = books[session.mid]?.roles
-    return run && book ? roleOf(book, run) : undefined
-  }
+  return ({ session }) => (session.role ? roleNamed(books[session.mid]?.roles, session.role) : undefined)
 }
 
 /** A machine online with goals, by its id and name. */
@@ -154,11 +149,10 @@ export function useGoalShelves(): Shelf[] {
 /** The agents running a role, by `roleKey` of their machine and the role's name. */
 export function useRunningRoles(): ReadonlyMap<string, Placed> {
   const live = lanes(useProjects())
-  const roleFor = useRoleOf()
   return new Map(
     [...live.asking, ...live.running, ...live.finished, ...live.standing].flatMap(p => {
-      const role = roleFor(p)
-      return role ? [[roleKey(p.session.mid, role.name), p] as const] : []
+      const { mid, role } = p.session
+      return role ? [[roleKey(mid, role), p] as const] : []
     }),
   )
 }

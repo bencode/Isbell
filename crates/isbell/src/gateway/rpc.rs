@@ -21,6 +21,7 @@ pub const ALLOWED: &[&str] = &[
     "agent.rename",
     "pane.close",
     "pane.read",
+    "pane.rename",
     "workspace.list",
     "session.snapshot",
 ];

@@ -357,6 +357,7 @@ mod tests {
         let agent = |pane: &str| Agent {
             pane_id: pane.into(),
             name: None,
+            role: None,
             kind: Some("claude".into()),
             status: AgentStatus::Idle,
             status_since: 1,

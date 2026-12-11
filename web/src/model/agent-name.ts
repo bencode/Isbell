@@ -1,8 +1,6 @@
-// What an agent is called: its name in herdr, which the CLI and the page both go by, or, without
-// one, its kind and its pane. Renaming follows herdr's rule for names.
-
-/** herdr's rule for an agent's name. */
-export const NAME = /^[a-z][a-z0-9_-]{0,31}$/
+// What an agent's tab is called: its title, which the user gives its pane or its agent gives its
+// terminal (the task); without one, how herdr knows it: its herdr name, else its kind and its pane,
+// as a stand-in rather than a name. Its role (`isbell role`) is who it is, shown apart.
 
 const PANE = /^w([^:]+):p(\d+)$/
 
@@ -14,14 +12,14 @@ export function shortPane(paneId: string) {
   return pane === '1' ? workspace : `${workspace}:${pane}`
 }
 
-/** What an agent is called on the page: its herdr name, else its kind and short pane. */
-export const shownName = (name: string | undefined, kind: string | undefined, paneId: string) =>
-  name ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
+/** What an agent's tab is called: its title, else its herdr name, else its kind and short pane. */
+export const shownName = (
+  title: string | undefined,
+  herdrName: string | undefined,
+  kind: string | undefined,
+  paneId: string,
+) => title ?? herdrName ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
 
-/** Why `name` cannot be given (null: it can; '' clears the name). `taken`: the names of the other
- * live agents on the same machine. */
-export function nameProblem(name: string, taken: string[]): 'format' | 'taken' | null {
-  if (name === '') return null
-  if (!NAME.test(name)) return 'format'
-  return taken.includes(name) ? 'taken' : null
-}
+/** Whether it goes by its kind and pane: no title, no herdr name. */
+export const isFallback = (s: { title?: string | undefined; herdrName?: string | undefined }) =>
+  !s.title && !s.herdrName

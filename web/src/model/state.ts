@@ -17,7 +17,10 @@ export const settled = (status: AgentStatus) => status === 'idle' || status === 
 
 export type Agent = {
   paneId: string
+  /** Its herdr name: a handle the CLI drives it by, not what it is called (`role`). */
   name?: string
+  /** Its name: the role its session took (`isbell role name`), as it left it on its pane. */
+  role?: string
   kind?: string
   status: AgentStatus
   /** Milliseconds on the gateway's clock. */

@@ -316,6 +316,7 @@ describe('buildCandidates', () => {
         {
           mid: 'm1',
           paneId: 'p-blocked',
+          role: 'Euler',
           name: 'euler-1',
           kind: 'claude',
           status: 'blocked',
@@ -326,6 +327,7 @@ describe('buildCandidates', () => {
         {
           mid: 'm1',
           paneId: 'p-free',
+          role: 'Euler',
           name: 'euler-2',
           kind: 'claude',
           status: 'done',
@@ -336,6 +338,7 @@ describe('buildCandidates', () => {
         {
           mid: 'm1',
           paneId: 'p-lead',
+          role: 'DaVinci',
           name: 'davinci',
           kind: 'claude',
           status: 'idle',
@@ -377,6 +380,7 @@ describe('buildCandidates', () => {
         {
           mid: 'm1',
           paneId: 'p-member',
+          role: 'Euler',
           name: 'member',
           kind: 'claude',
           status: 'blocked',
@@ -387,6 +391,7 @@ describe('buildCandidates', () => {
         {
           mid: 'm1',
           paneId: 'p-lead',
+          role: 'DaVinci',
           name: 'lead',
           kind: 'claude',
           status: 'idle',

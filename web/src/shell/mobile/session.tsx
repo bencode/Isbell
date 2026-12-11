@@ -27,7 +27,7 @@ import { PaneFacts } from '../../features/session/session-parts'
 import type { View } from '../../features/session/subbar'
 import { useFoundPane } from '../../features/session/use-found-pane'
 import { rootHolding } from '../../model/files/worktrees'
-import { type Found, placedTitle, placedWhere } from '../../model/projects'
+import { type Found, placedWhere } from '../../model/projects'
 import type { Via } from '../../model/space'
 import { showsTerminal, withTerminal } from '../../model/tabs'
 import { projectFilesHref } from '../../utils/hrefs'
@@ -106,9 +106,7 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
     <PhoneBar under={under}>
       <BackButton />
       <div className="min-w-0 flex-1">
-        <b className="block truncate text-[14.5px] leading-tight font-semibold">
-          {placed ? placedTitle(placed) : found.name}
-        </b>
+        <b className="block truncate text-[14.5px] leading-tight font-semibold">{found.name}</b>
         <span className="flex min-w-0 items-center gap-[5px] text-[11.5px] leading-tight text-faint">
           {agent ? <StatusDot status={agent.status} /> : null}
           <span className="min-w-0 truncate">{placed ? placedWhere(placed) : project.display}</span>

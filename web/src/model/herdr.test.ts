@@ -44,9 +44,12 @@ test("an agent's pane gives its task, when its terminal's title names one", asyn
     titled('p2', 'claude', 'Claude Code'),
     titled('p3', 'pi', 'π - app'),
     { pane_id: 'p4', cwd: '/w/app', terminal_title_stripped: 'a shell' },
+    // The title the user gave its pane comes first.
+    { ...titled('p5', 'claude', 'Fix login'), label: 'Ship the login fix' },
+    { ...titled('p6', 'claude', 'Claude Code'), label: ' ' },
   ]
   const call: Caller = async () => ({ snapshot: { panes: listed } })
-  expect((await panes(call, 'm')).titles).toEqual({ p1: 'Greet user' })
+  expect((await panes(call, 'm')).titles).toEqual({ p1: 'Greet user', p5: 'Ship the login fix' })
 })
 
 test('codex on Windows is codex.exe', () => {

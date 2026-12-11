@@ -13,7 +13,8 @@ use crate::now_ms;
 
 #[derive(Subcommand)]
 pub enum RoleCmd {
-    /// Name your own session: the name is a role, and your session becomes part of its memory.
+    /// Name your own session: the name is a role, and your session becomes part of its memory. Your
+    /// pane is called by it.
     Name {
         #[arg(required_unless_present = "clear")]
         name: Option<String>,
@@ -85,13 +86,20 @@ pub async fn run(ctx: &Ctx, cmd: RoleCmd) -> Result<(), CliError> {
             let caller = in_agent()?;
             let live = live::sessions().await;
             let session = roles::session_of(&caller, now_ms());
-            books.change(|_, book: Roles| Ok((roles::take(book, &name, session, &live)?, ())))?;
+            let taken = books.change(|_, book: Roles| {
+                let book = roles::take(book, &name, session, &live)?;
+                // As the book spells it: an existing role's own name, whatever the case given.
+                let taken = book.of(caller.agent, &caller.session).map(|r| r.name.clone());
+                Ok((book, taken))
+            })?;
+            live::report_role(&caller, taken.as_deref()).await;
         }
         RoleCmd::Name { name: None, .. } => {
             let caller = in_agent()?;
             books.change(|_, book: Roles| {
                 Ok((roles::leave(book, caller.agent, &caller.session), ()))
             })?;
+            live::report_role(&caller, None).await;
         }
         RoleCmd::Join { name } => set_lead(&books, Some(&name))?,
         RoleCmd::Leave => set_lead(&books, None)?,

@@ -9,6 +9,7 @@ import {
   parseRoles,
   type Roles,
   roleKey,
+  roleNamed,
   roleOf,
   teamBlocks,
   teams,
@@ -185,4 +186,10 @@ describe('newTask', () => {
       'New task: Review PR\n\nUse skills: bcd-review, defect-fix.\n\nTake it as isbell-tools says under "Take work from the user".',
     )
   })
+})
+
+test("an agent's role is the name its pane shows, with its lead from the book", () => {
+  expect(roleNamed(book, '麦克斯韦')).toEqual({ name: '麦克斯韦', lead: '达芬奇' })
+  expect(roleNamed(book, 'Ada')).toEqual({ name: 'Ada' })
+  expect(roleNamed(undefined, '麦克斯韦')).toEqual({ name: '麦克斯韦' })
 })

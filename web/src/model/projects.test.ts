@@ -61,14 +61,18 @@ describe('deriveProjects', () => {
     ])
   })
 
-  test('an agent without a name in herdr is called by its kind and pane, and has none to go by', () => {
+  test('a tab is called by its title, not its role, else how herdr knows it', () => {
     const { name: _, ...unnamed } = agent('w1A:p1', '/srv/a')
-    const [named, plain] =
-      deriveProjects([machine([agent('w2:p1', '/srv/a'), { ...unnamed, kind: 'codex' }])], [], {}, {})[0]
-        ?.sessions ?? []
+    const roled = { ...agent('w3:p1', '/srv/a'), role: 'Euler' }
+    const agents = [agent('w2:p1', '/srv/a'), { ...unnamed, kind: 'codex' }, roled, agent('w4:p1', '/srv/a')]
+    const titles = { [MID]: { 'w3:p1': 'Fix login', 'w4:p1': 'Fix logout' } }
+    const [named, plain, euler, titled] =
+      deriveProjects([machine(agents)], [], {}, {}, {}, {}, titles)[0]?.sessions ?? []
     expect([named?.name, named?.herdrName]).toEqual(['w2:p1', 'w2:p1'])
     expect(plain?.name).toBe('codex · 1A')
     expect(plain).not.toHaveProperty('herdrName')
+    expect([euler?.name, euler?.role, euler?.title]).toEqual(['Fix login', 'Euler', 'Fix login'])
+    expect(titled?.name).toBe('Fix logout')
   })
 
   test('a finished session is unread until looked at after it finished', () => {

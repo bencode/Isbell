@@ -28,3 +28,26 @@
 - **Gateways only dial out**: a machine opens no port.
 - **Pages run apart**: an HTML page from a project runs on an origin of its own, so its scripts
   cannot reach the app or your key.
+
+## Names
+
+- **An agent's name is its role**, who it is, taken by the agent: `isbell role name X`. Ask for one
+  from the phone's new agent or `isbell agent start --name X`, which send it
+  `Name yourself X, as isbell-tools says.`
+- **Written in two places**:
+  - Its herdr pane (`isbell_role`, plus the session that took it). The agent list, phone, pushes
+    and `isbell agent <machine>/<name>` read this.
+  - `~/.isbell/roles.json`, the role's memory (its sessions), lead and team. Only resuming, history
+    and teams read this.
+- **Only the session that took it**: a new agent in the pane starts unnamed. After `/clear`,
+  Isbell's agent hook has the new session take the role the one before it had on the pane.
+- **The pane's copy follows roles.json, the record.** herdr keeps no pane's metadata past its
+  restart, and two writers can race. The gateway gives each pane the role roles.json gives its
+  current session, or none, the latest session's pane when several of one role run. So a resumed
+  session gets its role back. It reads roles.json at start and again when the file changes.
+- **The pane's copy is written in three places only**: `isbell role name` (also `--clear`), the
+  hook after `/clear`, and the gateway. Only `isbell role name` writes the session as well.
+- **A tab shows what the agent does, not its role**: the title given with ✎ over it (herdr's pane
+  label), else the task its terminal names, else its herdr name, else its kind and pane. The agent
+  list marks the row of the tab shown.
+- **Herdr names and pane ids are handles**, for `isbell agent`.

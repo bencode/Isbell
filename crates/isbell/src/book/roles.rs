@@ -108,15 +108,21 @@ pub fn session_of(caller: &Caller, now: u64) -> Session {
     }
 }
 
-/// The book with the session given to the role of the name: a new role if there is none, else
-/// that role taken on, its memory the session's, unless another of its sessions runs now. The
-/// session leaves the role it was in; a role it was alone in is renamed instead.
-pub fn take(book: Roles, name: &str, session: Session, live: &[Live]) -> Result<Roles, BookError> {
+/// Whether `name` is one a role can have.
+pub fn check_name(name: &str) -> Result<(), BookError> {
     if !is_line(name, MAX_NAME) || name.trim() != name || name.chars().all(|c| c.is_ascii_digit()) {
         return Err(BookError::invalid(format!(
             "a name is one line of 1 to {MAX_NAME} bytes, not a number, with no space around it"
         )));
     }
+    Ok(())
+}
+
+/// The book with the session given to the role of the name: a new role if there is none, else
+/// that role taken on, its memory the session's, unless another of its sessions runs now. The
+/// session leaves the role it was in; a role it was alone in is renamed instead.
+pub fn take(book: Roles, name: &str, session: Session, live: &[Live]) -> Result<Roles, BookError> {
+    check_name(name)?;
     let existing = book.named(name).cloned();
     if let Some(role) = &existing {
         if book.of(session.agent, &session.id).is_some_and(|mine| mine.id == role.id) {
