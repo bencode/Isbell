@@ -173,17 +173,6 @@ test('a typed directory is a full path, with ~ as the home its projects show', (
   expect(judgeDir(projects, MID, '  ').kind).toBe('none')
 })
 
-test('on Windows a typed directory is a full path by its drive, with ~ as the profile', () => {
-  const projects = deriveProjects([machine([agent('p1', 'C:/Users/me/work/isbell')])], [], {}, {})
-  expect(judgeDir(projects, MID, '~/work/new-tool')).toEqual({
-    kind: 'dir',
-    dir: 'C:/Users/me/work/new-tool',
-  })
-  expect(judgeDir(projects, MID, 'c:\\work\\x\\')).toEqual({ kind: 'dir', dir: 'C:/work/x' })
-  expect(judgeDir(projects, MID, 'D:/')).toEqual({ kind: 'dir', dir: 'D:/' })
-  expect(projects[0]?.display).toBe('~/work/isbell')
-})
-
 test('a project key stands in an address as it is, and tells apart projects of one name', () => {
   const keys = [
     projectKey(MID, '/Users/me/work/isbell'),

@@ -5,7 +5,6 @@
 // listed stands in a project of its own, not listed.
 
 import { shownName } from './agent-name'
-import { isAbsPath, isUnder, toWire, trimSlash } from './files/paths'
 import type { Shell } from './herdr'
 import type { Roots } from './sessions'
 import type { MachineEntry } from './space'
@@ -74,8 +73,7 @@ export function projectKey(mid: string, path: string) {
   return slug ? `${slug}-${tail}` : tail
 }
 
-// A Unix home, or a Windows profile directory (`C:/Users/me`).
-const HOME = /^(?:\/(?:Users|home)|[A-Z]:\/Users)\/[^/]+/
+const HOME = /^\/(?:Users|home)\/[^/]+/
 
 /** The home directory as it shows in a machine's paths, if any does. */
 export const homeOf = (paths: string[]): string | undefined => paths.map(p => HOME.exec(p)?.[0]).find(Boolean)
@@ -83,13 +81,15 @@ export const homeOf = (paths: string[]): string | undefined => paths.map(p => HO
 /** The repository roots found for the directories machines report, by `dirKey(mid, cwd)`. */
 export type Repos = Readonly<Record<string, string>>
 
+export const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
+
 /** `path` with the home directory written `~`. */
 export const tildify = (path: string, home: string | undefined) =>
   home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path
 
 /** The deepest of `listed` that holds `dir`, if any does. */
 const holderOf = (dir: string, listed: string[]) =>
-  listed.filter(path => isUnder(dir, path)).sort((a, b) => b.length - a.length)[0]
+  listed.filter(path => dir === path || dir.startsWith(`${path}/`)).sort((a, b) => b.length - a.length)[0]
 
 /** Ordered by machine, so the projects of a machine stand together; then those it lists, as it lists
  * them; then those with panes by name, so each keeps its place as its sessions change; then the rest,
@@ -141,7 +141,7 @@ export function deriveProjects(
         online,
         path,
         display: path ? tildify(path, home) : '?',
-        name: path.split('/').pop() || path || state.machine.name,
+        name: path.split('/').pop() || (path ? '/' : state.machine.name),
         configured: (paths ?? running).includes(path),
         sessions: agents
           .filter(a => a.root === path)
@@ -280,9 +280,9 @@ export type DirJudgement = { kind: 'none' } | { kind: 'bad' } | { kind: 'dir'; d
 /** What a directory typed for machine `mid` is: nothing yet, not a full path, or the directory.
  * Whether it is there is the machine's call. */
 export function judgeDir(projects: Project[], mid: string, input: string): DirJudgement {
-  const typed = trimSlash(toWire(input.trim()))
+  const typed = trimSlash(input.trim())
   if (!typed) return { kind: 'none' }
-  if (!isAbsPath(typed) && !typed.startsWith('~')) return { kind: 'bad' }
+  if (!typed.startsWith('/') && !typed.startsWith('~')) return { kind: 'bad' }
   return { kind: 'dir', dir: expandHome(projects, mid, typed) }
 }
 

@@ -1,7 +1,7 @@
 //! The reported `MachineState`, derived from herdr's session snapshot.
 
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use isbell_proto::state::{
     Agent, AgentStatus, Caps, HerdrState, MachineInfo, MachineState, ShareInfo,
@@ -82,19 +82,9 @@ pub fn agent_kinds(path: Option<&OsStr>) -> Vec<String> {
     let dirs: Vec<PathBuf> = path.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
     AGENT_KINDS
         .iter()
-        .filter(|(_, exe)| dirs.iter().any(|d| has_program(d, exe)))
+        .filter(|(_, exe)| dirs.iter().any(|d| d.join(exe).is_file()))
         .map(|(kind, _)| (*kind).to_owned())
         .collect()
-}
-
-/// Whether `dir` holds the program `name`: on Windows, with one of the `PATHEXT` extensions
-/// (`claude.exe`, npm's `codex.cmd`).
-fn has_program(dir: &Path, name: &str) -> bool {
-    if !cfg!(windows) {
-        return dir.join(name).is_file();
-    }
-    let exts = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-    exts.split(';').filter(|e| !e.is_empty()).any(|ext| dir.join(format!("{name}{ext}")).is_file())
 }
 
 /// What the gateway reports about itself besides herdr's state; fixed for the process.

@@ -1,10 +1,9 @@
 // The directories a machine lists as its projects, in order, in a file of its own: what every browser
 // reaches it from shows the same projects, and only adding or removing one changes them.
 
-import { isAbsPath, toWire, trimSlash } from './files/paths'
 import { read } from './files/remote'
 import { isBroad } from './files/repo'
-import { hasPanes, type Project } from './projects'
+import { hasPanes, type Project, trimSlash } from './projects'
 import type { MachineEntry, Space } from './space'
 import { CallError } from './streams'
 
@@ -23,7 +22,7 @@ export type ProjectConfig =
 
 const isEntry = (entry: unknown): entry is { path: string } => {
   const path = (entry as { path?: unknown } | null)?.path
-  return typeof path === 'string' && isAbsPath(toWire(path))
+  return typeof path === 'string' && path.startsWith('/')
 }
 
 /** The directories `text` lists; undefined when it is no such file, or lists anything but absolute
@@ -33,8 +32,7 @@ export function parseProjects(text: string): string[] | undefined {
     const file = JSON.parse(text) as { version?: unknown; projects?: unknown } | null
     if (file?.version !== VERSION || !Array.isArray(file.projects) || !file.projects.every(isEntry))
       return undefined
-    // Written by hand on Windows, maybe with '\'.
-    return file.projects.map(entry => trimSlash(toWire(entry.path)))
+    return file.projects.map(entry => trimSlash(entry.path))
   } catch (err) {
     if (err instanceof SyntaxError) return undefined
     throw err

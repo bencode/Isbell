@@ -5,7 +5,6 @@ import { Button } from '../../components/button'
 import { Modal } from '../../components/dialog'
 import { errorText, uiLabels, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
-import { isAbsPath } from '../../model/files/paths'
 import { isMissing, list } from '../../model/files/remote'
 import type { Caller } from '../../model/herdr'
 import type { MachineState } from '../../model/state'
@@ -35,7 +34,7 @@ export function AddProjectDialog({ machine, onClose }: Props) {
   const mid = machine.machine.id
   const helps = machine.caps.methods.includes('isbell.file.list')
   const typed = useDirInput(mid, value, helps)
-  const dir = typed.dir && isAbsPath(typed.dir) ? typed.dir : undefined
+  const dir = typed.dir?.startsWith('/') ? typed.dir : undefined
   // A `~` only the machine could resolve: its home shows in its projects, and it has none yet.
   const noHome = typed.dir?.startsWith('~')
 

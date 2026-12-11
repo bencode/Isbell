@@ -71,25 +71,11 @@ fn launch_line(command: &str, kind: &str, args: Vec<String>) -> Result<String, R
     Ok(std::iter::once(command.to_owned()).chain(words).collect::<Vec<_>>().join(" "))
 }
 
-/// `word` as the pane's shell reads one word: as is when it needs no quoting, else single-quoted.
-/// On Windows that shell is PowerShell, which reads '@', ',', `--` and `--%` as its own, splits
-/// `-a.b` in two, and reads a curly single quote as a quote too; a quote is doubled there. Windows
-/// PowerShell 5.1 still drops an empty word, and a word's '"', as it hands them to a program.
+/// `word` as the shell reads one word: as is when it needs no quoting, else single-quoted.
 fn shell_word(word: &str) -> String {
-    let bare = if cfg!(windows) { "_+=:./-" } else { "_@%+=:,./-" };
-    let plain = |c: char| c.is_ascii_alphanumeric() || bare.contains(c);
-    let split = cfg!(windows) && word.starts_with('-') && (word.contains('.') || word == "--");
-    if !word.is_empty() && !split && word.chars().all(plain) {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
         word.to_owned()
-    } else if cfg!(windows) {
-        let mut quoted = String::from("'");
-        for c in word.chars() {
-            if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
-                quoted.push(c);
-            }
-            quoted.push(c);
-        }
-        quoted + "'"
     } else {
         format!("'{}'", word.replace('\'', r"'\''"))
     }

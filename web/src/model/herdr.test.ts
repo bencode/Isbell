@@ -48,8 +48,3 @@ test("an agent's pane gives its task, when its terminal's title names one", asyn
   const call: Caller = async () => ({ snapshot: { panes: listed } })
   expect((await panes(call, 'm')).titles).toEqual({ p1: 'Greet user' })
 })
-
-test('codex on Windows is codex.exe', () => {
-  const exe = { pid: 4, name: 'codex.exe', argv: ['C:\\npm\\codex.exe'], started: 9 }
-  expect(codexStarted([exe])).toBe(9)
-})

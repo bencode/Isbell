@@ -33,12 +33,3 @@ test('a listed directory says whether it is a git repository and how much it hol
   const listing = { entries: [dir('.git'), dir('src')], total: 23, truncated: false }
   expect(describeDir(listing)).toEqual({ git: true, total: 23 })
 })
-
-test("a Windows directory is typed by its drive, with '/' or '\\'", () => {
-  expect(splitTyped('C:/Users/me/wo')).toEqual({ dir: 'C:/Users/me/', part: 'wo' })
-  expect(splitTyped('c:\\Users\\me\\wo')).toEqual({ dir: 'C:/Users/me/', part: 'wo' })
-})
-
-test("a drive's root is no frequent parent, as the root is not", () => {
-  expect(frequentParents(['C:/a', 'C:/b', 'C:/w/x'], 4)).toEqual(['C:/w'])
-})

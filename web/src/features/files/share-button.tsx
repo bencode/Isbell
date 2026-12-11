@@ -12,8 +12,7 @@ import { useSpace, useSpaceView } from '../../core/space'
 import { join } from '../../model/files/paths'
 import type { FilesRoot } from '../../model/files/worktrees'
 import { DEFAULT_LASTS, LASTS, type Lasts, shareUrl } from '../../model/share'
-import { machineOf } from '../../model/space'
-import { isWindows, type Share } from '../../model/state'
+import type { Share } from '../../model/state'
 import { useNow } from '../../utils/time'
 
 const CALL_MS = 15_000
@@ -184,10 +183,7 @@ function Sharing(props: Panel & Pick<SharePanelProps, 'onStopped' | 'more'> & { 
     space.call(mid, 'isbell.share.link', { id: share.id }, CALL_MS).then(
       answer => {
         const { key, entry } = answer as Started
-        // A Windows machine says where the file is with its own '\'.
-        const windows = isWindows(machineOf(space.getSnapshot().machines, mid)?.state)
-        const rel = windows ? entry.replaceAll('\\', '/') : entry
-        if (!gone) setLink(shareUrl(window.location.origin, key, rel))
+        if (!gone) setLink(shareUrl(window.location.origin, key, entry))
       },
       (err: unknown) => {
         if (!gone) setError(err)

@@ -22,6 +22,7 @@ http.workspace = true
 plist.workspace = true
 reqwest.workspace = true
 rand.workspace = true
+rustix.workspace = true
 # Gives tokio-tungstenite's rustls a crypto backend for wss://: ring, the one webrtc brings too.
 # A second backend would leave rustls without a default (see relay.rs tests).
 rustls.workspace = true
@@ -37,9 +38,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 web-push-native.workspace = true
 webrtc.workspace = true
-
-[target.'cfg(unix)'.dependencies]
-rustix.workspace = true
 
 [dev-dependencies]
 isbell-relay.workspace = true

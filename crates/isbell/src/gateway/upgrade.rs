@@ -26,9 +26,7 @@ pub async fn upgrade() -> Result<Value, RpcError> {
     let err_log = log.try_clone().map_err(|err| failed("cannot write upgrade.log", err))?;
     let mut command = tokio::process::Command::from(install_command());
     // Its own process group, so that the restart it ends with does not take it along.
-    command.stdin(Stdio::null()).stdout(log).stderr(err_log);
-    #[cfg(unix)]
-    command.process_group(0);
+    command.stdin(Stdio::null()).stdout(log).stderr(err_log).process_group(0);
     tracing::info!(log = %path.display(), "upgrading isbell");
     let status = command.status().await.map_err(|err| failed("cannot run sh", err))?;
     let said = match std::fs::read_to_string(&path) {

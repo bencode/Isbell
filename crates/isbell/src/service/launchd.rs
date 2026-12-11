@@ -92,7 +92,7 @@ fn agent(exe: &Path, path_env: &OsStr, home: &Path, log: &Path) -> Agent {
 
 /// This user's login session, where user agents run.
 fn domain() -> String {
-    format!("gui/{}", super::uid())
+    format!("gui/{}", rustix::process::getuid().as_raw())
 }
 
 fn target() -> String {

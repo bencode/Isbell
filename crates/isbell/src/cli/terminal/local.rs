@@ -3,6 +3,7 @@
 use std::io::Read;
 
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen};
+use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::mpsc;
 
 use crate::cli::output::CliError;
@@ -38,28 +39,16 @@ impl Drop for Screen {
     }
 }
 
-/// What tells of resizes: SIGWINCH. Windows has none; `terminal` is not offered there.
-#[cfg(unix)]
-pub type Resizes = tokio::signal::unix::Signal;
-#[cfg(windows)]
-pub type Resizes = std::convert::Infallible;
-
-/// Resize notifications: `None` on Windows, and with a warning where they cannot be had.
-pub fn watch_resizes() -> Option<Resizes> {
-    #[cfg(unix)]
-    return tokio::signal::unix::signal(tokio::signal::unix::SignalKind::window_change())
+/// Resize notifications; `None`, with a warning, when the platform cannot provide them.
+pub fn watch_resizes() -> Option<Signal> {
+    signal(SignalKind::window_change())
         .inspect_err(|err| tracing::warn!(%err, "cannot watch for terminal resizes"))
-        .ok();
-    #[cfg(windows)]
-    None
+        .ok()
 }
 
-pub async fn recv_resize(resized: &mut Option<Resizes>) -> Option<()> {
+pub async fn recv_resize(resized: &mut Option<Signal>) -> Option<()> {
     match resized {
-        #[cfg(unix)]
         Some(signal) => signal.recv().await,
-        #[cfg(windows)]
-        Some(never) => match *never {},
         None => std::future::pending().await,
     }
 }

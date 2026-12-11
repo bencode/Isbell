@@ -6,6 +6,7 @@ use isbell_proto::frame::RpcError;
 use serde_json::{Value, json};
 
 use super::herdr::{Herdr, REQUEST_TIMEOUT};
+use crate::env_path;
 
 /// An existing absolute directory, with a leading `~` expanded on this machine.
 pub fn resolve_cwd(cwd: &str) -> Result<PathBuf, RpcError> {
@@ -16,7 +17,7 @@ pub fn resolve_cwd(cwd: &str) -> Result<PathBuf, RpcError> {
 
 /// `path` with a leading `~` as this machine's home.
 pub(crate) fn expand_home(path: &str) -> Option<PathBuf> {
-    let home = || std::env::home_dir();
+    let home = || env_path("HOME");
     match path.strip_prefix('~') {
         Some("") => home(),
         Some(rest) => rest.strip_prefix('/').and_then(|rest| home().map(|h| h.join(rest))),
