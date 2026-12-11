@@ -24,28 +24,16 @@ pub async fn upgrade() -> Result<Value, RpcError> {
     let log = File::create(&path).map_err(|err| failed("cannot write upgrade.log", err))?;
     let err_log = log.try_clone().map_err(|err| failed("cannot write upgrade.log", err))?;
     let mut command = tokio::process::Command::from(install_command());
-    command.stdin(Stdio::null()).stdout(log).stderr(err_log);
     // Its own process group, so that the restart it ends with does not take it along.
+    command.stdin(Stdio::null()).stdout(log).stderr(err_log);
     #[cfg(unix)]
     command.process_group(0);
-    // Out of the scheduled task's job where the job allows it: the task's instance must end with the
-    // gateway the script stops, for the script to start it again.
-    #[cfg(windows)]
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    #[cfg(windows)]
-    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
     tracing::info!(log = %path.display(), "upgrading isbell");
-    let status = command.status().await;
-    #[cfg(windows)]
-    let status = match status {
-        Err(_) => command.creation_flags(CREATE_NO_WINDOW).status().await,
-        ran => ran,
-    };
-    let status = status.map_err(|err| failed("cannot run the install script", err))?;
-    let said = match std::fs::read_to_string(&path) {
-        Ok(log) => tail(&log),
+    let status =
+        command.status().await.map_err(|err| failed("cannot run the install script", err))?;
+    // Windows PowerShell writes in the console's code page, not UTF-8.
+    let said = match std::fs::read(&path) {
+        Ok(log) => tail(&String::from_utf8_lossy(&log)),
         Err(err) => {
             tracing::warn!(%err, log = %path.display(), "cannot read upgrade.log");
             String::new()

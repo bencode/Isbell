@@ -36,9 +36,9 @@ irm https://isbell.fmap.dev/install.ps1 | iex
 - Says how to let PowerShell run scripts (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`)
   when it may not: npm's agents (`claude.ps1`) cannot start in herdr without it.
 - No `isbell gateway install` here: once the machine is in a space (`isbell space init` or
-  `isbell space join <key>`), run the install command again. It registers the scheduled task
-  `isbell-gateway`, started at login with no window and again a minute after a failure, logging to
-  `%LOCALAPPDATA%\isbell\logs\gateway.log`, and starts it.
+  `isbell space join <key>`), run the install command again. It registers and starts the scheduled
+  task `isbell-gateway`: started at login with no window, it runs the gateway again 10 s after a
+  failure, logging to `%LOCALAPPDATA%\isbell\logs\gateway.log`.
 - Check: `(Get-ScheduledTask isbell-gateway).State` is `Running`, and `isbell machine list`.
 - Not yet on Windows: `isbell terminal attach` (the web app's terminal works) and the isbell-tools
   skill.

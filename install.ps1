@@ -7,7 +7,7 @@
 # $env:ISBELL_VERSION = 'v<version>' first installs that release instead of the latest, to go back
 # to it.
 # Once this machine is in a space, it also keeps the gateway running: a scheduled task started at
-# login and again after a failure, with no window, logging to %LOCALAPPDATA%\isbell\logs.
+# login, with no window, which runs it again after a failure, logging to %LOCALAPPDATA%\isbell\logs.
 # Kept ASCII: Windows PowerShell reads a script without a BOM in the system's code page.
 
 # Run by iex in the user's own session: a block of its own keeps its variables there, and it throws
@@ -61,20 +61,23 @@
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath "$tmp\$Asset" -ErrorAction Stop).Hash -ne $want) { Fail 'the download does not match its checksum' }
         Expand-Archive -LiteralPath "$tmp\$Asset" -DestinationPath "$tmp\x" -ErrorAction Stop
 
-        # The gateway runs the binary: stopped first, by its process, as ending the task ends only
-        # the cmd it runs it in.
+        # Beside the old one first, so that what replaces it is a rename.
         $before = Get-VersionOf $Bin
-        $running = @(Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
-            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' })
-        foreach ($p in $running) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
-        # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside;
-        # the ones moved aside before go, but for one still running.
         [void](New-Item -ItemType Directory -Force -Path $BinDir)
-        if (Test-Path -LiteralPath $Bin) {
-            Move-Item -LiteralPath $Bin -Destination (Join-Path $BinDir "isbell.old-$([Guid]::NewGuid().ToString('N')).exe") -Force
-        }
+        $staged = Join-Path $BinDir 'isbell.new.exe'
+        Copy-Item -LiteralPath "$tmp\x\isbell.exe" -Destination $staged -Force
+        # The gateway runs the binary: stopped by its process, as ending the task ends only the cmd it
+        # runs it in. The task's cmd runs it again in 10 s, by then the new one.
+        Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
+            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside; the
+        # ones moved aside before go, but for one still running.
+        $aside = Join-Path $BinDir "isbell.old-$([Guid]::NewGuid().ToString('N')).exe"
+        if (Test-Path -LiteralPath $Bin) { Move-Item -LiteralPath $Bin -Destination $aside -Force }
+        try { Move-Item -LiteralPath $staged -Destination $Bin -Force }
+        catch { if (Test-Path -LiteralPath $aside) { Move-Item -LiteralPath $aside -Destination $Bin -Force }; throw }
         Get-ChildItem -LiteralPath $BinDir -Filter 'isbell.old-*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
-        Copy-Item -LiteralPath "$tmp\x\isbell.exe" -Destination $Bin
         $after = Get-VersionOf $Bin
         if (-not $before) { Say "Installed $after at $Bin" }
         elseif ($before -eq $after) { Say "$after is already the newest; reinstalled it at $Bin" }
@@ -83,7 +86,7 @@
         # Keep an installed agent hook and its registrations current, without registering agents the
         # user has not opted into; not for a rollback, nor for a link to a checkout. Warns only.
         $hookItem = Get-Item -LiteralPath $Hook -ErrorAction SilentlyContinue
-        if (-not $env:ISBELL_VERSION -and $hookItem -and -not ($hookItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if (-not $env:ISBELL_VERSION -and $hookItem -and -not ($hookItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { try {
             $versionRe = '(?m)^\$ISBELL_HOOK_VERSION = (\d+)'
             $new = try { Fetch "$Site/agent-hook.ps1" "$tmp\agent-hook.ps1"; [IO.File]::ReadAllText("$tmp\agent-hook.ps1") } catch { '' }
             $hookWant = [regex]::Match($new, $versionRe).Groups[1].Value
@@ -118,14 +121,14 @@
                     }
                 }
             }
-        }
+        } catch { Say "Could not update the agent hooks: $($_.Exception.Message)" } }
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     # The user's PATH, written to the registry as it is kept there: .NET would write it expanded, as
     # REG_SZ, and its %VARIABLES% would no longer follow their values.
-    $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
     $userPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     $onPath = @($userPath.Split(';') | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -eq $BinDir })
     if (-not $onPath) {
@@ -156,24 +159,32 @@
     }
 
     # The gateway, once this machine is in a space: a task at the user's login, run with no window by
-    # a headless console, again a minute after it fails, for as long as it runs.
+    # a headless console, through a cmd that runs it again 10 s after it fails (Task Scheduler's own
+    # restart is for a task that fails to start) and lets a clean exit, another gateway having taken
+    # the machine over, end it, as launchd and systemd do elsewhere. The cmd names its paths by
+    # %LOCALAPPDATA%, so that neither a space nor a code page gets in the way.
     if (Test-Quiet $Bin space show) {
         [void](New-Item -ItemType Directory -Force -Path $LogDir)
+        $cmd = Join-Path $Root 'gateway.cmd'
+        [IO.File]::WriteAllText($cmd, ((
+                    '@echo off',
+                    'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
+                    ':run',
+                    '"%LOCALAPPDATA%\isbell\bin\isbell.exe" gateway run >> "%LOCALAPPDATA%\isbell\logs\gateway.log" 2>&1',
+                    'if %errorlevel% equ 0 exit /b 0',
+                    'ping -n 11 127.0.0.1 > nul',
+                    'goto run') -join "`r`n") + "`r`n")
         # As Windows names the account: USERDOMAIN is the workgroup's in some sessions (ssh's).
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-        $log = Join-Path $LogDir 'gateway.log'
-        $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\conhost.exe') `
-            -Argument "--headless cmd /c `"`"$Bin`" gateway run >> `"$log`" 2>&1`"" -ErrorAction Stop
+        $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\conhost.exe') -Argument "--headless `"$cmd`"" -ErrorAction Stop
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-            -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
-            -MultipleInstances IgnoreNew -ErrorAction Stop
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -ErrorAction Stop
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
         [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop)
-        # The instance that ran the old binary ends with it; a new one starts only once it has.
-        for ($i = 0; $i -lt 50 -and (Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running'; $i++) { Start-Sleep -Milliseconds 200 }
-        Start-ScheduledTask -TaskName $Task -ErrorAction Stop
-        Say "Started the gateway (scheduled task $Task, logging to $log)"
+        # A running one brings the new binary up itself.
+        if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -ne 'Running') { Start-ScheduledTask -TaskName $Task -ErrorAction Stop }
+        Say "The gateway runs (scheduled task $Task, logging to $(Join-Path $LogDir 'gateway.log'))"
     } else {
         Say ''
         Say 'Next, on your first machine:'

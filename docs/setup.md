@@ -83,7 +83,7 @@ In PowerShell. The rules above hold: send `space init`'s and `space show`'s outp
       `irm https://herdr.dev/install.ps1 | iex`, then read `PATH` again.
 - [ ] The space, as above: `isbell space show *> $null` succeeds, or `isbell space init *> $null`
       on a first machine, or the user runs `isbell space join <key>` themselves.
-- [ ] Gateway: run the install command again; it says `Started the gateway`.
+- [ ] Gateway: run the install command again; it says `The gateway runs`.
 - [ ] Optional, with the user's yes, the agent hook, as above but in PowerShell. Fetch it once:
       `irm https://isbell.fmap.dev/agent-hook.ps1 -OutFile $env:TEMP\agent-hook.ps1`, then for each
       agent the user runs (`claude`, `codex`, `pi`, `agy`):
