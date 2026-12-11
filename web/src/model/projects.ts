@@ -14,9 +14,11 @@ import type { AgentStatus } from './state'
 export type Session = {
   mid: string
   paneId: string
-  /** What it is called on the page; see `shownName`. */
+  /** What it is called on the page: its role, else its task, else its fallback; see `shownName`. */
   name: string
-  /** Its name in herdr, when it has one: what the CLI and renaming go by. */
+  /** The role its session took: its name, which the agent takes itself (`isbell role name`). */
+  role?: string
+  /** Its name in herdr, when it has one: how the CLI finds it, not a name the page goes by. */
   herdrName?: string
   kind?: string
   status: AgentStatus
@@ -148,7 +150,8 @@ export function deriveProjects(
           .map(a => ({
             mid,
             paneId: a.paneId,
-            name: shownName(a.name, a.kind, a.paneId),
+            name: shownName(a.role, a.title, a.name, a.kind, a.paneId),
+            ...(a.role ? { role: a.role } : {}),
             ...(a.name ? { herdrName: a.name } : {}),
             ...(a.cwd ? { cwd: a.cwd } : {}),
             ...(a.kind ? { kind: a.kind } : {}),
@@ -195,9 +198,6 @@ export const latestOnline = (projects: Project[]): Project | undefined =>
 export type Placed = { session: Session; project: Project }
 
 export const placedKey = ({ session }: Placed) => `${session.mid}/${session.paneId}`
-
-/** What a session is at, once its agent has said, else its name. */
-export const placedTitle = ({ session }: Placed) => session.title ?? session.name
 
 /** Which project, machine and agent a session is, in a line. */
 export const placedWhere = ({ session, project }: Placed) =>

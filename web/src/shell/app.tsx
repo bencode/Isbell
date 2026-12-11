@@ -6,6 +6,7 @@ import { updateLocal, useLocal } from '../core/prefs'
 import { usePushSync } from '../core/push'
 import { SpaceProvider, useProjects, useSpaceView } from '../core/space'
 import { Join, takeKeyFromLink } from '../features/join/join-page'
+import { useNameRequests } from '../features/session/name-requests'
 import { PHONE } from '../utils/phone'
 import { Loading } from './loading'
 import { useNotifications } from './notify'
@@ -69,6 +70,7 @@ function Connected({ onRejected }: { onRejected: () => void }) {
   const view = useSpaceView()
   const projects = useProjects()
   useNotifications(projects, view.loaded)
+  useNameRequests(projects)
   usePushSync()
   const rejected = view.status === 'rejected'
   useEffect(() => {

@@ -75,6 +75,67 @@ export function roleOf(book: Roles, run: Run): RoleOf | undefined {
   return role && named(book, role)
 }
 
+/** The role of the name an agent's pane shows (`Session.role`), with its lead from the book. */
+export function roleNamed(book: Roles | undefined, name: string): RoleOf {
+  const role = book?.roles.find(r => r.name.toLowerCase() === name.toLowerCase())
+  const lead = book && role && named(book, role).lead
+  return lead === undefined ? { name } : { name, lead }
+}
+
+/** The most bytes a role's name takes, as `isbell role name` allows. */
+const MAX_NAME_BYTES = 64
+
+/** What naming an agent `name` comes to, as `isbell role name` takes it
+ * (crates/isbell/src/book/roles.rs, `take`): not a name it takes; its name already; a role another
+ * agent runs, in `pane`; a role of the book none runs, carried on with its `count` sessions and its
+ * `lead`, leaving its own (which `goes` when it was alone in it); its own role, alone in it,
+ * renamed `from`; its own role, not alone, left `from`; or a new role. */
+export type NameOutcome =
+  | { kind: 'format' }
+  | { kind: 'same' }
+  | { kind: 'taken'; name: string; pane: string }
+  | { kind: 'join'; name: string; count: number; lead?: string; leaves?: { name: string; goes: boolean } }
+  | { kind: 'rename'; from: string }
+  | { kind: 'move'; from: string }
+  | { kind: 'new' }
+
+/** What naming an agent called `mine` (its role, if any) `name` comes to. `others`: the roles the
+ * other agents of its machine run, by pane id; `book`: the machine's roles. */
+export function nameOutcome(
+  book: Roles | undefined,
+  mine: string | undefined,
+  name: string,
+  others: Readonly<Record<string, string>>,
+): NameOutcome {
+  const line = name.trim() !== '' && !/[\r\n]/.test(name)
+  const bytes = new TextEncoder().encode(name).length
+  if (!line || bytes > MAX_NAME_BYTES || name.trim() !== name || /^\d+$/.test(name)) {
+    return { kind: 'format' }
+  }
+  const key = name.toLowerCase()
+  if (mine?.toLowerCase() === key) return { kind: 'same' }
+  const running = Object.entries(others).find(([, role]) => role.toLowerCase() === key)
+  if (running) return { kind: 'taken', name: running[1], pane: running[0] }
+  const byName = (n: string) => book?.roles.find(r => r.name.toLowerCase() === n.toLowerCase())
+  const count = (id: number) => book?.sessions.filter(s => s.role === id).length ?? 0
+  // A role its session alone took goes when it leaves it, and is renamed rather than left.
+  const own = mine === undefined ? undefined : byName(mine)
+  const alone = !own || count(own.id) <= 1
+  const existing = byName(name)
+  if (book && existing) {
+    const { lead } = named(book, existing)
+    return {
+      kind: 'join',
+      name: existing.name,
+      count: count(existing.id),
+      ...(lead ? { lead } : {}),
+      ...(mine ? { leaves: { name: mine, goes: alone } } : {}),
+    }
+  }
+  if (!mine) return { kind: 'new' }
+  return alone ? { kind: 'rename', from: mine } : { kind: 'move', from: mine }
+}
+
 /** Where an agent stands in the right column, the most urgent first. */
 export const LANES = ['asking', 'running', 'finished', 'standing'] as const
 export type Lane = (typeof LANES)[number]

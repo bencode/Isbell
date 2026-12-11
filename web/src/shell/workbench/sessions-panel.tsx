@@ -10,7 +10,6 @@ import { type To, useNavigate } from 'react-router'
 import { Button } from '../../components/button'
 import { IconButton } from '../../components/icon-button'
 import type { MenuItem } from '../../components/menu'
-import { useRoleOf } from '../../core/books'
 import { errorText, useI18n } from '../../core/i18n'
 import { changeLoops, useLoops } from '../../core/loops'
 import { rememberView, useLocal } from '../../core/prefs'
@@ -57,17 +56,13 @@ type Row = {
 
 /** The project's agents as the list shows them, in herdr's order reversed; what each is about is the
  * title its agent gives its terminal, else what it was first asked. */
-function agentRows(
-  project: Project,
-  recordOf: (paneId: string) => SessionLine | undefined,
-  roleOf: (s: Session) => string | undefined,
-): Row[] {
+function agentRows(project: Project, recordOf: (paneId: string) => SessionLine | undefined): Row[] {
   return [...project.sessions].reverse().map((s): Row => {
     const record = recordOf(s.paneId)
     const busy = s.status === 'blocked' || s.status === 'working'
     // One standing by was last active when its record last changed, which a restart leaves be.
     const at = busy ? s.statusSince : (record?.updated ?? s.statusSince)
-    const name = s.title ?? record?.first ?? s.name
+    const name = s.role ?? s.title ?? record?.first ?? s.name
     const said = record?.last ?? record?.first
     return {
       id: sessionTabId(s.mid, s.paneId),
@@ -76,11 +71,11 @@ function agentRows(
       // A finished session looked at stands by, as far as this list goes.
       status: s.status === 'done' && !s.unread ? 'idle' : s.status,
       name,
-      role: roleOf(s),
+      role: s.role,
       said: said === name ? undefined : said,
-      herdrName: s.name,
+      ...(s.herdrName ? { herdrName: s.herdrName } : {}),
       cwd: s.cwd ?? project.path,
-      words: [s.name, s.title ?? '', record?.first ?? '', record?.last ?? ''].join('\n'),
+      words: [name, s.herdrName ?? '', s.title ?? '', record?.first ?? '', record?.last ?? ''].join('\n'),
       at,
     }
   })
@@ -185,7 +180,6 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
   const navigate = useNavigate()
   const { terminalViews } = useLocal()
   const now = useNow()
-  const roleFor = useRoleOf()
   const [query, setQuery] = useState('')
   const [ending, setEnding] = useState<Row>()
   const needle = query.trim().toLowerCase()
@@ -202,7 +196,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
     return key === undefined ? undefined : lines.get(key)
   }
   const found = (r: Row) => !needle || r.words.toLowerCase().includes(needle)
-  const open = agentRows(project, recordOf, session => roleFor({ session, project })?.name).filter(found)
+  const open = agentRows(project, recordOf).filter(found)
   const shells = shellRows(project).filter(found)
   const history = records.history.filter(
     s => !records.running.has(sessionKey(s)) && (!needle || matches(s, needle)),
@@ -327,7 +321,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
           }}
           mid={project.mid}
           paneId={ending.paneId}
-          name={ending.herdrName ?? ending.paneId}
+          name={ending.name}
           machine={project.machine}
           path={project.display}
           agent={!!ending.agent}
