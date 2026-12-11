@@ -14,17 +14,17 @@ import type { AgentStatus } from './state'
 export type Session = {
   mid: string
   paneId: string
-  /** What it is called on the page: its role, else its task, else its fallback; see `shownName`. */
+  /** What its tab is called: its title, else its fallback; see `shownName`. Not its role. */
   name: string
-  /** The role its session took: its name, which the agent takes itself (`isbell role name`). */
+  /** The role its session took, who it is (`isbell role name`): shown apart from its title. */
   role?: string
-  /** Its name in herdr, when it has one: how the CLI finds it, not a name the page goes by. */
+  /** Its name in herdr, when it has one: a handle the CLI finds it by. */
   herdrName?: string
   kind?: string
   status: AgentStatus
   /** Milliseconds on the gateway's clock. */
   statusSince: number
-  /** The task its terminal's title names, as last pulled. */
+  /** Its title, as last pulled: the one the user gave its pane, else the task its terminal names. */
   title?: string
   unread: boolean
   /** Where the agent works, when it said. */
@@ -150,7 +150,7 @@ export function deriveProjects(
           .map(a => ({
             mid,
             paneId: a.paneId,
-            name: shownName(a.role, a.title, a.name, a.kind, a.paneId),
+            name: shownName(a.title, a.name, a.kind, a.paneId),
             ...(a.role ? { role: a.role } : {}),
             ...(a.name ? { herdrName: a.name } : {}),
             ...(a.cwd ? { cwd: a.cwd } : {}),

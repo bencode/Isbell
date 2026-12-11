@@ -31,15 +31,17 @@
 
 ## Names
 
-- **An agent's name is its role**, taken by the agent: `isbell role name X`. Ask for one with ✎
-  over its tab, the phone's new agent, or `isbell agent start --name X`. Each sends it
+- **An agent's name is its role**, who it is, taken by the agent: `isbell role name X`. Ask for one
+  from the phone's new agent or `isbell agent start --name X`, which send it
   `Name yourself X, as isbell-tools says.`
 - **Written in two places**:
-  - Its herdr pane (`isbell_role`, plus the session that took it). The pages, phone, pushes and
-    `isbell agent <machine>/<name>` read this.
+  - Its herdr pane (`isbell_role`, plus the session that took it). The agent list, phone, pushes
+    and `isbell agent <machine>/<name>` read this.
   - `~/.isbell/roles.json`, the role's memory (its sessions), lead and team. Only resuming, history
     and teams read this.
 - **Only the session that took it**: a new agent in the pane, or `/clear`, starts unnamed.
   Isbell's agent hook takes the role back for a resumed session, and for the one after `/clear`.
-- **Herdr names and pane ids are handles**, for `isbell agent`; the page does not call agents by
-  them. An agent without a role goes by its task, else its herdr name, else its kind and pane.
+- **A tab shows what the agent does, not its role**: the title given with ✎ over it (herdr's pane
+  label), else the task its terminal names, else its herdr name, else its kind and pane. The agent
+  list marks the row of the tab shown.
+- **Herdr names and pane ids are handles**, for `isbell agent`.

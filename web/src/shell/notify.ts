@@ -40,10 +40,10 @@ export function useNotifications(projects: Project[], loaded: boolean) {
       if (!worthTelling(previous.get(paneKey(s.mid, s.paneId)), s)) continue
       if (document.hasFocus() && showsSession(window.location.search, s.mid, s.paneId)) continue
       const n = new Notification(
-        t(s.status === 'blocked' ? 'notify.blocked' : 'notify.done', { name: s.name }),
+        // Who it is, its role if it took one; then what it is about.
+        t(s.status === 'blocked' ? 'notify.blocked' : 'notify.done', { name: s.role ?? s.name }),
         {
-          // Its task, where its name is not that already.
-          body: s.title && s.title !== s.name ? s.title : '',
+          body: s.title && s.title !== (s.role ?? s.name) ? s.title : '',
           tag: paneKey(s.mid, s.paneId),
         },
       )

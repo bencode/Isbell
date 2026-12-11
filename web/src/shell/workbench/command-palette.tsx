@@ -18,9 +18,9 @@ type Group = { label: string; items: Placed[] }
 const ITEM =
   'flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-[13.5px] text-text outline-none select-none data-highlighted:bg-selected'
 
-// Its herdr name too, which the CLI goes by.
+// Its role and herdr name too, which the CLI goes by.
 const textOf = ({ session, project }: Placed) =>
-  [session.name, session.herdrName, session.title, project.name].filter(Boolean).join(' ')
+  [session.name, session.role, session.herdrName, project.name].filter(Boolean).join(' ')
 
 function Line({ placed }: { placed: Placed }) {
   const t = useI18n()

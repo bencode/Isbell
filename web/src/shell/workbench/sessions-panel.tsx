@@ -62,7 +62,7 @@ function agentRows(project: Project, recordOf: (paneId: string) => SessionLine |
     const busy = s.status === 'blocked' || s.status === 'working'
     // One standing by was last active when its record last changed, which a restart leaves be.
     const at = busy ? s.statusSince : (record?.updated ?? s.statusSince)
-    const name = s.role ?? s.title ?? record?.first ?? s.name
+    const name = s.title ?? record?.first ?? s.name
     const said = record?.last ?? record?.first
     return {
       id: sessionTabId(s.mid, s.paneId),

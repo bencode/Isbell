@@ -61,7 +61,7 @@ describe('deriveProjects', () => {
     ])
   })
 
-  test('an agent is called by its role, else its task, else how herdr knows it', () => {
+  test('a tab is called by its title, not its role, else how herdr knows it', () => {
     const { name: _, ...unnamed } = agent('w1A:p1', '/srv/a')
     const roled = { ...agent('w3:p1', '/srv/a'), role: 'Euler' }
     const agents = [agent('w2:p1', '/srv/a'), { ...unnamed, kind: 'codex' }, roled, agent('w4:p1', '/srv/a')]
@@ -71,7 +71,7 @@ describe('deriveProjects', () => {
     expect([named?.name, named?.herdrName]).toEqual(['w2:p1', 'w2:p1'])
     expect(plain?.name).toBe('codex · 1A')
     expect(plain).not.toHaveProperty('herdrName')
-    expect([euler?.name, euler?.role, euler?.title]).toEqual(['Euler', 'Euler', 'Fix login'])
+    expect([euler?.name, euler?.role, euler?.title]).toEqual(['Fix login', 'Euler', 'Fix login'])
     expect(titled?.name).toBe('Fix logout')
   })
 

@@ -34,7 +34,8 @@ const OPEN_TIMEOUT_MS = 50_000
 const herdr = (call: Caller, mid: string, method: string, params: unknown) =>
   call(mid, 'herdr', { method, params }, HERDR_TIMEOUT_MS)
 
-type PaneInfo = AgentInfo & { pane_id: string; foreground_cwd?: string | null }
+/** `label`: the title the user gave the pane (`pane.rename`). */
+type PaneInfo = AgentInfo & { pane_id: string; foreground_cwd?: string | null; label?: string | null }
 
 const runOf = (p: PaneInfo): Run | undefined => {
   const agent = p.tokens?.isbell_agent
@@ -56,14 +57,16 @@ const runIn = (p: PaneInfo): [string, Run][] => {
   return p.agent && id ? [[p.pane_id, { agent: p.agent, id }]] : []
 }
 
+/** An agent's title: the one the user gave its pane, else the task its terminal names. */
 const titleIn = (p: PaneInfo): [string, string][] => {
   const title =
     p.agent &&
-    titleOf({
-      agent: p.agent,
-      cwd: p.foreground_cwd ?? p.cwd ?? null,
-      terminal_title_stripped: p.terminal_title_stripped ?? null,
-    })
+    (p.label?.trim() ||
+      titleOf({
+        agent: p.agent,
+        cwd: p.foreground_cwd ?? p.cwd ?? null,
+        terminal_title_stripped: p.terminal_title_stripped ?? null,
+      }))
   return title ? [[p.pane_id, title]] : []
 }
 
@@ -75,6 +78,11 @@ export async function panes(call: Caller, mid: string): Promise<Panes> {
     titles: Object.fromEntries(all.flatMap(titleIn)),
     runs: Object.fromEntries(all.flatMap(runIn)),
   }
+}
+
+/** Gives the pane the title `label`, or takes the one given away (null), back to its agent's. */
+export async function renamePane(call: Caller, mid: string, paneId: string, label: string | null) {
+  await herdr(call, mid, 'pane.rename', label ? { pane_id: paneId, label } : { pane_id: paneId })
 }
 
 /** What herdr knows of the agent besides its screen. */

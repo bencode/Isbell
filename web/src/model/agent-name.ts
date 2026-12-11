@@ -1,6 +1,6 @@
-// What an agent is called on the page. Its name is its role (`isbell role`), which the agent takes
-// itself, asked from the page or not; without one, the task its terminal names; without that, how
-// herdr knows it: its herdr name, else its kind and its pane, as a stand-in rather than a name.
+// What an agent's tab is called: its title, which the user gives its pane or its agent gives its
+// terminal (the task); without one, how herdr knows it: its herdr name, else its kind and its pane,
+// as a stand-in rather than a name. Its role (`isbell role`) is who it is, shown apart.
 
 const PANE = /^w([^:]+):p(\d+)$/
 
@@ -12,28 +12,14 @@ export function shortPane(paneId: string) {
   return pane === '1' ? workspace : `${workspace}:${pane}`
 }
 
-/** How herdr knows an agent, for one with neither a role nor a task: its herdr name, else its kind
- * and short pane. */
-export const fallbackName = (herdrName: string | undefined, kind: string | undefined, paneId: string) =>
-  herdrName ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
-
-/** What an agent is called on the page: its role, else its task, else its fallback. */
+/** What an agent's tab is called: its title, else its herdr name, else its kind and short pane. */
 export const shownName = (
-  role: string | undefined,
   title: string | undefined,
   herdrName: string | undefined,
   kind: string | undefined,
   paneId: string,
-) => role ?? title ?? fallbackName(herdrName, kind, paneId)
+) => title ?? herdrName ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
 
-type Called = {
-  role?: string | undefined
-  title?: string | undefined
-  herdrName?: string | undefined
-}
-
-/** Whether it goes by its kind and pane: no role, no task, no herdr name. */
-export const isFallback = (s: Called) => !s.role && !s.title && !s.herdrName
-
-/** What goes under or beside its name: its task, where its role is the name. */
-export const subOf = (s: Called) => (s.role ? s.title : undefined)
+/** Whether it goes by its kind and pane: no title, no herdr name. */
+export const isFallback = (s: { title?: string | undefined; herdrName?: string | undefined }) =>
+  !s.title && !s.herdrName
