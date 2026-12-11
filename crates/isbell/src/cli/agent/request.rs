@@ -144,6 +144,12 @@ pub fn exit_command(kind: Option<&str>) -> Option<&'static str> {
     }
 }
 
+/// The keys that type `text` into an agent's input and send it, as the user would: herdr takes a
+/// prompt (`agent.prompt`) only from an agent it saw start, and an exit command ends any.
+pub fn typed(text: &str) -> Vec<String> {
+    text.chars().map(String::from).chain(["enter".to_owned()]).collect()
+}
+
 /// Why the agent cannot be stopped now: one at work or asking would lose what it does.
 pub fn stop_refused(agent: &Agent) -> Option<CliError> {
     use isbell_proto::state::AgentStatus;
@@ -189,6 +195,7 @@ mod tests {
         assert_eq!(exit_command(Some("codex")), Some("/quit"));
         assert_eq!(exit_command(Some("pi")), Some("/quit"));
         assert_eq!(exit_command(Some("vim")), None);
+        assert_eq!(typed("/quit"), ["/", "q", "u", "i", "t", "enter"]);
         let agent = |status| Agent {
             pane_id: "p1".into(),
             name: None,
