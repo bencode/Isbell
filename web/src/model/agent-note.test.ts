@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { noteOf } from './agent-note'
 
-test("what the hook reports is the turn's question, the tool it runs and the one it asks to run", () => {
+test("what the hook reports is the turn's question, the tool it runs and the one it asks to run, and its mode", () => {
   expect(
     noteOf({
       agent: 'claude',
@@ -19,20 +19,27 @@ test("what the hook reports is the turn's question, the tool it runs and the one
     doing: { tool: 'Bash', target: 'Run web unit tests' },
     asking: { tool: 'Write', target: 'notes.txt' },
     mode: 'plan',
+    reported: { mode: 'plan' },
   })
 })
 
-test('cleared or empty reports, and the default mode, say nothing', () => {
+test('cleared or empty reports, and the default mode, say nothing but the mode the footer shows', () => {
   expect(
     noteOf({
       agent: 'claude',
       tokens: { isbell_ask: '', isbell_tool: null, isbell_target: 'x', isbell_mode: 'default' },
     }),
-  ).toEqual({})
+  ).toEqual({ reported: { mode: 'normal' } })
   expect(noteOf({ agent: 'claude', tokens: { isbell_tool: 'ToolSearch' } })).toEqual({
     doing: { tool: 'ToolSearch' },
   })
   expect(noteOf({ agent: 'claude', tokens: null })).toEqual({})
+})
+
+test("what pi's extension reports of its settings is read for pi alone", () => {
+  const tokens = { isbell_agent: 'pi', isbell_model: 'deepseek-v4.1-flash', isbell_effort: 'low' }
+  expect(noteOf({ agent: 'pi', tokens }).reported).toEqual({ model: 'deepseek-v4.1-flash', effort: 'low' })
+  expect(noteOf({ agent: 'codex', tokens }).reported).toBeUndefined()
 })
 
 test("what Claude's hook left in a pane says nothing of another agent started there", () => {
