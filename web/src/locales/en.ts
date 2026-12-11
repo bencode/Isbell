@@ -750,8 +750,6 @@ export const en = {
   'sessions.open': 'Open',
   'sessions.shells': 'Shells',
   'sessions.week': 'This week',
-  'sessions.earlier': 'Earlier {n}',
-  'sessions.fold': 'Show fewer',
   'sessions.menu': 'More',
   'sessions.inTerminal': 'Open in terminal',
   'sessions.end': 'End…',

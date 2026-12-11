@@ -737,8 +737,6 @@ export const zh: Record<Key, string> = {
   'sessions.open': '开着',
   'sessions.shells': 'Shell',
   'sessions.week': '本周',
-  'sessions.earlier': '更早 {n}',
-  'sessions.fold': '收起',
   'sessions.menu': '更多',
   'sessions.inTerminal': '在终端打开',
   'sessions.end': '结束…',

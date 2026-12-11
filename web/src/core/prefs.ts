@@ -55,8 +55,6 @@ export type Layout = {
   taskToggles: string[]
   /** Which the right column's Tasks shows: what is being done now, or the goals. */
   tasksTab: 'now' | 'goals'
-  /** Whether a project's list shows all its open sessions standing by, not only the latest. */
-  earlierOpen: boolean
   /** Whether a project's list shows the sessions hidden from it. */
   hiddenShown: boolean
   /** Whether the right column's Agents shows the user's agent shares over its list. */
@@ -113,7 +111,6 @@ const DEFAULTS: Local = {
     agentFolds: [],
     taskToggles: [],
     tasksTab: 'now',
-    earlierOpen: false,
     hiddenShown: false,
     agentSharesOpen: false,
   },
@@ -187,9 +184,6 @@ export const toggleIdle = () => updateLocal(l => ({ layout: { ...l.layout, idleO
 export const toggleAway = () => updateLocal(l => ({ layout: { ...l.layout, awayOpen: !l.layout.awayOpen } }))
 export const toggleLoose = () =>
   updateLocal(l => ({ layout: { ...l.layout, looseOpen: !l.layout.looseOpen } }))
-
-export const toggleEarlier = () =>
-  updateLocal(l => ({ layout: { ...l.layout, earlierOpen: !l.layout.earlierOpen } }))
 
 export const toggleHiddenShown = () =>
   updateLocal(l => ({ layout: { ...l.layout, hiddenShown: !l.layout.hiddenShown } }))
