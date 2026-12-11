@@ -1,11 +1,12 @@
 // A project's sessions in the second column: those open, set apart, in herdr's order reversed (the
 // last opened first, as each opens in a workspace of its own), kept in place as they work or wait;
-// under them those that ran, by when they were last active, the months before as asked for; and its
-// shells last. Found by part of a name, of what they were asked, or of where they ran: a search
-// reads every month. Each opens in a tab.
+// under them those that ran, by when they were last active, the months before as asked for. Plain
+// shells live in a collapsible sticky tray at the bottom so the list stays focused on agents. Found
+// by part of a name, of what they were asked, or of where they ran: a search reads every month.
+// Each opens in a tab.
 
 import { Clock, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { type To, useNavigate } from 'react-router'
 import { Button } from '../../components/button'
 import { IconButton } from '../../components/icon-button'
@@ -24,22 +25,22 @@ import { type FilesRoot, rootHolding } from '../../model/files/worktrees'
 import { endedLoops, type Loop, loopOf } from '../../model/loops'
 import { type Project, paneKey } from '../../model/projects'
 import { matches, type SessionLine, sessionKey } from '../../model/sessions'
+import { describeShell } from '../../model/shells'
 import { machineOf } from '../../model/space'
 import type { AgentStatus } from '../../model/state'
 import { sessionTabId, withTerminal } from '../../model/tabs'
 import { useNow } from '../../utils/time'
 import { Group, SessionsHistory } from './sessions-history'
+import { ShellsTray, useShellActivities } from './shells-tray'
 
 const NOTE = 'm-3 text-[13px] text-muted'
 
-/** A pane as the list shows it. `query`: what the row opens its tab with, a shell's showing its
- * terminal. */
+/** An open agent pane as the list shows it. */
 type Row = {
   id: string
   paneId: string
-  query?: string
-  /** An agent's kind, `?` while herdr has not made it out; none for a shell. */
-  agent?: string
+  /** An agent's kind, `?` while herdr has not made it out. */
+  agent: string
   status?: AgentStatus
   name: string
   /** The role it took. */
@@ -81,23 +82,8 @@ function agentRows(project: Project, recordOf: (paneId: string) => SessionLine |
   })
 }
 
-/** Its shells; a pane whose agent herdr has not made out is listed as a shell too, and shows once,
- * as the agent. */
-function shellRows(project: Project): Row[] {
-  const agentPanes = new Set(project.sessions.map(s => s.paneId))
-  return project.shells
-    .filter(s => !agentPanes.has(s.paneId))
-    .map(
-      (s): Row => ({
-        id: sessionTabId(s.mid, s.paneId),
-        paneId: s.paneId,
-        query: withTerminal('', true),
-        name: s.title ?? s.paneId,
-        cwd: s.cwd,
-        words: `${s.paneId}\n${s.title ?? ''}`,
-      }),
-    )
-}
+/** What EndPane needs to confirm closing either an agent pane or a running/unknown shell. */
+type Ending = { id: string; paneId: string; name: string; agent: boolean; command?: string }
 
 /** The branch of the worktree `cwd` is in, if not the project's own directory. */
 function branchOf(roots: FilesRoot[], cwd: string) {
@@ -139,19 +125,19 @@ type PaneRowProps = {
   looping: boolean | undefined
   needle: string
   link: { shown: boolean; to: To; onKeep: () => void }
-  onTerminal: (() => void) | undefined
+  onTerminal: () => void
   onEnd: () => void
 }
 
 function PaneRow({ r, roots, now, looping, needle, link, onTerminal, onEnd }: PaneRowProps) {
   const t = useI18n()
   const menu: MenuItem[] = [
-    ...(onTerminal ? [{ label: t('sessions.inTerminal'), onClick: onTerminal }] : []),
+    { label: t('sessions.inTerminal'), onClick: onTerminal },
     { label: t('sessions.end'), onClick: onEnd, danger: true },
   ]
   return (
     <SessionRow
-      mark={r.agent ? { agent: r.agent, status: r.status } : 'shell'}
+      mark={{ agent: r.agent, status: r.status }}
       name={r.name}
       role={r.role}
       detail={r.said}
@@ -172,6 +158,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
   const projects = useProjects()
   const project = projects.find(p => p.key === projectKey)
   const { machines } = useSpaceView()
+  const space = useSpace()
   const { able, loops } = useLoops(project?.mid ?? '')
   const { roots } = useFilesRoots(project)
   const records = useSessionRecords(project)
@@ -181,12 +168,33 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
   const { terminalViews } = useLocal()
   const now = useNow()
   const [query, setQuery] = useState('')
-  const [ending, setEnding] = useState<Row>()
+  const [ending, setEnding] = useState<Ending>()
+  const [shellsOpen, setShellsOpen] = useState(false)
+  const [probeSeq, setProbeSeq] = useState(0)
   const needle = query.trim().toLowerCase()
   const { loadAll } = records
   useEffect(() => {
     if (needle) loadAll()
   }, [needle, loadAll])
+
+  const plainShells = useMemo(() => {
+    if (!project) return []
+    const agentPanes = new Set(project.sessions.map(s => s.paneId))
+    return project.shells.filter(s => !agentPanes.has(s.paneId))
+  }, [project])
+  const shellPaneIds = useMemo(() => plainShells.map(s => s.paneId), [plainShells])
+  const capsMethods = useMemo(
+    () => (project ? (machineOf(machines, project.mid)?.state.caps.methods ?? []) : []),
+    [machines, project],
+  )
+  const { activities, applyProbe } = useShellActivities(
+    project?.mid ?? '',
+    shellPaneIds,
+    project?.online ?? false,
+    capsMethods,
+    probeSeq,
+  )
+
   if (!project) return <p className={NOTE}>{t('board.loading')}</p>
 
   const keyOfPane = new Map([...records.running].map(([key, paneId]) => [paneId, key]))
@@ -197,7 +205,13 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
   }
   const found = (r: Row) => !needle || r.words.toLowerCase().includes(needle)
   const open = agentRows(project, recordOf).filter(found)
-  const shells = shellRows(project).filter(found)
+  const shellDisplays = plainShells.map(s => {
+    const held = rootHolding(roots, s.cwd)?.root
+    const basePath = held?.path ?? project.path
+    const branch = held && !held.own ? (held.branch ?? undefined) : undefined
+    return describeShell(s, basePath, branch, activities[s.paneId] ?? { state: 'unknown' })
+  })
+  const matchedShells = needle ? shellDisplays.filter(d => d.words.includes(needle)) : shellDisplays
   const history = records.history.filter(
     s => !records.running.has(sessionKey(s)) && (!needle || matches(s, needle)),
   )
@@ -207,7 +221,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
     onKeep: () => keep(id),
   })
   const read = records.recent !== undefined
-  const count = open.length + shells.length + history.length
+  const count = open.length + matchedShells.length + history.length
   const none = read && !count
   // Only herdr answering can say an agent is gone.
   const herdrKnows = machineOf(machines, project.mid)?.state.herdr.status === 'ready'
@@ -218,8 +232,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
   // An agent's tab opens in the view it was last looked at in; one open shows as it was left.
   const viewKey = (r: Row) => paneKey(project.mid, r.paneId)
   const ownQuery = (r: Row) =>
-    r.query ??
-    (tabs.some(tab => tab.id === r.id) ? undefined : withTerminal('', terminalViews[viewKey(r)] === true))
+    tabs.some(tab => tab.id === r.id) ? undefined : withTerminal('', terminalViews[viewKey(r)] === true)
   const openInTerminal = (r: Row) => {
     rememberView(viewKey(r), true)
     navigate(href(r.id, withTerminal('', true)))
@@ -233,8 +246,8 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
       looping={able && loopOf(loops, r.paneId)?.enabled}
       needle={needle}
       link={row(r.id, ownQuery(r))}
-      onTerminal={r.agent ? () => openInTerminal(r) : undefined}
-      onEnd={() => setEnding(r)}
+      onTerminal={() => openInTerminal(r)}
+      onEnd={() => setEnding({ id: r.id, paneId: r.paneId, name: r.name, agent: true })}
     />
   )
   return (
@@ -307,12 +320,32 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
           </div>
         ) : null}
         {needle && records.busy ? <p className={NOTE}>{t('sessions.loading')}</p> : null}
-        {shells.length ? (
-          <Group title={t('sessions.shells')} count={shells.length}>
-            {shells.map(paneRow)}
-          </Group>
-        ) : null}
       </div>
+      <ShellsTray
+        project={project}
+        displays={shellDisplays}
+        matched={matchedShells}
+        needle={needle}
+        shown={shown}
+        capsMethods={capsMethods}
+        expanded={shellsOpen}
+        onToggleExpanded={next => {
+          setShellsOpen(next)
+          if (next) setProbeSeq(n => n + 1)
+        }}
+        onFreshProbe={applyProbe}
+        rowLink={row}
+        onCloseTab={close}
+        onEndRunning={(shell, name, command) =>
+          setEnding({
+            id: sessionTabId(shell.mid, shell.paneId),
+            paneId: shell.paneId,
+            name,
+            agent: false,
+            ...(command ? { command } : {}),
+          })
+        }
+      />
       {ending ? (
         <EndPane
           open
@@ -324,9 +357,11 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
           name={ending.name}
           machine={project.machine}
           path={project.display}
-          agent={!!ending.agent}
+          agent={ending.agent}
+          command={ending.command}
           onEnded={() => {
             close(ending.id, shown === ending.id)
+            if (!ending.agent) void space.refreshShells(project.mid)
             setEnding(undefined)
           }}
         />

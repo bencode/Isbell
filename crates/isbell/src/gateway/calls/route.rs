@@ -15,6 +15,7 @@ pub enum Method {
     StartAgent,
     LaunchAgent,
     PaneProcesses,
+    PaneForeground,
     Terminal,
     FileList,
     FileSearch,
@@ -38,11 +39,12 @@ pub enum Method {
 }
 
 impl Method {
-    pub(super) const ALL: [Method; 24] = [
+    pub(super) const ALL: [Method; 25] = [
         Method::Herdr,
         Method::StartAgent,
         Method::LaunchAgent,
         Method::PaneProcesses,
+        Method::PaneForeground,
         Method::Terminal,
         Method::FileList,
         Method::FileSearch,
@@ -71,6 +73,7 @@ impl Method {
             Method::StartAgent => "isbell.agent.start",
             Method::LaunchAgent => "isbell.agent.launch",
             Method::PaneProcesses => "isbell.pane.processes",
+            Method::PaneForeground => "isbell.pane.foreground",
             Method::Terminal => "isbell.terminal",
             Method::FileList => "isbell.file.list",
             Method::FileSearch => "isbell.file.search",
@@ -276,6 +279,10 @@ mod tests {
         assert!(
             methods.iter().any(|m| m == "isbell.pane.processes"),
             "clients look for agent starts"
+        );
+        assert!(
+            methods.iter().any(|m| m == "isbell.pane.foreground"),
+            "clients look for batch shell foreground state"
         );
         assert!(!methods.iter().any(|m| m == "herdr"));
     }
