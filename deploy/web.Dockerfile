@@ -10,8 +10,9 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 COPY web ./
 # The app is built with isbell's version, which vite.config.ts reads from ../Cargo.toml.
 COPY Cargo.toml /Cargo.toml
-# And with the current hook version and events, which vite.config.ts reads from ../integrations/agent-hook.sh.
-COPY integrations/agent-hook.sh /integrations/agent-hook.sh
+# And with the current hook version and events, which vite.config.ts reads from ../integrations/agent-hook.sh
+# and checks agent-hook.ps1 against.
+COPY integrations/agent-hook.sh integrations/agent-hook.ps1 /integrations/
 # The speech service voice input goes to, if any (compose.yml).
 ARG VITE_VOICE_URL
 RUN pnpm build
@@ -20,8 +21,8 @@ FROM caddy:2-alpine
 COPY deploy/web.Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /src/dist /srv
 COPY --from=build /src/preview /srv-preview
-# Served at /install.sh, so installing and upgrading is one command.
-COPY install.sh /srv/install.sh
-# Served at /agent-hook.sh, so Claude Code, Codex and pi can tell the board what they are doing
-# (docs/setup.md).
-COPY integrations/agent-hook.sh /srv/agent-hook.sh
+# Served at /install.sh and, Windows', /install.ps1, so installing and upgrading is one command.
+COPY install.sh install.ps1 /srv/
+# Served at /agent-hook.sh and, Windows', /agent-hook.ps1, so Claude Code, Codex and pi can tell the
+# board what they are doing (docs/setup.md).
+COPY integrations/agent-hook.sh integrations/agent-hook.ps1 /srv/

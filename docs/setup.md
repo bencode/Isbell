@@ -12,9 +12,9 @@ run.
 
 ## Checklist
 
-- [ ] `uname -sm` is `Darwin arm64`, `Linux x86_64` or `Linux aarch64`. Otherwise stop: the
-      installer is for Macs with Apple silicon and for Linux; [install.md](install.md#from-source)
-      says how to build from source.
+- [ ] `uname -sm` is `Darwin arm64`, `Linux x86_64` or `Linux aarch64`. On Windows, follow
+      [On Windows](#on-windows) instead. Otherwise stop: the installer is for Macs with Apple
+      silicon, Linux and Windows; [install.md](install.md#from-source) says how to build from source.
 - [ ] Install or upgrade: `curl -fsSL https://isbell.fmap.dev/install.sh | sh`. Make sure
       `~/.local/bin` is on the user's `PATH`.
 - [ ] herdr is installed: `command -v herdr` in a login shell. If not, with the user's yes:
@@ -69,6 +69,32 @@ run.
   3. Start agents inside herdr (run `herdr`); Isbell sees what runs there.
   4. For another machine, give its agent this same file.
 
+## On Windows
+
+In PowerShell. The rules above hold: send `space init`'s and `space show`'s output to `$null`.
+
+- [ ] Install or upgrade: `irm https://isbell.fmap.dev/install.ps1 | iex`. It adds isbell to the
+      user's `PATH`; read it again in this shell, here and after installing herdr:
+      `$env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')`.
+- [ ] If it says PowerShell will not run scripts, ask the user, then
+      `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`: without it, agents installed with npm
+      cannot start in herdr.
+- [ ] herdr is installed: `Get-Command herdr`. If not, with the user's yes:
+      `irm https://herdr.dev/install.ps1 | iex`, then read `PATH` again.
+- [ ] The space, as above: `isbell space show *> $null` succeeds, or `isbell space init *> $null`
+      on a first machine, or the user runs `isbell space join <key>` themselves.
+- [ ] Gateway: run the install command again; it says `The gateway runs`.
+- [ ] Optional, with the user's yes, the agent hook, as above but in PowerShell. Fetch it once:
+      `irm https://isbell.fmap.dev/agent-hook.ps1 -OutFile $env:TEMP\agent-hook.ps1`, then for each
+      agent the user runs (`claude`, `codex`, `pi`, `agy`):
+      `powershell -ExecutionPolicy Bypass -File $env:TEMP\agent-hook.ps1 install claude`
+      (`-ConfigDir DIR` for another config directory). What each agent then needs is as above.
+- [ ] The isbell-tools skill does not run on Windows yet: skip it.
+- [ ] Check: `(Get-ScheduledTask isbell-gateway).State` is `Running`, and `isbell machine list`
+      shows this machine `online`. If not, look at the end of
+      `%LOCALAPPDATA%\isbell\logs\gateway.log`.
+- [ ] Tell the user the same as above.
+
 ## The isbell-tools skill
 
 It teaches the agents on this machine to use `isbell` and to talk to each other. Each release of isbell
@@ -99,3 +125,10 @@ hook installed, first `sh ~/.isbell/hooks/agent-hook.sh uninstall claude` (with 
 `--config-dir`), `… uninstall codex`, `… uninstall pi` and `… uninstall agy` for each agent it was installed for, then delete
 `~/.isbell/hooks`, and `~/.isbell/sessions` unless the user keeps the sessions' records. With the
 skill installed, delete its links, `isbell-tools` in each agent's skills, then `~/.isbell/skills`.
+
+On Windows, in PowerShell: `Unregister-ScheduledTask isbell-gateway -Confirm:$false`, stop the
+gateway (`Stop-Process -Name isbell`), `isbell space leave`, then delete `%LOCALAPPDATA%\isbell`
+and remove its `bin` from the user's `PATH`. With the agent hook installed, first
+`powershell -ExecutionPolicy Bypass -File $HOME\.isbell\hooks\agent-hook.ps1 uninstall claude`
+(and `codex`, `pi`, `agy`), then delete `$HOME\.isbell\hooks`, and `$HOME\.isbell\sessions` unless
+the user keeps the sessions' records.

@@ -1,0 +1,3 @@
+# Windows' isbell links the C runtime in, as a machine without Visual C++'s may have none.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

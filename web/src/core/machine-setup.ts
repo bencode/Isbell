@@ -10,14 +10,16 @@ import {
   type ChatAgent,
   evaluateAgentHook,
   evaluateSkill,
-  HOOK_SCRIPT_PATH,
+  type HookScript,
+  hookScriptOf,
   isChatAgent,
   type MachineSetup,
   parseHookScript,
   SKILL_MD_PATH,
   SKILL_VERSION_PATH,
 } from '../model/setup-check'
-import type { MachineEntry, Space } from '../model/space'
+import { type MachineEntry, machineOf, type Space } from '../model/space'
+import { isWindows } from '../model/state'
 import { useSpace } from './space'
 
 /** Hook scripts and config files are small (a few KiB); cap probes well above any real file. */
@@ -39,11 +41,12 @@ async function probeAgent(
   mid: string,
   agent: ChatAgent,
   script: ReturnType<typeof parseHookScript>,
+  hookScript: HookScript,
 ): Promise<AgentSetup> {
   const paths = agentPaths(agent)
   const configText = await readOptional(open, mid, paths.config)
   const herdrPresent = paths.herdr ? (await readOptional(open, mid, paths.herdr)) !== null : true
-  return evaluateAgentHook(agent, script, configText, herdrPresent)
+  return evaluateAgentHook(agent, script, configText, herdrPresent, hookScript)
 }
 
 /** Reads hook and skill status for `entry` while `enabled` (e.g. while its machine panel is open). */
@@ -53,6 +56,7 @@ export function useMachineSetup(entry: MachineEntry, enabled: boolean) {
   const { boot } = entry.state
   const { version } = entry.state.machine
   const agentsKey = entry.state.caps.agentKinds.filter(isChatAgent).join(',')
+  const windows = isWindows(entry.state)
   const seqRef = useRef(0)
   const [state, setState] = useState<{
     mid?: string
@@ -78,11 +82,12 @@ export function useMachineSetup(entry: MachineEntry, enabled: boolean) {
     }))
     void (async () => {
       try {
-        const script = parseHookScript(await readOptional(space.openStream, mid, HOOK_SCRIPT_PATH))
+        const hookScript = hookScriptOf(windows)
+        const script = parseHookScript(await readOptional(space.openStream, mid, hookScript.path), hookScript)
         const results: AgentSetup[] = []
         for (const agent of agents) {
           if (seqRef.current !== run) return
-          results.push(await probeAgent(space.openStream, mid, agent, script))
+          results.push(await probeAgent(space.openStream, mid, agent, script, hookScript))
         }
         if (seqRef.current !== run) return
         const skillVersion = await readOptional(space.openStream, mid, SKILL_VERSION_PATH)
@@ -104,7 +109,7 @@ export function useMachineSetup(entry: MachineEntry, enabled: boolean) {
         }))
       }
     })()
-  }, [enabled, entry.online, space.openStream, mid, boot, version, agentsKey])
+  }, [enabled, entry.online, space.openStream, mid, boot, version, agentsKey, windows])
 
   useEffect(() => {
     probe()
@@ -142,9 +147,10 @@ export function useAgentHookCheck(mid: string, kind: string | undefined, enabled
     }))
     void (async () => {
       try {
-        const script = parseHookScript(await readOptional(space.openStream, mid, HOOK_SCRIPT_PATH))
+        const hookScript = hookScriptOf(isWindows(machineOf(space.getSnapshot().machines, mid)?.state))
+        const script = parseHookScript(await readOptional(space.openStream, mid, hookScript.path), hookScript)
         if (seqRef.current !== run) return
-        const setup = await probeAgent(space.openStream, mid, kind, script)
+        const setup = await probeAgent(space.openStream, mid, kind, script, hookScript)
         if (seqRef.current !== run) return
         setState({ target, setup, checking: false })
       } catch (err) {
@@ -153,7 +159,7 @@ export function useAgentHookCheck(mid: string, kind: string | undefined, enabled
         setState({ target, checking: false })
       }
     })()
-  }, [enabled, kind, mid, space.openStream])
+  }, [enabled, kind, mid, space])
 
   useEffect(() => {
     probe()

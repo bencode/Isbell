@@ -6,7 +6,8 @@ import { Button } from '../../components/button'
 import { Command } from '../../components/command'
 import { type Key, useI18n } from '../../core/i18n'
 import type { MachineEntry } from '../../model/space'
-import { behind, INSTALL, NEWEST, UPGRADE_METHOD } from '../../model/upgrade'
+import { isWindows } from '../../model/state'
+import { behind, installOf, NEWEST, UPGRADE_METHOD } from '../../model/upgrade'
 import type { Upgrade } from './use-upgrade'
 
 const WHY: Record<Extract<Upgrade, { phase: 'failed' }>['why'], Key> = {
@@ -37,7 +38,7 @@ export function UpgradeSection({
   const manual = (
     <>
       <p className="m-0 text-muted">{t(able ? 'upgrade.manualAfter' : 'upgrade.manual')}</p>
-      <Command text={INSTALL} labels={labels} />
+      <Command text={installOf(isWindows(entry.state))} labels={labels} />
     </>
   )
   const body = () => {

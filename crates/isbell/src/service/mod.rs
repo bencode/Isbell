@@ -81,8 +81,12 @@ pub fn stops_at_logout() -> Result<bool> {
 }
 
 /// Where isbell writes its logs: ~/Library/Logs/isbell on macOS, $XDG_STATE_HOME/isbell (by default
-/// ~/.local/state/isbell) on Linux.
+/// ~/.local/state/isbell) on Linux, %LOCALAPPDATA%\isbell\logs on Windows, as install.ps1 has it.
 pub fn log_dir(home: &Path) -> PathBuf {
+    if cfg!(windows) {
+        let local = env_path("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData").join("Local"));
+        return local.join("isbell").join("logs");
+    }
     match LINUX {
         true => {
             env_path("XDG_STATE_HOME").unwrap_or_else(|| home.join(".local/state")).join("isbell")
@@ -96,6 +100,15 @@ fn file(home: &Path) -> PathBuf {
         true => systemd::file(home),
         false => launchd::file(home),
     }
+}
+
+/// This user's id, which names their launchd domain and their systemd lingering. Never asked for
+/// where there is no service manager isbell knows.
+fn uid() -> u32 {
+    #[cfg(unix)]
+    return rustix::process::getuid().as_raw();
+    #[cfg(windows)]
+    unreachable!("no service manager here")
 }
 
 fn home() -> Result<PathBuf> {

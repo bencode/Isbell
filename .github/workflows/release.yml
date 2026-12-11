@@ -1,9 +1,9 @@
-# A tag v<version> builds isbell for Apple silicon Macs and for Linux (x86_64 and arm64, static with
-# musl, for any distribution) and publishes them as a GitHub release, with the isbell-tools skill of
-# that version, which is then mirrored to isbell.fmap.dev/releases for install.sh and the skill's
-# update.sh to download (docs/development.md). The asset names carry no version, so a version's
-# directory, or latest, finds them. A pull request that changes this file builds them too, without
-# publishing, to see them build before a tag does.
+# A tag v<version> builds isbell for Apple silicon Macs, for Linux (x86_64 and arm64, static with
+# musl, for any distribution) and for Windows (x64, a zip) and publishes them as a GitHub release,
+# with the isbell-tools skill of that version, which is then mirrored to isbell.fmap.dev/releases for
+# install.sh, install.ps1 and the skill's update.sh to download (docs/development.md). The asset
+# names carry no version, so a version's directory, or latest, finds them. A pull request that
+# changes this file builds them too, without publishing, to see them build before a tag does.
 name: Release
 
 on:
@@ -26,14 +26,19 @@ jobs:
             target: x86_64-unknown-linux-musl
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
       - name: Check the tag names the crate's version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "isbell") | .version')
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "isbell") | .version' | tr -d '\r')
           test "${GITHUB_REF_NAME#v}" = "$version" || { echo "tag $GITHUB_REF_NAME, crate $version"; exit 1; }
 
       # ring, the one dependency with C in it, builds for musl with musl-gcc.
@@ -45,16 +50,23 @@ jobs:
 
       - run: cargo build --release --locked -p isbell --target ${{ matrix.target }}
 
+      # Windows' is a zip, as PowerShell unpacks one itself.
       - name: Package
         run: |
-          asset=isbell-${{ matrix.target }}.tar.gz
-          tar -C target/${{ matrix.target }}/release -czf "$asset" isbell
-          shasum -a 256 "$asset" > "$asset.sha256"
+          if [ "$RUNNER_OS" = Windows ]; then
+            asset=isbell-${{ matrix.target }}.zip
+            (cd target/${{ matrix.target }}/release && 7z a -bd "$OLDPWD/$asset" isbell.exe)
+          else
+            asset=isbell-${{ matrix.target }}.tar.gz
+            tar -C target/${{ matrix.target }}/release -czf "$asset" isbell
+          fi
+          # Git Bash on Windows has sha256sum, a Mac shasum.
+          if command -v sha256sum >/dev/null; then sha256sum "$asset"; else shasum -a 256 "$asset"; fi > "$asset.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: isbell-${{ matrix.target }}
-          path: isbell-${{ matrix.target }}.tar.gz*
+          path: isbell-${{ matrix.target }}.*
 
   publish:
     if: startsWith(github.ref, 'refs/tags/')
@@ -78,4 +90,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes isbell-*.tar.gz isbell-*.tar.gz.sha256
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes isbell-*.tar.gz isbell-*.zip isbell-*.sha256

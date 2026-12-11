@@ -1,12 +1,13 @@
 // Codex's rollout: the items each turn completed (what was asked, what it said, the commands it
 // ran, the files it changed), how each turn ended, and the model it ran on.
 
+import { fromFileUrl, toWire } from '../files/paths'
 import { splitUploads } from '../files/uploads'
 import { diffOf, isObject } from './tools'
 import type { ChatItem, Entry } from './types'
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
-const fileOf = (path: string) => path.replace(/^file:\/\//, '')
+const fileOf = (path: string) => toWire(fromFileUrl(path))
 
 /** A command's verb as Codex parses it: a read, a search, a listing, or a command run. */
 function commandItem(id: string, it: Record<string, unknown>): ChatItem {

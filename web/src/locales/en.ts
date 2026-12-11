@@ -274,7 +274,7 @@ export const en = {
   'workbench.removeProject': 'Remove from projects',
   'workbench.projectActions': 'Project actions',
   'workbench.fullPath':
-    'This machine has no project to tell its home from yet. Use a full path, starting with /.',
+    'This machine has no project to tell its home from yet. Use a full path, starting with / (or a drive, like C:/).',
   'workbench.noProjects': 'No projects yet',
   'workbench.brokenProjects': 'cannot read projects.json',
   'workbench.unwritableProjects': 'cannot write projects.json',
@@ -319,7 +319,7 @@ export const en = {
   'upgrade.failed': 'The update did not go through.',
   'upgrade.notRestarted': 'Installed, but the gateway was not restarted.',
   'upgrade.timeout':
-    'The machine did not come back within 3 minutes. See upgrade.log there, in ~/Library/Logs/isbell on a Mac or ~/.local/state/isbell on Linux.',
+    'The machine did not come back within 3 minutes. See upgrade.log there, in ~/Library/Logs/isbell on a Mac, ~/.local/state/isbell on Linux, %LOCALAPPDATA%\\isbell\\logs on Windows.',
   'upgrade.manual': "This machine's isbell cannot be updated from here yet. On it, run:",
   'upgrade.manualAfter': 'Or, on that machine, run:',
   'facts.hostname': 'Hostname',
@@ -379,9 +379,11 @@ export const en = {
   'join.what':
     'Isbell opens the AI agents you run in herdr on your own machines from any browser: chat with them, answer what they ask, or take over their terminal.',
   'join.install': 'Install isbell (and herdr, if it is missing) on a Mac with Apple silicon or on Linux.',
+  'join.windows': 'On Windows, in PowerShell:',
   'join.readme': 'How to install',
   'join.init': 'Create your space; it prints the key.',
   'join.gateway': "Let your browser reach that machine's agents.",
+  'join.gatewayWindows': 'On Windows, run the install command again instead.',
   'join.then': 'Then paste the key above. The key stays in this browser and on your machines.',
   'landing.nav.features': 'What it does',
   'landing.nav.privacy': 'Privacy',

@@ -7,10 +7,9 @@ import { FileText, History, type LucideIcon, Sparkles, SquareTerminal, Target } 
 import { type ComponentType, lazy } from 'react'
 import { matchPath, type Params, type To } from 'react-router'
 import type { Lookup } from '../../core/session-records'
-import { nameOf } from '../../model/files/paths'
+import { isAbsPath, isUnder, nameOf } from '../../model/files/paths'
 import { parseRootKey, projectHolding } from '../../model/files/worktrees'
 import { locate, type Project } from '../../model/projects'
-import { under } from '../../model/sessions'
 import type { AgentStatus } from '../../model/state'
 import { sessionTabId, withTab, withTerminal } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
@@ -91,7 +90,7 @@ const KINDS: TabKind[] = [
       // The deepest project it ran in, as projects may hold one another.
       const project = line
         ? projects
-            .filter(p => p.mid === mid && under(line.cwd, p.path))
+            .filter(p => p.mid === mid && isUnder(line.cwd, p.path))
             .sort((a, b) => b.path.length - a.path.length)[0]
         : undefined
       const name = line?.first ?? agent
@@ -107,7 +106,7 @@ const KINDS: TabKind[] = [
     Icon: Sparkles,
     Pane: SkillPane,
     label: ({ mid = '', '*': rest = '' }, { projects }) => {
-      const dir = rest.startsWith('/') ? rest : `/${rest}`
+      const dir = isAbsPath(rest) ? rest : `/${rest}`
       const name = nameOf(dir)
       const held = projectHolding(projects, mid, dir)
       const where = held ? held.project.name : '~/.agents/skills'

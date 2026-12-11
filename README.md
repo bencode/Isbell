@@ -18,7 +18,7 @@ guarantee of availability; you can [run your own](docs/self-hosting.md).
 
 ## Get started
 
-You need a Mac with Apple silicon or a Linux machine, x86_64 or arm64
+You need a Mac with Apple silicon, a Linux machine (x86_64 or arm64) or a Windows PC (x64)
 ([other systems](docs/install.md#from-source)), and an agent: Claude Code, Codex and pi are fully
 supported; any other works through the terminal.
 

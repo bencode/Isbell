@@ -12,6 +12,9 @@
 		header Cache-Control "no-cache"
 		file_server
 	}
+	# PowerShell's scripts, as text: what `irm | iex` runs, and what a browser shows.
+	@ps1 path /install.ps1 /agent-hook.ps1
+	header @ps1 Content-Type "text/plain; charset=utf-8"
 	# Every other path that is not a file is the app's own route, so it gets index.html, always fresh.
 	handle {
 		header Cache-Control "no-cache"

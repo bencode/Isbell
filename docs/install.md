@@ -22,16 +22,39 @@ herdr's own installer when herdr is missing. Then:
     you to log in after a boot, unless you linger: `sudo loginctl enable-linger $USER`.
 - `gateway status` and `gateway uninstall` check and remove it.
 
+## Windows
+
+In PowerShell:
+
+```powershell
+irm https://isbell.fmap.dev/install.ps1 | iex
+```
+
+- Installs the latest release to `%LOCALAPPDATA%\isbell\bin\isbell.exe` after checking its
+  checksum, and adds that directory to the user's `PATH` (open a new terminal).
+- Says how to install herdr when it is missing: `irm https://herdr.dev/install.ps1 | iex`.
+- Says how to let PowerShell run scripts (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`)
+  when it may not: npm's agents (`claude.ps1`) cannot start in herdr without it.
+- No `isbell gateway install` here: once the machine is in a space (`isbell space init` or
+  `isbell space join <key>`), run the install command again. It registers and starts the scheduled
+  task `isbell-gateway`: started at login with no window, it runs the gateway again 10 s after a
+  failure, logging to `%LOCALAPPDATA%\isbell\logs\gateway.log`.
+- Check: `(Get-ScheduledTask isbell-gateway).State` is `Running`, and `isbell machine list`.
+- Not yet on Windows: `isbell terminal attach` (the web app's terminal works) and the isbell-tools
+  skill.
+
 ## Upgrade and uninstall
 
 - `isbell upgrade` installs the latest release and restarts the gateway. The web app marks a machine
   on an older version in the sidebar.
-- `ISBELL_VERSION=v0.1.0` before `sh` in the install command installs that release instead.
+- `ISBELL_VERSION=v0.1.0` before `sh` in the install command installs that release instead; on
+  Windows, `$env:ISBELL_VERSION = 'v<version>'` before it, for a release with a Windows build.
+- The install command upgrades too; on Windows it restarts the gateway's task.
 - To remove Isbell, see [Uninstall](setup.md#uninstall).
 
 ## From source
 
-On other systems, such as an Intel Mac or Windows through WSL, or to run `main`, with Rust
+On other systems, such as an Intel Mac, or to run `main`, with Rust
 (<https://rustup.rs>) and herdr installed:
 
 ```bash

@@ -3,7 +3,6 @@
 //! left half written.
 
 use std::io::ErrorKind;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use isbell_proto::flow::{Grants, WINDOW};
@@ -15,6 +14,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
 
 use super::{STALLED_FOR, absolute_path, blocking, io_error};
+use crate::Private;
 use crate::gateway::stream::{Input, Output};
 
 #[derive(Deserialize)]
@@ -110,9 +110,9 @@ fn upload_name(name: &str) -> String {
 
 /// A new directory under `dir`, which is made when missing.
 fn own_dir(dir: &Path) -> std::io::Result<PathBuf> {
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    std::fs::DirBuilder::new().recursive(true).private().create(dir)?;
     let own = dir.join(format!("{:08x}", rand::random::<u32>()));
-    std::fs::DirBuilder::new().mode(0o700).create(&own)?;
+    std::fs::DirBuilder::new().private().create(&own)?;
     Ok(own)
 }
 

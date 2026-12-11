@@ -1,5 +1,58 @@
 // Paths in a project's files: absolute on the machine, or relative to the project's root with '/'
-// between segments ('' is the root itself).
+// between segments ('' is the root itself). An absolute path is a Unix one, or a Windows one in the
+// web's form: '/' between segments, its drive upper-case (`C:/Users/me`). A Windows machine says
+// them its own way (`C:\Users\me`); `wirePaths` and `toWire` bring them to the web's.
+
+/** A Windows drive's root at the start of a path, either way it is written: `C:/`, `C:\`. */
+const DRIVE = /^[A-Za-z]:[\\/]/
+
+/** Whether `path`, in the web's form, is absolute on its machine: `/…`, or `C:/…`. */
+export const isAbsPath = (path: string) => path.startsWith('/') || /^[A-Z]:\//.test(path)
+
+/** A Windows path, as a Windows machine writes it: `C:\x`, `c:/x`, `\\host\share`, `\\?\C:\x`. */
+const WINDOWS = /^(?:[A-Za-z]:[\\/]|\\\\)/
+
+/** `path` in the form the web reads a Windows one in: '/' between segments, its drive upper-case,
+ * without the `\\?\` of a long path (`C:/x`, `//host/share`); any other as it is. */
+export function toWire(path: string): string {
+  if (!WINDOWS.test(path)) return path
+  const slashed = path
+    .replace(/^\\\\\?\\UNC\\/, '\\\\')
+    .replace(/^\\\\\?\\/, '')
+    .replaceAll('\\', '/')
+  return DRIVE.test(slashed) ? slashed[0]?.toUpperCase() + slashed.slice(1) : slashed
+}
+
+/** A string that is a Windows path and nothing else: from its drive or share on, no line break and
+ * nothing a path cannot hold (`<>:"|?*`), as a prompt or a screen of text would. */
+const WHOLE_PATH = /^(?:[A-Za-z]:[\\/]|\\\\\?\\[A-Za-z]:\\|\\\\\?\\UNC\\|\\\\(?!\?))[^<>:"|?*\r\n]*$/
+
+/** `value`, from a Windows machine, with each string in it that is a Windows path, at any depth,
+ * in the web's form (`toWire`): a gateway or herdr there says `C:\x`. Text is left as it is. */
+export function wirePaths<T>(value: T): T {
+  if (typeof value === 'string') return (WHOLE_PATH.test(value) ? toWire(value) : value) as T
+  if (Array.isArray(value)) return value.map(wirePaths) as T
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wirePaths(v)])) as T
+  return value
+}
+
+/** Whether `path`, as the web reads it, is on a Windows machine: it starts at a drive. */
+export const onDrive = (path: string) => /^[A-Z]:\//.test(path)
+
+/** `path` without the '/' it ends in; a root keeps its own. */
+export const trimSlash = (path: string) => {
+  if (!path) return path
+  const bare = path.replace(/\/+$/, '')
+  return bare === '' || /^[A-Z]:$/.test(bare) ? `${bare}/` : bare
+}
+
+/** Whether `dir` is `top` or below it; nothing is below a root (`/`, `C:/`) but the root itself. */
+export const isUnder = (dir: string, top: string) => dir === top || dir.startsWith(`${top}/`)
+
+/** What a `file:` URL names, the rest as it is: `file:///x` → `/x`, `file:///C:/x` → `C:/x`. */
+export const fromFileUrl = (url: string) =>
+  url.replace(/^file:\/\/(?:localhost)?(?:\/(?=[A-Za-z]:\/))?(?=\/|[A-Za-z]:\/)/i, '')
 
 /** `rel` under the absolute `root`. */
 export const join = (root: string, rel: string) => (rel ? `${root.replace(/\/+$/, '')}/${rel}` : root)
@@ -7,7 +60,7 @@ export const join = (root: string, rel: string) => (rel ? `${root.replace(/\/+$/
 /** Where `abs` sits under `root`, or undefined when it is outside it. */
 export function relative(root: string, abs: string): string | undefined {
   const base = root.replace(/\/+$/, '')
-  if (abs === base) return ''
+  if (abs === base || abs === root) return ''
   return abs.startsWith(`${base}/`) ? abs.slice(base.length + 1) : undefined
 }
 
