@@ -4,13 +4,10 @@ import {
   evaluateSkill,
   HOOK_SPEC,
   type HookSpec,
-  hookScriptOf,
   parseHookScript,
   SKILL_INSTALL_COMMAND,
   SKILL_UPDATE_COMMAND,
 } from './setup-check'
-
-const SH = hookScriptOf(false)
 
 const SPEC: HookSpec = {
   version: 7,
@@ -25,14 +22,14 @@ test('build-time HOOK_SPEC reads version and events from integrations/agent-hook
 })
 
 test('parseHookScript distinguishes missing, unreadable, outdated, and current', () => {
-  expect(parseHookScript(null, SH, SPEC)).toEqual({ state: 'missing' })
-  expect(parseHookScript('#!/bin/sh\necho hi\n', SH, SPEC)).toEqual({ state: 'unreadable' })
-  expect(parseHookScript('#!/bin/sh\nISBELL_HOOK_VERSION=6\n', SH, SPEC)).toEqual({
+  expect(parseHookScript(null, SPEC)).toEqual({ state: 'missing' })
+  expect(parseHookScript('#!/bin/sh\necho hi\n', SPEC)).toEqual({ state: 'unreadable' })
+  expect(parseHookScript('#!/bin/sh\nISBELL_HOOK_VERSION=6\n', SPEC)).toEqual({
     state: 'outdated',
     version: 6,
     latest: 7,
   })
-  expect(parseHookScript('#!/bin/sh\nISBELL_HOOK_VERSION=7\n', SH, SPEC)).toEqual({
+  expect(parseHookScript('#!/bin/sh\nISBELL_HOOK_VERSION=7\n', SPEC)).toEqual({
     state: 'current',
     version: 7,
   })
@@ -48,7 +45,7 @@ test('claude and codex hook detection checks all events and avoids curl when scr
   )
 
   expect(
-    evaluateAgentHook('claude', currentScript, JSON.stringify({ hooks: fullHooks }), false, SH, SPEC),
+    evaluateAgentHook('claude', currentScript, JSON.stringify({ hooks: fullHooks }), false, SPEC),
   ).toEqual({
     agent: 'claude',
     hook: { state: 'current' },
@@ -56,7 +53,7 @@ test('claude and codex hook detection checks all events and avoids curl when scr
   })
 
   // Missing script + missing config fetches hook first.
-  const missingBoth = evaluateAgentHook('codex', { state: 'missing' }, null, false, SH, SPEC)
+  const missingBoth = evaluateAgentHook('codex', { state: 'missing' }, null, false, SPEC)
   expect(missingBoth.hook).toEqual({ state: 'missing' })
   expect(missingBoth.command).toContain('curl -fsSL https://isbell.fmap.dev/agent-hook.sh')
   expect(missingBoth.command).toContain('install codex')
@@ -64,7 +61,7 @@ test('claude and codex hook detection checks all events and avoids curl when scr
   // Partial event registration marks outdated with missingEvents.
   const partial = { ...fullHooks }
   delete partial.Stop
-  const res = evaluateAgentHook('claude', currentScript, JSON.stringify({ hooks: partial }), false, SH, SPEC)
+  const res = evaluateAgentHook('claude', currentScript, JSON.stringify({ hooks: partial }), false, SPEC)
   expect(res.hook).toEqual({ state: 'outdated', scriptOutdated: false, missingEvents: ['Stop'] })
   expect(res.command).toBe('sh ~/.isbell/hooks/agent-hook.sh install claude')
 
@@ -74,14 +71,13 @@ test('claude and codex hook detection checks all events and avoids curl when scr
     { state: 'missing' },
     JSON.stringify({ hooks: fullHooks }),
     false,
-    SH,
     SPEC,
   )
   expect(missingScript.hook).toEqual({ state: 'outdated', scriptOutdated: true, missingEvents: [] })
   expect(missingScript.command).toContain('curl -fsSL https://isbell.fmap.dev/agent-hook.sh')
 
   // Malformed JSON reports unreadable without suggesting an overwrite command.
-  expect(evaluateAgentHook('claude', currentScript, '{bad', false, SH, SPEC)).toEqual({
+  expect(evaluateAgentHook('claude', currentScript, '{bad', false, SPEC)).toEqual({
     agent: 'claude',
     hook: { state: 'unreadable' },
     herdrMissing: false,
@@ -99,14 +95,14 @@ test('agy hook detection checks isbell top-level key and combines herdr antigrav
     ),
   }
 
-  expect(evaluateAgentHook('agy', currentScript, JSON.stringify(fullAgy), true, SH, SPEC)).toEqual({
+  expect(evaluateAgentHook('agy', currentScript, JSON.stringify(fullAgy), true, SPEC)).toEqual({
     agent: 'agy',
     hook: { state: 'current' },
     herdrMissing: false,
   })
 
   // Hook installed, only herdr integration missing.
-  expect(evaluateAgentHook('agy', currentScript, JSON.stringify(fullAgy), false, SH, SPEC)).toEqual({
+  expect(evaluateAgentHook('agy', currentScript, JSON.stringify(fullAgy), false, SPEC)).toEqual({
     agent: 'agy',
     hook: { state: 'current' },
     herdrMissing: true,
@@ -114,7 +110,7 @@ test('agy hook detection checks isbell top-level key and combines herdr antigrav
   })
 
   // Both hook and herdr integration missing with current script (as on bencodes-Mac-mini).
-  const missing = evaluateAgentHook('agy', currentScript, null, false, SH, SPEC)
+  const missing = evaluateAgentHook('agy', currentScript, null, false, SPEC)
   expect(missing.hook).toEqual({ state: 'missing' })
   expect(missing.herdrMissing).toBe(true)
   expect(missing.command).toBe(
@@ -126,19 +122,19 @@ test('pi hook detection checks extension file existence, script version, and her
   const currentScript = { state: 'current' as const, version: 7 }
   const oldScript = { state: 'outdated' as const, version: 6, latest: 7 }
 
-  expect(evaluateAgentHook('pi', currentScript, '// ext', true, SH, SPEC)).toEqual({
+  expect(evaluateAgentHook('pi', currentScript, '// ext', true, SPEC)).toEqual({
     agent: 'pi',
     hook: { state: 'current' },
     herdrMissing: false,
   })
-  expect(evaluateAgentHook('pi', oldScript, '// ext', true, SH, SPEC)).toEqual({
+  expect(evaluateAgentHook('pi', oldScript, '// ext', true, SPEC)).toEqual({
     agent: 'pi',
     hook: { state: 'outdated', scriptOutdated: true, missingEvents: [] },
     herdrMissing: false,
     command:
       'curl -fsSL https://isbell.fmap.dev/agent-hook.sh -o /tmp/agent-hook.sh && sh /tmp/agent-hook.sh install pi',
   })
-  expect(evaluateAgentHook('pi', currentScript, null, false, SH, SPEC)).toEqual({
+  expect(evaluateAgentHook('pi', currentScript, null, false, SPEC)).toEqual({
     agent: 'pi',
     hook: { state: 'missing' },
     herdrMissing: true,
@@ -163,40 +159,4 @@ test('evaluateSkill compares against installed machine version and respects loca
     state: 'missing',
     command: SKILL_INSTALL_COMMAND,
   })
-})
-
-test('a Windows machine is checked for agent-hook.ps1, and told PowerShell commands', () => {
-  const ps = hookScriptOf(true)
-  expect(ps.path).toBe('~/.isbell/hooks/agent-hook.ps1')
-  expect(parseHookScript('param()\n$ISBELL_HOOK_VERSION = 7\n', ps, SPEC)).toEqual({
-    state: 'current',
-    version: 7,
-  })
-  expect(parseHookScript('$ISBELL_HOOK_VERSION = 6\n', ps, SPEC)).toEqual({
-    state: 'outdated',
-    version: 6,
-    latest: 7,
-  })
-  // The sh script's line is not the ps1's.
-  expect(parseHookScript('ISBELL_HOOK_VERSION=7\n', ps, SPEC)).toEqual({ state: 'unreadable' })
-
-  const current = { state: 'current' as const, version: 7 }
-  const command =
-    'powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/me/.isbell/hooks/agent-hook.ps1" report claude'
-  const hooks = Object.fromEntries(SPEC.events.map(e => [e, [{ hooks: [{ type: 'command', command }] }]]))
-  expect(evaluateAgentHook('claude', current, JSON.stringify({ hooks }), false, ps, SPEC).hook).toEqual({
-    state: 'current',
-  })
-  // agent-hook.sh's registration is not the ps1's.
-  expect(evaluateAgentHook('claude', current, JSON.stringify({ hooks }), false, SH, SPEC).hook).toEqual({
-    state: 'missing',
-  })
-
-  const missing = evaluateAgentHook('agy', { state: 'missing' }, null, false, ps, SPEC)
-  expect(missing.command).toBe(
-    'irm https://isbell.fmap.dev/agent-hook.ps1 -OutFile $env:TEMP\\agent-hook.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\\agent-hook.ps1 install agy; herdr integration install antigravity-cli',
-  )
-  expect(evaluateAgentHook('codex', current, null, false, ps, SPEC).command).toBe(
-    'powershell -ExecutionPolicy Bypass -File $HOME\\.isbell\\hooks\\agent-hook.ps1 install codex',
-  )
 })
