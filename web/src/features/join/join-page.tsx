@@ -7,7 +7,7 @@ import { Command } from '../../components/command'
 import { type Key, uiLabels, useI18n } from '../../core/i18n'
 import { updateLocal } from '../../core/prefs'
 import { KeyError, parseKey } from '../../model/identity'
-import { INSTALL } from '../../model/upgrade'
+import { INSTALL, INSTALL_WINDOWS } from '../../model/upgrade'
 
 /** Takes a key from a `#k=` link and clears it from the address bar and history at once. */
 export function takeKeyFromLink(): string | null {
@@ -151,6 +151,8 @@ function NewHere() {
           <div className="mt-1.5">
             <Command text={INSTALL} labels={labels} />
           </div>
+          <p className="mt-2 mb-1.5 text-[13px] text-muted">{t('join.windows')}</p>
+          <Command text={INSTALL_WINDOWS} labels={labels} />
         </li>
         <li>
           {t('join.init')}
@@ -163,6 +165,7 @@ function NewHere() {
           <div className="mt-1.5">
             <Command text="isbell gateway install" labels={labels} />
           </div>
+          <p className="mt-1.5 mb-0 text-[13px] text-muted">{t('join.gatewayWindows')}</p>
         </li>
       </ol>
       <p className="m-0 text-[13px] text-muted">{t('join.then')}</p>

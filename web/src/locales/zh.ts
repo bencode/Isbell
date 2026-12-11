@@ -318,7 +318,7 @@ export const zh: Record<Key, string> = {
   'upgrade.failed': '没有更新成功。',
   'upgrade.notRestarted': '装好了，但 gateway 没有重启。',
   'upgrade.timeout':
-    '3 分钟内机器没有回来。请在那台机器上看 upgrade.log：Mac 在 ~/Library/Logs/isbell，Linux 在 ~/.local/state/isbell。',
+    '3 分钟内机器没有回来。请在那台机器上看 upgrade.log：Mac 在 ~/Library/Logs/isbell，Linux 在 ~/.local/state/isbell，Windows 在 %LOCALAPPDATA%\\isbell\\logs。',
   'upgrade.manual': '这台机器的 isbell 还不能从这里更新。在它上面运行：',
   'upgrade.manualAfter': '也可以在那台机器上运行：',
   'facts.hostname': '主机名',
@@ -375,9 +375,11 @@ export const zh: Record<Key, string> = {
   'join.what':
     'Isbell 让你在任何浏览器里使用自己机器上、跑在 herdr 里的 AI agent：和它们对话、回答它们的提问，或者直接接管终端。',
   'join.install': '在 Apple 芯片的 Mac 或 Linux 上安装 isbell（缺少 herdr 时会一起装上）。',
+  'join.windows': 'Windows 上，在 PowerShell 里运行：',
   'join.readme': '安装说明',
   'join.init': '创建你的空间，它会打印出密钥。',
   'join.gateway': '让浏览器能连到这台机器上的 agent。',
+  'join.gatewayWindows': 'Windows 上改为再运行一次安装命令。',
   'join.then': '然后把密钥粘贴到上面。密钥只保存在这个浏览器和你的机器上。',
   'landing.nav.features': '能做什么',
   'landing.nav.privacy': '隐私',

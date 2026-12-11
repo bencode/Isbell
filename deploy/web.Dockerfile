@@ -21,8 +21,8 @@ FROM caddy:2-alpine
 COPY deploy/web.Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /src/dist /srv
 COPY --from=build /src/preview /srv-preview
-# Served at /install.sh, so installing and upgrading is one command.
-COPY install.sh /srv/install.sh
+# Served at /install.sh and, Windows', /install.ps1, so installing and upgrading is one command.
+COPY install.sh install.ps1 /srv/
 # Served at /agent-hook.sh and, Windows', /agent-hook.ps1, so Claude Code, Codex and pi can tell the
 # board what they are doing (docs/setup.md).
 COPY integrations/agent-hook.sh integrations/agent-hook.ps1 /srv/

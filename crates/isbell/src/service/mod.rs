@@ -81,8 +81,13 @@ pub fn stops_at_logout() -> Result<bool> {
 }
 
 /// Where isbell writes its logs: ~/Library/Logs/isbell on macOS, $XDG_STATE_HOME/isbell (by default
-/// ~/.local/state/isbell) on Linux.
+/// ~/.local/state/isbell) on Linux, %LOCALAPPDATA%\isbell\logs on Windows, as install.ps1 has it.
 pub fn log_dir(home: &Path) -> PathBuf {
+    if cfg!(windows) {
+        return env_path("LOCALAPPDATA")
+            .unwrap_or_else(|| home.join("AppData/Local"))
+            .join("isbell/logs");
+    }
     match LINUX {
         true => {
             env_path("XDG_STATE_HOME").unwrap_or_else(|| home.join(".local/state")).join("isbell")
