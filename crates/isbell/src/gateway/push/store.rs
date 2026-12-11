@@ -3,12 +3,11 @@
 
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-
-use crate::Private;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Subscription {
@@ -73,8 +72,12 @@ impl Store {
         // Written aside and renamed over, so a crash never leaves half a file; readable by its owner
         // alone, as the subscriptions let anyone push to the phones.
         let tmp = self.file.with_extension("json.tmp");
-        let mut out =
-            fs::OpenOptions::new().write(true).create(true).truncate(true).private().open(&tmp)?;
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)?;
         out.write_all(&serde_json::to_vec_pretty(&next).expect("subscriptions serialize"))?;
         out.sync_all()?;
         fs::rename(&tmp, &self.file)?;

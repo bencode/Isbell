@@ -98,15 +98,6 @@ fn file(home: &Path) -> PathBuf {
     }
 }
 
-/// This user's id, which names their launchd domain and their systemd lingering. Never asked for
-/// where there is no service manager isbell knows.
-fn uid() -> u32 {
-    #[cfg(unix)]
-    return rustix::process::getuid().as_raw();
-    #[cfg(windows)]
-    unreachable!("no service manager here")
-}
-
 fn home() -> Result<PathBuf> {
     env_path("HOME").context("HOME is not set")
 }

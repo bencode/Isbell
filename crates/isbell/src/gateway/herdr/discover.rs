@@ -64,25 +64,16 @@ async fn server_status() -> Option<ServerStatus> {
         .ok()
 }
 
-/// Starts `herdr server` apart from this gateway, so it outlives it: in its own process group on
-/// Unix; on Windows with a hidden console of its own, and out of this process's job where the job
-/// allows it (a scheduled task's or an SSH session's may end with them). Nothing here ever stops
-/// it; dropping the child leaves it running.
+/// Starts `herdr server` in its own process group, so it outlives this gateway; nothing here ever
+/// stops it. Dropping the child leaves it running.
 fn start_server() {
-    let mut command = tokio::process::Command::new(herdr_bin());
-    command.arg("server").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    #[cfg(unix)]
-    command.process_group(0);
-    // Not a new process group: its panes would ignore Ctrl+C.
-    #[cfg(windows)]
-    let started = {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-        command.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
-        command.spawn().or_else(|_| command.creation_flags(CREATE_NO_WINDOW).spawn())
-    };
-    #[cfg(unix)]
-    let started = command.spawn();
+    let started = tokio::process::Command::new(herdr_bin())
+        .arg("server")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
     match started {
         Ok(child) => tracing::info!(pid = child.id(), "started the herdr server"),
         Err(err) => tracing::warn!(%err, "cannot start the herdr server"),
