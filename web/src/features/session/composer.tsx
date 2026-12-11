@@ -3,19 +3,25 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '../../components/button'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
+import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
 import { onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
+import { useShowTerminal } from './context'
+import { SlashMenu, useSlashMenu } from './slash-menu'
 import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
 
 /** A reply, or something more the agent should know. `machine`: the name of the agent's machine;
  * where it takes files, those pasted, dropped or picked go along, the reply naming where they
  * landed. `stoppable`: the agent is at work, and can be stopped with the key it stops on.
  * `controls` follow the file picker under the words; `aside` sits by the send button. `onShiftTab`:
- * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back. */
+ * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back.
+ * `kind` and `project`: the agent's slash commands and skills, offered as a command is typed. */
 export function Composer({
   mid,
   paneId,
+  kind,
+  project,
   onSent,
   onDraft,
   machine,
@@ -26,6 +32,8 @@ export function Composer({
 }: {
   mid: string
   paneId: string
+  kind: string | undefined
+  project: string
   onSent: (text: string) => void
   /** Something is written or attached, so the reply must not be lost with its tab. */
   onDraft: () => void
@@ -39,18 +47,22 @@ export function Composer({
   const { text, setText, send, stop, stopping, ready, error, files, voice } = useComposer({
     mid,
     paneId,
+    kind,
     onSent,
     onDraft,
     machine,
   })
+  const slash = useSlashMenu(mid, kind, project, text, setText)
 
   const submit = onSubmitKey(() => void send())
   const field = (
     <textarea
       rows={1}
+      {...slash.field}
       value={text}
       onChange={e => setText(e.target.value)}
       onKeyDown={e => {
+        if (slash.onKeyDown(e)) return
         if (onShiftTab && e.key === 'Tab' && e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
           e.preventDefault()
           onShiftTab()
@@ -69,6 +81,13 @@ export function Composer({
         className="relative flex flex-col gap-1.5 rounded-xl border border-line-strong bg-raised py-2 pr-2 pl-3.5 focus-within:border-accent"
       >
         <VoicePill voice={voice} className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2" />
+        <SlashMenu
+          id={slash.id}
+          items={slash.items}
+          at={slash.at}
+          onPick={slash.pick}
+          className="absolute right-0 bottom-full left-0 mb-1.5"
+        />
         <Attachments items={files.items} onRemove={files.remove} />
         {field}
         <div className="-ml-1.5 flex min-w-0 items-center gap-1.5">
@@ -108,22 +127,26 @@ export function Composer({
 }
 
 /** A reply being written, whatever it is laid out as: its words and files, sending it, and stopping
- * the agent. */
+ * the agent. A slash command that opens the agent's own interface goes alone, and shows the
+ * Terminal, where that interface is answered. */
 export function useComposer({
   mid,
   paneId,
+  kind,
   onSent,
   onDraft,
   machine,
 }: {
   mid: string
   paneId: string
+  kind: string | undefined
   onSent: (text: string) => void
   onDraft?: () => void
   machine: string
 }) {
   const t = useI18n()
   const space = useSpace()
+  const showTerminal = useShowTerminal()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -140,13 +163,15 @@ export function useComposer({
 
   const send = async () => {
     if (!message || busy || files.uploading) return
+    const route = files.paths.length ? { send: message, terminal: false } : routeSlash(kind, message)
     setBusy(true)
     try {
-      await prompt(space.call, mid, paneId, message)
+      await prompt(space.call, mid, paneId, route.send)
       setText('')
       files.clear()
       setError(undefined)
-      onSent(message)
+      if (route.terminal) showTerminal()
+      else onSent(message)
     } catch (err) {
       setError(errorText(t, err))
     } finally {
