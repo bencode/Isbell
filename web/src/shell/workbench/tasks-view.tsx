@@ -237,6 +237,33 @@ export function TasksView() {
       : null,
     board.todo.length ? part(t('goals.todo'), board.todo.length, grouped('todo', board.todo)) : null,
   ].filter(Boolean)
+  // Only what there is: a part with none says nothing.
+  const summary = [
+    {
+      key: 'mine',
+      n: board.mine.length,
+      text: t('tasks.summaryMine', { n: board.mine.length }),
+      tone: 'font-semibold text-warn',
+    },
+    {
+      key: 'doing',
+      n: board.underWay.length,
+      text: t('tasks.summaryDoing', { n: board.underWay.length }),
+      tone: undefined,
+    },
+    {
+      key: 'todo',
+      n: board.todo.length,
+      text: t('tasks.summaryTodo', { n: board.todo.length }),
+      tone: undefined,
+    },
+    {
+      key: 'backlog',
+      n: board.backlog.length,
+      text: t('tasks.summaryBacklog', { n: board.backlog.length }),
+      tone: undefined,
+    },
+  ].filter(part => part.n > 0)
   const tabs = [
     { value: 'now', label: t('tasks.now'), n: board.mine.length + board.underWay.length + board.todo.length },
     {
@@ -330,17 +357,16 @@ export function TasksView() {
           <ArrowUpRight size={11} />
         </Link>
       </div>
-      <p className="m-0 px-1 pb-1 text-xs text-muted">
-        <span className={board.mine.length ? 'font-semibold text-warn' : undefined}>
-          {t('tasks.summaryMine', { n: board.mine.length })}
-        </span>
-        {' · '}
-        {t('tasks.summary', {
-          doing: board.underWay.length,
-          todo: board.todo.length,
-          backlog: board.backlog.length,
-        })}
-      </p>
+      {summary.length ? (
+        <p className="m-0 px-1 pb-1 text-xs text-muted">
+          {summary.map(({ key, text, tone }, i) => (
+            <span key={key} className={tone}>
+              {i ? ' · ' : ''}
+              {text}
+            </span>
+          ))}
+        </p>
+      ) : null}
       {body}
     </div>
   )
