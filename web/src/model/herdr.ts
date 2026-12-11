@@ -1,5 +1,6 @@
 // The gateway calls the web client makes: herdr's whitelisted methods, passed through, and
-// Isbell's own `isbell.agent.start` and `.launch`, `isbell.pane.processes` and `isbell.terminal`.
+// Isbell's own `isbell.agent.start` and `.launch`, `isbell.pane.processes`, `isbell.pane.foreground`
+// and `isbell.terminal`.
 
 import { type AgentInfo, type AgentNote, noteOf, sessionOf, titleOf } from './agent-note'
 
@@ -8,12 +9,13 @@ export type Caller = (mid: string, m: string, p: unknown, timeoutMs: number) => 
 /** An agent's session, as the hook reports it to its pane. */
 export type Run = { agent: string; id: string }
 
-/** A pane without an agent: a plain shell. `ran`: the session an agent last reported running in it,
- * which outlives the agent there. */
+/** A pane without an agent: a plain shell. `label`: custom title from `pane.rename`. `ran`: the
+ * session an agent last reported running in it, which outlives the agent there. */
 export type Shell = {
   mid: string
   paneId: string
   cwd: string
+  label?: string
   title?: string
   ran?: Run
 }
@@ -46,9 +48,19 @@ const runOf = (p: PaneInfo): Run | undefined => {
 const shellOf = (mid: string, p: PaneInfo): Shell[] => {
   const cwd = p.foreground_cwd ?? p.cwd
   if (p.agent || !cwd) return []
+  const label = p.label?.trim() || undefined
   const title = p.terminal_title_stripped
   const ran = runOf(p)
-  return [{ mid, paneId: p.pane_id, cwd, ...(title ? { title } : {}), ...(ran ? { ran } : {}) }]
+  return [
+    {
+      mid,
+      paneId: p.pane_id,
+      cwd,
+      ...(label ? { label } : {}),
+      ...(title ? { title } : {}),
+      ...(ran ? { ran } : {}),
+    },
+  ]
 }
 
 /** An agent's session: as its hook reported it, else as herdr made it out, as for the cards. */
@@ -99,15 +111,50 @@ export async function agentScreenVisible(call: Caller, mid: string, paneId: stri
   return typeof res?.read?.text === 'string' ? res.read.text : ''
 }
 
+export const PROCESSES_METHOD = 'isbell.pane.processes'
+export const FOREGROUND_METHOD = 'isbell.pane.foreground'
+
 /** A process in a pane's foreground; `started` in Unix milliseconds. */
-type PaneProcess = { pid: number; name: string; argv: string[] | null; started: number | null }
+export type PaneProcess = { pid: number; name: string; argv: string[] | null; started: number | null }
 
 export const paneProcesses = async (call: Caller, mid: string, paneId: string): Promise<PaneProcess[]> =>
   (
-    (await call(mid, 'isbell.pane.processes', { pane_id: paneId }, HERDR_TIMEOUT_MS)) as {
+    (await call(mid, PROCESSES_METHOD, { pane_id: paneId }, HERDR_TIMEOUT_MS)) as {
       processes: PaneProcess[]
     }
   ).processes
+
+export type PaneForegroundProcess = {
+  pid: number
+  name: string
+  argv?: string[] | null
+  cmdline?: string | null
+}
+
+export type PaneForeground = {
+  shellPid: number | null
+  processes: PaneForegroundProcess[]
+}
+
+/** Batch foreground process inspection across panes; panes that fail are omitted. */
+export async function paneForeground(
+  call: Caller,
+  mid: string,
+  paneIds: string[],
+): Promise<Record<string, PaneForeground>> {
+  if (!paneIds.length) return {}
+  const res = (await call(mid, FOREGROUND_METHOD, { pane_ids: paneIds }, HERDR_TIMEOUT_MS)) as {
+    panes?: Record<string, { shell_pid?: number | null; processes?: PaneForegroundProcess[] }>
+  }
+  const out: Record<string, PaneForeground> = {}
+  for (const [id, info] of Object.entries(res.panes ?? {})) {
+    out[id] = {
+      shellPid: typeof info.shell_pid === 'number' ? info.shell_pid : null,
+      processes: Array.isArray(info.processes) ? info.processes : [],
+    }
+  }
+  return out
+}
 
 const CODEX = /(^|\/)codex(\.js|\.exe)?$/
 

@@ -15,12 +15,25 @@ type Props = {
   path: string
   /** An agent's pane: ending it ends the session, and is confirmed as such. */
   agent: boolean
+  /** Foreground command running in a plain shell, shown in the confirmation body when known. */
+  command?: string | undefined
   onEnded: () => void
 }
 
 /** Ending closes the pane and whatever runs in it: an agent stops, though what it changed on disk
  * stays. Closing its tab only detaches. */
-export function EndPane({ open, onOpenChange, mid, paneId, name, machine, path, agent, onEnded }: Props) {
+export function EndPane({
+  open,
+  onOpenChange,
+  mid,
+  paneId,
+  name,
+  machine,
+  path,
+  agent,
+  command,
+  onEnded,
+}: Props) {
   const t = useI18n()
   const space = useSpace()
   const [busy, setBusy] = useState(false)
@@ -41,7 +54,13 @@ export function EndPane({ open, onOpenChange, mid, paneId, name, machine, path, 
       open={open}
       onOpenChange={onOpenChange}
       title={agent ? t('end.title') : t('terminal.endTitle')}
-      body={agent ? t('end.body', { name, machine, path }) : t('terminal.endBody', { pane: paneId, machine })}
+      body={
+        agent
+          ? t('end.body', { name, machine, path })
+          : command
+            ? t('terminal.endRunningBody', { pane: paneId, machine, command })
+            : t('terminal.endBody', { pane: paneId, machine })
+      }
       keep={t('end.keep')}
       confirm={agent ? t('end.confirm') : t('terminal.endConfirm')}
       onConfirm={() => void end()}

@@ -56,3 +56,16 @@ test('codex on Windows is codex.exe', () => {
   const exe = { pid: 4, name: 'codex.exe', argv: ['C:\\npm\\codex.exe'], started: 9 }
   expect(codexStarted([exe])).toBe(9)
 })
+
+test('a shell keeps the custom label the user gave its pane, trimmed', async () => {
+  const listed = [
+    { pane_id: 'p1', cwd: '/w', label: ' dev server ', terminal_title_stripped: 'u@h:/w' },
+    { pane_id: 'p2', cwd: '/w', label: '   ', terminal_title_stripped: 'u@h:/w' },
+  ]
+  const call: Caller = async () => ({ snapshot: { panes: listed } })
+  const found = await panes(call, 'm')
+  expect(found.shells).toEqual([
+    { mid: 'm', paneId: 'p1', cwd: '/w', label: 'dev server', title: 'u@h:/w' },
+    { mid: 'm', paneId: 'p2', cwd: '/w', title: 'u@h:/w' },
+  ])
+})
