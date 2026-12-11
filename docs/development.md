@@ -98,12 +98,18 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
 - Mirror the release to the server, which serves `/root/isbell-releases` at
   `isbell.fmap.dev/releases`: `install.sh` and `install.ps1`, and so `isbell upgrade` and the web
   app's update, download from there, as many networks reach GitHub's downloads too slowly. Leave
-  `latest` where it is until the release is tried:
+  `latest` where it is until the release is tried. Machine i fetches it from GitHub itself, in
+  seconds, where a download to a Mac and a copy up can take most of an hour:
 
   ```sh
-  v=v<version>; d=$(mktemp -d)
-  gh release download "$v" -R bencode/Isbell -D "$d" && (cd "$d" && shasum -a 256 -c ./*.sha256)
-  ssh i "mkdir -p /root/isbell-releases/$v" && scp "$d"/* "i:/root/isbell-releases/$v/"
+  v=v<version>; ssh i "set -e; d=/root/isbell-releases/$v; mkdir -p \$d; cd \$d
+    for f in isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-unknown-linux-musl.tar.gz \
+      isbell-x86_64-unknown-linux-musl.tar.gz isbell-x86_64-pc-windows-msvc.zip isbell-tools.tar.gz; do
+      for x in '' .sha256; do
+        curl -sSfL --retry 3 -o \$f\$x https://github.com/bencode/Isbell/releases/download/$v/\$f\$x
+      done
+    done
+    sha256sum -c ./*.sha256"
   ```
 
 - Try it at isbell-next.fmap.dev first; everyone else stays on isbell.fmap.dev:
