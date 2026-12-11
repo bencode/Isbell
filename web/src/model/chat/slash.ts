@@ -1,10 +1,9 @@
-// The slash commands the chat offers for each agent, as the agent itself takes them: sent as typed,
-// no command of Isbell's own. One that opens the agent's own interface (a picker, a panel), or
-// whose output its record does not keep for the chat to show, is sent and the Terminal shown, as
-// is one sent without the words it needs, where the agent asks for them in its own way. One
-// that, given what to set, would set it for good rather than for this session (Claude Code's
-// `/model x` and `/effort x`, agy's `/model x`) is sent bare, to open the agent's own picker there.
-// What is not here is still sent as typed. Hints are mostly the agents' own words, like skills'.
+// The slash commands the chat offers for each agent: only those a chat needs, as the agent itself
+// takes them, sent as typed; no command of Isbell's own. The rest are the Terminal's, typed there.
+// One that opens the agent's own picker is sent and the Terminal shown, as is one sent without the
+// words it needs, where the agent asks for them in its own way. One that, given what to set, would
+// set it for good rather than for this session (Claude Code's `/model x` and `/effort x`, agy's
+// `/model x`) is sent bare, to the agent's own picker. Hints are mostly the agents' own words.
 
 import type { ChatAgent } from '../setup-check'
 import type { SkillEntry } from '../skills'
@@ -14,7 +13,7 @@ export type SlashCommand = {
   hint: string
   /** What is written after it, where it takes words: `<…>` needed, `[…]` not. */
   args?: string
-  /** Shows what it does in the agent's own interface: the Terminal is shown once it is sent. */
+  /** Opens the agent's own picker: the Terminal is shown once it is sent. */
   terminal?: true
   /** Sent without the words after it, which would set the agent's default. */
   bare?: true
@@ -25,10 +24,6 @@ const send = (name: string, hint: string, args?: string): SlashCommand => ({
   hint,
   ...(args ? { args } : {}),
 })
-const terminal = (name: string, hint: string, args?: string): SlashCommand => ({
-  ...send(name, hint, args),
-  terminal: true,
-})
 /** The agent's own picker, where this session alone can be chosen. */
 const picker = (name: string, hint: string): SlashCommand => ({ name, hint, terminal: true, bare: true })
 
@@ -36,74 +31,28 @@ export const SLASH: Readonly<Record<ChatAgent, readonly SlashCommand[]>> = {
   claude: [
     send('/clear', 'Start a new session with empty context'),
     send('/compact', 'Free up context by summarizing the conversation so far', '[instructions]'),
-    send('/init', 'Initialize a new CLAUDE.md file with codebase documentation'),
-    send('/goal', 'Set a goal Claude checks before stopping', '<goal>'),
-    send('/rename', 'Rename the current conversation', '<name>'),
-    send('/code-review', 'Review the current changes'),
-    send('/simplify', 'Clean up the changed code without changing behavior'),
-    send('/security-review', 'Complete a security review of the pending changes on the current branch'),
     picker('/model', 'Switch model; s keeps it to this session'),
     picker('/effort', "Set the model's effort level; s keeps it to this session"),
-    terminal('/context', 'Show what fills the context'),
-    terminal('/recap', 'Generate a one-line session recap now'),
-    terminal('/btw', 'Ask a side question without interrupting Claude', '<question>'),
-    terminal('/resume', 'Resume a previous session'),
-    terminal('/rewind', 'Restore earlier code, conversation, or both'),
-    terminal('/config', 'Open settings'),
-    terminal('/permissions', 'Manage allow and deny tool permission rules'),
-    terminal('/mcp', 'Manage MCP servers'),
-    terminal('/memory', 'Edit CLAUDE.md files and memory settings'),
-    terminal('/tasks', "View and manage this session's background work"),
-    terminal('/usage', 'Show session cost, plan usage, and activity stats'),
-    terminal('/status', 'Show version, account, model, MCP servers, and setup warnings'),
+    send('/rename', 'Rename the current conversation', '<name>'),
   ],
   codex: [
     send('/new', 'Start a new chat during a conversation'),
     send('/compact', 'Summarize conversation to prevent hitting the context limit'),
-    send('/init', 'Create an AGENTS.md file with instructions for Codex'),
-    send('/goal', 'Set or view the goal for a long-running task', '<goal>'),
-    send('/rename', 'Rename the current thread', '<name>'),
     send('/model', 'Choose the model and reasoning effort for this session', '<model> [--reasoning=<level>]'),
-    terminal('/status', 'Show current session configuration and token usage'),
-    terminal('/recap', 'Summarize the current conversation now'),
-    terminal('/resume', 'Resume a saved chat'),
-    terminal('/fork', 'Fork the current chat'),
-    terminal('/review', 'Review my current changes and find issues'),
-    terminal('/diff', 'Show git diff (including untracked files)'),
-    terminal('/permissions', 'Choose what Codex is allowed to do'),
-    terminal('/config', 'Configure Codex preferences'),
-    terminal('/mcp', 'List MCP tools'),
+    send('/rename', 'Rename the current thread', '<name>'),
   ],
   pi: [
     send('/new', 'Start a new session'),
     send('/compact', 'Summarize the conversation to free up context', '[instructions]'),
-    send('/name', 'Name this session', '<name>'),
     send('/model', 'Select model for this session', '<provider/model>'),
     send('/thinking', 'Set thinking level', '<level>'),
-    terminal('/session', 'Show session info and stats'),
-    terminal('/resume', 'Resume another session'),
-    terminal('/tree', 'Navigate session tree (switch branches)'),
-    terminal('/fork', 'Create a new fork from a previous user message'),
-    terminal('/settings', 'Open settings menu'),
-    terminal('/login', 'Configure provider authentication'),
+    send('/name', 'Name this session', '<name>'),
   ],
   agy: [
     send('/clear', 'Start a new conversation'),
     send('/compact', 'Summarize the conversation to free up context'),
-    send('/plan', 'Plan carefully before executing a task', '<task>'),
-    send('/goal', 'Run until the specified goal is completely finished', '<goal>'),
-    send('/rename', 'Rename the current conversation', '<name>'),
-    send('/codesearch', 'Search code in the workspace', '<query>'),
-    send('/grill-me', 'Interview me to align on a plan'),
     picker('/model', 'Set a model; it stays the default'),
-    terminal('/btw', 'Ask a side question without interrupting the current task', '<question>'),
-    terminal('/resume', 'Browse and resume past conversations'),
-    terminal('/rewind', 'Restore an earlier point of the conversation'),
-    terminal('/config', 'Open settings panel'),
-    terminal('/permissions', 'Manage tool permissions'),
-    terminal('/mcp', 'Manage MCP servers'),
-    terminal('/diff', 'View uncommitted changes and per-turn diffs'),
-    terminal('/usage', 'View model quota usage'),
+    send('/plan', 'Plan carefully before executing a task', '<task>'),
   ],
 }
 

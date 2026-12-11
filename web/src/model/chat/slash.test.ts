@@ -19,10 +19,7 @@ describe('slashItems', () => {
   test("offers the agent's commands, then its skills, those starting with what is typed first", () => {
     const items = slashItems('claude', SKILLS, '/comp')
     expect(items.map(i => i.label)).toEqual(['/compact', '/compactor'])
-    expect(slashItems('claude', SKILLS, '/view').map(i => i.label)).toEqual([
-      '/code-review',
-      '/security-review',
-    ])
+    expect(slashItems('claude', SKILLS, '/fix').map(i => i.label)).toEqual(['/defect-fix'])
   })
 
   test('offers nothing once a space is typed, nor for an agent without a table', () => {
@@ -53,13 +50,6 @@ describe('routeSlash', () => {
   test("sends Claude Code's /model alone, to its own picker in the Terminal, never with a model", () => {
     expect(routeSlash('claude', '/model glm-5.4')).toEqual({ send: '/model', terminal: true })
     expect(routeSlash('agy', '/model')).toEqual({ send: '/model', terminal: true })
-  })
-
-  test('sends a command shown in the Terminal with its words, as a side question', () => {
-    expect(routeSlash('claude', '/btw why did it fail?')).toEqual({
-      send: '/btw why did it fail?',
-      terminal: true,
-    })
   })
 
   test('shows the Terminal for a command sent without the words it needs, where the agent asks', () => {
