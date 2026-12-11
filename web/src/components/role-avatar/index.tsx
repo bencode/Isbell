@@ -13,7 +13,8 @@ const HUES = [
   'bg-hue-4 text-hue-4-ink',
 ]
 
-const hueOf = (name: string) =>
+/** The hue `name` always gets, as classes: its ground and its ink. */
+export const hueOf = (name: string) =>
   HUES[[...name].reduce((sum, c) => sum + (c.codePointAt(0) ?? 0), 0) % HUES.length]
 
 const SIZES = { md: 'size-[30px] text-[13px]', sm: 'size-[22px] text-[11px]' }
@@ -29,15 +30,18 @@ export function RoleAvatar({
   name,
   status,
   size = 'md',
+  muted = false,
 }: {
   name: string
   status?: AgentStatus
   size?: keyof typeof SIZES
+  /** Greyed, for what is not a role: an agent with none, by its kind. */
+  muted?: boolean
 }) {
   return (
     <span
       aria-hidden
-      className={`relative grid flex-none place-items-center rounded-full font-bold ${SIZES[size]} ${hueOf(name)}`}
+      className={`relative grid flex-none place-items-center rounded-full font-bold ${SIZES[size]} ${muted ? 'bg-raised-2 text-muted' : hueOf(name)}`}
     >
       {[...name.trim()][0]?.toUpperCase() ?? '·'}
       {status ? (

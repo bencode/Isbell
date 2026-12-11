@@ -70,6 +70,14 @@ export function parseLoopRuns(text: string): LoopRuns {
 
 export const loopOf = (loops: Loop[], paneId: string) => loops.find(l => l.paneId === paneId)
 
+/** How often a loop sends, short: `30m`, `2h`, `1h30m`; or the time of day it sends at. */
+export function scheduleText(schedule: Schedule): string {
+  if ('dailyAt' in schedule) return schedule.dailyAt
+  const { everyMinutes: m } = schedule
+  const h = Math.floor(m / 60)
+  return [h ? `${h}h` : '', m % 60 || !h ? `${m % 60}m` : ''].join('')
+}
+
 /** The loops of `project` whose agent is no longer among those `running`, by pane. */
 export const endedLoops = (loops: Loop[], project: string, running: ReadonlySet<string>) =>
   loops.filter(l => l.project === project && !running.has(l.paneId))

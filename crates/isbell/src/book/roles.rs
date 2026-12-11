@@ -1,6 +1,8 @@
 //! What agents are called across sessions: a name is a role, and the sessions that took it are its
-//! memory. A role may report to another, its lead. As Jun's roles, without `open`: whether a role
-//! runs is told by its live sessions.
+//! memory. A role may report to another, its lead. As Jun's roles: a role is `open` from when an
+//! agent takes it until that agent ends while herdr keeps running, so one still open that no agent
+//! runs was cut short (herdr or the machine went down) and can be brought back. Whether a role runs
+//! now is told by its live sessions.
 
 use std::collections::HashSet;
 
@@ -11,7 +13,7 @@ use super::{Book, BookError, Version, is_line};
 
 pub const MAX_NAME: usize = 64;
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Roles {
     pub version: Version,
@@ -27,6 +29,9 @@ pub struct Role {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<u64>,
+    /// Taken by an agent that has not ended since; see the module.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,18 +148,55 @@ pub fn take(book: Roles, name: &str, session: Session, live: &[Live]) -> Result<
         book.of(session.agent, &session.id).map(|r| r.id).filter(|r| book.memory(*r).len() == 1);
     if let (None, Some(id)) = (&existing, sole) {
         let mut book = book;
-        book.roles.iter_mut().filter(|r| r.id == id).for_each(|r| r.name = name.to_owned());
+        book.roles.iter_mut().filter(|r| r.id == id).for_each(|r| {
+            r.name = name.to_owned();
+            r.open = true;
+        });
         return Ok(book);
     }
     let mut book = leave(book, session.agent, &session.id);
     let role = existing.unwrap_or_else(|| {
         let id = book.roles.iter().map(|r| r.id).max().unwrap_or(0) + 1;
-        let role = Role { id, name: name.to_owned(), lead: None };
+        let role = Role { id, name: name.to_owned(), lead: None, open: true };
         book.roles.push(role.clone());
         role
     });
+    book.roles.iter_mut().filter(|r| r.id == role.id).for_each(|r| r.open = true);
     book.sessions.push(Session { role: role.id, ..session });
     Ok(book)
+}
+
+/// The roles that agents in `live` run, by their ids.
+pub fn running(book: &Roles, live: &[Live]) -> HashSet<u64> {
+    live.iter().filter_map(|l| book.of(l.agent, &l.session)).map(|r| r.id).collect()
+}
+
+/// The book with the `running` roles open and those whose agent `ended` not; none when that changes
+/// nothing. A role both ran and ended, its session moved to another agent, stays open.
+pub fn keep_open(mut book: Roles, running: &HashSet<u64>, ended: &HashSet<u64>) -> Option<Roles> {
+    let changed = opens_differ(&book, running, ended);
+    for r in &mut book.roles {
+        r.open = open_now(r, running, ended);
+    }
+    changed.then_some(book)
+}
+
+/// Whether `keep_open` changes the book.
+pub fn opens_differ(book: &Roles, running: &HashSet<u64>, ended: &HashSet<u64>) -> bool {
+    book.roles.iter().any(|r| open_now(r, running, ended) != r.open)
+}
+
+fn open_now(role: &Role, running: &HashSet<u64>, ended: &HashSet<u64>) -> bool {
+    running.contains(&role.id) || (role.open && !ended.contains(&role.id))
+}
+
+/// The open roles no agent in `live` runs, leads before the roles reporting to them.
+pub fn cut_short<'a>(book: &'a Roles, live: &[Live]) -> Vec<&'a Role> {
+    let now = running(book, live);
+    let waiting = |r: &&Role| r.open && !now.contains(&r.id);
+    let tops = book.roles.iter().filter(|r| r.lead.is_none_or(|l| book.role(l).is_none()));
+    let ordered = tops.flat_map(|r| std::iter::once(r).chain(book.team(r.id)));
+    ordered.filter(waiting).collect()
 }
 
 /// The book with the session out of its role. A role left with none goes, and every lead it was.
@@ -310,6 +352,42 @@ mod tests {
             assert!(take(Roles::default(), name, session("s1"), &[]).is_err(), "{name:?}")
         });
         assert!(take(Roles::default(), "麦克斯韦", session("s1"), &[]).is_ok());
+    }
+
+    #[test]
+    fn a_role_is_open_from_its_taking_until_its_agent_ends() {
+        let book = named(&[("Euler", "s1"), ("Gauss", "s2")]);
+        assert!(book.roles.iter().all(|r| r.open), "taken by a running agent");
+        let (euler, gauss) = (book.named("Euler").unwrap().id, book.named("Gauss").unwrap().id);
+        let none = HashSet::new();
+        assert!(keep_open(named(&[("Euler", "s1")]), &HashSet::from([1]), &none).is_none());
+        let book = keep_open(book, &HashSet::from([gauss]), &HashSet::from([euler])).unwrap();
+        assert!(!book.named("Euler").unwrap().open && book.named("Gauss").unwrap().open);
+        // herdr went down: none ended, so Gauss stays open though nothing runs it.
+        assert!(keep_open(book.clone(), &none, &none).is_none());
+        let back = keep_open(book, &HashSet::from([euler]), &none).unwrap();
+        assert!(back.named("Euler").unwrap().open);
+    }
+
+    #[test]
+    fn roles_cut_short_come_leads_first() {
+        let book = named(&[("C", "c"), ("A", "a"), ("B", "b")]);
+        let id = |b: &Roles, n: &str| b.named(n).unwrap().id;
+        let (a, c) = (id(&book, "A"), id(&book, "C"));
+        let book = set_lead(book, c, Some("A")).unwrap(); // C → A
+        let names = |rs: Vec<&Role>| rs.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(cut_short(&book, &[live("b")])), ["A", "C"]);
+        let book = keep_open(book, &HashSet::new(), &HashSet::from([a])).unwrap();
+        assert_eq!(names(cut_short(&book, &[])), ["C", "B"]);
+        assert!(book.check().is_ok());
+    }
+
+    #[test]
+    fn a_book_without_open_reads_and_one_closed_writes_none() {
+        let text = r#"{"version":1,"roles":[{"id":1,"name":"Euler"}],"sessions":[{"role":1,"agent":"claude","id":"s1","dir":"/w","at":1}]}"#;
+        let book: Roles = serde_json::from_str(text).unwrap();
+        assert!(!book.roles[0].open);
+        assert!(!serde_json::to_string(&book).unwrap().contains("open"));
     }
 
     #[test]

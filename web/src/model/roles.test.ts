@@ -3,6 +3,7 @@ import {
   awayRoles,
   bookRoles,
   clustered,
+  listOrder,
   type Member,
   newTask,
   oneEach,
@@ -114,16 +115,6 @@ describe('teams', () => {
     expect(placed.b).toEqual({ key: 'b', lane: 'asking', team: 'a', depth: 1, under: 'a' })
   })
 
-  test('a lead no agent runs still leads: its team goes by the most urgent of the others', () => {
-    const placed = byKey([
-      m('b', 'running', 'Bob', 'Ada'),
-      m('c', 'away', 'Cy', 'Ada'),
-      m('a', 'away', 'Ada'),
-    ])
-    expect(placed.a).toEqual({ key: 'a', lane: 'running', team: 'a', depth: 0 })
-    expect(placed.c).toEqual({ key: 'c', lane: 'running', team: 'a', depth: 1, under: 'a' })
-  })
-
   test('one whose lead is not listed comes alone', () => {
     expect(byKey([m('b', 'running', 'Bob', 'Ada')]).b).toEqual({
       key: 'b',
@@ -168,6 +159,41 @@ test('a list is cut where its teams change, each with its lead and the others in
     { team: 'a', lead: 'a', members: ['b'] },
     { team: 'c', lead: 'c', members: [] },
   ])
+})
+
+describe('listOrder', () => {
+  const m = (key: string, lane: Member['lane'], name?: string, lead?: string): Member => ({
+    key,
+    machine: 'mac',
+    lane,
+    ...(name ? { role: lead ? { name, lead } : { name } } : {}),
+  })
+
+  test('teams go where their most urgent goes, each lead first, each one after its own lead', () => {
+    // Ada leads Bob, who leads Cy; Cy asks, so the team comes first. Dan works alone; Eve and an
+    // agent with no role stand by; Fay finished, and her lead Gil stands by.
+    const members = [
+      m('cy', 'asking', 'Cy', 'Bob'),
+      m('dan', 'running', 'Dan'),
+      m('fay', 'finished', 'Fay', 'Gil'),
+      m('ada', 'standing', 'Ada'),
+      m('bob', 'standing', 'Bob', 'Ada'),
+      m('eve', 'standing', 'Eve'),
+      m('x', 'standing'),
+      m('gil', 'standing', 'Gil'),
+    ]
+    const placings = new Map(teams(members).map(p => [p.key, p]))
+    expect(listOrder(members, placings)).toEqual(['ada', 'bob', 'cy', 'dan', 'gil', 'fay', 'eve', 'x'])
+    expect(teamBlocks(listOrder(members, placings), k => k, placings)).toEqual([
+      { team: 'ada', lead: 'ada', members: ['bob', 'cy'] },
+      { team: 'dan', lead: 'dan', members: [] },
+      { team: 'gil', lead: 'gil', members: ['fay'] },
+      { team: 'eve', lead: 'eve', members: [] },
+      { team: 'x', lead: 'x', members: [] },
+    ])
+    // Cy reports to Bob, not to the team's lead: its row says so.
+    expect(placings.get('cy')).toMatchObject({ team: 'ada', under: 'bob' })
+  })
 })
 
 describe('newTask', () => {

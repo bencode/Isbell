@@ -35,25 +35,26 @@ const SEARCH_AFTER_MS = 150
 function useMentionRoles(mid: string): MentionRole[] {
   const roster = useRoster()
   const projects = useProjects()
-  return roster.members.flatMap<MentionRole>(m => {
-    if (m.machine !== mid || !m.role) return []
+  const running = roster.members.flatMap<MentionRole>(m => {
     const placed = roster.placedBy.get(m.key)
-    if (placed) {
-      const { session, project } = placed
-      return [
-        {
-          name: m.role.name,
-          live: true,
-          ...(session.kind ? { kind: session.kind } : {}),
-          where: project.display,
-        },
-      ]
-    }
-    const last = roster.awayBy.get(m.key)?.last
-    if (!last) return [{ name: m.role.name, live: false }]
-    const where = projectHolding(projects, mid, last.dir)?.project.display ?? last.dir
-    return [{ name: m.role.name, live: false, kind: last.agent, where, at: last.at }]
+    if (m.machine !== mid || !m.role || !placed) return []
+    const { session, project } = placed
+    return [
+      {
+        name: m.role.name,
+        live: true,
+        ...(session.kind ? { kind: session.kind } : {}),
+        where: project.display,
+      },
+    ]
   })
+  const away = roster.away.flatMap<MentionRole>(({ machine, role, last }) => {
+    if (machine !== mid) return []
+    if (!last) return [{ name: role.name, live: false }]
+    const where = projectHolding(projects, mid, last.dir)?.project.display ?? last.dir
+    return [{ name: role.name, live: false, kind: last.agent, where, at: last.at }]
+  })
+  return [...running, ...away]
 }
 
 /** The paths found under `root` for the latest query, searched once the typing stops. Those of an
