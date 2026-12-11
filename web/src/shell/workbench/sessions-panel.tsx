@@ -1,8 +1,8 @@
-// A project's sessions in the second column: those open, set apart, the last opened first as herdr
-// lists them, each kept in its place as it works, asks or stands by; under them those that ran, by
-// when they were last active, the months before as asked for; and its shells last. Found by part of
-// a name, of what they were asked, or of where they ran: a search reads every month. Each opens in
-// a tab.
+// A project's sessions in the second column: those open, set apart, in herdr's order reversed (the
+// last opened first, as each opens in a workspace of its own), kept in place as they work or wait;
+// under them those that ran, by when they were last active, the months before as asked for; and its
+// shells last. Found by part of a name, of what they were asked, or of where they ran: a search
+// reads every month. Each opens in a tab.
 
 import { Clock, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -55,7 +55,7 @@ type Row = {
   at?: number
 }
 
-/** The project's agents as the list shows them, the last opened first; what each is about is the
+/** The project's agents as the list shows them, in herdr's order reversed; what each is about is the
  * title its agent gives its terminal, else what it was first asked. */
 function agentRows(
   project: Project,
