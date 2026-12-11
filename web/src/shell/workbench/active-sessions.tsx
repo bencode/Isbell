@@ -153,7 +153,8 @@ export function ActiveSessions() {
           }
         : undefined
     return (
-      <div key={team} className="flex flex-none flex-col gap-0.5">
+      // By the first of it: a team split for now, as by the one looked at, is two blocks.
+      <div key={lead ?? led[0] ?? team} className="flex flex-none flex-col gap-0.5">
         {lead ? row(lead, toggle) : null}
         {led.length && !shut ? (
           <div
