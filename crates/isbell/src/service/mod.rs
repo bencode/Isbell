@@ -84,9 +84,8 @@ pub fn stops_at_logout() -> Result<bool> {
 /// ~/.local/state/isbell) on Linux, %LOCALAPPDATA%\isbell\logs on Windows, as install.ps1 has it.
 pub fn log_dir(home: &Path) -> PathBuf {
     if cfg!(windows) {
-        return env_path("LOCALAPPDATA")
-            .unwrap_or_else(|| home.join("AppData/Local"))
-            .join("isbell/logs");
+        let local = env_path("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData").join("Local"));
+        return local.join("isbell").join("logs");
     }
     match LINUX {
         true => {

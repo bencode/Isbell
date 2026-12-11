@@ -1,9 +1,11 @@
 # isbell install.ps1
+# (That first line is how `isbell upgrade` knows this script from a web page: keep it.)
 # Installs isbell on Windows (x64), or upgrades it; the same command does both, in PowerShell:
 #
 #   irm https://isbell.fmap.dev/install.ps1 | iex
 #
-# $env:ISBELL_VERSION = 'v0.1.0' first installs that release instead of the latest, to go back to it.
+# $env:ISBELL_VERSION = 'v<version>' first installs that release instead of the latest, to go back
+# to it.
 # Once this machine is in a space, it also keeps the gateway running: a scheduled task started at
 # login and again after a failure, with no window, logging to %LOCALAPPDATA%\isbell\logs.
 # Kept ASCII: Windows PowerShell reads a script without a BOM in the system's code page.
@@ -15,8 +17,6 @@
     # they are told to stop each time.
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    # Windows PowerShell may offer TLS 1.0 only, which the site refuses.
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
     $Site = 'https://isbell.fmap.dev'
     $Repo = 'bencode/Isbell'
@@ -24,7 +24,6 @@
     $Root = Join-Path $env:LOCALAPPDATA 'isbell'
     $BinDir = Join-Path $Root 'bin'
     $Bin = Join-Path $BinDir 'isbell.exe'
-    $Old = Join-Path $BinDir 'isbell.old.exe'
     $LogDir = Join-Path $Root 'logs'
     $Hook = Join-Path $HOME '.isbell\hooks\agent-hook.ps1'
 
@@ -68,12 +67,11 @@
         $running = @(Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
             Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' })
         foreach ($p in $running) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
-        # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside.
+        # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside;
+        # the ones moved aside before go, but for one still running.
         [void](New-Item -ItemType Directory -Force -Path $BinDir)
-        Remove-Item -LiteralPath $Old -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $Bin) {
-            $aside = if (Test-Path -LiteralPath $Old) { Join-Path $BinDir ("isbell.old-" + [Guid]::NewGuid().ToString('N') + '.exe') } else { $Old }
-            Move-Item -LiteralPath $Bin -Destination $aside -Force
+            Move-Item -LiteralPath $Bin -Destination (Join-Path $BinDir "isbell.old-$([Guid]::NewGuid().ToString('N')).exe") -Force
         }
         Get-ChildItem -LiteralPath $BinDir -Filter 'isbell.old-*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
         Copy-Item -LiteralPath "$tmp\x\isbell.exe" -Destination $Bin
@@ -104,15 +102,15 @@
                     pi = Join-Path $(if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { "$HOME\.pi\agent" }) 'extensions\isbell-agent-hook.ts'
                     agy = Join-Path $(if ($env:AGY_CONFIG_DIR) { $env:AGY_CONFIG_DIR } else { "$HOME\.gemini\config" }) 'hooks.json'
                 }
+                $run = 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Hook
                 foreach ($agent in $configs.Keys) {
                     $cfg = $configs[$agent]
                     if (-not (Test-Path -LiteralPath $cfg -PathType Leaf)) { continue }
-                    $run = 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Hook
+                    $was = [IO.File]::ReadAllText($cfg)
                     if ($agent -ne 'pi') {
-                        if (-not ([IO.File]::ReadAllText($cfg)).Contains('/.isbell/hooks/agent-hook.ps1')) { continue }
+                        if (-not $was.Contains('/.isbell/hooks/agent-hook.ps1')) { continue }
                         if (Test-Quiet @run status $agent) { continue }
                     }
-                    $was = [IO.File]::ReadAllText($cfg)
                     if (Test-Quiet @run install $agent) {
                         if ([IO.File]::ReadAllText($cfg) -cne $was) { Say "Updated $agent hook" }
                     } else {
@@ -125,13 +123,14 @@
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # The user's PATH, as the registry keeps it: its %VARIABLES% stay unexpanded.
+    # The user's PATH, written to the registry as it is kept there: .NET would write it expanded, as
+    # REG_SZ, and its %VARIABLES% would no longer follow their values.
     $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
     $userPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     $onPath = @($userPath.Split(';') | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -eq $BinDir })
     if (-not $onPath) {
         $envKey.SetValue('Path', (@($userPath.TrimEnd(';'), $BinDir) | Where-Object { $_ }) -join ';', [Microsoft.Win32.RegistryValueKind]::ExpandString)
-        # Setting a variable through .NET tells running programs that the environment changed.
+        # Setting a throwaway variable through .NET tells running programs the environment changed.
         [Environment]::SetEnvironmentVariable('ISBELL_INSTALL', '1', 'User')
         [Environment]::SetEnvironmentVariable('ISBELL_INSTALL', $null, 'User')
         $env:Path = "$env:Path;$BinDir"
@@ -181,6 +180,8 @@
         Say '  isbell space init'
         Say 'or on another machine, with the key from your first:'
         Say '  isbell space join <key>'
-        Say 'Then run this install command again, to start the gateway, and open https://isbell.fmap.dev and paste the key.'
+        Say 'Then run this install command again, to start the gateway:'
+        Say "  irm $Site/install.ps1 | iex"
+        Say 'and open https://isbell.fmap.dev and paste the key.'
     }
 }

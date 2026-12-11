@@ -73,12 +73,14 @@ run.
 
 In PowerShell. The rules above hold: send `space init`'s and `space show`'s output to `$null`.
 
-- [ ] Install or upgrade: `irm https://isbell.fmap.dev/install.ps1 | iex`.
+- [ ] Install or upgrade: `irm https://isbell.fmap.dev/install.ps1 | iex`. It adds isbell to the
+      user's `PATH`; read it again in this shell, here and after installing herdr:
+      `$env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')`.
 - [ ] If it says PowerShell will not run scripts, ask the user, then
       `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`: without it, agents installed with npm
       cannot start in herdr.
 - [ ] herdr is installed: `Get-Command herdr`. If not, with the user's yes:
-      `irm https://herdr.dev/install.ps1 | iex`, then open a new terminal.
+      `irm https://herdr.dev/install.ps1 | iex`, then read `PATH` again.
 - [ ] The space, as above: `isbell space show *> $null` succeeds, or `isbell space init *> $null`
       on a first machine, or the user runs `isbell space join <key>` themselves.
 - [ ] Gateway: run the install command again; it says `Started the gateway`.
@@ -125,9 +127,8 @@ hook installed, first `sh ~/.isbell/hooks/agent-hook.sh uninstall claude` (with 
 skill installed, delete its links, `isbell-tools` in each agent's skills, then `~/.isbell/skills`.
 
 On Windows, in PowerShell: `Unregister-ScheduledTask isbell-gateway -Confirm:$false`, stop the
-gateway (`Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" | % { Stop-Process -Id $_.ProcessId }`),
-`isbell space leave`, then delete `%LOCALAPPDATA%\isbell` and remove its `bin` from the user's
-`PATH`. With the agent hook installed, first
-`powershell -ExecutionPolicy Bypass -File ~\.isbell\hooks\agent-hook.ps1 uninstall claude` (and
-`codex`, `pi`, `agy`), then delete `~\.isbell\hooks`, and `~\.isbell\sessions` unless the user
-keeps the sessions' records.
+gateway (`Stop-Process -Name isbell`), `isbell space leave`, then delete `%LOCALAPPDATA%\isbell`
+and remove its `bin` from the user's `PATH`. With the agent hook installed, first
+`powershell -ExecutionPolicy Bypass -File $HOME\.isbell\hooks\agent-hook.ps1 uninstall claude`
+(and `codex`, `pi`, `agy`), then delete `$HOME\.isbell\hooks`, and `$HOME\.isbell\sessions` unless
+the user keeps the sessions' records.

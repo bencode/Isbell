@@ -355,12 +355,11 @@ function Get-Tokens($e) {
 # some other pane. The nearest codex above the hook says which. Asked for the title and for the report
 # alike; the answer holds for the hook's run.
 function Test-InCodexDaemon {
-    if ($null -ne $script:inCodexDaemon) { return $script:inCodexDaemon }
-    $script:inCodexDaemon = Find-CodexDaemon
+    if ($null -eq $script:inCodexDaemon) { $script:inCodexDaemon = Test-UnderCodexDaemon }
     $script:inCodexDaemon
 }
 
-function Find-CodexDaemon {
+function Test-UnderCodexDaemon {
     # By its key, the quickest way WMI has (a query costs 0.1 s more).
     $process = { param($id) try { [wmi]"Win32_Process.Handle='$id'" } catch { $null } }
     $id = (& $process $PID).ParentProcessId
@@ -476,7 +475,12 @@ function Invoke-Report {
             $mode = Get-Field $e 'permission_mode'
             if ($mode) { $tokens['isbell_mode'] = $mode }
             foreach ($k in @($tokens.Keys)) { if (-not $tokens[$k]) { $tokens[$k] = $null } }
-            $answer = Invoke-Herdr 'pane.report_metadata' ([ordered]@{ pane_id = $env:HERDR_PANE_ID; source = "isbell:$Agent"; seq = (Get-Nanos); tokens = $tokens })
+            $answer = Invoke-Herdr 'pane.report_metadata' ([ordered]@{
+                    pane_id = $env:HERDR_PANE_ID
+                    source = "isbell:$Agent"
+                    seq = (Get-Nanos)
+                    tokens = $tokens
+                })
             $err = Get-Field $answer 'error'
             if ($err) { Say "herdr refused the report: $(ConvertTo-JsonText $err)" }
         }

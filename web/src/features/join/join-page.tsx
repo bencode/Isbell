@@ -151,8 +151,10 @@ function NewHere() {
           <div className="mt-1.5">
             <Command text={INSTALL} labels={labels} />
           </div>
-          <p className="mt-2 mb-1.5 text-[13px] text-muted">{t('join.windows')}</p>
-          <Command text={INSTALL_WINDOWS} labels={labels} />
+          <p className="mt-2 mb-0 text-[13px] text-muted">{t('join.windows')}</p>
+          <div className="mt-1.5">
+            <Command text={INSTALL_WINDOWS} labels={labels} />
+          </div>
         </li>
         <li>
           {t('join.init')}

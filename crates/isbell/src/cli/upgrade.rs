@@ -5,10 +5,10 @@ use std::process::Command;
 
 use super::output::CliError;
 
-#[cfg(unix)]
-const INSTALL_SCRIPT: &str = "https://isbell.fmap.dev/install.sh";
-#[cfg(windows)]
-const INSTALL_SCRIPT: &str = "https://isbell.fmap.dev/install.ps1";
+const INSTALL_SCRIPT: &str = match cfg!(windows) {
+    true => "https://isbell.fmap.dev/install.ps1",
+    false => "https://isbell.fmap.dev/install.sh",
+};
 
 /// Downloads the script whole before running it, and runs it only if it is one: a failed download
 /// fails the upgrade rather than running nothing, and the site answers a path it does not have with
