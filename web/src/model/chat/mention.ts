@@ -1,0 +1,130 @@
+// What `@` offers in the reply box: the other roles on the agent's machine and the files of its
+// project. `@` is only a way to find them: a role goes in as `[isbell role: <name>]`, which
+// isbell-tools tells an agent how to look up, and a file as its path from the agent's directory.
+// What the agent does with a role, read its sessions or write to it, is its own call.
+
+/** A role offered: running now (`live`) or not, the agent that runs or ran it, where, and when it
+ * ran last. */
+export type MentionRole = { name: string; live: boolean; kind?: string; where?: string; at?: number }
+
+export type MentionItem =
+  | { type: 'role'; role: MentionRole }
+  | { type: 'file'; path: string }
+  | { type: 'dir'; path: string }
+
+/** Where `@` and what follows it stand, as the caret leaves them: `start` is the `@`'s index. */
+export type Typing = { start: number; query: string }
+
+/** At most this many files and directories are offered. */
+export const MAX_FILES = 8
+
+const TYPING = /(^|\s)@([^\s@]*)$/
+
+/** The `@` being typed before the caret: one at the start of a word, with no space after it. */
+export function typingMention(text: string, caret: number): Typing | undefined {
+  const before = text.slice(0, caret)
+  const m = TYPING.exec(before)
+  if (!m) return undefined
+  const query = m[2] ?? ''
+  return { start: before.length - query.length - 1, query }
+}
+
+/** How a role is named to an agent. */
+export const roleRef = (name: string) => `[isbell role: ${name}]`
+
+/** A path as an agent reads it: quoted when it has spaces. */
+export const pathRef = (path: string) => (/\s/.test(path) ? `"${path}"` : path)
+
+const rank = (name: string, query: string) => {
+  const n = name.toLowerCase()
+  return n.startsWith(query) ? 0 : n.includes(query) ? 1 : -1
+}
+
+/** The roles whose names have `query` in them, `self` left out: those running first, then those
+ * whose names start with it. */
+export function roleItems(roles: readonly MentionRole[], query: string, self?: string): MentionItem[] {
+  const q = query.toLowerCase()
+  const me = self?.toLowerCase()
+  return roles
+    .filter(r => r.name.toLowerCase() !== me)
+    .map(role => ({ role, r: rank(role.name, q) }))
+    .filter(({ r }) => r >= 0)
+    .sort((a, b) => Number(b.role.live) - Number(a.role.live) || a.r - b.r)
+    .map(({ role }) => ({ type: 'role' as const, role }))
+}
+
+const depth = (path: string) => path.split('/').length
+const lastPart = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** The files and directories for `query` among the paths a search found (files only, shallow
+ * first). Ending in `/`, the query names a directory: what is right inside it. Otherwise the
+ * directories it is in the name of (in the path of, when it has a '/') come with the files, the
+ * shallow first. */
+export function fileItems(paths: readonly string[], query: string): MentionItem[] {
+  const q = query.toLowerCase()
+  const dirs = new Set<string>()
+  const files: string[] = []
+  if (q.endsWith('/')) {
+    for (const path of paths) {
+      if (!path.toLowerCase().startsWith(q)) continue
+      const rest = path.slice(q.length)
+      const cut = rest.indexOf('/')
+      if (cut < 0) files.push(path)
+      else dirs.add(path.slice(0, q.length + cut))
+    }
+  } else {
+    // With a '/' in it, the query is part of a path; without, of a directory's own name.
+    const slashed = q.includes('/')
+    for (const path of paths) {
+      const parts = path.split('/')
+      for (let i = 1; i < parts.length; i++) {
+        const dir = parts.slice(0, i).join('/')
+        if ((slashed ? dir : lastPart(dir)).toLowerCase().includes(q)) dirs.add(dir)
+      }
+      if (path.toLowerCase().includes(q)) files.push(path)
+    }
+  }
+  const items: Extract<MentionItem, { path: string }>[] = [
+    ...[...dirs].map(path => ({ type: 'dir' as const, path })),
+    ...files.map(path => ({ type: 'file' as const, path })),
+  ]
+  // Stable: at the same depth directories stay before files, each in the order found.
+  return items
+    .map((item, i) => ({ item, i, d: depth(item.path) }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+    .slice(0, MAX_FILES)
+    .map(({ item }) => item)
+}
+
+/** The words with `item` put where `@query` is, and where the caret goes. A directory stays an `@`
+ * being typed, to go on into it, unless a space or `@` in its path would end that: then it goes in
+ * as a path. */
+export function applyMention(text: string, at: Typing, item: MentionItem): { text: string; caret: number } {
+  const end = at.start + 1 + at.query.length
+  const into = item.type === 'dir' && !/[\s@]/.test(item.path)
+  const put = into
+    ? `@${item.path}/`
+    : `${item.type === 'role' ? roleRef(item.role.name) : pathRef(item.type === 'dir' ? `${item.path}/` : item.path)} `
+  // A space already after it is not doubled.
+  const after = text.slice(end)
+  const words = put.endsWith(' ') && after.startsWith(' ') ? put.slice(0, -1) : put
+  return { text: text.slice(0, at.start) + words + after, caret: at.start + put.length }
+}
+
+/** A role named in what was sent. */
+export type RolePiece = { role: string; text: string }
+
+const ROLE_REF = /\[isbell role: ([^\]\n]+)\]/g
+
+/** `text` cut into its plain runs and the roles named in it. */
+export function splitRoleRefs(text: string): (string | RolePiece)[] {
+  const pieces: (string | RolePiece)[] = []
+  let from = 0
+  for (const m of text.matchAll(ROLE_REF)) {
+    if (m.index > from) pieces.push(text.slice(from, m.index))
+    pieces.push({ role: (m[1] ?? '').trim(), text: m[0] })
+    from = m.index + m[0].length
+  }
+  if (from < text.length) pieces.push(text.slice(from))
+  return pieces
+}

@@ -1,5 +1,5 @@
 import { Square } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
@@ -8,6 +8,7 @@ import { prompt, sendKeys } from '../../model/herdr'
 import { onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { useShowTerminal } from './context'
+import { MentionMenu, useMentionMenu } from './mention-menu'
 import { SlashMenu, useSlashMenu } from './slash-menu'
 import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
 
@@ -16,12 +17,16 @@ import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
  * landed. `stoppable`: the agent is at work, and can be stopped with the key it stops on.
  * `controls` follow the file picker under the words; `aside` sits by the send button. `onShiftTab`:
  * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back.
- * `kind` and `project`: the agent's slash commands and skills, offered as a command is typed. */
+ * `kind` and `project`: the agent's slash commands and skills, offered as a command is typed.
+ * `cwd` and `self`: where the agent works and the role it took, for what `@` offers: the files
+ * there and the other roles. */
 export function Composer({
   mid,
   paneId,
   kind,
   project,
+  cwd,
+  self,
   onSent,
   onDraft,
   machine,
@@ -34,6 +39,8 @@ export function Composer({
   paneId: string
   kind: string | undefined
   project: string
+  cwd: string
+  self: string | undefined
   onSent: (text: string) => void
   /** Something is written or attached, so the reply must not be lost with its tab. */
   onDraft: () => void
@@ -53,16 +60,24 @@ export function Composer({
     machine,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const mention = useMentionMenu({ mid, cwd, self, text, setText, field: box })
 
   const submit = onSubmitKey(() => void send())
   const field = (
     <textarea
+      ref={box}
       rows={1}
       {...slash.field}
+      {...mention.aria}
       value={text}
-      onChange={e => setText(e.target.value)}
+      onChange={e => {
+        setText(e.target.value)
+        mention.follow(e.target)
+      }}
+      onSelect={e => mention.follow(e.currentTarget)}
       onKeyDown={e => {
-        if (slash.onKeyDown(e)) return
+        if (slash.onKeyDown(e) || mention.onKeyDown(e)) return
         if (onShiftTab && e.key === 'Tab' && e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
           e.preventDefault()
           onShiftTab()
@@ -88,6 +103,7 @@ export function Composer({
           onPick={slash.pick}
           className="absolute right-0 bottom-full left-0 mb-1.5"
         />
+        <MentionMenu menu={mention} className="absolute right-0 bottom-full left-0 mb-1.5" />
         <Attachments items={files.items} onRemove={files.remove} />
         {field}
         <div className="-ml-1.5 flex min-w-0 items-center gap-1.5">

@@ -61,6 +61,8 @@ export function PhoneChat({
             paneId={paneId}
             kind={session.kind}
             project={project.path}
+            cwd={session.cwd ?? project.path}
+            self={session.role}
             machine={project.machine}
             stoppable={session.status === 'working'}
             onSent={follow.onSent}

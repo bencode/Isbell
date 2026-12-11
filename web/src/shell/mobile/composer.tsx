@@ -1,13 +1,14 @@
 // A reply on a phone: a field a finger can reach, and one button that sends or, with nothing written
 // while the agent works, stops it. Return is a new line here; the button sends. `status`: a row
 // under the words, for what the agent is set to. The agent's slash commands and skills are offered
-// above the box as a command is typed, picked by a tap.
+// above the box as a command is typed, and the roles and files `@` finds; each picked by a tap.
 
 import { ArrowUp, Square } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { useI18n } from '../../core/i18n'
 import { Attachments, PickFiles } from '../../features/session/attachments'
 import { useComposer } from '../../features/session/composer'
+import { MentionMenu, useMentionMenu } from '../../features/session/mention-menu'
 import { SlashMenu, useSlashMenu } from '../../features/session/slash-menu'
 import { VOICE_LABEL, VoiceIcon, VoicePill } from '../../features/session/voice'
 import { TAP } from './bar'
@@ -17,6 +18,8 @@ export function PhoneComposer({
   paneId,
   kind,
   project,
+  cwd,
+  self,
   machine,
   stoppable,
   onSent,
@@ -26,6 +29,8 @@ export function PhoneComposer({
   paneId: string
   kind: string | undefined
   project: string
+  cwd: string
+  self: string | undefined
   machine: string
   stoppable: boolean
   onSent: (text: string) => void
@@ -40,6 +45,8 @@ export function PhoneComposer({
     machine,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const mention = useMentionMenu({ mid, cwd, self, text, setText, field: box })
   const stops = stoppable && !drafting
   return (
     <div className="flex flex-col gap-1.5">
@@ -52,6 +59,7 @@ export function PhoneComposer({
           onPick={slash.pick}
           className="absolute right-0 bottom-full left-0 mb-1.5"
         />
+        <MentionMenu menu={mention} className="absolute right-0 bottom-full left-0 mb-1.5" />
         {files.items.length ? (
           <div className="px-2 pt-1.5">
             <Attachments items={files.items} onRemove={files.remove} />
@@ -60,9 +68,15 @@ export function PhoneComposer({
         <div className="flex items-end gap-0.5">
           {files.taken ? <PickFiles onPick={files.add} className={TAP} /> : <span className="w-2.5" />}
           <textarea
+            ref={box}
             rows={1}
+            {...mention.aria}
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={e => {
+              setText(e.target.value)
+              mention.follow(e.target)
+            }}
+            onSelect={e => mention.follow(e.currentTarget)}
             onPaste={files.paste}
             aria-label={t('composer.placeholder')}
             placeholder={t('mobile.reply')}

@@ -5,10 +5,12 @@
 import { Copy } from 'lucide-react'
 import { type ReactNode, useContext, useState } from 'react'
 import { useI18n } from '../../core/i18n'
+import { splitRoleRefs } from '../../model/chat/mention'
 import { modelName } from '../../model/chat/tools'
 import type { Asked, ChatTurn } from '../../model/chat/types'
 import { splitUploads } from '../../model/files/uploads'
 import type { AgentStatus } from '../../model/state'
+import { keyed } from '../../utils/keyed'
 import { clock, dayTitle, duration, since, useNow } from '../../utils/time'
 import { Items } from './chat-items'
 import { PathRoot } from './context'
@@ -172,7 +174,20 @@ function You({ asked, at }: { asked: Asked; at: number }) {
       ) : null}
       {asked.text.trim() ? (
         <div className="rounded-[14px_14px_4px_14px] bg-accent-soft px-[13px] py-[9px] leading-[1.6] wrap-anywhere whitespace-pre-wrap">
-          <MentionText text={asked.text} />
+          {keyed(splitRoleRefs(asked.text), p => (typeof p === 'string' ? p : p.text)).map(([key, piece]) =>
+            typeof piece === 'string' ? (
+              <MentionText key={key} text={piece} />
+            ) : (
+              <span
+                key={key}
+                title={piece.text}
+                className="mx-px inline-flex items-baseline gap-0.5 rounded-md bg-raised px-1.5 font-medium text-accent"
+              >
+                <span aria-hidden>@</span>
+                {piece.role}
+              </span>
+            ),
+          )}
         </div>
       ) : null}
       {at ? (

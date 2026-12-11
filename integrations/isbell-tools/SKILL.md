@@ -1,6 +1,6 @@
 ---
 name: isbell-tools
-description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, and bring a role back by resuming its session. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives.
+description: Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, and bring a role back by resuming its session. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives or `[isbell role: <name>]` appears in what the user writes.
 ---
 
 # Isbell tools
@@ -61,9 +61,14 @@ isbell role name Euler
 - **Read a role's memory**: `isbell role show <name> --limit 3` gives its latest sessions, the
   latest first: `agent`, `id`, `home` (the agent's directory, when not its default), `dir`, `at`.
   Find each one's file by its id: Claude Code in `~/.claude/projects/*/<id>.jsonl`, Codex in
-  `~/.codex/sessions/*/*/*/rollout-*-<id>.jsonl`, pi in `~/.pi/agent/sessions/*/*_<id>.jsonl`
+  `~/.codex/sessions/*/*/*/rollout-*-<id>.jsonl`, pi in `~/.pi/agent/sessions/*/*_<id>.jsonl`,
+  agy in `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl`
   (under `home` instead when it is given). Read the end of the latest, not whole files.
 - `live` in `role list` says where a role runs now: its herdr `pane`, and its `herdr` name.
+  `herdr agent get <pane>` shows what it is doing now: its status, and what it asks or runs.
+- **A role named to you**: `[isbell role: <name>]` in what the user writes names a role here,
+  picked by them from Isbell's list. Look it up with `isbell role show <name>`; then read its
+  sessions, or talk to it (**Talk to another agent**), as the work needs.
 
 ## Bring a role back
 
