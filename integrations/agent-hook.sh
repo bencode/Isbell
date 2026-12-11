@@ -3,7 +3,8 @@
 # wherever it runs, so Isbell can list it and resume it once its pane is gone, under the title its
 # terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked,
 # the tool it runs, the tool it asks leave to run, and its permission mode (pi: its model, thinking
-# level and how full its context is), so Isbell's board and chat can show them.
+# level and how full its context is), so Isbell's board and chat can show them. After `/clear`,
+# the new session takes the role (`isbell role`) the one before it had on the pane.
 #
 #   sh agent-hook.sh install   claude|codex|pi|agy [--config-dir DIR]   register it with the agent
 #   sh agent-hook.sh uninstall claude|codex|pi|agy [--config-dir DIR]   remove it
@@ -20,7 +21,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=9
+ISBELL_HOOK_VERSION=10
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -30,7 +31,7 @@ EVENTS="SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse S
 AGY_EVENTS="SessionStart PreInvocation Stop"
 
 REPORT=$(cat <<'PY'
-import fcntl, functools, hashlib, json, os, re, socket, subprocess, sys, time
+import fcntl, functools, hashlib, json, os, re, shutil, socket, subprocess, sys, time
 
 AGENT = sys.argv[1]
 STORE = os.path.expanduser("~/.isbell/sessions")
@@ -155,7 +156,51 @@ def herdr(method, params):
         client.settimeout(0.5)
         client.connect(os.environ["HERDR_SOCKET_PATH"])
         client.sendall((json.dumps(request) + "\n").encode())
-        return json.loads(client.recv(65536) or b"{}")
+        answer = b""
+        while not answer.endswith(b"\n"):
+            chunk = client.recv(65536)
+            if not chunk:
+                break
+            answer += chunk
+        return json.loads(answer or b"{}")
+
+# The variable each agent gives its commands its session's id in (crates/isbell/src/book/caller.rs).
+SESSION_VAR = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID",
+               "pi": "PI_SESSION_ID", "agy": "ANTIGRAVITY_CONVERSATION_ID"}
+
+def pane_role():
+    """The role on the pane (`isbell role name` leaves it there) and the session that took it, as
+    this agent left them, when that session is the one the pane runs (or ran last): (None, None)
+    when there is none, or herdr cannot say."""
+    try:
+        answer = herdr("agent.get", {"target": os.environ["HERDR_PANE_ID"]})
+    except (OSError, ValueError) as err:
+        print("isbell hook: cannot read the pane's role: %s" % err, file=sys.stderr)
+        return None, None
+    tokens = ((answer.get("result") or {}).get("agent") or {}).get("tokens") or {}
+    taken = tokens.get("isbell_role_session")
+    # A role left by a session before the one the pane ran last is no one's now.
+    if tokens.get("isbell_agent") != AGENT or not taken or taken != tokens.get("isbell_session"):
+        return None, None
+    return tokens.get("isbell_role"), taken
+
+def take_role(session, name, cwd):
+    """The session takes the role `name`, as `isbell role name` does, so the pane has it. Aside, so
+    the agent does not wait: herdr already has `session` running in the pane."""
+    isbell = shutil.which("isbell") or os.path.expanduser("~/.local/bin/isbell")
+    var = SESSION_VAR.get(AGENT)
+    if not var or not os.access(isbell, os.X_OK) or os.fork():
+        return
+    try:
+        os.setsid()
+        # Nothing of the agent's pipes is held: it waits for them to close.
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        subprocess.run([isbell, "role", "name", "--", name], env=dict(os.environ, **{var: session}),
+                       timeout=10, cwd=cwd if os.path.isdir(cwd or "") else None)
+    finally:
+        os._exit(0)
 
 def pane_title():
     """The title the agent gave its terminal, as herdr has it: what the session is about, which its
@@ -349,6 +394,10 @@ try:
         # A subagent's events would stand in for what the session itself is doing.
         skip = not in_herdr() or e.get("agent_id") or (AGENT == "codex" and in_codex_daemon())
         found = None if skip else tokens(e)
+        # After `/clear`, the role the session before left on the pane, read before this one reports.
+        cleared = (found is not None and e.get("hook_event_name") == "SessionStart"
+                   and e.get("source") == "clear")
+        role, role_session = pane_role() if cleared else (None, None)
         if found is not None:
             found.update(pi_tokens(e))
         if found is not None:
@@ -367,6 +416,8 @@ try:
             })
             if "error" in answer:
                 print("isbell hook: herdr refused the report: %s" % answer["error"], file=sys.stderr)
+            elif role and e.get("session_id") and role_session != e.get("session_id"):
+                take_role(e["session_id"], role, e.get("cwd"))
     except Exception as err:
         # Never in the agent's way: the board shows less, and the agent's hook output says why.
         print("isbell hook: %s" % err, file=sys.stderr)
