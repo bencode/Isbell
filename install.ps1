@@ -170,10 +170,11 @@
     }
 
     # The gateway, once this machine is in a space: a scheduled task, at the user's login when this
-    # registers it, else as the task already says. It runs with no window, in a headless console, through a cmd that runs it again 10 s after it fails (Task Scheduler's own
-    # restart is for a task that fails to start) and lets a clean exit, another gateway having taken
-    # the machine over, end it, as launchd and systemd do elsewhere. The cmd names its paths by
-    # %LOCALAPPDATA%, so that neither a space nor a code page gets in the way.
+    # registers it, else as the task already says. It runs with no window, in a headless console,
+    # through a cmd that runs it again 10 s after it fails (Task Scheduler's own restart is for a
+    # task that fails to start) and lets a clean exit, another gateway having taken the machine
+    # over, end it, as launchd and systemd do elsewhere. The cmd names its paths by %LOCALAPPDATA%,
+    # so that neither a space nor a code page gets in the way.
     if (Test-Quiet $Bin space show) {
         [void](New-Item -ItemType Directory -Force -Path $LogDir)
         $cmd = Join-Path $Root 'gateway.cmd'
@@ -186,9 +187,10 @@
         [IO.File]::WriteAllText($cmd, ((
                     '@echo off',
                     'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
-                    'rem When gateway.log is held (by a herdr server an older gateway started), the gateway logs',
-                    'rem to gateway.2.log, and when that is held too, nowhere, so that it runs either way.',
-                    'rem Only its clean exit ends the loop, told by && because a log cmd cannot open leaves errorlevel 0.',
+                    'rem When gateway.log is held (by a herdr server an older gateway started), the gateway',
+                    'rem logs to gateway.2.log, and when that is held too, nowhere, so that it runs either way.',
+                    'rem Only its clean exit ends the loop, told by && because a log cmd cannot open',
+                    'rem leaves errorlevel 0.',
                     ':run',
                     'set "log=%LOCALAPPDATA%\isbell\logs\gateway.log"',
                     '(type nul >> "%log%") 2> nul || set "log=%LOCALAPPDATA%\isbell\logs\gateway.2.log"',
