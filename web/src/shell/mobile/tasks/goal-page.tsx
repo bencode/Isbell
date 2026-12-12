@@ -4,12 +4,14 @@
 import { useParams } from 'react-router'
 import { useGoalShelves } from '../../../core/books'
 import { useI18n } from '../../../core/i18n'
-import { ended, periodLabel, progressOf } from '../../../model/goals'
+import { ended, localDay, periodLabel, progressOf } from '../../../model/goals'
+import { useNow } from '../../../utils/time'
 import { BackButton, BarTitle, PhoneBar } from '../bar'
 import { Absent, Fact, Facts, GoalList, Meter, Section, TaskList } from './parts'
 
 export function PhoneGoal() {
   const t = useI18n()
+  const now = useNow()
   const { mid = '', id = '' } = useParams()
   const shelves = useGoalShelves()
   const shelf = shelves.find(s => s.mid === mid)
@@ -62,7 +64,7 @@ export function PhoneGoal() {
         ) : null}
         {items.length ? (
           <Section title={t('mobile.tasks')} count={items.length}>
-            <TaskList items={items} />
+            <TaskList items={items} today={localDay(now)} />
           </Section>
         ) : null}
       </main>

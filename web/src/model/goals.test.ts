@@ -13,6 +13,7 @@ import {
   nowBoard,
   nowTasks,
   openTree,
+  orderedTasks,
   ownerLabel,
   parseGoals,
   parseTaskDetail,
@@ -379,6 +380,33 @@ test('goals in the order of the tree, and items grouped by them', () => {
     ['3', [2]],
     ['2', [1, 3]],
   ])
+})
+
+test('tasks of every machine, in the order of their goal trees, machine by machine', () => {
+  const shelves = [
+    {
+      name: 'a',
+      book: {
+        goals: [goal(1), goal(2), goal(3, { parent: 1 })],
+        tasks: [task(1, { goal: 2 }), task(2, { goal: 3 }), task(3, { goal: 9 })],
+      },
+    },
+    { name: 'b', book: { goals: [goal(1)], tasks: [task(4, { goal: 1 })] } },
+  ]
+  const items = orderedTasks(shelves)
+  expect(items.map(i => [i.shelf.name, i.task.id])).toEqual([
+    ['a', 1],
+    ['a', 2],
+    ['a', 3],
+    ['b', 4],
+  ])
+  const groups = byGoal(
+    items,
+    i => `${i.shelf.name}:${i.task.goal}`,
+    i => i.at,
+  )
+  // A task whose goal is gone first on its machine; then by the tree, sub-goals under their parent.
+  expect(groups.map(g => g.key)).toEqual(['a:9', 'a:3', 'a:2', 'b:1'])
 })
 
 describe('goalChain', () => {
