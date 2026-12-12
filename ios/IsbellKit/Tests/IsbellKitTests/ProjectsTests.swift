@@ -59,6 +59,11 @@ private func derive(_ entries: [MachineEntry], shells: [Shell] = [], seen: Seen 
     #expect(projects[1].sessions.map(\.paneId) == ["p1"])
 }
 
+@Test func aProjectIsNamedByTheLastPartOfItsPathOnWindowsToo() {
+    let projects = derive([machine([])], listed: [mid: [#"C:\Users\q\work\thor"#, "/w/app"]])
+    #expect(projects.map(\.name) == ["thor", "app"])
+}
+
 @Test func anUnnamedAgentIsCalledByItsKindAndPane() {
     let projects = derive([machine([agent("w2:p1", "/srv/a"), agent("w1A:p1", "/srv/a", named: false, kind: "codex")])])
     let sessions = projects.first?.sessions ?? []

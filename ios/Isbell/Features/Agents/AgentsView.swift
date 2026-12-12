@@ -45,6 +45,7 @@ struct AgentsView: View {
             .sessionActions()
             .overlay { placeholder(board) }
             .navigationTitle("Agents")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .sessionDestinations(path: $path)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -101,9 +102,10 @@ struct LaneHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
-            Text(verbatim: "\(count)").foregroundStyle(.tertiary)
+            Text(title)
+            Text(verbatim: "· \(count)").fontWeight(.regular)
         }
+        .foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
         .font(.subheadline.weight(.semibold))
         .padding(.top, 12)
     }

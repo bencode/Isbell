@@ -21,6 +21,11 @@ enum Theme: String, CaseIterable {
     }
 }
 
+/// The parts of the Tasks tab: what is going on now, and the goals as trees.
+enum TasksTab: String {
+    case now, goals
+}
+
 @Observable
 final class Prefs {
     /// When each session was last looked at; written once sessions open.
@@ -38,6 +43,12 @@ final class Prefs {
     private(set) var openDirs: [String: [String]]
     /// The project the Files tab shows, and the one past sessions are listed of: `Project.id`s.
     var filesProject: String? { didSet { defaults.set(filesProject, forKey: Key.filesProject) } }
+    /// The part of the Tasks tab shown.
+    var tasksTab: TasksTab { didSet { defaults.set(tasksTab.rawValue, forKey: Key.tasksTab) } }
+    /// Whether the backlog and what was done today are unfolded under Now.
+    var tasksRestOpen: Bool { didSet { defaults.set(tasksRestOpen, forKey: Key.tasksRestOpen) } }
+    /// The machines whose ended goals are unfolded under Goals, by id.
+    var endedGoalsOpen: [String] { didSet { defaults.set(endedGoalsOpen, forKey: Key.endedGoalsOpen) } }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -50,6 +61,9 @@ final class Prefs {
         static let lastAgent = "lastAgent"
         static let openDirs = "openDirs"
         static let filesProject = "filesProject"
+        static let tasksTab = "tasksTab"
+        static let tasksRestOpen = "tasksRestOpen"
+        static let endedGoalsOpen = "endedGoalsOpen"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -62,6 +76,9 @@ final class Prefs {
         lastAgent = defaults.string(forKey: Key.lastAgent)
         openDirs = Self.decoded(defaults, Key.openDirs) ?? [:]
         filesProject = defaults.string(forKey: Key.filesProject)
+        tasksTab = defaults.string(forKey: Key.tasksTab).flatMap(TasksTab.init) ?? .now
+        tasksRestOpen = defaults.bool(forKey: Key.tasksRestOpen)
+        endedGoalsOpen = defaults.stringArray(forKey: Key.endedGoalsOpen) ?? []
     }
 
     /// Session `id` is looked at under the status it has had since `since`.
@@ -108,6 +125,7 @@ final class Prefs {
         recentProjects = []
         openDirs = [:]
         filesProject = nil
+        endedGoalsOpen = []
         defaults.removeObject(forKey: Key.openDirs)
         defaults.removeObject(forKey: Key.seen)
         defaults.removeObject(forKey: Key.keptPaths)
