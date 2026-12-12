@@ -74,9 +74,9 @@ fn start_server() {
     #[cfg(unix)]
     command.process_group(0);
     // Not a new process group: its panes would ignore Ctrl+C.
+    // On Windows it does not inherit this gateway's log: see `stop_inheriting_stdio`.
     #[cfg(windows)]
     let started = {
-        keep_log_handles();
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
         command.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
@@ -87,23 +87,6 @@ fn start_server() {
     match started {
         Ok(child) => tracing::info!(pid = child.id(), "started the herdr server"),
         Err(err) => tracing::warn!(%err, "cannot start the herdr server"),
-    }
-}
-
-/// Keeps this process's stdout and stderr from the server. Windows hands a child every handle
-/// marked inheritable, whatever its stdio: the service's cmd points them at gateway.log, and a server
-/// holding it after this gateway ends (as across an upgrade) keeps the next one from opening it.
-/// Children given `Stdio::inherit` still get them: the standard library duplicates them for the child.
-#[cfg(windows)]
-fn keep_log_handles() {
-    use std::os::windows::io::AsRawHandle;
-    unsafe extern "system" {
-        fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
-    }
-    const HANDLE_FLAG_INHERIT: u32 = 1;
-    for handle in [std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
-        // SAFETY: a handle of this process's, or null, which the call refuses.
-        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
     }
 }
 

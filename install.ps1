@@ -6,8 +6,9 @@
 #
 # $env:ISBELL_VERSION = 'v<version>' first installs that release instead of the latest, to go back
 # to it.
-# Once this machine is in a space, it also keeps the gateway running: a scheduled task started at
-# login, with no window, which runs it again after a failure, logging to %LOCALAPPDATA%\isbell\logs.
+# Once this machine is in a space, it also keeps the gateway running: a scheduled task, with no
+# window, which runs it again after a failure, logging to %LOCALAPPDATA%\isbell\logs. A new task
+# starts at the user's login; an existing one keeps who it runs as and when.
 # Kept ASCII: Windows PowerShell reads a script without a BOM in the system's code page.
 
 # Run by iex in the user's own session: a block of its own keeps its variables there, and it throws
@@ -38,11 +39,14 @@
         & $exe @args *> $null
         $LASTEXITCODE -eq 0
     }
-    # The gateway, by its process: ending the task ends only the console it runs in.
-    function Stop-Gateway {
+    # The gateway's processes. It is stopped by its process: ending the task ends only the console
+    # it runs in.
+    function Get-GatewayProcess {
         Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
-            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' }
+    }
+    function Stop-Gateway {
+        Get-GatewayProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }
     function Get-VersionOf([string]$exe) {
         $ErrorActionPreference = 'Continue'
@@ -161,8 +165,8 @@
         Say '  irm https://herdr.dev/install.ps1 | iex'
     }
 
-    # The gateway, once this machine is in a space: a task at the user's login, run with no window by
-    # a headless console, through a cmd that runs it again 10 s after it fails (Task Scheduler's own
+    # The gateway, once this machine is in a space: a scheduled task, at the user's login when this
+    # registers it, else as the task already says. It runs with no window, in a headless console, through a cmd that runs it again 10 s after it fails (Task Scheduler's own
     # restart is for a task that fails to start) and lets a clean exit, another gateway having taken
     # the machine over, end it, as launchd and systemd do elsewhere. The cmd names its paths by
     # %LOCALAPPDATA%, so that neither a space nor a code page gets in the way.
@@ -178,9 +182,9 @@
         [IO.File]::WriteAllText($cmd, ((
                     '@echo off',
                     'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
-                    'rem A log cmd cannot open (a herdr server an older gateway started holds it) leaves',
-                    'rem errorlevel 0: to the other log then, else to none rather than not run, and && so',
-                    'rem that only a clean exit ends it.',
+                    'rem When gateway.log is held (by a herdr server an older gateway started), the gateway logs',
+                    'rem to gateway.2.log, and when that is held too, nowhere, so that it runs either way.',
+                    'rem Only its clean exit ends the loop, told by && because a log cmd cannot open leaves errorlevel 0.',
                     ':run',
                     'set "log=%LOCALAPPDATA%\isbell\logs\gateway.log"',
                     '(type nul >> "%log%") 2> nul || set "log=%LOCALAPPDATA%\isbell\logs\gateway.2.log"',
@@ -214,14 +218,15 @@
         # Up when its process has lasted 5 s.
         $deadline = (Get-Date).AddSeconds(45)
         do {
-            $up = Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
-                Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' -and $_.CreationDate -lt (Get-Date).AddSeconds(-5) }
+            $up = Get-GatewayProcess | Where-Object { $_.CreationDate -lt (Get-Date).AddSeconds(-5) }
             if (-not $up) { Start-Sleep -Seconds 1 }
         } until ($up -or (Get-Date) -gt $deadline)
         if (-not $up) {
-            Fail "the gateway did not start: see the end of $(Join-Path $LogDir 'gateway.log'). The task runs it only while $user is logged on, unless it was set to run whether or not they are."
+            $why = "the gateway did not start: see the end of gateway.log, or of gateway.2.log if newer, in $LogDir."
+            if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).Principal.LogonType -eq 'Interactive') { $why += " The task runs it only while $user is logged on." }
+            Fail $why
         }
-        Say "The gateway runs (scheduled task $Task, logging to $(Join-Path $LogDir 'gateway.log'))"
+        Say "The gateway runs (scheduled task $Task, logging in $LogDir)"
     } else {
         Say ''
         Say 'Next, on your first machine:'
