@@ -14,6 +14,8 @@ struct TaskPage: View {
     @State private var sending = false
     @State private var sendError: String?
     @State private var dispatchedSession: SessionRoute?
+    /// The detail last read, and of which task: read again whenever the task changes in the book.
+    @State private var loaded: (mid: String, id: Int64, detail: TaskDetail)?
 
     var body: some View {
         let book = store.space.goals[route.mid]
@@ -28,6 +30,10 @@ struct TaskPage: View {
                 ContentUnavailableView(book == nil ? LocalizedStringKey("Loading") : "This task is no longer in the book",
                                        systemImage: "checklist")
             }
+        }
+        .task(id: task) {
+            guard let task else { return }
+            loaded = (route.mid, task.id, await readTaskDetail(store.space.open, mid: route.mid, task: task))
         }
         .task(id: skillsEnabled ? store.skillsCacheKey(mid: route.mid, projects: skillProjects) : nil) {
             if skillsEnabled { store.ensureSkills(mid: route.mid, projects: skillProjects) }
@@ -47,10 +53,12 @@ struct TaskPage: View {
 
     private func page(_ task: TaskEntry, _ goal: GoalEntry?, skillProjects: [String]) -> some View {
         let agent = task.owner.flatMap { store.roleAgents[roleKey(route.mid, $0)] }
+        // The last read of the same task stands until the new one comes, rather than flash empty.
+        let detail = task.detailed ? task.inlineDetail : loaded.flatMap { $0.mid == route.mid && $0.id == task.id ? $0.detail : nil } ?? TaskDetail()
         let book = store.space.messages[route.mid].map { [(mid: route.mid, book: $0)] } ?? []
         let messages = feed(book).filter { $0.message.task == task.id }
         // What it put out: its own file, and those its messages are about, each once.
-        let files = ([task.link] + messages.map { $0.message.link }).compactMap { $0.flatMap(filePath) }
+        let files = ([detail.link] + messages.map { $0.message.link }).compactMap { $0.flatMap(filePath) }
         let output = files.enumerated().filter { files.firstIndex(of: $0.element) == $0.offset }.map { $0.element }
         let scopeKey = choiceScopeKey(mid: route.mid, kind: .task, id: task.id)
         let fingerprint = choicesFingerprint(task.choices)
@@ -82,9 +90,10 @@ struct TaskPage: View {
                     if let project = task.project {
                         LabeledContent("Project") { Text(verbatim: projectName(project)) }
                     }
-                    if let outcome = task.outcome { LabeledContent("Done when") { Text(verbatim: outcome) } }
-                    if let text = task.text { LabeledContent("Notes") { Text(verbatim: text) } }
-                    if let link = task.link, filePath(link) == nil {
+                    if let due = task.due { LabeledContent("Due") { Text(verbatim: periodLabel(due)) } }
+                    if let outcome = detail.outcome { LabeledContent("Done when") { Text(verbatim: outcome) } }
+                    if let text = detail.text { LabeledContent("Notes") { Text(verbatim: text) } }
+                    if let link = detail.link, filePath(link) == nil {
                         LabeledContent("Link") { Text(verbatim: link).font(.caption.monospaced()).textSelection(.enabled) }
                     }
                     LabeledContent("Times") { Text(verbatim: times(task)) }
@@ -137,9 +146,9 @@ struct TaskPage: View {
                         ForEach(messages) { MessageRow(posted: $0, named: false, onTask: true) }
                     }
                 }
-                if !task.sessions.isEmpty {
-                    Section("Worked on by · \(task.sessions.count)") {
-                        ForEach(Array(task.sessions.enumerated()), id: \.offset) { _, s in
+                if !detail.sessions.isEmpty {
+                    Section("Worked on by · \(detail.sessions.count)") {
+                        ForEach(Array(detail.sessions.enumerated()), id: \.offset) { _, s in
                             sessionRow(s)
                         }
                     }

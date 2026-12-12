@@ -6,6 +6,7 @@
 //! the file, all under one lock, so that agents writing at once never lose each other's changes. A
 //! reader needs no lock: a book is replaced by a rename, so it reads the old file or the new one.
 
+pub mod archive;
 pub mod caller;
 pub mod goals;
 pub mod live;
@@ -31,6 +32,12 @@ const LOCK_RETRY: Duration = Duration::from_millis(20);
 pub trait Book: Serialize + DeserializeOwned + Default {
     const FILE: &'static str;
     fn check(&self) -> Result<(), BookError>;
+
+    /// What has to be written before the book itself, under the same lock: files the book was
+    /// read with but no longer holds, as the details of a book of an older version.
+    fn before_write(&self, _books: &Books) -> Result<(), BookError> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -120,9 +127,61 @@ impl Books {
     ) -> Result<R, BookError> {
         let _lock = self.lock(LOCK_WAIT)?;
         let (next, answer) = change(self, self.read::<B>()?)?;
-        next.check()?;
-        self.write(B::FILE, &next)?;
+        self.put(&next)?;
         Ok(answer)
+    }
+
+    /// Writes another book inside `change`, under its lock: checked, after what it writes first.
+    pub fn put<B: Book>(&self, book: &B) -> Result<(), BookError> {
+        book.check()?;
+        book.before_write(self)?;
+        self.write(B::FILE, book)
+    }
+
+    /// A file of the books other than a book, as `tasks/T1.json`; none before it is there.
+    pub fn read_file<T: DeserializeOwned>(&self, file: &str) -> Result<Option<T>, BookError> {
+        let path = self.dir.join(file);
+        let data = match fs::read(&path) {
+            Ok(data) => data,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(BookError::io(&path, err)),
+        };
+        serde_json::from_slice(&data).map(Some).map_err(|err| BookError {
+            code: "unreadable",
+            message: format!("{}: {err}", path.display()),
+        })
+    }
+
+    /// Writes a file of the books other than a book; only inside `change`, under its lock.
+    pub fn put_file(&self, file: &str, value: &impl Serialize) -> Result<(), BookError> {
+        self.write(file, value)
+    }
+
+    /// Takes out a file of the books; one not there is no error. Only inside `change`.
+    pub fn remove_file(&self, file: &str) -> Result<(), BookError> {
+        let path = self.dir.join(file);
+        match fs::remove_file(&path) {
+            Err(err) if err.kind() != ErrorKind::NotFound => Err(BookError::io(&path, err)),
+            _ => Ok(()),
+        }
+    }
+
+    /// The names of the files in a folder of the books, sorted; none before it is there.
+    pub fn list_files(&self, folder: &str) -> Result<Vec<String>, BookError> {
+        let path = self.dir.join(folder);
+        let entries = match fs::read_dir(&path) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(BookError::io(&path, err)),
+        };
+        let mut names: Vec<_> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| !n.starts_with('.'))
+            .collect();
+        names.sort();
+        Ok(names)
     }
 
     /// The lock every change takes; it is let go when dropped, or by the kernel when the process
@@ -162,7 +221,16 @@ impl Books {
     /// Replaces the file whole: a reader sees the old one or the new one, never a part.
     fn write(&self, file: &str, book: &impl Serialize) -> Result<(), BookError> {
         let path = self.dir.join(file);
-        let tmp = self.dir.join(format!(".{file}.{}", std::process::id()));
+        let dir = path.parent().unwrap_or(&self.dir);
+        if dir != self.dir {
+            fs::DirBuilder::new()
+                .recursive(true)
+                .private()
+                .create(dir)
+                .map_err(|err| BookError::io(dir, err))?;
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let tmp = dir.join(format!(".{name}.{}", std::process::id()));
         let data = serde_json::to_vec_pretty(book).expect("books serialize");
         let written = OpenOptions::new()
             .create(true)

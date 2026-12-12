@@ -113,11 +113,17 @@ pub fn session_of(caller: &Caller, now: u64) -> Session {
     }
 }
 
-/// Whether `name` is one a role can have.
+/// Whether `name` is one a role can have. `@` in front is kept for names that are no agent's,
+/// as `@user`.
 pub fn check_name(name: &str) -> Result<(), BookError> {
-    if !is_line(name, MAX_NAME) || name.trim() != name || name.chars().all(|c| c.is_ascii_digit()) {
+    if !is_line(name, MAX_NAME)
+        || name.trim() != name
+        || name.chars().all(|c| c.is_ascii_digit())
+        || name.starts_with('@')
+    {
         return Err(BookError::invalid(format!(
-            "a name is one line of 1 to {MAX_NAME} bytes, not a number, with no space around it"
+            "a name is one line of 1 to {MAX_NAME} bytes, not a number, with no space around it \
+             and no @ in front"
         )));
     }
     Ok(())
@@ -348,9 +354,9 @@ mod tests {
 
     #[test]
     fn names_that_do_not_hold_are_refused() {
-        ["", "42", " Euler", "two\nlines", &"x".repeat(MAX_NAME + 1)].iter().for_each(|name| {
-            assert!(take(Roles::default(), name, session("s1"), &[]).is_err(), "{name:?}")
-        });
+        ["", "42", " Euler", "@user", "two\nlines", &"x".repeat(MAX_NAME + 1)].iter().for_each(
+            |name| assert!(take(Roles::default(), name, session("s1"), &[]).is_err(), "{name:?}"),
+        );
         assert!(take(Roles::default(), "麦克斯韦", session("s1"), &[]).is_ok());
     }
 

@@ -176,6 +176,18 @@ pub fn send(book: Messages, draft: Draft, now: u64) -> Result<(Messages, u64), B
     Ok((Messages { version: book.version, last: id, messages }, id))
 }
 
+/// The book with the asks about the task made done, once the user has nothing more to do on it;
+/// none when there is no such ask.
+pub fn settle_asks(mut book: Messages, task: u64) -> Option<Messages> {
+    let mut changed = false;
+    for m in book.messages.iter_mut().filter(|m| m.task == Some(task) && m.kind == Kind::Ask) {
+        m.kind = Kind::Done;
+        m.choices.clear();
+        changed = true;
+    }
+    changed.then_some(book)
+}
+
 /// The book with the message changed. A reply brings it to the top; the oldest replies beyond
 /// those kept go. A new kind or task alone leaves it where it is.
 pub fn update(book: Messages, id: u64, change: Update) -> Result<Messages, BookError> {
@@ -327,5 +339,17 @@ mod tests {
         let legacy: Messages = serde_json::from_str(raw).unwrap();
         assert!(legacy.check().is_ok());
         assert!(get(&legacy, 1).choices.is_empty());
+    }
+
+    #[test]
+    fn asks_about_a_task_are_done_once_it_needs_nothing_more() {
+        let ask = |task| Draft { kind: Kind::Ask, task: Some(task), ..draft("Accept T8?") };
+        let (b, _) = send(Messages::default(), ask(8), 1).unwrap();
+        let (b, _) = send(b, ask(9), 2).unwrap();
+        let (b, _) = send(b, Draft { task: Some(8), ..draft("news") }, 3).unwrap();
+        let b = settle_asks(b, 8).unwrap();
+        let kinds: Vec<_> = b.messages.iter().map(|m| (m.task, m.kind)).collect();
+        assert_eq!(kinds, [(Some(8), Kind::Info), (Some(9), Kind::Ask), (Some(8), Kind::Done)]);
+        assert!(settle_asks(b, 8).is_none(), "nothing left to settle");
     }
 }

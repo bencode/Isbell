@@ -1,22 +1,11 @@
-// What a goal or a task opened in the Goals tab is, under its row: the short of it side by side, what
-// counts as done, the notes, link and sessions a line each. A task's owner, while an agent runs that
-// role, is looked at from here; the sessions that touched it and a file it links to open in tabs.
+// What a goal opened in the Goals tab is, under its row: the short of it side by side, what counts
+// as done, the notes and link a line each. A file it links to opens in a tab. A task opened shows
+// in the task pane beside the list instead.
 
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
 import { useI18n } from '../../../core/i18n'
-import { useProjects } from '../../../core/space'
-import { useTabActions } from '../../../core/tabs'
-import { AGENT_NAMES } from '../../../features/session/session-row'
-import { projectHolding } from '../../../model/files/worktrees'
-import { type Goal, type Progress, periodLabel, type Task } from '../../../model/goals'
-import type { Placed } from '../../../model/projects'
-import { closedTabId } from '../../../model/tabs'
-import { usePeek } from '../peek'
-import { fileTabId } from '../tab-kinds'
-import { PRIORITIES, STATES } from '../task-row'
-
-const LINK = 'text-accent no-underline hover:underline'
+import { type Goal, type Progress, periodLabel } from '../../../model/goals'
+import { LinkValue } from '../task-detail/link-value'
 
 /** A label, its value, and whether it takes a line of its own. */
 type Field = [string, ReactNode, boolean?]
@@ -40,21 +29,6 @@ function Fields({ fields, inset }: { fields: Field[]; inset: number }) {
           </div>
         ))}
     </dl>
-  )
-}
-
-/** A file under one of the machine's projects opens in a tab; anything else reads as it is. */
-function LinkValue({ mid, value }: { mid: string; value: string }) {
-  const { href } = useTabActions()
-  const projects = useProjects()
-  const abs = value.replace(/^file:/, '')
-  const found = value.startsWith('file:') ? projectHolding(projects, mid, abs) : undefined
-  return found ? (
-    <Link to={href(fileTabId(found.project.key, found.rel))} className={LINK}>
-      {abs}
-    </Link>
-  ) : (
-    value
   )
 }
 
@@ -84,72 +58,6 @@ export function GoalDetail({
         [t('tasks.outcome'), goal.outcome, true],
         [t('tasks.text'), goal.text, true],
         [t('tasks.link'), goal.link && <LinkValue mid={mid} value={goal.link} />, true],
-      ]}
-    />
-  )
-}
-
-type TaskProps = Common & {
-  task: Task
-  /** The agent running its owner's role, if one does. */
-  agent: Placed | undefined
-  project: string | undefined
-}
-
-export function TaskDetail({ mid, task, agent, project, inset, day }: TaskProps) {
-  const t = useI18n()
-  const { href } = useTabActions()
-  const { open: peekAt } = usePeek()
-  const state = STATES[task.state]
-  const times = [
-    t('goals.added', { d: day(task.createdAt) }),
-    task.startedAt && t('goals.started', { d: day(task.startedAt) }),
-    task.endedAt && t(task.state === 'done' ? 'goals.doneOn' : 'goals.droppedOn', { d: day(task.endedAt) }),
-  ]
-  const stateCell = (
-    <>
-      <span className={state.tone}>{state.glyph}</span> {t(`goals.${task.state}`)}
-      {task.priority ? (
-        <span className={`ml-1.5 font-mono text-[10.5px] font-semibold ${PRIORITIES[task.priority]}`}>
-          {task.priority}
-        </span>
-      ) : null}
-    </>
-  )
-  const ownerCell =
-    task.owner && agent ? (
-      <button
-        type="button"
-        onClick={() => peekAt(agent)}
-        title={t('tasks.peek', { name: task.owner })}
-        className={`cursor-pointer border-0 bg-transparent p-0 ${LINK}`}
-      >
-        {task.owner}
-      </button>
-    ) : (
-      task.owner
-    )
-  const sessionsCell = task.sessions.length ? (
-    <span className="flex flex-wrap gap-x-4 gap-y-1">
-      {task.sessions.map(s => (
-        <Link key={`${s.agent}:${s.id}`} to={href(closedTabId(mid, s.agent, s.id))} className={LINK}>
-          {[s.role, AGENT_NAMES[s.agent] ?? s.agent, day(s.at)].filter(Boolean).join(' · ')}
-        </Link>
-      ))}
-    </span>
-  ) : undefined
-  return (
-    <Fields
-      inset={inset}
-      fields={[
-        [t('goals.state'), stateCell],
-        [t('goals.owner'), ownerCell],
-        [t('goals.project'), project],
-        [t('goals.times'), times.filter(Boolean).join(' · ')],
-        [t('tasks.outcome'), task.outcome, true],
-        [t('tasks.text'), task.text, true],
-        [t('tasks.link'), task.link && <LinkValue mid={mid} value={task.link} />, true],
-        [t('tasks.sessions'), sessionsCell, true],
       ]}
     />
   )

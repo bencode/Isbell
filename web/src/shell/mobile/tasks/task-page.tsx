@@ -13,6 +13,7 @@ import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../
 import { errorText, useI18n } from '../../../core/i18n'
 import { useMachineSkills } from '../../../core/skills'
 import { useProjects } from '../../../core/space'
+import { useTaskDetail } from '../../../core/task-detail'
 import { AGENT_NAMES } from '../../../features/session/session-row'
 import {
   type Choice,
@@ -22,7 +23,7 @@ import {
   taskWorkPrompt,
 } from '../../../model/choices'
 import { projectHolding } from '../../../model/files/worktrees'
-import { ended } from '../../../model/goals'
+import { ended, ownerLabel, periodLabel } from '../../../model/goals'
 import { feed, parseLink } from '../../../model/messages'
 import { roleKey } from '../../../model/roles'
 import { skillsForDispatch } from '../../../model/skills'
@@ -78,6 +79,7 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
     task?.project ? [task.project] : [],
     Boolean(task && !ended(task.state)),
   )
+  const detail = useTaskDetail(mid, task)
   if (!shelf) return <Absent note={t('board.loading')} />
   if (!task) return <Absent note={t('mobile.taskGone')} />
 
@@ -113,10 +115,15 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
   const messages = feed(posted.filter(m => m.task === task.id).map(message => ({ message }))).map(
     ({ message }) => message,
   )
-  const files = [...new Set([task.link, ...messages.map(m => m.link)].flatMap(link => fileOf(link) ?? []))]
+  const sessions = detail.sessions
+  const files = [...new Set([detail.link, ...messages.map(m => m.link)].flatMap(link => fileOf(link) ?? []))]
   const day = (ms: number) => shortDay(t.locale, ms, now, t('sessions.yesterday'))
   const project = task.project ? projectHolding(projects, mid, task.project) : undefined
-  const owner = task.owner ? <Owner name={task.owner} agent={agent} /> : t('mobile.unowned')
+  const owner = task.owner ? (
+    <Owner name={ownerLabel(task.owner, t('tasks.me'))} agent={agent} />
+  ) : (
+    t('mobile.unowned')
+  )
   const times = [
     t('goals.added', { d: day(task.createdAt) }),
     task.startedAt === undefined ? '' : t('goals.started', { d: day(task.startedAt) }),
@@ -175,9 +182,10 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
                   : project.project.display
                 : task.project}
             </Fact>
-            <Fact label={t('tasks.outcome')}>{task.outcome}</Fact>
-            <Fact label={t('tasks.text')}>{task.text}</Fact>
-            <Fact label={t('tasks.link')}>{fileOf(task.link) ? undefined : task.link}</Fact>
+            <Fact label={t('tasks.due')}>{task.due && periodLabel(t.locale, task.due)}</Fact>
+            <Fact label={t('tasks.outcome')}>{detail.outcome}</Fact>
+            <Fact label={t('tasks.text')}>{detail.text}</Fact>
+            <Fact label={t('tasks.link')}>{fileOf(detail.link) ? undefined : detail.link}</Fact>
             <Fact label={t('goals.times')}>{times.filter(Boolean).join('\n')}</Fact>
           </Facts>
         </div>
@@ -254,10 +262,10 @@ function PhoneTaskView({ mid, id }: { mid: string; id: string }) {
             </div>
           </Section>
         ) : null}
-        {task.sessions.length ? (
-          <Section title={t('mobile.worked')} count={task.sessions.length}>
+        {sessions.length ? (
+          <Section title={t('mobile.worked')} count={sessions.length}>
             <div className={CARD}>
-              {task.sessions.map(s => {
+              {sessions.map(s => {
                 const live = running(mid, s.agent, s.id)
                 const at = live ? undefined : projectHolding(projects, mid, s.dir)
                 const to = live

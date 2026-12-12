@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { useGoalShelves } from '../../../core/books'
 import { useI18n } from '../../../core/i18n'
-import { nowTasks, openTree, todoTasks } from '../../../model/goals'
+import { nowTasks, openTree, todoTasks, underWay } from '../../../model/goals'
 import { useNow } from '../../../utils/time'
 import { PhoneBar, TAP } from '../bar'
 import { MoreMenu } from '../more-menu'
@@ -31,7 +31,7 @@ export function PhoneTasks() {
       .filter(Boolean)
       .join(' · ')
   const lists = [
-    { key: 'doing', title: t('goals.doing'), items: current.filter(i => i.task.state === 'doing') },
+    { key: 'doing', title: t('goals.doing'), items: current.filter(i => underWay(i.task.state)) },
     { key: 'todo', title: t('goals.todo'), items: todoTasks(items) },
     { key: 'done', title: t('mobile.doneToday'), items: current.filter(i => i.task.state === 'done') },
   ]

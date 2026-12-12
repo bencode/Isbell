@@ -219,23 +219,35 @@ isbell message list | jq -c '.[] | select(.kind == "ask")'    # what still waits
 
 ## Work toward goals
 
-The user's goals are a tree of what and why; a task is a piece of one goal, followed by one role.
-Isbell shows them as `G3` and `T8`; the commands take `3` and `8`. Goals of one parent come in the
-order of their importance, tasks of one goal in the order to do them. An id is never given again.
+The user's goals are a tree of what and why; a task is a piece of one goal, with the one who
+handles it now. Isbell shows them as `G3` and `T8`; the commands take `3` and `8`. Goals of one
+parent come in the order of their importance, tasks of one goal in the order to do them. An id is
+never given again.
 
-- **What you work for**: `isbell task show <id>` gives the task, with in `goals` its goal and those
-  above it, the top one first. Each goal's `outcome` says when it is done.
+- **States**: `backlog` (noted, not yet decided on), `todo`, `doing`, `review` (handed in, waiting
+  to be accepted), `done`, `dropped`. Any state may follow any other; the times are kept for you.
+- **Owner** is who handles the task now: an agent's name, or `@user` for the user. Handing a task
+  on is changing its owner; there is no other field for a reviewer.
+- **What you work for**: `isbell task show <id>` gives the task with its detail and its latest 20
+  activities (`--activity all` for every one), and in `goals` its goal and those above it, the top
+  one first. Each goal's `outcome` says when it is done.
 - **Your tasks**: `isbell task list --owner <your name>`; `task list` alone lists those not ended,
-  without their text and sessions.
-- **Taking one**: `isbell task update <id> --owner <your name> --state doing`, before you start:
-  doing is what shows the task as under way. When its outcome holds, `--state done`; given up,
-  `--state dropped`. The times are kept for you.
+  backlog included, without their detail.
+- **Taking one** for yourself: `isbell task claim <id>`, before you start: it makes you the owner,
+  and a task in the backlog or to do `doing`. It fails with `taken` when someone else handles it
+  or it ended: do not take it over, pick another or ask your lead. You must have a name, or it
+  fails with `not_named`. When its outcome holds, `--state done`; given up, `--state dropped`.
+- **Due**: `--due 2026-12-20` when the user gives a day it must be done by.
 - **Priority**: `--priority P0` when the user says a task is urgent, `P1` when important; `P2`, the
   default, for the rest. `--rank <n>` orders a goal's tasks.
-- **Breaking a goal into tasks**, as a lead: `isbell task add --goal <id> --owner <name> '<title>'`.
+- **Breaking a goal into tasks**, as a lead: `isbell task add --goal <id> --owner <name> '<title>'`;
+  `--state backlog` for one not decided on yet.
 - **Goals**: `isbell goal add --outcome '<when it is done>' [--parent <id>] [--period 2026-W48]
-  '<title>'`. A goal's state is for whoever judges its outcome: the user, or the lead they ask.
+  [--due 2026-12-31] '<title>'`. A goal's state is for whoever judges its outcome: the user, or the
+  lead they ask.
 - **Details** go in a file: `--link file:<path>`; a text has at most 4 KiB.
+- **Notes**: `isbell task note <id> '<what was settled>'` adds to the task's activity what came of
+  talking it over, at most 4 KiB. Every other change is recorded for you, with who made it.
 - **Choices**: `--choice '<label>'` or `--choice '<label>::<prompt>'` (repeatable, up to 6) sets
   selectable next moves on a task (`task add` / `task update`). Each choice must be valid to run
   right now — 1 confirmation or 2–4 mutually exclusive directions, never sequential dependent steps.
@@ -246,15 +258,44 @@ order of their importance, tasks of one goal in the order to do them. An id is n
   On `update`, `--choice` replaces them, `--clear-choices` clears them, omitting both keeps them;
   `done` / `dropped` clears them automatically.
 - `''` clears an optional field, as `--owner ''`; `goal update --parent 0` makes a goal a top one.
-- Only a goal nothing is under, and a task still to do, can be deleted: drop any other.
+- Only a goal nothing is under, and a task in the backlog or to do, can be deleted: drop any other.
+- **Archive** what has ended when the user or your lead asks: `isbell task archive <id>…`, or
+  `isbell goal archive <id>` for an ended goal with everything under it. Each makes one file of
+  the archive, and prints its name; `isbell archive list` shows them, `isbell archive restore
+  <name>` brings one back. `task show` still finds an archived task.
 - Each session that adds or changes a task is recorded in its `sessions`, with its role then.
 - `--project` is the project's directory, kept as its root; by default the one you are in.
 
 ```sh
 isbell task show 8 | jq -r '.goals[] | "G\(.id) \(.title): \(.outcome)"'
-isbell task update 8 --owner Euler --state doing --clear-choices
+isbell task claim 8
 isbell task update 8 --choice 'Proceed with option A' --choice $'Design first::Write the technical plan.\nUse skill: implementation-design.'
 isbell message send --title 'Ready for decision on T8' --kind ask --task 8
+```
+
+## Work as a team
+
+Several agents share the tasks; the books keep who does what, so none of you has to remember it.
+
+- **One matter, one place.** The task holds the state, the owner and the history; a message only
+  tells the user what needs them; `agent-send` only wakes the next agent. Do not keep a task's state
+  in messages or in your own notes.
+- **Hand a task to an agent**: `isbell task update <id> --owner <name> --state todo`, then tell it
+  with `agent-send <name> 'T<id> is yours: <what to do>'`. Nothing tells it for you.
+- **Hand in your work**: `isbell task update <id> --state review --owner <who accepts it>`, the
+  lead or `@user`, then tell them: `agent-send` for an agent, `isbell message send --kind ask
+  --task <id>` for the user. An `ask` about a task becomes `done` by itself once the task ends or
+  is handed from `@user` to someone else.
+- **Send it back**: `isbell task note <id> '<what is missing>'`, then `--state doing --owner <who
+  does it>`, and tell them.
+- **Accept it**: `--state done`.
+- **Backlog**: what comes up but is not decided on goes in with `--state backlog`; a lead or the
+  user moves it to `todo` once it should be done.
+- **Before you stop**, look at what waits for you: tasks you own still to do or in review. A Claude
+  Code `Stop` hook can remind you; in `.claude/settings.json`:
+
+```json
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "sh -c 'jq -e .stop_hook_active >/dev/null && exit 0; me=$(isbell role mine | jq -r \".[0].name // empty\"); [ -n \"$me\" ] || exit 0; n=$(isbell task list --owner \"$me\" --state todo --state review | jq length); [ \"$n\" = 0 ] && exit 0; echo \"$n task(s) wait for you, to do or in review: isbell task list --owner $me\" >&2; exit 2'" } ] } ] } }
 ```
 
 ## Work on a task
@@ -262,12 +303,13 @@ isbell message send --title 'Ready for decision on T8' --kind ask --task 8
 From Isbell's UI, the user advances a task with `Task T<id> (…): <choice>` or `Work on T<id> (…)`
 (when it has no choices).
 
-1. Inspect `isbell task show <id>`, then claim and clear consumed choices at once:
-   `isbell task update <id> --owner <role> --state doing --clear-choices`.
+1. Inspect `isbell task show <id>`. The user handing it to you makes it yours, whoever handled it:
+   `isbell task update <id> --owner <your name> --state doing --clear-choices`.
 2. Advance the task and write back any clarified state, links, outcome, or subtasks.
-3. End either with `--state done` (when `outcome` holds) or with the next `--choice` options
-   (`--state todo --choice …`). Send `isbell message send --kind ask --task <id>` only when the
-   user needs a notification — keep choices on the task.
+3. End either with `--state done` (when `outcome` holds), `--state review` with its owner the one
+   who accepts it, or with the next `--choice` options (`--state todo --choice …`). Send
+   `isbell message send --kind ask --task <id>` only when the user needs a notification — keep
+   choices on the task.
 
 ## Take work from the user
 

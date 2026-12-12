@@ -5,8 +5,8 @@ use clap::{Args, Subcommand};
 
 use super::output::CliError;
 use super::{Ctx, book_link, text_arg};
-use crate::book::Books;
 use crate::book::goals::{self, Goal, GoalChange, GoalFilter, GoalState, Goals, Shown};
+use crate::book::{Books, archive};
 use crate::now_ms;
 
 #[derive(Subcommand)]
@@ -49,6 +49,9 @@ pub enum GoalCmd {
         #[command(flatten)]
         fields: Fields,
     },
+    /// Move an ended goal, the goals under it and all their tasks, every one ended, to a new file
+    /// of the archive; prints its name.
+    Archive { id: u64 },
     /// Take out a goal nothing is under; drop any other instead.
     Delete { id: u64 },
 }
@@ -116,6 +119,10 @@ pub fn run(ctx: &Ctx, cmd: GoalCmd) -> Result<(), CliError> {
                 rank,
             };
             books.change(|_, book| Ok((goals::update_goal(book, id, change, now_ms())?, ())))?;
+        }
+        GoalCmd::Archive { id } => {
+            let name = super::archive::put_away(&books, |book| archive::goal_part(book, id))?;
+            println!("{name}");
         }
         GoalCmd::Delete { id } => {
             books.change(|_, book| Ok((goals::delete_goal(book, id)?, ())))?

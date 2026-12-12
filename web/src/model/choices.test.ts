@@ -72,6 +72,7 @@ const makeTask = (extra: Partial<Task> = {}): Task => ({
   createdAt: 1,
   sessions: [],
   choices: [],
+  detailed: true,
   ...extra,
 })
 

@@ -3,17 +3,28 @@
 // web/src/model/goals.ts and the Tasks tab of web/src/shell/mobile/tasks.
 
 import Foundation
+import os
 
 public let goalsPath = "~/.isbell/goals.json"
+
+/// Where a task's detail is, from version 2 of the book on: what counts as done, its text and link,
+/// and the sessions that touched it.
+public func taskDetailPath(_ id: Int64) -> String { "~/.isbell/tasks/T\(id).json" }
+
+/// How an owner names the user; an agent's name never starts with `@`.
+public let USER = "@user"
 
 public enum GoalState: String, Sendable, Decodable {
     case open, done, dropped
 }
 
+/// Backlog: noted, not yet decided on. Review: handed in, waiting to be accepted.
 public enum TaskState: String, Sendable, Decodable {
-    case todo, doing, done, dropped
+    case backlog, todo, doing, review, done, dropped
 
     public var ended: Bool { self == .done || self == .dropped }
+    /// Doing, or handed in and waiting to be accepted.
+    public var underWay: Bool { self == .doing || self == .review }
 }
 
 /// P2, the rest, is none.
@@ -52,14 +63,17 @@ public struct TaskEntry: Sendable, Equatable, Identifiable {
     public var goal: Int64
     public var title: String
     public var state: TaskState
+    /// In the task with version 1 only (`detailed`); else in its `TaskDetail`.
     public var outcome: String?
     public var text: String?
     public var link: String?
     /// The project's directory.
     public var project: String?
-    /// The role that follows it.
+    /// Who handles it now: a role's name, or `USER`.
     public var owner: String?
     public var priority: Priority?
+    /// A day, as 2026-11-28.
+    public var due: String?
     public var createdAt: Int64
     /// When it first went doing.
     public var startedAt: Int64?
@@ -67,11 +81,45 @@ public struct TaskEntry: Sendable, Equatable, Identifiable {
     public var sessions: [TaskSession] = []
     /// Next-step choices proposed by an agent for the user to dispatch.
     public var choices: [Choice] = []
+    /// Whether its detail is here, as version 1 had it, rather than at `taskDetailPath`.
+    public var detailed: Bool = true
+}
+
+/// The rest of a task, read when it is opened.
+public struct TaskDetail: Sendable, Equatable, Decodable {
+    public var outcome: String?
+    public var text: String?
+    public var link: String?
+    public var sessions: [TaskSession] = []
+
+    public init(outcome: String? = nil, text: String? = nil, link: String? = nil, sessions: [TaskSession] = []) {
+        self.outcome = outcome
+        self.text = text
+        self.link = link
+        self.sessions = sessions
+    }
+
+    private enum CodingKeys: String, CodingKey { case outcome, text, link, sessions }
+
+    // `activity` is for agents and the web; the CLI leaves `sessions` out while there are none.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            outcome: try c.decodeIfPresent(String.self, forKey: .outcome),
+            text: try c.decodeIfPresent(String.self, forKey: .text),
+            link: try c.decodeIfPresent(String.self, forKey: .link),
+            sessions: try c.decodeIfPresent([TaskSession].self, forKey: .sessions) ?? [])
+    }
+}
+
+extension TaskEntry {
+    /// The detail a task of version 1 holds itself.
+    public var inlineDetail: TaskDetail { TaskDetail(outcome: outcome, text: text, link: link, sessions: sessions) }
 }
 
 extension TaskEntry: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, goal, title, state, outcome, text, link, project, owner, priority, createdAt, startedAt, endedAt, sessions, choices
+        case id, goal, title, state, outcome, text, link, project, owner, priority, due, createdAt, startedAt, endedAt, sessions, choices
     }
 
     // The CLI leaves `sessions` and `choices` out while there are none.
@@ -86,6 +134,7 @@ extension TaskEntry: Decodable {
             project: try c.decodeIfPresent(String.self, forKey: .project),
             owner: try c.decodeIfPresent(String.self, forKey: .owner),
             priority: try c.decodeIfPresent(Priority.self, forKey: .priority),
+            due: try c.decodeIfPresent(String.self, forKey: .due),
             createdAt: try c.decode(Int64.self, forKey: .createdAt),
             startedAt: try c.decodeIfPresent(Int64.self, forKey: .startedAt),
             endedAt: try c.decodeIfPresent(Int64.self, forKey: .endedAt),
@@ -110,11 +159,44 @@ public func parseGoals(_ text: String) -> Goals? {
     }
     do {
         let book = try JSONDecoder().decode(Book.self, from: Data(text.utf8))
-        return book.version == 1 ? Goals(goals: book.goals, tasks: book.tasks) : nil
+        // 1 held each task's detail in the book; 2 keeps it at `taskDetailPath`.
+        guard book.version == 1 || book.version == 2 else { return nil }
+        let tasks = book.tasks.map { t in
+            var t = t
+            t.detailed = book.version == 1
+            return t
+        }
+        return Goals(goals: book.goals, tasks: tasks)
     } catch {
         return nil
     }
 }
+
+/// The detail `text` holds; nil when it is no such file.
+public func parseTaskDetail(_ text: String) -> TaskDetail? {
+    try? JSONDecoder().decode(TaskDetail.self, from: Data(text.utf8))
+}
+
+/// The detail of `task` on machine `mid`: its own with version 1, else read from its file; empty
+/// when it cannot be read.
+@MainActor
+public func readTaskDetail(_ open: Opener, mid: String, task: TaskEntry) async -> TaskDetail {
+    if task.detailed { return task.inlineDetail }
+    let path = taskDetailPath(task.id)
+    do throws(CallError) {
+        let found = try await readFile(open, mid: mid, path: path, limit: 1 << 20)
+        if let bytes = found.bytes, let detail = parseTaskDetail(String(decoding: bytes, as: UTF8.self)) {
+            return detail
+        }
+        logger.warning("\(path) on \(mid) cannot be read")
+    } catch where error.code == "not_found" {
+    } catch {
+        logger.warning("could not read \(path) on \(mid): \(error.msg)")
+    }
+    return TaskDetail()
+}
+
+private let logger = Logger(subsystem: "dev.fmap.isbell", category: "goals")
 
 private func rank(_ task: TaskEntry) -> Int {
     switch task.priority {
@@ -133,10 +215,10 @@ public struct ShelvedTask: Sendable, Equatable, Identifiable {
     public var id: String { "\(mid)/\(task.id)" }
 }
 
-/// What is being done now: the tasks doing, the most pressing first, then the longest going; then
-/// those done since `dayStart`, in the order they were.
+/// What is being done now: the tasks under way, the most pressing first, then the longest going;
+/// then those done since `dayStart`, in the order they were.
 func nowTasks(_ items: [ShelvedTask], dayStart: Int64) -> [ShelvedTask] {
-    let doing = items.enumerated().filter { $0.element.task.state == .doing }.sorted { a, b in
+    let doing = items.enumerated().filter { $0.element.task.state.underWay }.sorted { a, b in
         (rank(a.element.task), a.element.task.startedAt ?? 0, a.offset)
             < (rank(b.element.task), b.element.task.startedAt ?? 0, b.offset)
     }
@@ -145,11 +227,13 @@ func nowTasks(_ items: [ShelvedTask], dayStart: Int64) -> [ShelvedTask] {
     return (doing + doneToday).map(\.element)
 }
 
-/// The tasks to do, the most pressing first, else in the order the books have them.
+/// The tasks to do, the most pressing first, else in the order the books have them; then those in
+/// the backlog, as they come.
 func todoTasks(_ items: [ShelvedTask]) -> [ShelvedTask] {
     items.enumerated().filter { $0.element.task.state == .todo }
         .sorted { a, b in (rank(a.element.task), a.offset) < (rank(b.element.task), b.offset) }
         .map(\.element)
+        + items.filter { $0.task.state == .backlog }
 }
 
 public struct GoalNode: Sendable, Equatable {
@@ -248,7 +332,7 @@ public func taskBoard(_ shelves: [Shelf], dayStart: Int64) -> TaskBoard {
     }
     let now = nowTasks(items, dayStart: dayStart)
     return TaskBoard(
-        doing: now.filter { $0.task.state == .doing },
+        doing: now.filter { $0.task.state.underWay },
         todo: todoTasks(items),
         doneToday: now.filter { $0.task.state == .done },
         goals: shelves.map { GoalsShown(shelf: $0, top: openTree($0.book).map(\.goal), progress: progressOf($0.book)) })
