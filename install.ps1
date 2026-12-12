@@ -38,6 +38,12 @@
         & $exe @args *> $null
         $LASTEXITCODE -eq 0
     }
+    # The gateway, by its process: ending the task ends only the console it runs in.
+    function Stop-Gateway {
+        Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
+            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    }
     function Get-VersionOf([string]$exe) {
         $ErrorActionPreference = 'Continue'
         if (Test-Path -LiteralPath $exe) { (& $exe --version 2> $null) -join '' } else { '' }
@@ -66,11 +72,8 @@
         [void](New-Item -ItemType Directory -Force -Path $BinDir)
         $staged = Join-Path $BinDir 'isbell.new.exe'
         Copy-Item -LiteralPath "$tmp\x\isbell.exe" -Destination $staged -Force
-        # The gateway runs the binary: stopped by its process, as ending the task ends only the cmd it
-        # runs it in. The task's cmd runs it again in 10 s, by then the new one.
-        Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
-            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        # The gateway runs the binary. Its cmd runs it again 10 s later, the old one if this fails.
+        Stop-Gateway
         # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside; the
         # ones moved aside before go, but for one still running.
         $aside = Join-Path $BinDir "isbell.old-$([Guid]::NewGuid().ToString('N')).exe"
@@ -166,6 +169,12 @@
     if (Test-Quiet $Bin space show) {
         [void](New-Item -ItemType Directory -Force -Path $LogDir)
         $cmd = Join-Path $Root 'gateway.cmd'
+        # cmd reads its file as it goes, and would go on in this one where it was in the old: stopped
+        # first, with any gateway it ran again, to be started again below.
+        Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" |
+            Where-Object { $_.CommandLine -match [regex]::Escape($cmd) } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Stop-Gateway
         [IO.File]::WriteAllText($cmd, ((
                     '@echo off',
                     'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
@@ -188,15 +197,21 @@
         # (S4U) stays so.
         $existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
         if ($existing) {
-            [void](Set-ScheduledTask -TaskName $Task -Action $action -Settings $settings -Principal $existing.Principal -Trigger $existing.Triggers -ErrorAction Stop)
+            try { [void](Set-ScheduledTask -TaskName $Task -Action $action -Settings $settings -Principal $existing.Principal -Trigger $existing.Triggers -ErrorAction Stop) }
+            catch { Say "Cannot update the scheduled task $Task, so it stays as it was: $($_.Exception.Message)" }
         } else {
             $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
             [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -ErrorAction Stop)
         }
-        # A running one brings the new binary up itself.
+        # Its cmd stopped, the task ends with the console it ran in, unless this script holds that
+        # console: run by the gateway, as `isbell upgrade` from a page is. The cmd then starts here,
+        # as the task would, and the task is back at the next login or boot.
+        $deadline = (Get-Date).AddSeconds(3)
+        while ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
         if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -ne 'Running') { Start-ScheduledTask -TaskName $Task -ErrorAction Stop }
-        # Up when its process has lasted 5 s: the cmd starts one stopped above 10 s later.
+        else { Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList '--headless', "`"$cmd`"" -WindowStyle Hidden -ErrorAction Stop }
+        # Up when its process has lasted 5 s.
         $deadline = (Get-Date).AddSeconds(45)
         do {
             $up = Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |

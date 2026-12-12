@@ -43,7 +43,8 @@ irm https://isbell.fmap.dev/install.ps1 | iex
 - An existing task keeps who it runs as and when. To run it at boot with no one logged on, as an
   administrator: `Set-ScheduledTask isbell-gateway -Principal (New-ScheduledTaskPrincipal -UserId
   $env:USERNAME -LogonType S4U) -Trigger (New-ScheduledTaskTrigger -AtStartup)`.
-- Check: `(Get-ScheduledTask isbell-gateway).State` is `Running`, and `isbell machine list`.
+- Check: `isbell machine list`. After an upgrade from a page the gateway runs outside its task until
+  the next login or boot, so the task may say `Ready`.
 - Not yet on Windows: `isbell terminal attach` (the web app's terminal works) and the isbell-tools
   skill.
 
