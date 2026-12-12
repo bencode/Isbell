@@ -315,6 +315,17 @@ export function goalOrder(book: Goals): Map<number, number> {
   return order
 }
 
+/** Every task of `shelves`, each with where its goal comes in the goal trees, machine by machine:
+ * what `byGoal` sorts groups by. A task whose goal is gone comes first on its machine. */
+export function orderedTasks<S extends { book: Goals }>(
+  shelves: S[],
+): { shelf: S; task: Task; at: number }[] {
+  return shelves.flatMap((shelf, n) => {
+    const order = goalOrder(shelf.book)
+    return shelf.book.tasks.map(task => ({ shelf, task, at: n * 1e6 + (order.get(task.goal) ?? 0) }))
+  })
+}
+
 /** The Now view of the right column. Each task not ended is in exactly one of the first four parts:
  * the user's own, then by state; `doneToday` holds those done since `dayStart`. */
 export type NowBoard<T> = { mine: T[]; underWay: T[]; todo: T[]; backlog: T[]; doneToday: T[] }

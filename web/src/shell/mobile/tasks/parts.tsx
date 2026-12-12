@@ -1,24 +1,27 @@
-// The pieces of the phone's Tasks: tasks in a card, each its state, title, number, priority, the role
-// that follows it and what it is under; goals with how far they are; a file a task gave, opened to
-// read. Each goes where it says.
+// The pieces of the phone's Tasks: tasks in a card, each its state, number and title, then who
+// handles it, its due day and priority; the same under the goal they serve; goals as a tree with
+// their tasks not ended, or in a list, with how far they are; a file a task gave, opened to read.
+// Each goes where it says.
 
-import { FileText, Target } from 'lucide-react'
+import { ChevronRight, FileText, Target } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { RoleAvatar } from '../../../components/role-avatar'
 import { type Shelf, useRunningRoles } from '../../../core/books'
 import { type Key, useI18n } from '../../../core/i18n'
 import { useProjects } from '../../../core/space'
+import { DueTag, OwnerFace, StateRing } from '../../../features/task/task-bits'
 import { projectHolding } from '../../../model/files/worktrees'
 import {
   ended,
   type Goal,
-  ownerLabel,
+  type GoalNode,
   type Progress,
   periodLabel,
   progressOf,
   type Task,
   type TaskState,
+  USER,
 } from '../../../model/goals'
 import type { Placed } from '../../../model/projects'
 import { roleKey } from '../../../model/roles'
@@ -38,20 +41,6 @@ export const STATE_NAMES: Readonly<Record<TaskState, Key>> = {
   review: 'goals.review',
   done: 'goals.done',
   dropped: 'goals.dropped',
-}
-
-const RINGS: Readonly<Record<TaskState, string>> = {
-  backlog: 'border-dashed border-line-strong',
-  todo: 'border-line-strong',
-  review: 'border-warn bg-[conic-gradient(var(--warn)_0_75%,transparent_75%_100%)] bg-clip-content p-[2px]',
-  doing:
-    'border-accent bg-[conic-gradient(var(--accent)_0_50%,transparent_50%_100%)] bg-clip-content p-[2px]',
-  done: 'border-ok bg-ok',
-  dropped: 'border-line-strong bg-line-strong',
-}
-
-export function StateRing({ state }: { state: TaskState }) {
-  return <span aria-hidden className={`block size-4 flex-none rounded-full border-[1.7px] ${RINGS[state]}`} />
 }
 
 const PRIORITIES = { P0: 'bg-danger/15 text-danger', P1: 'bg-warn/15 text-warn' }
@@ -77,82 +66,177 @@ export function Owner({ name, agent }: { name: string; agent: Placed | undefined
 }
 
 const PANEL = 'rounded-2xl border border-line bg-raised'
-export const CARD = `${PANEL} flex flex-col divide-y divide-line overflow-hidden`
+const ROWS = 'flex flex-col divide-y divide-line overflow-hidden'
+export const CARD = `${PANEL} ${ROWS}`
+const ASK_CARD = `rounded-2xl border border-ask-line bg-ask ${ROWS}`
 
 /** A part of a page: its name, how many it holds, and them. */
 export function Section({
   title,
   count,
+  right,
+  tone = 'text-muted',
   children,
 }: {
   title: ReactNode
-  count?: number
+  count?: number | undefined
+  /** What the part offers, on the right of its name. */
+  right?: ReactNode
+  tone?: string
   children: ReactNode
 }) {
   return (
     <section className="flex flex-col gap-2 px-3 pt-3.5">
-      <h2 className="m-0 flex items-baseline gap-1.5 px-1 text-[12.5px] font-semibold text-muted">
+      <h2 className={`m-0 flex items-baseline gap-1.5 px-1 text-[12.5px] font-semibold ${tone}`}>
         {title}
         {count === undefined ? null : (
           <span className="font-mono text-[11.5px] font-normal text-faint">{count}</span>
         )}
+        {right ? <span className="ml-auto text-[12.5px] font-normal">{right}</span> : null}
       </h2>
       {children}
     </section>
   )
 }
 
-type ListProps = {
+type RowsProps = {
   items: Item[]
-  /** What each is under, where the list is not by goal. */
-  under?: (item: Item) => string | undefined
+  /** The user's own: each says its state and goal rather than who handles it. */
+  mine?: boolean | undefined
+  /** Each says its machine too. */
+  named?: boolean | undefined
+  /** How far in the rows start, under a goal of a tree. */
+  indent?: number | undefined
+  /** The local day, for each row's due day. */
+  today: string
 }
 
-export function TaskList({ items, under }: ListProps) {
+/** Tasks, a row each: its state, number and title; then who handles it, or its state and goal when
+ * it is the user's own, its due day unless ended, and its priority. */
+function TaskRows({ items, mine = false, named = false, indent = 0, today }: RowsProps) {
   const t = useI18n()
   const agents = useRunningRoles()
+  return items.map(({ shelf, task }) => {
+    const over = ended(task.state)
+    const who = task.owner ? (
+      <span className="inline-flex min-w-0 items-center gap-1 text-muted">
+        <OwnerFace owner={task.owner} agent={agents.get(roleKey(shelf.mid, task.owner))} />
+        {task.owner === USER ? null : <span className="truncate">{task.owner}</span>}
+      </span>
+    ) : (
+      <span className="flex-none">{t('mobile.unowned')}</span>
+    )
+    const where = [named ? shelf.name : undefined, `G${task.goal}`].filter(Boolean).join(' · ')
+    return (
+      <Link
+        key={`${shelf.mid}:${task.id}`}
+        to={taskHref(shelf.mid, task.id)}
+        style={indent ? { paddingLeft: 12 + indent } : undefined}
+        className="flex items-start gap-2.5 px-3 py-2.5 text-text no-underline active:bg-press"
+      >
+        <span className="pt-[3px]">
+          <StateRing state={task.state} size={14} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="flex-none font-mono text-[11.5px] text-faint">T{task.id}</span>
+            <span
+              className={`line-clamp-2 min-w-0 flex-1 text-[14.5px] leading-[19px] [overflow-wrap:anywhere] ${over ? 'text-muted' : ''}`}
+            >
+              {task.title}
+            </span>
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-faint">
+            {mine ? (
+              <>
+                <span className={task.state === 'review' ? 'text-warn' : ''}>
+                  {t(STATE_NAMES[task.state])}
+                </span>
+                <span className="opacity-50">·</span>
+                <span className="min-w-0 truncate">{where}</span>
+              </>
+            ) : (
+              <>
+                {task.state === 'review' ? (
+                  <>
+                    <span className="flex-none text-warn">{t(STATE_NAMES.review)}</span>
+                    <span className="opacity-50">·</span>
+                  </>
+                ) : null}
+                {who}
+              </>
+            )}
+            {task.due && !over ? <DueTag due={task.due} today={today} /> : null}
+            {task.priority ? <Priority priority={task.priority} /> : null}
+          </span>
+        </span>
+        <ChevronRight aria-hidden size={15} className="flex-none self-center text-line-strong" />
+      </Link>
+    )
+  })
+}
+
+/** Tasks in a card; the user's own in amber. */
+export function TaskList(props: RowsProps) {
   return (
-    <div className={CARD}>
-      {items.map(item => {
-        const { shelf, task } = item
-        const where = under?.(item)
-        const over = ended(task.state)
-        return (
-          <Link
-            key={`${shelf.mid}:${task.id}`}
-            to={taskHref(shelf.mid, task.id)}
-            className="flex gap-2.5 px-3 py-2.5 text-text no-underline active:bg-press"
-          >
-            <span className="pt-0.5">
-              <StateRing state={task.state} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span
-                className={`text-[14px] leading-snug [overflow-wrap:anywhere] ${over ? 'font-medium text-muted' : 'font-semibold'}`}
-              >
-                {task.title}
-              </span>
-              <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-faint">
-                <span className="flex-none font-mono text-[11px]">T{task.id}</span>
-                {task.priority ? <Priority priority={task.priority} /> : null}
-                {task.owner ? (
-                  <span className="flex max-w-[45%] min-w-0 flex-none">
-                    <Owner
-                      name={ownerLabel(task.owner, t('tasks.me'))}
-                      agent={agents.get(roleKey(shelf.mid, task.owner))}
-                    />
-                  </span>
-                ) : (
-                  <span className="flex-none">{t('mobile.unowned')}</span>
-                )}
-                {where ? <span className="min-w-0 flex-1 truncate">· {where}</span> : null}
-              </span>
-            </span>
-          </Link>
-        )
-      })}
+    <div className={props.mine ? ASK_CARD : CARD}>
+      <TaskRows {...props} />
     </div>
   )
+}
+
+/** Tasks under the goal they serve, in a card headed by it, and by their machine where `named`. */
+export function GoalGroup({ items, named, today }: { items: Item[]; named: boolean; today: string }) {
+  const first = items[0]
+  if (!first) return null
+  const goal = first.shelf.book.goals.find(g => g.id === first.task.goal)
+  return (
+    <div className={`${PANEL} overflow-hidden`}>
+      <p className="m-0 flex min-w-0 items-center gap-1.5 px-3 pt-2.5 pb-0.5 text-[12px] text-faint">
+        {named ? <span className="flex-none">{first.shelf.name} ·</span> : null}
+        <span className="flex-none font-mono text-[11px]">G{first.task.goal}</span>
+        <span className="min-w-0 truncate">{goal?.title}</span>
+      </p>
+      <div className={ROWS}>
+        <TaskRows items={items} today={today} />
+      </div>
+    </div>
+  )
+}
+
+const INDENT = 16
+
+/** A machine's goals not ended as trees, a card for each at the top: each goal with how far it is,
+ * then its tasks not ended in the order to do them, then the goals under it, further in. */
+export function GoalTree({ shelf, nodes, today }: { shelf: Shelf; nodes: GoalNode[]; today: string }) {
+  const progress = progressOf(shelf.book)
+  const walk = (node: GoalNode, depth: number): ReactNode[] => [
+    <Link
+      key={`g${node.goal.id}`}
+      to={goalHref(shelf.mid, node.goal.id)}
+      style={{ paddingLeft: 12 + depth * INDENT }}
+      className="flex min-h-11 items-center gap-2 py-2.5 pr-3 text-text no-underline active:bg-press"
+    >
+      <span className="flex-none font-mono text-[11.5px] text-faint">G{node.goal.id}</span>
+      <span className={`min-w-0 flex-1 truncate text-[14.5px] ${depth ? 'font-medium' : 'font-semibold'}`}>
+        {node.goal.title}
+      </span>
+      <Meter progress={progress.get(node.goal.id) ?? { done: 0, total: 0 }} />
+      <ChevronRight aria-hidden size={15} className="flex-none text-line-strong" />
+    </Link>,
+    <TaskRows
+      key={`t${node.goal.id}`}
+      items={node.tasks.map(task => ({ shelf, task }))}
+      indent={(depth + 1) * INDENT}
+      today={today}
+    />,
+    ...node.children.flatMap(child => walk(child, depth + 1)),
+  ]
+  return nodes.map(node => (
+    <div key={node.goal.id} className={CARD}>
+      {walk(node, 0)}
+    </div>
+  ))
 }
 
 export function Meter({ progress: { done, total } }: { progress: Progress }) {

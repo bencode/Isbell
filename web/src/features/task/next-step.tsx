@@ -2,32 +2,35 @@
 // picked, with a note and skills. The only thing a task's views let one do.
 
 import { useState } from 'react'
-import { ChoiceList } from '../../../components/choice-list'
-import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
-import { errorText, useI18n } from '../../../core/i18n'
-import { useMachineSkills } from '../../../core/skills'
+import { ChoiceList } from '../../components/choice-list'
+import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
+import { errorText, useI18n } from '../../core/i18n'
+import { useMachineSkills } from '../../core/skills'
 import {
   type Choice,
   choiceScopeKey,
   choicesFingerprint,
   taskChoicePrompt,
   taskWorkPrompt,
-} from '../../../model/choices'
-import { ended, type Task } from '../../../model/goals'
-import type { Placed } from '../../../model/projects'
-import { skillsForDispatch } from '../../../model/skills'
+} from '../../model/choices'
+import { ended, type Task } from '../../model/goals'
+import type { Placed } from '../../model/projects'
+import { skillsForDispatch } from '../../model/skills'
 
 export function NextStep({
   mid,
   task,
   onSent,
   compact = false,
+  sheet = false,
 }: {
   mid: string
   task: Task
   /** Told the agent it was sent to, once it was. */
   onSent: (placed: Placed) => void
   compact?: boolean
+  /** Agents and skills are picked from a sheet at the foot of the screen, as on a phone. */
+  sheet?: boolean
 }) {
   const t = useI18n()
   const dispatch = useChoiceDispatch()
@@ -88,6 +91,7 @@ export function NextStep({
       showNote
       availableSkills={availableSkills}
       skillsReady={skillsStatus === 'ready'}
+      pickerPresentation={sheet ? 'sheet' : 'popover'}
       skillLabels={{
         add: t('skills.add'),
         search: t('skills.search'),

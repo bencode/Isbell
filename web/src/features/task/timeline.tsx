@@ -2,25 +2,49 @@
 // show on one line, a note in full. The latest seven show; the rest, or the notes only, on asking.
 
 import { MessageSquare, Pencil, Plus, UserRound } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
-import { Link } from 'react-router'
-import { useI18n } from '../../../core/i18n'
-import { type Activity, isTaskState, ownerLabel, periodLabel, type TaskDetail } from '../../../model/goals'
-import { byDay, type Entry, mergeActivity } from '../../../model/task-pane'
-import { usePeek } from '../peek'
-import { StateRing } from '../task-bits'
-import { Section } from './section'
-import { useSessionLink } from './sessions'
+import { type ComponentType, type ReactNode, useState } from 'react'
+import { Link, type To } from 'react-router'
+import { useI18n } from '../../core/i18n'
+import {
+  type Activity,
+  isTaskState,
+  ownerLabel,
+  periodLabel,
+  type TaskDetail,
+  type TaskSession,
+} from '../../model/goals'
+import { byDay, type Entry, mergeActivity } from '../../model/task-pane'
+import { StateRing } from './task-bits'
 
 const SHOWN = 7
 const DAY_MS = 86_400_000
 /** Fields short enough to show what they were and became. */
 const SHORT = new Set(['title', 'due', 'priority', 'goal', 'project', 'link'])
 
-export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail; now: number }) {
+/** Where a session a task names opens: a page, or something done in place. */
+export type SessionAction = { to: To } | { onClick: () => void }
+
+/** The part of a page a timeline is drawn in. */
+export type TimelineFrame = ComponentType<{
+  title: string
+  n?: number | undefined
+  right?: ReactNode
+  children: ReactNode
+}>
+
+export function Timeline({
+  detail,
+  now,
+  sessionAction,
+  Frame,
+}: {
+  detail: TaskDetail
+  now: number
+  /** Where an entry's session opens; none where it cannot. */
+  sessionAction: (s: TaskSession) => SessionAction | undefined
+  Frame: TimelineFrame
+}) {
   const t = useI18n()
-  const linkOf = useSessionLink()
-  const { open: peekAt } = usePeek()
   const [notesOnly, setNotesOnly] = useState(false)
   const [all, setAll] = useState(false)
   if (!detail.activity.length) return null
@@ -90,30 +114,26 @@ export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail
   }
   const sessionLink = (entry: Entry) => {
     const s = entry.session ? detail.sessions.find(x => x.id === entry.session) : undefined
-    if (!s) return null
-    const link = linkOf(mid, s)
+    const action = s ? sessionAction(s) : undefined
+    if (!action) return null
     const style = 'flex-none text-[11.5px] text-accent no-underline hover:underline'
-    if (link.live) {
-      const live = link.live
-      return (
-        <button
-          type="button"
-          onClick={() => peekAt(live)}
-          className={`cursor-pointer border-0 bg-transparent p-0 ${style}`}
-        >
-          {t('task.session')}
-        </button>
-      )
-    }
-    return link.to ? (
-      <Link to={link.to} className={style}>
+    return 'to' in action ? (
+      <Link to={action.to} className={style}>
         {t('task.session')}
       </Link>
-    ) : null
+    ) : (
+      <button
+        type="button"
+        onClick={action.onClick}
+        className={`cursor-pointer border-0 bg-transparent p-0 ${style}`}
+      >
+        {t('task.session')}
+      </button>
+    )
   }
 
   return (
-    <Section
+    <Frame
       title={t('task.activity')}
       n={merged.length}
       right={
@@ -177,6 +197,6 @@ export function Timeline({ mid, detail, now }: { mid: string; detail: TaskDetail
           </button>
         ) : null}
       </div>
-    </Section>
+    </Frame>
   )
 }

@@ -16,10 +16,10 @@ import {
   ended,
   type Goal,
   type GoalNode,
-  goalOrder,
   localDay,
   nowBoard,
   openTree,
+  orderedTasks,
   periodLabel,
   type Task,
   taskCount,
@@ -77,10 +77,7 @@ export function TasksView() {
   // With goals on one machine only, as most have, its name says nothing.
   const named = shelves.length > 1
   const today = localDay(now)
-  const items = shelves.flatMap((shelf, n) => {
-    const order = goalOrder(shelf.book)
-    return shelf.book.tasks.map(task => ({ shelf, task, at: n * 1e6 + (order.get(task.goal) ?? 0) }))
-  })
+  const items = orderedTasks(shelves)
   type Item = (typeof items)[number]
 
   const row = (where: string, shelf: Shelf, task: Task, goalTag?: string) => {
