@@ -76,6 +76,10 @@
         [void](New-Item -ItemType Directory -Force -Path $BinDir)
         $staged = Join-Path $BinDir 'isbell.new.exe'
         Copy-Item -LiteralPath "$tmp\x\isbell.exe" -Destination $staged -Force
+        # Run by the gateway, as `isbell upgrade` from a page is, this holds the console of the
+        # gateway's task: told by its parent, before that is stopped.
+        $parent = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID").ParentProcessId
+        $byGateway = [bool](Get-GatewayProcess | Where-Object { $_.ProcessId -eq $parent })
         # The gateway runs the binary. Its cmd runs it again 10 s later, the old one if this fails.
         Stop-Gateway
         # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside; the
@@ -208,13 +212,18 @@
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
             [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -ErrorAction Stop)
         }
-        # Its cmd stopped, the task ends with the console it ran in, unless this script holds that
-        # console: run by the gateway, as `isbell upgrade` from a page is. The cmd then starts here,
-        # as the task would, and the task is back at the next login or boot.
-        $deadline = (Get-Date).AddSeconds(3)
-        while ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
-        if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -ne 'Running') { Start-ScheduledTask -TaskName $Task -ErrorAction Stop }
-        else { Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList '--headless', "`"$cmd`"" -WindowStyle Hidden -ErrorAction Stop }
+        if ($byGateway) {
+            # The task stays running while this holds its console, and Stop-ScheduledTask would take
+            # that console away: the cmd starts here, as the task would, and the task runs it again
+            # at the next login or boot.
+            Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList '--headless', "`"$cmd`"" -WindowStyle Hidden -ErrorAction Stop
+        } else {
+            # Its cmd stopped, the task ends with its console; one that lingers is ended.
+            $deadline = (Get-Date).AddSeconds(5)
+            while ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+            if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running') { Stop-ScheduledTask -TaskName $Task -ErrorAction Stop }
+            Start-ScheduledTask -TaskName $Task -ErrorAction Stop
+        }
         # Up when its process has lasted 5 s.
         $deadline = (Get-Date).AddSeconds(45)
         do {
