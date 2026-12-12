@@ -4,6 +4,7 @@
 
 import { Activity, lazy, Suspense, useState } from 'react'
 import { matchPath, Navigate, Route, Routes, useLocation } from 'react-router'
+import { useAgentSharesPull } from '../../core/agent-shares'
 import { useBooksPull } from '../../core/books'
 import { Loading } from '../loading'
 import { PhoneFiles } from './files/files'
@@ -25,6 +26,8 @@ const FILES = '/p/:key/files/*'
 export function MobileRoutes() {
   // The roles agents took, for the Agents tab to name them by, the goals for Tasks, and the messages.
   useBooksPull()
+  // Whom each agent is shared with, on its row in the Agents tab.
+  useAgentSharesPull()
   const location = useLocation()
   const files = !!matchPath(FILES, location.pathname)
   // The page files were opened from stays behind them as it was left: its place, a reply half written.

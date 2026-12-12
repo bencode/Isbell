@@ -8,10 +8,10 @@ import { useI18n } from '../../core/i18n'
 import { leaveShare } from '../../core/prefs'
 import { type SharedSpace, useSharedSpaces } from '../../core/shared-spaces'
 import { ProvideSpace, useProjects, useSpaceView } from '../../core/space'
+import { MachineHeading } from '../../features/machine/machine-heading'
 import { lanes, paneKey } from '../../model/projects'
 import { LANES, type Lane } from '../../model/roles'
 import { AgentRow } from './agent-row'
-import { MachineHeading } from './machine-heading'
 import { usePeek } from './peek'
 
 /** `shows`: whether the column's filter shows agents in the lane. */
