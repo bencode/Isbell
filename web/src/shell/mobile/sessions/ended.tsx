@@ -15,10 +15,14 @@ import { BackButton, BarTitle, PhoneBar } from '../bar'
 import { usePageChat } from '../page-chat'
 
 export function PhoneEnded() {
+  const { key = '', agent = '', id: sid = '' } = useParams()
+  return <EndedView key={`${key}/${agent}/${sid}`} projectKey={key} agent={agent} sid={sid} />
+}
+
+function EndedView({ projectKey: key, agent, sid }: { projectKey: string; agent: string; sid: string }) {
   const t = useI18n()
   const navigate = useNavigate()
   const now = useNow()
-  const { key = '', agent = '', id: sid = '' } = useParams()
   const project = useProjects().find(p => p.key === key)
   const mid = project?.mid ?? ''
   const { line, log, note, pane, where, cannot, doubt, busy, error, resume } = useClosedSession(
@@ -29,7 +33,12 @@ export function PhoneEnded() {
     // As one just started: a pane listed as a shell until its agent is made out.
     paneId => navigate(`${sessionHref(mid, paneId)}?from=new`, { replace: true }),
   )
-  const { earlier } = usePageChat(log, false)
+  const { earlier } = usePageChat(
+    log,
+    false,
+    `ended:${key}/${agent}/${sid}`,
+    Boolean(project && line && log.turns),
+  )
   useEffect(() => {
     if (pane) navigate(sessionHref(mid, pane), { replace: true })
   }, [pane, navigate, mid])
