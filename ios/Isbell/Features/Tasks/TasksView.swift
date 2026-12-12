@@ -29,14 +29,6 @@ struct TasksView: View {
             List {
                 Group {
                     if store.space.loaded && !shelves.isEmpty {
-                        Picker("Tasks", selection: $prefs.tasksTab) {
-                            Text("Now \(nowCount)").tag(TasksTab.now)
-                            Text("Goals \(openGoals)").tag(TasksTab.goals)
-                        }
-                        .pickerStyle(.segmented)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets())
                         if prefs.tasksTab == .now {
                             nowPart(board, today: today, agents: agents, several: several, machineOf: machineOf,
                                     count: nowCount, restOpen: $prefs.tasksRestOpen)
@@ -48,9 +40,24 @@ struct TasksView: View {
                 .listRowBackground(Palette.raised)
             }
             .paletteList()
+            .listSectionSpacing(.compact)
+            // Under the title, staying as the list scrolls, as the Files tab keeps its search.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if store.space.loaded && !shelves.isEmpty {
+                    Picker("Tasks", selection: $prefs.tasksTab) {
+                        Text("Now \(nowCount)").tag(TasksTab.now)
+                        Text("Goals \(openGoals)").tag(TasksTab.goals)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+                    .background(Palette.bg)
+                }
+            }
             .refreshable { await store.space.refreshBooks() }
             .overlay { placeholder(shelves) }
             .navigationTitle("Tasks")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .sessionDestinations(path: $path)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -65,19 +72,6 @@ struct TasksView: View {
     @ViewBuilder
     private func nowPart(_ board: NowBoard, today: String, agents: [String: Placed], several: Bool,
                          machineOf: [String: String], count: Int, restOpen: Binding<Bool>) -> some View {
-        let summary = [
-            board.mine.isEmpty ? nil : String(localized: "\(board.mine.count) waiting on you"),
-            board.underWay.isEmpty ? nil : String(localized: "\(board.underWay.count) doing"),
-            board.todo.isEmpty ? nil : String(localized: "\(board.todo.count) to do"),
-            board.backlog.isEmpty ? nil : String(localized: "\(board.backlog.count) in the backlog"),
-        ].compactMap { $0 }
-        if !summary.isEmpty {
-            Text(verbatim: summary.joined(separator: " · "))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        }
         if !board.mine.isEmpty {
             Section {
                 ForEach(board.mine) {

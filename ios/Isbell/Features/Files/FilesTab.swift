@@ -22,6 +22,7 @@ struct FilesTab: View {
                     ContentUnavailableView("No projects yet", systemImage: "folder").navigationTitle("Files")
                 }
             }
+            .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Switch project", systemImage: "arrow.left.arrow.right") { picking = true }

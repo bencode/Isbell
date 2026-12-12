@@ -132,7 +132,8 @@ private func projects(
             online: entry.online,
             path: path,
             display: path.isEmpty ? "?" : tildify(path, home: home),
-            name: path.split(separator: "/").last.map(String.init) ?? (path.isEmpty ? state.machine.name : "/"),
+            // A Windows machine's paths part at `\`.
+            name: path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? (path.isEmpty ? state.machine.name : "/"),
             configured: (paths ?? running).contains(path),
             sessions: agents.filter { $0.root == path }.map { session($0.agent, mid: mid, seen: seen, title: titles[$0.agent.paneId]) },
             shells: mine.filter { $0.root == path }.map(\.shell),

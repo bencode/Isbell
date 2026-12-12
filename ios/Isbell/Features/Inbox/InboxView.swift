@@ -43,6 +43,7 @@ struct InboxView: View {
                 }
             }
             .paletteList()
+            .listSectionSpacing(.compact)
             .refreshable { await store.space.refreshBooks() }
             .overlay {
                 if !store.space.loaded {
@@ -54,6 +55,7 @@ struct InboxView: View {
                 }
             }
             .navigationTitle("Inbox")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .sessionDestinations(path: $path)
             .moreMenu()
         }

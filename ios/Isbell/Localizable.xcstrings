@@ -3016,46 +3016,6 @@
         }
       }
     },
-    "%lld doing": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 进行中"
-          }
-        }
-      }
-    },
-    "%lld in the backlog": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 待办池"
-          }
-        }
-      }
-    },
-    "%lld to do": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 待办"
-          }
-        }
-      }
-    },
-    "%lld waiting on you": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 等我"
-          }
-        }
-      }
-    },
     "Activity · %lld": {
       "localizations": {
         "zh-Hans": {

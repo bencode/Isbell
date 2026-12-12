@@ -45,7 +45,8 @@ struct FilesView: View {
         content(project, root)
             .navigationTitle(project?.name ?? "")
             .navigationSubtitle(Text(verbatim: root?.branch ?? ""))
-            .navigationBarTitleDisplayMode(.inline)
+            // As a tab, its title as the other tabs have theirs.
+            .toolbarTitleDisplayMode(asTab ? .inlineLarge : .inline)
             .toolbarVisibility(asTab ? .automatic : .hidden, for: .tabBar)
             .toolbarTitleMenu { worktreeMenu(all, current: root, project: project) }
             // With the tab bar hidden, the search has no place but the bottom bar.
