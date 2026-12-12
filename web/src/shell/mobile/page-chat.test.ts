@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { isNearBottom, viewportHeightOf } from '../../features/session/use-chat-follow'
-import { clearSavedScroll, initialPageScroll, readSavedScroll, writeSavedScroll } from './page-chat'
+import { isNearBottom, scrollToEnd, viewportHeightOf } from '../../features/session/use-chat-follow'
+import {
+  clearSavedScroll,
+  initialPageScroll,
+  navKeyForPath,
+  readSavedScroll,
+  writeSavedScroll,
+} from './page-chat'
 
 function withGlobals(patch: Record<string, unknown>, run: () => void) {
   const prev = new Map<string, PropertyDescriptor | undefined>()
@@ -39,16 +45,42 @@ describe('mobile chat scroll restoration', () => {
   test('restores saved unpinned reading spot on reload/back (same navKey), starts at bottom on re-enter (new navKey)', () => {
     const saved = { top: 3000, pinned: false, navKey: '5bx30qgw' }
     // iOS reload after screen-off or history back keeps the same React Router location.key.
-    expect(initialPageScroll(saved, '5bx30qgw')).toEqual({ pinned: false, restoreTop: 3000 })
+    expect(initialPageScroll(saved, '5bx30qgw')).toEqual({ pinned: false, restoreTop: 3000, stale: false })
     // Re-entering the same session from Home / Tasks / Inbox creates a new PUSH location.key.
-    expect(initialPageScroll(saved, 'newPushKey')).toEqual({ pinned: true, restoreTop: undefined })
+    expect(initialPageScroll(saved, 'newPushKey')).toEqual({
+      pinned: true,
+      restoreTop: undefined,
+      stale: true,
+    })
     // A session left pinned at the bottom stays pinned on reload too.
     expect(initialPageScroll({ top: 9000, pinned: true, navKey: '5bx30qgw' }, '5bx30qgw')).toEqual({
       pinned: true,
       restoreTop: undefined,
+      stale: false,
     })
     // Cold open with no saved spot starts pinned at the bottom.
-    expect(initialPageScroll(undefined, 'default')).toEqual({ pinned: true, restoreTop: undefined })
+    expect(initialPageScroll(undefined, 'default')).toEqual({
+      pinned: true,
+      restoreTop: undefined,
+      stale: false,
+    })
+  })
+
+  test('navKeyForPath picks up same-path replace keys (Chat -> Terminal) without leaking other routes', () => {
+    withGlobals(
+      {
+        window: {
+          location: { pathname: '/s/m1/w1%3Ap1' },
+          history: { state: { idx: 1, key: 'k2' } },
+        },
+      },
+      () => {
+        // Same pathname (e.g. Chat -> Terminal via replace: true): uses new history key k2.
+        expect(navKeyForPath('/s/m1/w1%3Ap1', 'k1')).toBe('k2')
+        // Different pathname (e.g. Back to Home or Files): keeps previous key k1.
+        expect(navKeyForPath('/s/m1/w1%3Ap2', 'k1')).toBe('k1')
+      },
+    )
   })
 
   test('readSavedScroll / writeSavedScroll / clearSavedScroll round-trip and reject malformed data', () => {
@@ -67,21 +99,24 @@ describe('mobile chat scroll restoration', () => {
     })
   })
 
-  test('isNearBottom uses window.innerHeight for documentElement so Safari dynamic toolbar mismatch does not false-pin', () => {
-    // Simulate iOS Safari: documentElement.clientHeight is 844 (large viewport), while visible
-    // window.innerHeight with toolbar is 720. User scrolled 100px up from the bottom (max = 4280 -> at 4180).
-    // Old code used el.clientHeight (844): 5000 - 4180 - 844 = -24 < 24 -> FALSELY pinned!
-    // Fixed code uses window.innerHeight (720): 5000 - 4180 - 720 = 100 >= 24 -> NOT pinned.
+  test('isNearBottom uses window.innerHeight and scrollToEnd passes scrollHeight directly for documentElement', () => {
     const docEl = { scrollHeight: 5000, scrollTop: 4180, clientHeight: 844 } as HTMLElement
     const body = {} as HTMLElement
+    const scrolled: unknown[] = []
     withGlobals(
       {
         document: { documentElement: docEl, body },
-        window: { scrollY: 4180, innerHeight: 720 },
+        window: {
+          scrollY: 4180,
+          innerHeight: 720,
+          scrollTo: (...args: unknown[]) => scrolled.push(args),
+        },
       },
       () => {
         expect(viewportHeightOf(docEl)).toBe(720)
         expect(isNearBottom(docEl)).toBe(false)
+        scrollToEnd(docEl)
+        expect(scrolled).toEqual([[0, 5000]])
       },
     )
 

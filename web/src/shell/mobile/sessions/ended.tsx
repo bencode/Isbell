@@ -15,10 +15,14 @@ import { BackButton, BarTitle, PhoneBar } from '../bar'
 import { usePageChat } from '../page-chat'
 
 export function PhoneEnded() {
+  const { key = '', agent = '', id: sid = '' } = useParams()
+  return <EndedView key={`${key}/${agent}/${sid}`} projectKey={key} agent={agent} sid={sid} />
+}
+
+function EndedView({ projectKey: key, agent, sid }: { projectKey: string; agent: string; sid: string }) {
   const t = useI18n()
   const navigate = useNavigate()
   const now = useNow()
-  const { key = '', agent = '', id: sid = '' } = useParams()
   const project = useProjects().find(p => p.key === key)
   const mid = project?.mid ?? ''
   const { line, log, note, pane, where, cannot, doubt, busy, error, resume } = useClosedSession(

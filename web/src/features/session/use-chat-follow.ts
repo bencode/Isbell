@@ -23,12 +23,12 @@ export function isNearBottom(el: HTMLElement, threshold = 24): boolean {
   return el.scrollHeight - scrollTopOf(el) - viewportHeightOf(el) < threshold
 }
 
-/** Scrolls `el` to its end; instant by default, smooth when asked. */
+/** Scrolls `el` to its end; instant by default, smooth when asked. Passes `el.scrollHeight`
+ * directly so the browser clamps to the exact bottom even during Safari toolbar transitions. */
 export function scrollToEnd(el: HTMLElement, behavior: ScrollBehavior = 'instant') {
-  const top = Math.max(0, el.scrollHeight - viewportHeightOf(el))
   if (isDocScroller(el)) {
-    if (behavior === 'smooth') window.scrollTo({ top, behavior })
-    else window.scrollTo(0, top)
+    if (behavior === 'smooth') window.scrollTo({ top: el.scrollHeight, behavior })
+    else window.scrollTo(0, el.scrollHeight)
   } else if (behavior === 'smooth') {
     el.scrollTo({ top: el.scrollHeight, behavior })
   } else {
@@ -43,6 +43,8 @@ export type ChatFollowOptions = {
   onAutoScroll?: () => void
   /** Observe content height changes while pinned so async UI (footer, asking dock, images) stays at the end. */
   observe?: boolean
+  /** Extra guard before ResizeObserver auto-scrolls (e.g. mobile page-scroll lock). */
+  canAutoScroll?: () => boolean
 }
 
 /** `scroller`: what scrolls, the same element for the hook's life; its owner calls `onScrolled` as it
@@ -60,6 +62,8 @@ export function useChatFollow(
   const [unseen, setUnseen] = useState(false)
   const onAutoScrollRef = useRef(options?.onAutoScroll)
   onAutoScrollRef.current = options?.onAutoScroll
+  const canAutoScrollRef = useRef(options?.canAutoScroll)
+  canAutoScrollRef.current = options?.canAutoScroll
   const observe = options?.observe ?? false
 
   const pinToEnd = useCallback(() => {
@@ -97,7 +101,7 @@ export function useChatFollow(
     const ro = new ResizeObserver(() => {
       if (!pinned.current) return
       if (document.visibilityState !== 'visible') return
-      if (document.documentElement.dataset.scroll === 'locked') return
+      if (canAutoScrollRef.current && !canAutoScrollRef.current()) return
       pinToEnd()
     })
     ro.observe(target)
