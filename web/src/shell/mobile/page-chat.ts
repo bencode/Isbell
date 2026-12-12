@@ -1,38 +1,182 @@
-// A chat that scrolls with the page on a phone: it goes back to its place as it shows again, opens at
-// its end, and stays where it is as earlier turns come in above.
+// A chat that scrolls with the page on a phone: remembers per history entry whether it was left at
+// the bottom or at a turn, restores once when the record first loads (and when shown again from
+// behind the terminal or files), opens at its end on a new visit, and stays still as earlier turns
+// come in above.
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
 import type { ChatLog } from '../../core/chat-log'
 import { useChatFollow } from '../../features/session/use-chat-follow'
 
-const PAGE = { current: document.documentElement }
+const PAGE = { current: typeof document === 'undefined' ? null : document.documentElement }
+const KEY_PREFIX = 'isbell.chat.place:'
+const AT_END_PX = 24
+
+export type Place = { bottom: true } | { turn: string; top: number }
+
+export const placeKey = (key: string, pathname: string) => `${KEY_PREFIX}${key}:${pathname}`
+
+export function readPlace(storageKey: string, storage?: Pick<Storage, 'getItem'>): Place | undefined {
+  try {
+    const raw = (storage ?? sessionStorage).getItem(storageKey)
+    if (!raw) return undefined
+    const v = JSON.parse(raw) as unknown
+    if (!v || typeof v !== 'object') return undefined
+    if ('bottom' in v && v.bottom === true) return { bottom: true }
+    if (
+      'turn' in v &&
+      typeof v.turn === 'string' &&
+      v.turn.length > 0 &&
+      'top' in v &&
+      typeof v.top === 'number' &&
+      Number.isFinite(v.top)
+    )
+      return { turn: v.turn, top: v.top }
+  } catch {
+    // Private mode, blocked storage, or corrupt entry: treat as a fresh visit.
+  }
+  return undefined
+}
+
+export function writePlace(storageKey: string, place: Place, storage?: Pick<Storage, 'setItem'>) {
+  try {
+    ;(storage ?? sessionStorage).setItem(storageKey, JSON.stringify(place))
+  } catch {
+    // Quota or blocked storage: in-memory place still works.
+  }
+}
+
+export type TurnNode = {
+  dataset: { turnId?: string }
+  getBoundingClientRect: () => { top: number; bottom: number }
+  scrollIntoView: (options: ScrollIntoViewOptions) => void
+}
+
+export type PageBox = { scrollTop: number; scrollHeight: number; clientHeight: number }
+
+export function capturePlace(
+  page: PageBox,
+  turns: Iterable<Pick<TurnNode, 'dataset' | 'getBoundingClientRect'>>,
+  topEdge = 0,
+): Place | undefined {
+  if (page.scrollHeight - page.scrollTop - page.clientHeight < AT_END_PX) return { bottom: true }
+  for (const node of turns) {
+    const id = node.dataset.turnId
+    if (!id) continue
+    const rect = node.getBoundingClientRect()
+    if (rect.bottom > topEdge + 1) return { turn: id, top: Math.round(rect.top) }
+  }
+  return undefined
+}
+
+export function restorePlace(page: PageBox, turns: Iterable<TurnNode>, place: Place | undefined) {
+  if (!place || 'bottom' in place) {
+    page.scrollTop = page.scrollHeight
+    return
+  }
+  for (const node of turns) {
+    if (node.dataset.turnId !== place.turn) continue
+    node.scrollIntoView({ block: 'start', behavior: 'instant' })
+    const delta = node.getBoundingClientRect().top - place.top
+    if (delta) page.scrollTop += delta
+    return
+  }
+  // Saved turn is earlier than the loaded tail: stay at the top next to "Show earlier".
+  page.scrollTop = 0
+}
+
+export type HistoryEntry = { storageKey: string; pathname: string; idx: number | undefined }
+
+/** In-place `replace` (Terminal toggle, `?from=` strip, unpinning) mints a new `location.key` while
+ * keeping `history.state.idx`; `<Routes location={behind}>` hardcodes `useNavigationType()` to
+ * `'POP'`, so `idx` is what tells it apart from a fresh `PUSH` or `POP` to another entry. */
+export function isInPlaceReplace(prev: HistoryEntry, next: HistoryEntry, navType: string) {
+  return (
+    prev.pathname === next.pathname &&
+    ((next.idx !== undefined && next.idx === prev.idx) || navType === 'REPLACE')
+  )
+}
+
+const historyIdx = (): number | undefined => {
+  if (typeof window === 'undefined') return undefined
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  return typeof idx === 'number' ? idx : undefined
+}
+
+const turnNodes = () => document.querySelectorAll<HTMLElement>('[data-turn-id]')
+const headerBottom = () => Math.max(0, document.querySelector('header')?.getBoundingClientRect().bottom ?? 0)
 
 export function usePageChat(log: ChatLog, asking: boolean) {
-  // Put back as the chat shows again from behind the terminal, before it goes to the end if left there.
-  const place = useRef(0)
-  useLayoutEffect(() => {
-    PAGE.current.scrollTop = place.current
-  }, [])
+  const { key, pathname } = useLocation()
+  const navType = useNavigationType()
   const follow = useChatFollow(PAGE, log, asking)
   const { onScrolled } = follow
+  const storageKey = placeKey(key, pathname)
+  const entryRef = useRef<HistoryEntry | undefined>(undefined)
+  const place = useRef<Place | undefined>(undefined)
+  const restored = useRef(false)
+  const ready = log.turns !== undefined
+
+  useLayoutEffect(() => {
+    const next: HistoryEntry = { storageKey, pathname, idx: historyIdx() }
+    const prev = entryRef.current
+    if (prev?.storageKey === storageKey) return
+    entryRef.current = next
+    if (prev && isInPlaceReplace(prev, next, navType)) {
+      if (restored.current && place.current) writePlace(storageKey, place.current)
+      return
+    }
+    place.current = readPlace(storageKey)
+    restored.current = false
+  }, [storageKey, pathname, navType])
+
+  // Restore once when the record first loads (after `useChatFollow`, so a saved mid-chat turn
+  // overrides its initial jump to the end and `onScrolled` unpins it).
+  useLayoutEffect(() => {
+    const page = PAGE.current
+    if (!page) return
+    if (!ready) {
+      if (!restored.current) page.scrollTop = 0
+      return
+    }
+    if (restored.current) return
+    restored.current = true
+    restorePlace(page, turnNodes(), place.current)
+    onScrolled()
+    place.current = capturePlace(page, turnNodes(), headerBottom()) ?? place.current ?? { bottom: true }
+    writePlace(storageKey, place.current)
+  }, [ready, storageKey, onScrolled])
+
+  // When hidden by <Activity> (Terminal or Files) and shown again, restore the kept place.
+  useLayoutEffect(
+    () => () => {
+      if (restored.current) restored.current = false
+    },
+    [],
+  )
+
   useEffect(() => {
     const scrolled = () => {
-      place.current = PAGE.current.scrollTop
+      if (!restored.current || !PAGE.current) return
       onScrolled()
+      const current = capturePlace(PAGE.current, turnNodes(), headerBottom())
+      if (!current) return
+      place.current = current
+      writePlace(storageKey, current)
     }
     window.addEventListener('scroll', scrolled, { passive: true })
     return () => window.removeEventListener('scroll', scrolled)
-  }, [onScrolled])
+  }, [onScrolled, storageKey])
 
   // Safari does not hold the page still when turns come in above what is read, so the distance from
   // the end is held here.
   const fromEnd = useRef<number>(undefined)
   const earlier = () => {
-    fromEnd.current = PAGE.current.scrollHeight - PAGE.current.scrollTop
+    if (PAGE.current) fromEnd.current = PAGE.current.scrollHeight - PAGE.current.scrollTop
     log.earlier()
   }
   useLayoutEffect(() => {
-    if (fromEnd.current === undefined || log.paging) return
+    if (fromEnd.current === undefined || log.paging || !PAGE.current) return
     PAGE.current.scrollTop = PAGE.current.scrollHeight - fromEnd.current
     fromEnd.current = undefined
   }, [log.paging])
