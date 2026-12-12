@@ -39,7 +39,7 @@ irm https://isbell.fmap.dev/install.ps1 | iex
   `isbell space join <key>`), run the install command again. It registers and starts the scheduled
   task `isbell-gateway`: started at login with no window, it runs the gateway again 10 s after a
   failure, logging to `%LOCALAPPDATA%\isbell\logs\gateway.log` (`gateway.2.log` while a herdr
-  server an older gateway started holds that). It fails if the gateway does not come up.
+  server an older gateway started holds that; none if both are held). It fails if the gateway does not come up.
 - An existing task keeps who it runs as and when. To run it at boot with no one logged on, as an
   administrator: `Set-ScheduledTask isbell-gateway -Principal (New-ScheduledTaskPrincipal -UserId
   $env:USERNAME -LogonType S4U) -Trigger (New-ScheduledTaskTrigger -AtStartup)`.

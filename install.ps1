@@ -170,10 +170,12 @@
                     '@echo off',
                     'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
                     'rem A log cmd cannot open (a herdr server an older gateway started holds it) leaves',
-                    'rem errorlevel 0: to the other log then, and && so that only a clean exit ends it.',
+                    'rem errorlevel 0: to the other log then, else to none rather than not run, and && so',
+                    'rem that only a clean exit ends it.',
                     ':run',
                     'set "log=%LOCALAPPDATA%\isbell\logs\gateway.log"',
                     '(type nul >> "%log%") 2> nul || set "log=%LOCALAPPDATA%\isbell\logs\gateway.2.log"',
+                    '(type nul >> "%log%") 2> nul || set "log=nul"',
                     '"%LOCALAPPDATA%\isbell\bin\isbell.exe" gateway run >> "%log%" 2>&1 && exit /b 0',
                     'ping -n 11 127.0.0.1 > nul',
                     'goto run') -join "`r`n") + "`r`n")
