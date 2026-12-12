@@ -169,9 +169,12 @@
         [IO.File]::WriteAllText($cmd, ((
                     '@echo off',
                     'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
+                    'rem A log cmd cannot open (a herdr server an older gateway started holds it) leaves',
+                    'rem errorlevel 0: to the other log then, and && so that only a clean exit ends it.',
                     ':run',
-                    '"%LOCALAPPDATA%\isbell\bin\isbell.exe" gateway run >> "%LOCALAPPDATA%\isbell\logs\gateway.log" 2>&1',
-                    'if %errorlevel% equ 0 exit /b 0',
+                    'set "log=%LOCALAPPDATA%\isbell\logs\gateway.log"',
+                    '(type nul >> "%log%") 2> nul || set "log=%LOCALAPPDATA%\isbell\logs\gateway.2.log"',
+                    '"%LOCALAPPDATA%\isbell\bin\isbell.exe" gateway run >> "%log%" 2>&1 && exit /b 0',
                     'ping -n 11 127.0.0.1 > nul',
                     'goto run') -join "`r`n") + "`r`n")
         # As Windows names the account: USERDOMAIN is the workgroup's in some sessions (ssh's).
@@ -179,11 +182,28 @@
         $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\conhost.exe') -Argument "--headless `"$cmd`"" -ErrorAction Stop
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
             -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -ErrorAction Stop
-        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
-        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
-        [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop)
+        # A task there keeps who it runs as and when: one changed to run at boot with no one logged on
+        # (S4U) stays so.
+        $existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+        if ($existing) {
+            [void](Set-ScheduledTask -TaskName $Task -Action $action -Settings $settings -Principal $existing.Principal -Trigger $existing.Triggers -ErrorAction Stop)
+        } else {
+            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
+            $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
+            [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -ErrorAction Stop)
+        }
         # A running one brings the new binary up itself.
         if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -ne 'Running') { Start-ScheduledTask -TaskName $Task -ErrorAction Stop }
+        # Up when its process has lasted 5 s: the cmd starts one stopped above 10 s later.
+        $deadline = (Get-Date).AddSeconds(45)
+        do {
+            $up = Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
+                Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' -and $_.CreationDate -lt (Get-Date).AddSeconds(-5) }
+            if (-not $up) { Start-Sleep -Seconds 1 }
+        } until ($up -or (Get-Date) -gt $deadline)
+        if (-not $up) {
+            Fail "the gateway did not start: see the end of $(Join-Path $LogDir 'gateway.log'). The task runs it only while $user is logged on, unless it was set to run whether or not they are."
+        }
         Say "The gateway runs (scheduled task $Task, logging to $(Join-Path $LogDir 'gateway.log'))"
     } else {
         Say ''
