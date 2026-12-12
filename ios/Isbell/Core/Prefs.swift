@@ -32,8 +32,6 @@ final class Prefs {
     private(set) var seen: Seen
     /// The directories each machine last listed, shown until it is read again.
     private(set) var keptPaths: [String: [String]]
-    /// Whether the sessions standing by are shown.
-    var idleOpen: Bool { didSet { defaults.set(idleOpen, forKey: Key.idleOpen) } }
     var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: Key.theme) } }
     /// The projects started in lately, the latest first: `Project.id`s, three at most.
     private(set) var recentProjects: [String]
@@ -49,13 +47,15 @@ final class Prefs {
     var tasksRestOpen: Bool { didSet { defaults.set(tasksRestOpen, forKey: Key.tasksRestOpen) } }
     /// The machines whose ended goals are unfolded under Goals, by id.
     var endedGoalsOpen: [String] { didSet { defaults.set(endedGoalsOpen, forKey: Key.endedGoalsOpen) } }
+    /// The machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away on the Agents tab.
+    var agentFolds: [String] { didSet { defaults.set(agentFolds, forKey: Key.agentFolds) } }
 
     @ObservationIgnored private let defaults: UserDefaults
 
     private enum Key {
         static let seen = "seen"
         static let keptPaths = "keptPaths"
-        static let idleOpen = "idleOpen"
+        static let agentFolds = "agentFolds"
         static let theme = "theme"
         static let recentProjects = "recentProjects"
         static let lastAgent = "lastAgent"
@@ -70,7 +70,7 @@ final class Prefs {
         self.defaults = defaults
         seen = Self.decoded(defaults, Key.seen) ?? [:]
         keptPaths = Self.decoded(defaults, Key.keptPaths) ?? [:]
-        idleOpen = defaults.bool(forKey: Key.idleOpen)
+        agentFolds = defaults.stringArray(forKey: Key.agentFolds) ?? []
         theme = defaults.string(forKey: Key.theme).flatMap(Theme.init) ?? .system
         recentProjects = defaults.stringArray(forKey: Key.recentProjects) ?? []
         lastAgent = defaults.string(forKey: Key.lastAgent)
@@ -118,6 +118,11 @@ final class Prefs {
         save(openDirs, Key.openDirs)
     }
 
+    /// Folds a machine or a team of the Agents tab away, or opens it again.
+    func toggleAgentFold(_ key: String) {
+        if let i = agentFolds.firstIndex(of: key) { agentFolds.remove(at: i) } else { agentFolds.append(key) }
+    }
+
     /// Forgets what belonged to the space left; how the screens look, and the agent liked, stay.
     func clearSpace() {
         seen = [:]
@@ -126,6 +131,7 @@ final class Prefs {
         openDirs = [:]
         filesProject = nil
         endedGoalsOpen = []
+        agentFolds = []
         defaults.removeObject(forKey: Key.openDirs)
         defaults.removeObject(forKey: Key.seen)
         defaults.removeObject(forKey: Key.keptPaths)

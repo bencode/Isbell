@@ -50,6 +50,32 @@
     "%@%@": {
       "shouldTranslate": false
     },
+    "%@%@%@": {
+      "shouldTranslate": false
+    },
+    "%@%@%@%@": {
+      "shouldTranslate": false
+    },
+    "%lld asking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等你 %lld"
+          }
+        }
+      }
+    },
+    "%lld asking you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个在问你"
+          }
+        }
+      }
+    },
     "%lld files": {
       "localizations": {
         "en": {
@@ -78,30 +104,12 @@
         }
       }
     },
-    "%lld machines online": {
+    "%lld in the team": {
       "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld machine online"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld machines online"
-                }
-              }
-            }
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 台机器在线"
+            "value": "%lld 个组员"
           }
         }
       }
@@ -274,6 +282,16 @@
         }
       }
     },
+    "Answer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答"
+          }
+        }
+      }
+    },
     "Answer in the terminal": {
       "localizations": {
         "zh-Hans": {
@@ -340,6 +358,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加文件"
+          }
+        }
+      }
+    },
+    "Machines online · %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 台机器在线"
           }
         }
       }
@@ -500,16 +528,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在交…"
-          }
-        }
-      }
-    },
-    "Inactive": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "久未动"
           }
         }
       }

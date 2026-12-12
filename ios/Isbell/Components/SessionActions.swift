@@ -46,7 +46,7 @@ struct SessionMenu: View {
     /// The most pressing task its role is doing, in its machine's book.
     private var doing: TaskEntry? {
         guard let role = store.space.roleOf(placed)?.name else { return nil }
-        return doingFor(store.space.goals[placed.session.mid], role: role)
+        return doingFor(store.space.goals[placed.session.mid], role: role)?.task
     }
 }
 
