@@ -290,6 +290,8 @@ export const en = {
   'goals.doing': 'Doing',
   'goals.review': 'In review',
   'mobile.online': '{n} online',
+  'mobile.machinesOnline': 'Machines online · {n}',
+  'mobile.askingYou': '{n} asking you',
   'mobile.back': 'Back',
   'mobile.more': 'More',
   'mobile.lead': 'Lead',
