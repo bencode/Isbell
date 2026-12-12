@@ -20,7 +20,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 11
+$ISBELL_HOOK_VERSION = 12
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -499,11 +499,18 @@ function ConvertFrom-Agy($e) {
         $paths = @(Get-Field $e 'workspacePaths')
         $cwd = if ($paths.Count -and $paths[0] -is [string]) { $paths[0] }
     }
+    $sid = Get-Field $e 'conversationId'
+    $root = Get-Field $e 'rootConversationId'
     $out = [ordered]@{
         hook_event_name = $event
-        session_id = Get-Field $e 'conversationId'
+        session_id = $sid
         cwd = $cwd
         transcript_path = Get-FullTranscript (Get-Field $e 'transcriptPath')
+    }
+    # agy gives every subagent its own conversationId while rootConversationId stays the parent
+    # session's; mark it as a subagent so Save-Session and herdr skip it like Claude Code's.
+    if ($root -is [string] -and $root -and ($sid -isnot [string] -or $root -cne $sid)) {
+        $out['agent_id'] = if ($sid) { $sid } else { $root }
     }
     if ($event -ceq 'UserPromptSubmit') { $out['prompt'] = Get-UserRequest (Get-Field $e 'lastUserInput') }
     $out
