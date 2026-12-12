@@ -21,7 +21,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=11
+ISBELL_HOOK_VERSION=12
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -364,12 +364,18 @@ def normalize_agy(e):
     if not (isinstance(cwd, str) and cwd.startswith("/")):
         ws = e.get("workspacePaths")
         cwd = ws[0] if isinstance(ws, list) and ws and isinstance(ws[0], str) else None
+    sid = e.get("conversationId")
+    root = e.get("rootConversationId")
     out = {
         "hook_event_name": event,
-        "session_id": e.get("conversationId"),
+        "session_id": sid,
         "cwd": cwd,
         "transcript_path": prefer_full_transcript(e.get("transcriptPath")),
     }
+    # agy gives every subagent its own conversationId while rootConversationId stays the parent
+    # session's; mark it as a subagent so record() and herdr skip it like Claude Code's.
+    if isinstance(root, str) and root and root != sid:
+        out["agent_id"] = sid or root
     if event == "UserPromptSubmit":
         out["prompt"] = unwrap_user_request(e.get("lastUserInput") or "")
     return out

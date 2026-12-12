@@ -176,9 +176,13 @@ class Parity(Case):
             ("codex", {"hook_event_name": "UserPromptSubmit", "session_id": "f", "cwd": self.plain,
                        "prompt": "plain \"quoted\" \\ \u0001 \\/Date(0)\\/"}),
             ("pi", {"hook_event_name": "UserPromptSubmit", "session_id": "g", "cwd": self.project, "prompt": "from pi"}),
-            # agy names where it works in workspacePaths.
+            # agy names where it works in workspacePaths; a subagent's rootConversationId names its parent.
             ("agy", {"hookEventName": "PreInvocation", "conversationId": "h", "workspacePaths": [self.project],
                      "lastUserInput": "<USER_REQUEST>\nfrom agy\n</USER_REQUEST>", "transcriptPath": transcript}),
+            ("agy", {"hookEventName": "Stop", "conversationId": "h", "rootConversationId": "h",
+                     "workspacePaths": [self.project]}),
+            ("agy", {"hookEventName": "PreInvocation", "conversationId": "h-sub", "rootConversationId": "h",
+                     "cwd": self.project, "lastUserInput": "<USER_REQUEST>\nfrom agy sub\n</USER_REQUEST>"}),
             ("agy", "not json"),
             ("claude", "[1, 2]"),
             ("claude", {"hook_event_name": "UserPromptSubmit", "session_id": "a", "cwd": self.project, "prompt": "again"}),
@@ -191,6 +195,7 @@ class Parity(Case):
         # The two projects, the worktree's being the project's.
         self.assertEqual(len([k for k in sh if k.endswith("/recent.json")]), 2)
         self.assertIn("from agy", json.dumps(sh, ensure_ascii=False))
+        self.assertNotIn("h-sub", json.dumps(sh, ensure_ascii=False))
 
     def test_title(self):
         """At a turn's end the session keeps its terminal's title, as herdr has it, cut and collapsed."""
@@ -255,6 +260,11 @@ class Parity(Case):
                     "isbell_pi": {"model": "m", "context_used": None, "context_window": 1000000}}),
             ("pi", {"hook_event_name": "PiState", "session_id": "p", "isbell_pi": {"model": "m"}}),
             ("agy", {"hookEventName": "PreInvocation", "conversationId": "g", "lastUserInput": "<USER_REQUEST>\nhey\n</USER_REQUEST>"}),
+            ("agy", {"hookEventName": "Stop", "conversationId": "g", "rootConversationId": "g"}),
+            # agy subagents carry their parent's rootConversationId and must not overwrite the pane's session.
+            ("agy", {"hookEventName": "SessionStart", "conversationId": "g-sub", "rootConversationId": "g", "lastUserInput": ""}),
+            ("agy", {"hookEventName": "PreInvocation", "conversationId": "g-sub", "rootConversationId": "g", "lastUserInput": ""}),
+            ("agy", {"hookEventName": "Stop", "conversationId": "g-sub", "rootConversationId": "g", "lastUserInput": ""}),
         ]
         reports = {}
         for hook in (SH, PS):
@@ -265,7 +275,8 @@ class Parity(Case):
         for report in reports["sh"] + reports["pwsh"]:
             self.assertTrue(report.pop("id").startswith("isbell:"))
             self.assertIsInstance(report["params"].pop("seq"), int)
-        self.assertEqual(len(reports["sh"]), 18)
+        self.assertEqual(len(reports["sh"]), 19)
+        self.assertNotIn("g-sub", json.dumps(reports["sh"]))
         told = [r["params"]["tokens"] for r in reports["sh"] if "isbell_model" in r["params"]["tokens"]]
         self.assertEqual([t.get("isbell_context") for t in told], ["12.3/200000", "?/1000000", None])
         self.assertEqual([t.get("isbell_effort") for t in told], ["high", None, None])
@@ -296,9 +307,13 @@ class WindowsPowerShell(Case):
         self.report(WINDOWS_PS, "claude", {"hook_event_name": "UserPromptSubmit", "session_id": "a",
                                            "cwd": os.path.join(project, "src"), "prompt": prompt})
         self.report(WINDOWS_PS, "claude", {"hook_event_name": "Stop", "session_id": "a", "cwd": project})
-        # agy names where it works in workspacePaths.
-        self.report(WINDOWS_PS, "agy", {"hookEventName": "PreInvocation", "conversationId": "h", "workspacePaths": [project],
+        # agy names where it works in workspacePaths; a subagent's rootConversationId names its parent.
+        self.report(WINDOWS_PS, "agy", {"hookEventName": "PreInvocation", "conversationId": "h",
+                                        "rootConversationId": "h", "workspacePaths": [project],
                                         "lastUserInput": "<USER_REQUEST>\nfrom agy\n</USER_REQUEST>"})
+        self.assertEqual(self.report(WINDOWS_PS, "agy", {"hookEventName": "PreInvocation", "conversationId": "h-sub",
+                                                         "rootConversationId": "h", "cwd": project,
+                                                         "lastUserInput": "<USER_REQUEST>\nfrom agy sub\n</USER_REQUEST>"}), "{}")
         self.assertEqual(self.report(WINDOWS_PS, "agy", "not json"), "{}")
 
         root = project.replace("\\", "/")
