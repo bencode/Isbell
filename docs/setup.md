@@ -92,7 +92,9 @@ In PowerShell. The rules above hold: send `space init`'s and `space show`'s outp
 - [ ] The isbell-tools skill does not run on Windows yet: skip it.
 - [ ] Check: `(Get-ScheduledTask isbell-gateway).State` is `Running`, and `isbell machine list`
       shows this machine `online`. If not, look at the end of
-      `%LOCALAPPDATA%\isbell\logs\gateway.log`.
+      `%LOCALAPPDATA%\isbell\logs\gateway.log`, or `gateway.2.log` if that is newer. The task runs
+      only while the user is logged on: for a machine no one logs on to, see
+      [install.md](install.md#windows).
 - [ ] Tell the user the same as above.
 
 ## The isbell-tools skill
