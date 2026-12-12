@@ -1,0 +1,182 @@
+// What a row of the Agents list says of an agent, on a computer and on a phone: its name (its role,
+// else its title) and the task it does, over where it runs (project and agent), the role it reports
+// to when that is not its team's lead, the tool it runs while it works, its scheduled message and its
+// shares. Each list lays these out its own way.
+
+import { ChevronDown, ChevronRight, Clock, Share2 } from 'lucide-react'
+import type { ReactElement } from 'react'
+import { Tip } from '../../components/tip'
+import { useI18n } from '../../core/i18n'
+import { useLoops } from '../../core/loops'
+import { toolLine } from '../../model/agent-note'
+import type { Doing } from '../../model/goals'
+import { type Loop, loopOf, scheduleText } from '../../model/loops'
+import { laneStatus, type Placed } from '../../model/projects'
+import type { AgentStatus } from '../../model/state'
+import { clock } from '../../utils/time'
+import { AGENT_NAMES } from './session-row'
+import { useAgentNote } from './use-agent-note'
+
+/** The team a lead leads: how many are in it, whether they show, and whether one hidden asks. */
+export type Team = { count: number; open: boolean; asking: boolean; onToggle: () => void }
+
+/** Its project and agent; its machine is the list's heading, and named again on pointing. */
+export type Where = { name: string; agent: string | undefined; text: string; title: string }
+
+export type AgentLine = {
+  status: AgentStatus
+  blocked: boolean
+  name: string
+  where: Where
+  /** The tool it runs, while it works. */
+  tool?: string | undefined
+  loop?: Loop | undefined
+  /** Its loop's schedule, with its next run while to come. */
+  schedule?: string | undefined
+  scheduleTip?: string | undefined
+  /** Who it is shared with, as a sentence. */
+  shared?: string | undefined
+}
+
+type LineOf = {
+  placed: Placed
+  /** The role it took. */
+  role?: string | undefined
+  /** What the role does, by the tasks it follows. */
+  doing?: Doing | undefined
+  /** The notes of the shares it is in. */
+  sharedTo?: string[] | undefined
+  now: number
+  /** In one line, where a task takes the tool's place. */
+  compact?: boolean
+  /** How often what it works with is read again while it works and shows; when not given, only as
+   * its status changes. */
+  toolsEvery?: number | undefined
+}
+
+function whereOf({ project, session }: Placed): Where {
+  const shown = project.configured ? project.name : project.display
+  const agent = AGENT_NAMES[session.kind ?? ''] ?? session.kind
+  const text = [shown, agent].filter(Boolean).join(' · ')
+  return { name: project.name, agent, text, title: [text, project.machine].filter(Boolean).join(' · ') }
+}
+
+export function useAgentLine({ placed, role, doing, sharedTo, now, compact = false, toolsEvery }: LineOf) {
+  const t = useI18n()
+  const { session } = placed
+  // The tool shows while it works, in one line only where no task takes its place.
+  const toolShown = session.status === 'working' && (!compact || !doing)
+  // One read of its note: for its title when it has no name, and for the tool it runs.
+  const untitled = !role && !session.title
+  const note = useAgentNote(session, untitled || toolShown, toolShown ? toolsEvery : undefined)
+  const { loops, runs } = useLoops(session.mid)
+  const loop = loopOf(loops, session.paneId)
+  // Its next run, while to come; a daily one's schedule says when already.
+  const next = loop?.enabled && 'everyMinutes' in loop.schedule ? runs[loop.id]?.nextRunAt : undefined
+  const schedule =
+    loop &&
+    [scheduleText(loop.schedule), next && next > now ? clock(t.locale, next) : ''].filter(Boolean).join(' · ')
+  const line: AgentLine = {
+    status: laneStatus(session),
+    blocked: session.status === 'blocked',
+    name: role ?? session.title ?? note?.asked ?? session.name,
+    where: whereOf(placed),
+    tool: toolShown && note?.doing ? toolLine(note.doing) : undefined,
+    loop,
+    schedule,
+    scheduleTip:
+      schedule && `${t('loop.title')} · ${schedule}${loop?.enabled ? '' : ` · ${t('loop.paused')}`}`,
+    shared: sharedTo?.length ? t('agentShare.to', { names: sharedTo.join(t('agentShare.and')) }) : undefined,
+  }
+  return line
+}
+
+/** What it does beside its name: that it waits for you, else its task. */
+export function AgentTask({ blocked, doing }: { blocked: boolean; doing?: Doing | undefined }) {
+  const t = useI18n()
+  if (blocked) return <span className="font-medium text-warn">{t('active.waits')}</span>
+  return doing ? <TaskText doing={doing} /> : null
+}
+
+/** A row's second line: where it runs, who it reports to, its tool, its schedule and its shares, the
+ * last two named in full on pointing; on a phone, which cannot point, they stay out of the way of the
+ * row's tap. */
+export function AgentMeta({
+  line,
+  reportsTo,
+  sharedTo,
+  tips = true,
+}: {
+  line: AgentLine
+  reportsTo?: string | undefined
+  sharedTo?: string[] | undefined
+  tips?: boolean
+}) {
+  const t = useI18n()
+  const { where, tool, loop, schedule, scheduleTip, shared } = line
+  const tipped = (label: string, mark: ReactElement) =>
+    tips ? (
+      <Tip label={label} side="top">
+        {mark}
+      </Tip>
+    ) : (
+      mark
+    )
+  return (
+    <>
+      <span className="flex-none">{where.text}</span>
+      {reportsTo ? <span className="flex-none">↳ {reportsTo}</span> : null}
+      {tool ? <span className="min-w-0 truncate font-mono text-[0.92em]">{tool}</span> : null}
+      {loop && schedule
+        ? tipped(
+            scheduleTip ?? '',
+            <span
+              className={`inline-flex flex-none items-center gap-[3px] ${tips ? 'relative z-[1]' : ''} ${loop.enabled ? '' : 'opacity-50'}`}
+            >
+              <Clock size={11} aria-hidden />
+              {schedule}
+            </span>,
+          )
+        : null}
+      {shared
+        ? tipped(
+            shared,
+            <span
+              className={`inline-flex flex-none items-center gap-[3px] text-accent ${tips ? 'relative z-[1]' : ''}`}
+            >
+              <Share2 size={11} aria-hidden />
+              {sharedTo?.join(t('agentShare.and'))}
+            </span>,
+          )
+        : null}
+    </>
+  )
+}
+
+export function TaskText({ doing: { task, more } }: { doing: Doing }) {
+  return (
+    <>
+      <span className="mr-1 font-mono text-[11px] text-faint">T{task.id}</span>
+      {task.title}
+      {more ? <span className="ml-1 font-mono text-[11px] text-faint">+{more}</span> : null}
+    </>
+  )
+}
+
+/** The fold of the team a lead leads, saying how many are in it; on a phone, a finger's size. */
+export function TeamToggle({ team, touch = false }: { team: Team; touch?: boolean }) {
+  const t = useI18n()
+  return (
+    <button
+      type="button"
+      aria-expanded={team.open}
+      aria-label={t('active.team', { n: team.count })}
+      title={t('active.team', { n: team.count })}
+      onClick={team.onToggle}
+      className={`relative z-[1] inline-flex cursor-pointer items-center gap-px border-0 bg-transparent font-mono hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${touch ? 'h-8 rounded-md px-1.5 text-[12.5px] active:bg-press' : 'h-[18px] rounded-[5px] px-1 text-[11px]'} ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
+    >
+      {team.open ? <ChevronDown size={touch ? 13 : 11} /> : <ChevronRight size={touch ? 13 : 11} />}
+      {team.count}
+    </button>
+  )
+}

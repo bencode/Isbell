@@ -1,5 +1,5 @@
-// A machine's name over what the right column lists of it: one that folds them away, saying while
-// they are how many ask.
+// A machine's name over what a list shows of it: one that folds them away, saying while they are how
+// many ask. On a phone, a finger's size.
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useI18n } from '../../core/i18n'
@@ -10,9 +10,10 @@ type Heading = {
   asking: number
   open: boolean
   onToggle?: () => void
+  touch?: boolean
 }
 
-export function MachineHeading({ name, count, asking, open, onToggle }: Heading) {
+export function MachineHeading({ name, count, asking, open, onToggle, touch = false }: Heading) {
   const t = useI18n()
   const inner = (
     <>
@@ -22,7 +23,8 @@ export function MachineHeading({ name, count, asking, open, onToggle }: Heading)
       {!open && asking ? <span className="text-warn">{t('active.asking', { n: asking })}</span> : null}
     </>
   )
-  const look = 'flex h-6 min-w-0 flex-none items-center gap-1 px-1 text-[11.5px] font-semibold text-faint'
+  const size = touch ? 'h-7 px-2 text-[12.5px] active:bg-press' : 'h-6 px-1 text-[11.5px]'
+  const look = `flex min-w-0 flex-none items-center gap-1 font-semibold text-faint ${size}`
   return onToggle ? (
     <button
       type="button"

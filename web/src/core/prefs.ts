@@ -42,10 +42,6 @@ export type Layout = {
   filesTab: string | null
   /** Which sessions the right column shows. */
   activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
-  /** Whether those standing by are unfolded on the phone's home. */
-  idleOpen: boolean
-  /** Whether the agents with no role are unfolded on the phone's home. */
-  looseOpen: boolean
   /** What the right column's Agents has folded: machines by id (`machine:<mid>`), teams by their
    * machine and their lead's role (`team:<mid>:<role in lower case>`), which outlives its sessions. */
   agentFolds: string[]
@@ -108,8 +104,6 @@ const DEFAULTS: Local = {
     wrapOnPhone: true,
     filesTab: null,
     activeFilter: 'all',
-    idleOpen: false,
-    looseOpen: false,
     agentFolds: [],
     taskToggles: [],
     tasksTab: 'now',
@@ -187,10 +181,6 @@ const getLocal = () => current
 
 export const setActiveFilter = (activeFilter: Layout['activeFilter']) =>
   updateLocal(l => ({ layout: { ...l.layout, activeFilter } }))
-
-export const toggleIdle = () => updateLocal(l => ({ layout: { ...l.layout, idleOpen: !l.layout.idleOpen } }))
-export const toggleLoose = () =>
-  updateLocal(l => ({ layout: { ...l.layout, looseOpen: !l.layout.looseOpen } }))
 
 export const toggleHiddenShown = () =>
   updateLocal(l => ({ layout: { ...l.layout, hiddenShown: !l.layout.hiddenShown } }))

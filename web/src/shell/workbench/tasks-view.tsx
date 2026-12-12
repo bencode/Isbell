@@ -11,6 +11,7 @@ import { Link, useLocation } from 'react-router'
 import { type Shelf, useGoalShelves, useRunningRoles } from '../../core/books'
 import { useI18n } from '../../core/i18n'
 import { setTasksTab, toggleTaskKey, useLocal } from '../../core/prefs'
+import { MachineHeading } from '../../features/machine/machine-heading'
 import {
   byGoal,
   ended,
@@ -27,7 +28,6 @@ import {
 import { roleKey } from '../../model/roles'
 import { withTab } from '../../model/tabs'
 import { useNow } from '../../utils/time'
-import { MachineHeading } from './machine-heading'
 import { usePeek } from './peek'
 import { GOALS_TAB } from './tab-kinds'
 import { TaskRow } from './task-row'

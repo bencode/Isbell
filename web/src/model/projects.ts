@@ -249,15 +249,6 @@ export function lanes(projects: Project[]): Lanes {
   }
 }
 
-/** How long an agent standing by stays still before it is put aside. */
-export const STALE_MS = 24 * 60 * 60 * 1000
-
-/** Agents standing by, split by whether they have been still for STALE_MS. */
-export const splitStale = (standing: Placed[], now: number) => ({
-  recent: standing.filter(p => now - p.session.statusSince < STALE_MS),
-  stale: standing.filter(p => now - p.session.statusSince >= STALE_MS),
-})
-
 /** The agent to see to after `at`: down the asking lane, then the finished one, in the board's order
  * (the longest waiting first), around to the top; the first when `at` is not among them. */
 export function nextNeeding(l: Lanes, at: { mid: string; paneId: string } | undefined): Placed | undefined {
