@@ -1,14 +1,17 @@
 // The small pieces a task is drawn with wherever it shows: its state as a ring, its due day against
-// today, who handles it, and one thing that happened to it.
+// today, who handles it, one thing that happened to it, and the head of its page.
 
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import {
   type Activity,
   dueState,
+  ended,
   isTaskState,
+  localDay,
   ownerLabel,
   periodLabel,
+  type Task,
   type TaskState,
   USER,
 } from '../../model/goals'
@@ -133,6 +136,51 @@ export function ActivityLine({ a, now }: { a: Activity; now: number }) {
       </span>
       <span className="flex-none text-muted">{who(a.by)}</span>
       <span className="min-w-0 truncate text-text">{what()}</span>
+    </div>
+  )
+}
+
+const BADGE = 'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12.5px]'
+const STATE_BADGE: Readonly<Record<TaskState, string>> = {
+  backlog: 'bg-raised-2 text-muted',
+  todo: 'bg-raised-2 text-muted',
+  doing: 'bg-accent-soft font-semibold text-accent',
+  review: 'bg-ask font-semibold text-warn ring-1 ring-ask-line ring-inset',
+  done: 'bg-ok/15 font-semibold text-ok',
+  dropped: 'bg-raised-2 text-faint',
+}
+
+/** A task's head: its state (waiting on you when in review and yours), its due day unless ended,
+ * its priority. */
+export function TaskBadges({ task, now }: { task: Task; now: number }) {
+  const t = useI18n()
+  const dueDay = ended(task.state) ? undefined : task.due
+  const due = dueDay ? dueState(dueDay, localDay(now)) : undefined
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className={`${BADGE} ${STATE_BADGE[task.state]}`}>
+        <StateRing state={task.state} size={12} />
+        {task.state === 'review' && task.owner === USER ? t('task.waitingYou') : t(`goals.${task.state}`)}
+      </span>
+      {dueDay && due ? (
+        <span
+          title={dueDay}
+          className={`${BADGE} ${due.kind === 'over' ? 'bg-danger/15 font-semibold text-danger' : due.kind === 'soon' ? 'bg-ask font-semibold text-warn' : 'bg-raised-2 text-muted'}`}
+        >
+          {due.kind === 'over'
+            ? t('tasks.overdue', { n: -due.days })
+            : due.days === 0
+              ? t('task.dueToday')
+              : t('task.dueIn', { d: periodLabel(t.locale, dueDay) ?? dueDay, n: due.days })}
+        </span>
+      ) : null}
+      {task.priority ? (
+        <span
+          className={`${BADGE} font-mono font-semibold ring-1 ring-inset ${task.priority === 'P0' ? 'text-danger ring-danger' : 'text-warn ring-warn'}`}
+        >
+          {task.priority}
+        </span>
+      ) : null}
     </div>
   )
 }
