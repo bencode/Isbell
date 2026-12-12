@@ -1,5 +1,5 @@
 // A machine's name over what a list shows of it: one that folds them away, saying while they are how
-// many ask. On a phone, a finger's size.
+// many ask. On a phone, a finger's size, its count after a dot as the phone's headings have theirs.
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useI18n } from '../../core/i18n'
@@ -19,7 +19,7 @@ export function MachineHeading({ name, count, asking, open, onToggle, touch = fa
     <>
       {onToggle ? open ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : null}
       <span className="min-w-0 truncate">{name}</span>
-      <span className="font-mono font-medium">{count}</span>
+      <span className="font-mono font-medium">{touch ? `· ${count}` : count}</span>
       {!open && asking ? <span className="text-warn">{t('active.asking', { n: asking })}</span> : null}
     </>
   )

@@ -54,9 +54,11 @@ export type AgentList = Roster & {
   teamOf: (block: ListedBlock) => Team | undefined
 }
 
-/** The list, with the agent `pinned` kept in its place, as looking at it marks it seen. */
-export function useAgentList(pinned?: string): AgentList {
-  const { activeFilter: filter, agentFolds } = useLocal().layout
+/** The list, with the agent `pinned` kept in its place, as looking at it marks it seen. `all`: every
+ * agent, whatever filter the right column has, for a phone, which has none. */
+export function useAgentList(pinned?: string, { all: everyone = false }: { all?: boolean } = {}): AgentList {
+  const { activeFilter, agentFolds } = useLocal().layout
+  const filter: Filter = everyone ? 'all' : activeFilter
   const roster = useRoster()
   const { mids, members, placings, roles, teamLane, placedBy } = roster
   const { machines } = useSpaceView()

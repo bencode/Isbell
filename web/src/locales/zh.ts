@@ -291,6 +291,8 @@ export const zh: Record<Key, string> = {
   'goals.doing': '进行中',
   'goals.review': '待验收',
   'mobile.online': '{n} 台在线',
+  'mobile.machinesOnline': '{n} 台机器在线',
+  'mobile.askingYou': '{n} 个在问你',
   'mobile.back': '返回',
   'mobile.more': '更多',
   'mobile.lead': 'Lead',

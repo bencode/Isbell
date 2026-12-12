@@ -1,5 +1,5 @@
 // Which of the Agents list shows: all, or the teams of one lane. In one line: narrower than the names
-// need, each state keeps its dot and count, named on pointing. On a phone, a finger's size.
+// need, each state keeps its dot and count, named on pointing.
 
 import { type Key, useI18n } from '../../core/i18n'
 import { setActiveFilter } from '../../core/prefs'
@@ -21,13 +21,12 @@ const FILTER_DOTS: Readonly<Record<Exclude<Filter, 'all'>, string>> = {
   idle: 'bg-line-strong',
 }
 
-type Props = Pick<AgentList, 'filter' | 'countOf'> & { touch?: boolean }
+type Props = Pick<AgentList, 'filter' | 'countOf'>
 
-export function AgentFilters({ filter, countOf, touch = false }: Props) {
+export function AgentFilters({ filter, countOf }: Props) {
   const t = useI18n()
-  const size = touch ? 'h-8 px-3 text-[13px] rounded-lg' : 'h-6 px-2 text-xs rounded-md'
   return (
-    <div className={`@container flex-none ${touch ? 'px-3 pb-2' : 'px-2 pt-1.5 pb-1'}`}>
+    <div className="@container flex-none px-2 pt-1.5 pb-1">
       <div className="flex items-center gap-0.5 overflow-hidden">
         {FILTERS.map(({ value, label }) => (
           <button
@@ -37,7 +36,7 @@ export function AgentFilters({ filter, countOf, touch = false }: Props) {
             aria-label={`${t(label)} ${countOf(value)}`}
             title={t(label)}
             onClick={() => setActiveFilter(value)}
-            className={`inline-flex flex-none cursor-pointer items-center gap-1.5 border-0 whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${size} ${filter === value ? 'bg-selected font-medium text-text' : 'bg-transparent text-muted hover:bg-hover'}`}
+            className={`inline-flex flex-none cursor-pointer items-center gap-1.5 border-0 whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:outline-accent h-6 rounded-md px-2 text-xs ${filter === value ? 'bg-selected font-medium text-text' : 'bg-transparent text-muted hover:bg-hover'}`}
           >
             {value === 'all' ? (
               t(label)
