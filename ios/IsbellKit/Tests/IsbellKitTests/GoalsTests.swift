@@ -10,8 +10,8 @@ private func goal(_ id: Int64, parent: Int64? = nil, state: GoalState = .open) -
 }
 
 private func task(_ id: Int64, goal: Int64 = 1, _ state: TaskState = .todo, priority: Priority? = nil,
-                  startedAt: Int64? = nil, endedAt: Int64? = nil) -> TaskEntry {
-    TaskEntry(id: id, goal: goal, title: "T\(id)", state: state, priority: priority, createdAt: 1,
+                  owner: String? = nil, startedAt: Int64? = nil, endedAt: Int64? = nil) -> TaskEntry {
+    TaskEntry(id: id, goal: goal, title: "T\(id)", state: state, owner: owner, priority: priority, createdAt: 1,
               startedAt: startedAt, endedAt: endedAt)
 }
 
@@ -52,22 +52,27 @@ private func shelved(_ tasks: [TaskEntry]) -> [ShelvedTask] { tasks.map { Shelve
     #expect(book?.tasks.last?.owner == USER)
 }
 
-@Test func aTasksDetailIsReadAsTheCLIWritesItItsActivityLeftOut() {
+@Test func aTasksDetailIsReadAsTheCLIWritesItAnEntryOfAnUnknownKindPassedOver() {
     let text = #"""
-    {"outcome":"it holds","activity":[{"at":1,"by":"Ada","kind":"created"}],
+    {"outcome":"it holds",
+     "activity":[{"at":1,"by":"Ada","kind":"created"},{"at":2,"by":"Ada","kind":"later"},
+                 {"at":3,"by":"Ada","kind":"state","from":"todo","to":"doing","session":"s1"},{"by":"Ada","kind":"note"}],
      "sessions":[{"agent":"claude","id":"s1","dir":"/","at":2}]}
     """#
     let detail = parseTaskDetail(text)
     #expect(detail?.outcome == "it holds")
     #expect(detail?.sessions.count == 1)
+    #expect(detail?.activity == [
+        Activity(at: 1, by: "Ada", kind: .created),
+        Activity(at: 3, by: "Ada", session: "s1", kind: .state, from: "todo", to: "doing"),
+    ])
     #expect(parseTaskDetail("{}") == TaskDetail())
     #expect(parseTaskDetail(#"{"outcome":1}"#) == nil)
 }
 
-@Test func reviewIsUnderWayAndTheBacklogComesAfterWhatIsToDo() {
+@Test func reviewIsUnderWay() {
     let items = shelved([task(1, .backlog, priority: .p0), task(2), task(3, .review, startedAt: 1)])
     #expect(nowTasks(items, dayStart: 0).map(\.task.id) == [3])
-    #expect(todoTasks(items).map(\.task.id) == [2, 1])
 }
 
 @Test func nowTheTasksDoingTheMostPressingThenTheLongestGoingThenThoseDoneToday() {
@@ -82,12 +87,6 @@ private func shelved(_ tasks: [TaskEntry]) -> [ShelvedTask] { tasks.map { Shelve
         task(8, .doing, priority: .p1, startedAt: 2),
     ])
     #expect(nowTasks(items, dayStart: 100).map(\.task.id) == [3, 8, 2, 1, 4])
-}
-
-@Test func toDoTheMostPressingFirstElseInTheOrderOfTheBook() {
-    let items = shelved([task(1), task(2, priority: .p1), task(3, .doing, priority: .p0), task(4),
-                         task(5, priority: .p0), task(6, priority: .p1)])
-    #expect(todoTasks(items).map(\.task.id) == [5, 2, 6, 1, 4])
 }
 
 private struct Shape: Equatable {
@@ -122,20 +121,72 @@ private func shape(_ n: GoalNode) -> Shape { Shape(id: n.goal.id, tasks: n.tasks
     #expect(["2026-11", "2026-W48", "2026-11-23", "soon"].map { periodLabel($0, locale: en) } == ["Nov", "W48", "11/23", "soon"])
 }
 
-@Test func theBoardListsEveryMachinesTasksAsOneAndEachMachinesGoalsAtTheTop() {
+// As web/src/model/goals.test.ts, nowBoard.
+@Test func nowPutsEachTaskNotEndedInOnePartTheUsersOwnFirst() {
+    let shelf = Shelf(mid: "m", machine: "m", book: Goals(goals: [goal(1)], tasks: [
+        task(1, .doing, owner: USER, startedAt: 1),
+        task(2, .doing, startedAt: 5),
+        task(3, .review, priority: .p0, startedAt: 9),
+        task(4, priority: .p1),
+        task(5),
+        task(6, .backlog),
+        task(7, .todo, priority: .p0, owner: USER),
+        task(8, .done, endedAt: 120),
+        task(9, .done, endedAt: 50),
+        task(10, .dropped, endedAt: 130),
+    ]))
+    let board = nowBoard([shelf], dayStart: 100)
+    let ids = { (list: [ShelvedTask]) in list.map(\.task.id) }
+    #expect(ids(board.mine) == [7, 1])
+    #expect(ids(board.underWay) == [3, 2])
+    #expect(ids(board.todo) == [4, 5])
+    #expect(ids(board.backlog) == [6])
+    #expect(ids(board.doneToday) == [8])
+    let parts = [board.mine, board.underWay, board.todo, board.backlog].flatMap(ids)
+    #expect(Set(parts).count == parts.count && Set(parts) == [1, 2, 3, 4, 5, 6, 7])
+}
+
+@Test func groupsByGoalComeInTheOrderOfTheTreesMachineByMachine() {
     let mac = Shelf(mid: "mac", machine: "Mac", book: Goals(
-        goals: [goal(1), goal(2, parent: 1), goal(3, state: .done)],
-        tasks: [task(1, .doing, startedAt: 5), task(2, goal: 2), task(3, .done, endedAt: 200)]))
-    let mini = Shelf(mid: "mini", machine: "mini", book: Goals(
-        goals: [goal(1)],
-        tasks: [task(1, .doing, priority: .p0, startedAt: 9), task(2, priority: .p1), task(3, .done, endedAt: 50)]))
-    let board = taskBoard([mac, mini], dayStart: 100)
-    #expect(board.doing.map(\.id) == ["mini/1", "mac/1"])
-    #expect(board.todo.map(\.id) == ["mini/2", "mac/2"])
-    #expect(board.doneToday.map(\.id) == ["mac/3"])
-    #expect(board.doing.map(\.goal?.id) == [1, 1])
-    #expect(board.goals.map { $0.top.map(\.id) } == [[1], [1]])
-    #expect(board.goals[0].progress[1] == GoalProgress(done: 1, total: 3))
+        goals: [goal(1), goal(2), goal(3, parent: 1)],
+        tasks: [task(1, goal: 2), task(2, goal: 3), task(3, goal: 2), task(4, goal: 9)]))
+    let mini = Shelf(mid: "mini", machine: "mini", book: Goals(goals: [goal(1)], tasks: [task(5, goal: 1)]))
+    #expect(goalOrder(mac.book) == [1: 0, 3: 1, 2: 2])
+    let groups = byGoal(nowBoard([mac, mini], dayStart: 0).todo)
+    #expect(groups.map(\.id) == ["mac/G9", "mac/G3", "mac/G2", "mini/G1"])
+    #expect(groups.map { $0.items.map(\.task.id) } == [[4], [2], [1, 3], [5]])
+    #expect(groups.map(\.title) == [nil, "G3", "G2", "G1"])
+}
+
+@Test func aGoalsChainRunsFromTheTopAndStopsAtALoopOrAGap() {
+    let goals = [goal(1), goal(2, parent: 1), goal(3, parent: 2), goal(8, parent: 9), goal(9, parent: 8), goal(5, parent: 7)]
+    #expect(goalChain(goals, 3).map(\.id) == [1, 2, 3])
+    #expect(goalChain(goals, 8).map(\.id) == [9, 8])
+    #expect(goalChain(goals, 5).map(\.id) == [5])
+    #expect(goalChain(goals, 4).isEmpty)
+}
+
+@Test func aDueDayIsOverSoonWithinThreeDaysOrLater() {
+    #expect(dueState("2026-12-10", today: "2026-12-12") == Due(kind: .over, days: -2))
+    #expect(dueState("2026-12-12", today: "2026-12-12") == Due(kind: .soon, days: 0))
+    #expect(dueState("2026-12-15", today: "2026-12-12") == Due(kind: .soon, days: 3))
+    #expect(dueState("2027-01-01", today: "2026-12-31") == Due(kind: .soon, days: 1))
+    #expect(dueState("2026-12-16", today: "2026-12-12") == Due(kind: .later, days: 4))
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC")!
+    #expect(localDay(1_796_000_000_000, calendar: utc) == "2026-11-30")
+}
+
+@Test func aRoleDoesTheMostPressingOfItsTasksUnderWayWhateverTheCase() {
+    let book = Goals(goals: [goal(1)], tasks: [
+        task(1, .doing, owner: "Euler", startedAt: 1),
+        task(2, .review, priority: .p0, owner: "euler", startedAt: 5),
+        task(3, .todo, priority: .p0, owner: "Euler"),
+        task(4, .doing, priority: .p0, owner: "Gauss", startedAt: 1),
+    ])
+    #expect(doingFor(book, role: "EULER")?.id == 2)
+    #expect(doingFor(book, role: "Noether") == nil)
+    #expect(doingFor(nil, role: "Euler") == nil)
 }
 
 @Test func aRoleRunsInTheAgentThatTookItOnItsOwnMachineWhateverItsCase() {

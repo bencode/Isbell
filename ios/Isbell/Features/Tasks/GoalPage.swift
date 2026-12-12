@@ -36,6 +36,7 @@ struct GoalPage: View {
         let children = book.goals.filter { $0.parent == goal.id }
         let own = book.tasks.filter { $0.goal == goal.id }
         let agents = store.roleAgents
+        let today = localDay(Int64(Date.now.timeIntervalSince1970 * 1000))
         return List {
             Group {
                 Section {
@@ -63,7 +64,7 @@ struct GoalPage: View {
                     Section("Tasks") {
                         // Those not ended first, each part in the order of the book.
                         ForEach(own.filter { !$0.state.ended } + own.filter(\.state.ended)) {
-                            TaskRow(mid: route.mid, task: $0, under: nil, agents: agents)
+                            TaskRow(mid: route.mid, task: $0, agents: agents, today: today)
                         }
                     }
                 }

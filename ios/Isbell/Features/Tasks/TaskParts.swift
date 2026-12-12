@@ -45,33 +45,167 @@ func stateName(_ state: TaskState) -> LocalizedStringKey {
     }
 }
 
-/// A task, opening its page: its state, title, id, priority, who follows it, and `under` it.
+/// A task, opening its page: its state, number and title; then who handles it, or its state and
+/// goal where it is the user's own, its due day unless ended, and its priority.
 struct TaskRow: View {
     let mid: String
     let task: TaskEntry
-    /// The goal it is a piece of, and the machine where there are several.
-    let under: String?
     let agents: [String: Placed]
+    /// The day it is, YYYY-MM-DD, for the due day.
+    let today: String
+    /// The user's own: it says its state and goal rather than who handles it.
+    var mine = false
+    /// The machine it is on, where there are several.
+    var machine: String? = nil
 
     var body: some View {
         NavigationLink(value: TaskRoute(mid: mid, id: task.id)) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StateRing(state: task.state).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: task.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(task.state.ended ? .secondary : .primary)
-                        .lineLimit(2)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: "T\(task.id)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                        Text(verbatim: task.title)
+                            .font(.subheadline)
+                            .foregroundStyle(task.state.ended ? .secondary : .primary)
+                            .lineLimit(2)
+                    }
                     HStack(spacing: 6) {
-                        Text(verbatim: "T\(task.id)").font(.caption.monospaced())
+                        if mine {
+                            Text(stateName(task.state)).foregroundStyle(task.state == .review ? Palette.warn : .secondary)
+                            Text(verbatim: "· " + [machine, "G\(task.goal)"].compactMap { $0 }.joined(separator: " · "))
+                                .lineLimit(1)
+                        } else {
+                            if task.state == .review {
+                                Text(stateName(.review)).foregroundStyle(Palette.warn)
+                                Text(verbatim: "·")
+                            }
+                            OwnerMark(owner: task.owner, agent: task.owner.flatMap { agents[roleKey(mid, $0)] })
+                        }
+                        if let due = task.due, !task.state.ended { DueTag(due: due, today: today) }
                         PriorityChip(priority: task.priority)
-                        OwnerMark(owner: task.owner, agent: task.owner.flatMap { agents[roleKey(mid, $0)] })
-                        if let under { Text(verbatim: "· \(under)").lineLimit(1) }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+/// A due day: red once past, amber within three days, grey after.
+struct DueTag: View {
+    let due: String
+    let today: String
+
+    var body: some View {
+        let state = dueState(due, today: today)
+        switch state.kind {
+        case .over: Text("\(-state.days)d overdue").fontWeight(.semibold).foregroundStyle(Palette.danger)
+        case .soon:
+            (state.days == 0 ? Text("Today") : Text(verbatim: periodLabel(due)))
+                .fontWeight(.semibold).foregroundStyle(Palette.warn)
+        case .later: Text(verbatim: periodLabel(due))
+        }
+    }
+}
+
+/// A task's head: its state (waiting on you when in review and yours), its due day unless ended,
+/// its priority. As web/src/features/task/task-bits.tsx `TaskBadges`.
+struct TaskBadges: View {
+    let task: TaskEntry
+    let today: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            let (ground, ink) = stateColors
+            badge(ground: ground, ink: ink, bold: task.state.underWay || task.state == .done) {
+                HStack(spacing: 5) {
+                    StateRing(state: task.state)
+                    if task.state == .review && task.owner == USER {
+                        Text("In review · waiting on you")
+                    } else {
+                        Text(stateName(task.state))
+                    }
+                }
+            }
+            if let due = task.due, !task.state.ended {
+                let state = dueState(due, today: today)
+                switch state.kind {
+                case .over:
+                    badge(ground: Palette.danger.opacity(0.15), ink: Palette.danger, bold: true) {
+                        Text("\(-state.days)d overdue")
+                    }
+                case .soon:
+                    badge(ground: Palette.ask, ink: Palette.warn, bold: true) {
+                        state.days == 0 ? Text("Due today") : Text("Due \(periodLabel(due)) · \(state.days)d left")
+                    }
+                case .later:
+                    badge(ground: Palette.raised2, ink: .secondary, bold: false) {
+                        Text("Due \(periodLabel(due)) · \(state.days)d left")
+                    }
+                }
+            }
+            if let priority = task.priority {
+                let color = priority == .p0 ? Palette.danger : Palette.warn
+                Text(verbatim: priority.rawValue)
+                    .font(.caption.monospaced().weight(.bold))
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .overlay { Capsule().strokeBorder(color, lineWidth: 1) }
+            }
+        }
+    }
+
+    private var stateColors: (Color, Color) {
+        switch task.state {
+        case .backlog, .todo: (Palette.raised2, .secondary)
+        case .doing: (Palette.accentSoft, Palette.accent)
+        case .review: (Palette.ask, Palette.warn)
+        case .done: (Palette.ok.opacity(0.15), Palette.ok)
+        case .dropped: (Palette.raised2, .secondary)
+        }
+    }
+
+    private func badge(ground: Color, ink: Color, bold: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .font(.caption.weight(bold ? .semibold : .regular))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(ground, in: Capsule())
+    }
+}
+
+/// A machine's goals not ended as trees: each goal with how far it is, then its tasks not ended in
+/// the order to do them, then the goals under it, further in.
+struct GoalTreeRows: View {
+    let mid: String
+    let nodes: [GoalNode]
+    let progress: [Int64: GoalProgress]
+    let agents: [String: Placed]
+    let today: String
+    var depth = 0
+
+    var body: some View {
+        ForEach(nodes, id: \.goal.id) { node in
+            NavigationLink(value: GoalRoute(mid: mid, id: node.goal.id)) {
+                HStack(spacing: 8) {
+                    Text(verbatim: "G\(node.goal.id)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(verbatim: node.goal.title)
+                        .font(.subheadline.weight(depth == 0 ? .semibold : .medium))
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let p = progress[node.goal.id] { Meter(progress: p) }
+                }
+                .padding(.leading, CGFloat(depth) * 16)
+            }
+            ForEach(node.tasks) { task in
+                TaskRow(mid: mid, task: task, agents: agents, today: today)
+                    .padding(.leading, CGFloat(depth + 1) * 16)
+            }
+            GoalTreeRows(mid: mid, nodes: node.children, progress: progress, agents: agents, today: today, depth: depth + 1)
         }
     }
 }
@@ -100,36 +234,50 @@ struct GoalRow: View {
     }
 }
 
-/// Backlog, hollow and grey; to do, hollow; doing, half full; in review, half full and amber; done,
-/// full; dropped, full and grey.
+/// A task's state as a ring: the backlog dashed, to do empty, doing and in review half full, done
+/// full with a tick, dropped full with a cross. As web/src/features/task/task-bits.tsx `StateRing`.
 struct StateRing: View {
     let state: TaskState
+    var size: CGFloat = 13
 
     var body: some View {
         let color: Color = switch state {
-        case .backlog, .todo: .secondary
+        case .backlog, .todo, .dropped: .secondary
         case .doing: Palette.accent
         case .review: Palette.warn
         case .done: Palette.ok
-        case .dropped: .secondary
         }
-        Circle()
-            .fill(fill(color))
-            .overlay { Circle().strokeBorder(color, lineWidth: 1.5) }
-            .frame(width: 12, height: 12)
-            .accessibilityHidden(true)
+        ZStack {
+            switch state {
+            case .done, .dropped:
+                Circle().fill(color)
+                Image(systemName: state == .done ? "checkmark" : "xmark")
+                    .font(.system(size: size * 0.5, weight: .bold))
+                    .foregroundStyle(.white)
+            case .doing, .review:
+                Circle().strokeBorder(color, lineWidth: 1.5)
+                HalfDisc().fill(color).padding(size * 0.11)
+            case .backlog:
+                Circle().strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2.2]))
+            case .todo:
+                Circle().strokeBorder(color, lineWidth: 1.5)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(Text(stateName(state)))
     }
+}
 
-    private func fill(_ color: Color) -> AnyShapeStyle {
-        switch state {
-        case .backlog, .todo: AnyShapeStyle(.clear)
-        case .doing, .review:
-            AnyShapeStyle(AngularGradient(
-                stops: [.init(color: color, location: 0), .init(color: color, location: 0.5),
-                        .init(color: .clear, location: 0.5), .init(color: .clear, location: 1)],
-                center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
-        case .done, .dropped: AnyShapeStyle(color)
-        }
+/// The right half of a disc: how far along a task under way is drawn.
+private nonisolated struct HalfDisc: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        path.move(to: center)
+        path.addArc(center: center, radius: min(rect.width, rect.height) / 2,
+                    startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+        path.closeSubpath()
+        return path
     }
 }
 

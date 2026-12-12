@@ -85,29 +85,73 @@ public struct TaskEntry: Sendable, Equatable, Identifiable {
     public var detailed: Bool = true
 }
 
+/// What a task's history records: made, a state or owner changed, a field changed, a note.
+public enum ActivityKind: String, Sendable, Decodable {
+    case created, state, owner, change, note
+}
+
+/// One thing that happened to a task, by whom and when; the rest as its kind has it. As
+/// web/src/model/goals.ts `Activity`.
+public struct Activity: Sendable, Equatable, Decodable {
+    public var at: Int64
+    /// A role, or `USER`.
+    public var by: String
+    /// The session it was done in, among the task's `sessions`.
+    public var session: String?
+    public var kind: ActivityKind
+    public var from: String?
+    public var to: String?
+    public var field: String?
+    public var text: String?
+
+    public init(at: Int64, by: String, session: String? = nil, kind: ActivityKind, from: String? = nil,
+                to: String? = nil, field: String? = nil, text: String? = nil) {
+        self.at = at
+        self.by = by
+        self.session = session
+        self.kind = kind
+        self.from = from
+        self.to = to
+        self.field = field
+        self.text = text
+    }
+}
+
 /// The rest of a task, read when it is opened.
 public struct TaskDetail: Sendable, Equatable, Decodable {
     public var outcome: String?
     public var text: String?
     public var link: String?
+    /// What happened to it, the oldest first.
+    public var activity: [Activity] = []
     public var sessions: [TaskSession] = []
 
-    public init(outcome: String? = nil, text: String? = nil, link: String? = nil, sessions: [TaskSession] = []) {
+    public init(outcome: String? = nil, text: String? = nil, link: String? = nil, activity: [Activity] = [],
+                sessions: [TaskSession] = []) {
         self.outcome = outcome
         self.text = text
         self.link = link
+        self.activity = activity
         self.sessions = sessions
     }
 
-    private enum CodingKeys: String, CodingKey { case outcome, text, link, sessions }
+    private enum CodingKeys: String, CodingKey { case outcome, text, link, activity, sessions }
 
-    // `activity` is for agents and the web; the CLI leaves `sessions` out while there are none.
+    /// An entry of `activity`, or nothing where it is not one this app reads.
+    private struct Lenient: Decodable {
+        var activity: Activity?
+        init(from decoder: any Decoder) { activity = try? Activity(from: decoder) }
+    }
+
+    // The CLI leaves `activity` and `sessions` out while there are none. An entry of a kind added
+    // later is passed over rather than lose the whole detail.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             outcome: try c.decodeIfPresent(String.self, forKey: .outcome),
             text: try c.decodeIfPresent(String.self, forKey: .text),
             link: try c.decodeIfPresent(String.self, forKey: .link),
+            activity: (try c.decodeIfPresent([Lenient].self, forKey: .activity) ?? []).compactMap(\.activity),
             sessions: try c.decodeIfPresent([TaskSession].self, forKey: .sessions) ?? [])
     }
 }
@@ -211,7 +255,9 @@ public struct ShelvedTask: Sendable, Equatable, Identifiable {
     public var mid: String
     public var task: TaskEntry
     /// The goal it is a piece of.
-    public var goal: GoalEntry?
+    public var goal: GoalEntry? = nil
+    /// Where its goal comes in the goal trees, machine by machine: what `byGoal` orders groups by.
+    public var at: Int = 0
     public var id: String { "\(mid)/\(task.id)" }
 }
 
@@ -225,15 +271,6 @@ func nowTasks(_ items: [ShelvedTask], dayStart: Int64) -> [ShelvedTask] {
     let doneToday = items.enumerated().filter { $0.element.task.state == .done && ($0.element.task.endedAt ?? 0) >= dayStart }
         .sorted { a, b in (a.element.task.endedAt ?? 0, a.offset) < (b.element.task.endedAt ?? 0, b.offset) }
     return (doing + doneToday).map(\.element)
-}
-
-/// The tasks to do, the most pressing first, else in the order the books have them; then those in
-/// the backlog, as they come.
-func todoTasks(_ items: [ShelvedTask]) -> [ShelvedTask] {
-    items.enumerated().filter { $0.element.task.state == .todo }
-        .sorted { a, b in (rank(a.element.task), a.offset) < (rank(b.element.task), b.offset) }
-        .map(\.element)
-        + items.filter { $0.task.state == .backlog }
 }
 
 public struct GoalNode: Sendable, Equatable {
@@ -258,7 +295,7 @@ private func treeOf(_ goals: [GoalEntry], _ tasks: [TaskEntry]) -> [GoalNode] {
 
 /// The goals not ended, as a tree in their order, each with its tasks not ended. One whose parent
 /// has ended, or is gone, stands at the top.
-func openTree(_ book: Goals) -> [GoalNode] {
+public func openTree(_ book: Goals) -> [GoalNode] {
     treeOf(book.goals.filter { $0.state == .open }, book.tasks.filter { !$0.state.ended })
 }
 
@@ -306,34 +343,134 @@ public struct Shelf: Sendable, Equatable, Identifiable {
     }
 }
 
-/// A machine's goals at the top, not ended, and how far each is.
-public struct GoalsShown: Sendable, Equatable, Identifiable {
-    public var shelf: Shelf
-    public var top: [GoalEntry]
-    public var progress: [Int64: GoalProgress]
-    public var id: String { shelf.mid }
-}
-
-/// What the Tasks tab lists.
-public struct TaskBoard: Sendable, Equatable {
-    public var doing: [ShelvedTask]
-    public var todo: [ShelvedTask]
-    public var doneToday: [ShelvedTask]
-    /// Those of each machine with a book, in the order given.
-    public var goals: [GoalsShown]
-}
-
-/// The tasks of every shelf as one list, and each shelf's goals; `dayStart` is the local midnight, in
-/// milliseconds.
-public func taskBoard(_ shelves: [Shelf], dayStart: Int64) -> TaskBoard {
-    let items = shelves.flatMap { shelf in
-        let goals = Dictionary(shelf.book.goals.map { ($0.id, $0) }) { first, _ in first }
-        return shelf.book.tasks.map { ShelvedTask(mid: shelf.mid, task: $0, goal: goals[$0.goal]) }
+/// Each goal's place when the tree is walked depth first, parents before children, by its id.
+public func goalOrder(_ book: Goals) -> [Int64: Int] {
+    var order: [Int64: Int] = [:]
+    func walk(_ nodes: [GoalNode]) {
+        for node in nodes {
+            order[node.goal.id] = order.count
+            walk(node.children)
+        }
     }
-    let now = nowTasks(items, dayStart: dayStart)
-    return TaskBoard(
-        doing: now.filter { $0.task.state.underWay },
-        todo: todoTasks(items),
-        doneToday: now.filter { $0.task.state == .done },
-        goals: shelves.map { GoalsShown(shelf: $0, top: openTree($0.book).map(\.goal), progress: progressOf($0.book)) })
+    walk(treeOf(book.goals, []))
+    return order
+}
+
+/// The Now part of the Tasks tab. Each task not ended is in exactly one of the first four: the
+/// user's own, then by state; `doneToday` holds those done since the day began. As
+/// web/src/model/goals.ts `nowBoard`.
+public struct NowBoard: Sendable, Equatable {
+    public var mine: [ShelvedTask]
+    public var underWay: [ShelvedTask]
+    public var todo: [ShelvedTask]
+    public var backlog: [ShelvedTask]
+    public var doneToday: [ShelvedTask]
+}
+
+/// The tasks of every shelf, each where its goal comes in its machine's tree, sorted into Now;
+/// `dayStart` is the local midnight, in milliseconds.
+public func nowBoard(_ shelves: [Shelf], dayStart: Int64) -> NowBoard {
+    let items = shelves.enumerated().flatMap { n, shelf in
+        let goals = Dictionary(shelf.book.goals.map { ($0.id, $0) }) { first, _ in first }
+        let order = goalOrder(shelf.book)
+        return shelf.book.tasks.map {
+            ShelvedTask(mid: shelf.mid, task: $0, goal: goals[$0.goal], at: n * 1_000_000 + (order[$0.goal] ?? 0))
+        }
+    }
+    let open = items.filter { !$0.task.state.ended }
+    let others = open.filter { $0.task.owner != USER }
+    func byRank(_ list: [ShelvedTask]) -> [ShelvedTask] {
+        list.enumerated().sorted { a, b in (rank(a.element.task), a.offset) < (rank(b.element.task), b.offset) }
+            .map(\.element)
+    }
+    return NowBoard(
+        mine: byRank(open.filter { $0.task.owner == USER }),
+        underWay: others.enumerated().filter { $0.element.task.state.underWay }.sorted { a, b in
+            (rank(a.element.task), a.element.task.startedAt ?? 0, a.offset)
+                < (rank(b.element.task), b.element.task.startedAt ?? 0, b.offset)
+        }.map(\.element),
+        todo: byRank(others.filter { $0.task.state == .todo }),
+        backlog: others.filter { $0.task.state == .backlog },
+        doneToday: items.enumerated().filter { $0.element.task.state == .done && ($0.element.task.endedAt ?? 0) >= dayStart }
+            .sorted { a, b in (a.element.task.endedAt ?? 0, a.offset) < (b.element.task.endedAt ?? 0, b.offset) }
+            .map(\.element))
+}
+
+/// Tasks of one goal on one machine, in their order.
+public struct GoalGroup: Sendable, Equatable, Identifiable {
+    public var mid: String
+    public var goal: Int64
+    /// Its goal's title, while the goal is in the book.
+    public var title: String?
+    public var items: [ShelvedTask]
+    public var id: String { "\(mid)/G\(goal)" }
+}
+
+/// `items` in groups by their machine and goal, the groups in the order of their first item's `at`,
+/// each keeping its items' order.
+public func byGoal(_ items: [ShelvedTask]) -> [GoalGroup] {
+    var groups: [GoalGroup] = []
+    var index: [String: Int] = [:]
+    for item in items {
+        let key = "\(item.mid)/G\(item.task.goal)"
+        if let i = index[key] {
+            groups[i].items.append(item)
+        } else {
+            index[key] = groups.count
+            groups.append(GoalGroup(mid: item.mid, goal: item.task.goal, title: item.goal?.title, items: [item]))
+        }
+    }
+    let at = Dictionary(groups.map { ($0.id, $0.items[0].at) }) { first, _ in first }
+    return groups.enumerated().sorted { a, b in (at[a.element.id] ?? 0, a.offset) < (at[b.element.id] ?? 0, b.offset) }
+        .map(\.element)
+}
+
+/// Goal `id` and those above it, the top one first; it stops at one missing or seen before.
+public func goalChain(_ goals: [GoalEntry], _ id: Int64) -> [GoalEntry] {
+    var chain: [GoalEntry] = []
+    var seen = Set<Int64>()
+    var at: Int64? = id
+    while let current = at, !seen.contains(current), let goal = goals.first(where: { $0.id == current }) {
+        seen.insert(current)
+        chain.insert(goal, at: 0)
+        at = goal.parent
+    }
+    return chain
+}
+
+/// A due day against today: past it, within three days, or later; `days` is due less today.
+public struct Due: Sendable, Equatable {
+    public enum Kind: Sendable { case over, soon, later }
+    public var kind: Kind
+    public var days: Int
+}
+
+/// How near `due` is to `today`, both YYYY-MM-DD.
+public func dueState(_ due: String, today: String) -> Due {
+    func number(_ day: String) -> Int {
+        let p = day.split(separator: "-").map { Int($0) ?? 0 }
+        var c = DateComponents()
+        c.year = p.count > 0 ? p[0] : 0
+        c.month = p.count > 1 ? p[1] : 1
+        c.day = p.count > 2 ? p[2] : 1
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let date = utc.date(from: c) ?? .distantPast
+        return Int((date.timeIntervalSince1970 / 86_400).rounded())
+    }
+    let days = number(due) - number(today)
+    return Due(kind: days < 0 ? .over : days <= 3 ? .soon : .later, days: days)
+}
+
+/// The day `ms` falls on, as YYYY-MM-DD in `calendar`'s time zone.
+public func localDay(_ ms: Int64, calendar: Calendar = .current) -> String {
+    let c = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+}
+
+/// The most pressing task under way that `role` handles in `book`, whatever the case of its name.
+public func doingFor(_ book: Goals?, role: String) -> TaskEntry? {
+    let name = role.lowercased()
+    let mine = (book?.tasks ?? []).filter { $0.state.underWay && $0.owner?.lowercased() == name }
+    return nowTasks(mine.map { ShelvedTask(mid: "", task: $0) }, dayStart: .max).first?.task
 }

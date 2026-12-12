@@ -31,8 +31,8 @@ struct SessionMenu: View {
 
     var body: some View {
         if let doing {
-            Button("Its task · T\(doing.task.id)", systemImage: "checklist") {
-                actions.task = TaskRoute(mid: doing.mid, id: doing.task.id)
+            Button("Its task · T\(doing.id)", systemImage: "checklist") {
+                actions.task = TaskRoute(mid: placed.session.mid, id: doing.id)
             }
         }
         Button("Open terminal", systemImage: "apple.terminal") { actions.terminal = placed }
@@ -44,11 +44,9 @@ struct SessionMenu: View {
     }
 
     /// The most pressing task its role is doing, in its machine's book.
-    private var doing: ShelvedTask? {
-        guard let role = store.space.roleOf(placed)?.name.lowercased() else { return nil }
-        return taskBoard(store.shelves, dayStart: 0).doing.first {
-            $0.mid == placed.session.mid && $0.task.owner?.lowercased() == role
-        }
+    private var doing: TaskEntry? {
+        guard let role = store.space.roleOf(placed)?.name else { return nil }
+        return doingFor(store.space.goals[placed.session.mid], role: role)
     }
 }
 
