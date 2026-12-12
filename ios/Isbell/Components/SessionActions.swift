@@ -1,6 +1,6 @@
 // What a live session's long press, or its page's menu, does: opens the task its role is doing, its
-// terminal, its files or its info, or ends it once confirmed. The list holds them rather than the card,
-// which is made anew as its session moves between lanes, and would take a terminal shown from it away.
+// terminal, its files or its info, or ends it once confirmed. The list holds them rather than the row,
+// which goes or is made anew as its session stands otherwise, and would take a terminal shown from it away.
 // As web/src/features/session/end-pane-dialog.tsx.
 
 import IsbellKit
@@ -46,7 +46,7 @@ struct SessionMenu: View {
     /// The most pressing task its role is doing, in its machine's book.
     private var doing: TaskEntry? {
         guard let role = store.space.roleOf(placed)?.name else { return nil }
-        return doingFor(store.space.goals[placed.session.mid], role: role)
+        return doingFor(store.space.goals[placed.session.mid], role: role)?.task
     }
 }
 

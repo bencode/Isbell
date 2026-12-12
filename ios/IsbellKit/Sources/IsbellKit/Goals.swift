@@ -468,9 +468,16 @@ public func localDay(_ ms: Int64, calendar: Calendar = .current) -> String {
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
 
-/// The most pressing task under way that `role` handles in `book`, whatever the case of its name.
-public func doingFor(_ book: Goals?, role: String) -> TaskEntry? {
+/// What a role does now: its most pressing task under way, and how many more it has under way.
+public struct Doing: Sendable, Equatable {
+    public var task: TaskEntry
+    public var more: Int
+}
+
+/// What `role` does in `book`, whatever the case of its name. As web/src/model/goals.ts `doingFor`.
+public func doingFor(_ book: Goals?, role: String) -> Doing? {
     let name = role.lowercased()
     let mine = (book?.tasks ?? []).filter { $0.state.underWay && $0.owner?.lowercased() == name }
-    return nowTasks(mine.map { ShelvedTask(mid: "", task: $0) }, dayStart: .max).first?.task
+    let ordered = nowTasks(mine.map { ShelvedTask(mid: "", task: $0) }, dayStart: .max)
+    return ordered.first.map { Doing(task: $0.task, more: ordered.count - 1) }
 }

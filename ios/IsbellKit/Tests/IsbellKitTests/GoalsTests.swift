@@ -184,7 +184,8 @@ private func shape(_ n: GoalNode) -> Shape { Shape(id: n.goal.id, tasks: n.tasks
         task(3, .todo, priority: .p0, owner: "Euler"),
         task(4, .doing, priority: .p0, owner: "Gauss", startedAt: 1),
     ])
-    #expect(doingFor(book, role: "EULER")?.id == 2)
+    #expect(doingFor(book, role: "EULER")?.task.id == 2)
+    #expect(doingFor(book, role: "EULER")?.more == 1, "one more under way")
     #expect(doingFor(book, role: "Noether") == nil)
     #expect(doingFor(nil, role: "Euler") == nil)
 }
