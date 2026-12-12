@@ -54,7 +54,8 @@ export function PhoneSession() {
     const timer = setTimeout(() => setLate(paneId), 30_000)
     return () => clearTimeout(timer)
   }, [starting, paneId])
-  if (found && (!starting || late === paneId)) return <Opened mid={mid} paneId={paneId} found={found} />
+  if (found && (!starting || late === paneId))
+    return <Opened key={`${mid}/${paneId}`} mid={mid} paneId={paneId} found={found} />
   return (
     <>
       <PhoneBar>

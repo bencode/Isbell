@@ -29,7 +29,12 @@ export function PhoneEnded() {
     // As one just started: a pane listed as a shell until its agent is made out.
     paneId => navigate(`${sessionHref(mid, paneId)}?from=new`, { replace: true }),
   )
-  const { earlier } = usePageChat(log, false)
+  const { earlier } = usePageChat(
+    log,
+    false,
+    `ended:${key}/${agent}/${sid}`,
+    Boolean(project && line && log.turns),
+  )
   useEffect(() => {
     if (pane) navigate(sessionHref(mid, pane), { replace: true })
   }, [pane, navigate, mid])

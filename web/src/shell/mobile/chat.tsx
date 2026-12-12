@@ -23,7 +23,7 @@ export function PhoneChat({
   const state = useSession(mid, paneId, session, project, ran)
   const { log } = state
   const asking = state.asks
-  const { follow, earlier } = usePageChat(log, asking)
+  const { follow, earlier } = usePageChat(log, asking, `${mid}/${paneId}`, !!log.turns)
   const { footer, unread, stepping, stuck, step } = state.footer
   const model = log.turns?.at(-1)?.model
 
