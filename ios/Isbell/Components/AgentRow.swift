@@ -77,9 +77,7 @@ struct AgentRow: View {
             }
             if let team { TeamToggle(team: team) }
         }
-        .padding(.leading, led ? 42 : 12)
         .padding(.trailing, 12)
-        .padding(.vertical, 8)
         .frame(minHeight: 56)
         .background(blocked ? Palette.ask : .clear)
         .overlay(alignment: .topLeading) {
@@ -106,7 +104,7 @@ struct AgentRow: View {
                         // Beside a task, at most about half the row, for the task to show too.
                         .frame(maxWidth: blocked || doing != nil ? 170 : nil, alignment: .leading)
                         .layoutPriority(1)
-                    if lead { LeadMark() }
+                    if lead { LeadMark().fixedSize() }
                     task.lineLimit(1)
                 }
                 meta
@@ -114,6 +112,10 @@ struct AgentRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Elapsed(since: session.statusSince).font(.caption.monospaced()).foregroundStyle(.tertiary)
         }
+        // The whole row but its buttons opens it, the line down a team too.
+        .padding(.leading, led ? 42 : 12)
+        .padding(.vertical, 8)
+        .frame(maxHeight: .infinity)
         .contentShape(.rect)
     }
 
