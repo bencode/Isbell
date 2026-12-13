@@ -6,8 +6,9 @@
 #
 # $env:ISBELL_VERSION = 'v<version>' first installs that release instead of the latest, to go back
 # to it.
-# Once this machine is in a space, it also keeps the gateway running: a scheduled task started at
-# login, with no window, which runs it again after a failure, logging to %LOCALAPPDATA%\isbell\logs.
+# Once this machine is in a space, it also keeps the gateway running: a scheduled task, with no
+# window, which runs it again after a failure, logging to %LOCALAPPDATA%\isbell\logs. A new task
+# starts at the user's login; an existing one keeps who it runs as and when.
 # Kept ASCII: Windows PowerShell reads a script without a BOM in the system's code page.
 
 # Run by iex in the user's own session: a block of its own keeps its variables there, and it throws
@@ -38,6 +39,15 @@
         & $exe @args *> $null
         $LASTEXITCODE -eq 0
     }
+    # The gateway's processes. It is stopped by its process: ending the task ends only the console
+    # it runs in.
+    function Get-GatewayProcess {
+        Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
+            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' }
+    }
+    function Stop-Gateway {
+        Get-GatewayProcess | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    }
     function Get-VersionOf([string]$exe) {
         $ErrorActionPreference = 'Continue'
         if (Test-Path -LiteralPath $exe) { (& $exe --version 2> $null) -join '' } else { '' }
@@ -66,11 +76,12 @@
         [void](New-Item -ItemType Directory -Force -Path $BinDir)
         $staged = Join-Path $BinDir 'isbell.new.exe'
         Copy-Item -LiteralPath "$tmp\x\isbell.exe" -Destination $staged -Force
-        # The gateway runs the binary: stopped by its process, as ending the task ends only the cmd it
-        # runs it in. The task's cmd runs it again in 10 s, by then the new one.
-        Get-CimInstance Win32_Process -Filter "Name = 'isbell.exe'" |
-            Where-Object { $_.ExecutablePath -eq $Bin -and $_.CommandLine -match '\sgateway\s+run(\s|$)' } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        # Run by the gateway, as `isbell upgrade` from a page is, this holds the console of the
+        # gateway's task: told by its parent, before that is stopped.
+        $parent = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID").ParentProcessId
+        $byGateway = [bool](Get-GatewayProcess | Where-Object { $_.ProcessId -eq $parent })
+        # The gateway runs the binary. Its cmd runs it again 10 s later, the old one if this fails.
+        Stop-Gateway
         # A running isbell.exe (`isbell upgrade`'s own) cannot be replaced, but can be moved aside; the
         # ones moved aside before go, but for one still running.
         $aside = Join-Path $BinDir "isbell.old-$([Guid]::NewGuid().ToString('N')).exe"
@@ -158,20 +169,33 @@
         Say '  irm https://herdr.dev/install.ps1 | iex'
     }
 
-    # The gateway, once this machine is in a space: a task at the user's login, run with no window by
-    # a headless console, through a cmd that runs it again 10 s after it fails (Task Scheduler's own
-    # restart is for a task that fails to start) and lets a clean exit, another gateway having taken
-    # the machine over, end it, as launchd and systemd do elsewhere. The cmd names its paths by
-    # %LOCALAPPDATA%, so that neither a space nor a code page gets in the way.
+    # The gateway, once this machine is in a space: a scheduled task, at the user's login when this
+    # registers it, else as the task already says. It runs with no window, in a headless console,
+    # through a cmd that runs it again 10 s after it fails (Task Scheduler's own restart is for a
+    # task that fails to start) and lets a clean exit, another gateway having taken the machine
+    # over, end it, as launchd and systemd do elsewhere. The cmd names its paths by %LOCALAPPDATA%,
+    # so that neither a space nor a code page gets in the way.
     if (Test-Quiet $Bin space show) {
         [void](New-Item -ItemType Directory -Force -Path $LogDir)
         $cmd = Join-Path $Root 'gateway.cmd'
+        # cmd reads its file as it goes, and would go on in this one where it was in the old: stopped
+        # first, with any gateway it ran again, to be started again below.
+        Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" |
+            Where-Object { $_.CommandLine -match [regex]::Escape($cmd) } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Stop-Gateway
         [IO.File]::WriteAllText($cmd, ((
                     '@echo off',
                     'rem The gateway, as the scheduled task isbell-gateway runs it; install.ps1 writes this file.',
+                    'rem When gateway.log is held (by a herdr server an older gateway started), the gateway',
+                    'rem logs to gateway.2.log, and when that is held too, nowhere, so that it runs either way.',
+                    'rem Only its clean exit ends the loop, told by && because a log cmd cannot open',
+                    'rem leaves errorlevel 0.',
                     ':run',
-                    '"%LOCALAPPDATA%\isbell\bin\isbell.exe" gateway run >> "%LOCALAPPDATA%\isbell\logs\gateway.log" 2>&1',
-                    'if %errorlevel% equ 0 exit /b 0',
+                    'set "log=%LOCALAPPDATA%\isbell\logs\gateway.log"',
+                    '(type nul >> "%log%") 2> nul || set "log=%LOCALAPPDATA%\isbell\logs\gateway.2.log"',
+                    '(type nul >> "%log%") 2> nul || set "log=nul"',
+                    '"%LOCALAPPDATA%\isbell\bin\isbell.exe" gateway run >> "%log%" 2>&1 && exit /b 0',
                     'ping -n 11 127.0.0.1 > nul',
                     'goto run') -join "`r`n") + "`r`n")
         # As Windows names the account: USERDOMAIN is the workgroup's in some sessions (ssh's).
@@ -179,12 +203,41 @@
         $action = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR 'System32\conhost.exe') -Argument "--headless `"$cmd`"" -ErrorAction Stop
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
             -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -ErrorAction Stop
-        $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
-        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
-        [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop)
-        # A running one brings the new binary up itself.
-        if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -ne 'Running') { Start-ScheduledTask -TaskName $Task -ErrorAction Stop }
-        Say "The gateway runs (scheduled task $Task, logging to $(Join-Path $LogDir 'gateway.log'))"
+        # A task there keeps who it runs as and when: one changed to run at boot with no one logged on
+        # (S4U) stays so.
+        $existing = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+        if ($existing) {
+            try { [void](Set-ScheduledTask -TaskName $Task -Action $action -Settings $settings -Principal $existing.Principal -Trigger $existing.Triggers -ErrorAction Stop) }
+            catch { Say "Cannot update the scheduled task $Task, so it stays as it was: $($_.Exception.Message)" }
+        } else {
+            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited -ErrorAction Stop
+            $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user -ErrorAction Stop
+            [void](Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -ErrorAction Stop)
+        }
+        if ($byGateway) {
+            # The task stays running while this holds its console, and Stop-ScheduledTask would take
+            # that console away: the cmd starts here, as the task would, and the task runs it again
+            # at the next login or boot.
+            Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList '--headless', "`"$cmd`"" -WindowStyle Hidden -ErrorAction Stop
+        } else {
+            # Its cmd stopped, the task ends with its console; one that lingers is ended.
+            $deadline = (Get-Date).AddSeconds(5)
+            while ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+            if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).State -eq 'Running') { Stop-ScheduledTask -TaskName $Task -ErrorAction Stop }
+            Start-ScheduledTask -TaskName $Task -ErrorAction Stop
+        }
+        # Up when its process has lasted 5 s.
+        $deadline = (Get-Date).AddSeconds(45)
+        do {
+            $up = Get-GatewayProcess | Where-Object { $_.CreationDate -lt (Get-Date).AddSeconds(-5) }
+            if (-not $up) { Start-Sleep -Seconds 1 }
+        } until ($up -or (Get-Date) -gt $deadline)
+        if (-not $up) {
+            $why = "the gateway did not start: see the end of gateway.log, or of gateway.2.log if newer, in $LogDir."
+            if ((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).Principal.LogonType -eq 'Interactive') { $why += " The task runs it only while $user is logged on." }
+            Fail $why
+        }
+        Say "The gateway runs (scheduled task $Task, logging in $LogDir)"
     } else {
         Say ''
         Say 'Next, on your first machine:'

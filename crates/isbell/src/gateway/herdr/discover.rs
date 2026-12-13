@@ -74,6 +74,7 @@ fn start_server() {
     #[cfg(unix)]
     command.process_group(0);
     // Not a new process group: its panes would ignore Ctrl+C.
+    // On Windows it does not inherit this gateway's log: see `stop_inheriting_stdio`.
     #[cfg(windows)]
     let started = {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;

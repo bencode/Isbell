@@ -76,9 +76,35 @@ fn make_state_dir() {
     }
 }
 
+/// Makes this process's stdout and stderr no longer inherited by what it starts. Windows hands a
+/// child every handle marked inheritable, whatever the child's own stdio. The service's cmd points
+/// them at gateway.log, and the herdr server this starts outlives it (across an upgrade): holding the
+/// log, it would keep the next gateway's cmd from opening it. Children given `Stdio::inherit` still
+/// get them, as the standard library duplicates them for the child.
+#[cfg(windows)]
+fn stop_inheriting_stdio() {
+    use std::os::windows::io::AsRawHandle;
+    unsafe extern "system" {
+        fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
+    }
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    for (name, handle) in [
+        ("stdout", std::io::stdout().as_raw_handle()),
+        ("stderr", std::io::stderr().as_raw_handle()),
+    ] {
+        // SAFETY: a handle of this process's, or null, which the call refuses.
+        if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+            let err = std::io::Error::last_os_error();
+            tracing::warn!(%err, name, "cannot stop children inheriting it");
+        }
+    }
+}
+
 /// Runs until another gateway takes over this machine, the relay URL / origin is unusable, or the
 /// monitor dies.
 pub async fn run(opts: GatewayOptions) -> Result<(), GatewayError> {
+    #[cfg(windows)]
+    stop_inheriting_stdio();
     make_state_dir();
     hook::refresh();
     let slot: HerdrSlot = Arc::default();
