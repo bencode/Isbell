@@ -126,7 +126,7 @@ function Turn({
     .filter(Boolean)
     .join(' · ')
   return (
-    <section className="mb-[26px] flex flex-col gap-2.5">
+    <section data-turn-id={turn.id} className="mb-[26px] flex flex-col gap-2.5">
       {turn.you ? <You asked={turn.you} at={turn.at} /> : null}
       {said ? (
         <div className="group/reply flex min-w-0 flex-col gap-2.5">
