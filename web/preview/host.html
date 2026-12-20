@@ -76,7 +76,7 @@
     .then(() => navigator.serviceWorker.ready)
     .then(() => {
       const src = `/p/${token}/${open.split('/').map(encodeURIComponent).join('/')}`
-      if (as === 'video' || as === 'audio') play(src)
+      if (as === 'video' || as === 'audio') controlled().then(() => play(src))
       else {
         page = document.createElement('iframe')
         page.title = open
@@ -88,6 +88,16 @@
       console.error('could not start the preview', err)
       document.body.textContent = 'This browser cannot show the preview: it needs service workers.'
     })
+
+  // A player's asks go through the worker only once it controls this page, which on the first visit
+  // comes a moment after it is ready (its clients.claim()); a page opened in a frame is a navigation,
+  // which it takes as soon as it is ready.
+  function controlled() {
+    if (navigator.serviceWorker.controller) return Promise.resolve()
+    return new Promise(resolve =>
+      navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
+    )
+  }
 
   function play(src) {
     const player = document.createElement(as)
