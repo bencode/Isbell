@@ -31,6 +31,17 @@ const MEDIA: Record<string, string> = {
   heif: 'image/heif',
   ico: 'image/x-icon',
   svg: 'image/svg+xml',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
   // With a charset, so a page with no <meta charset> does not read as Latin-1.
   html: 'text/html;charset=utf-8',
   htm: 'text/html;charset=utf-8',
@@ -55,6 +66,14 @@ export const mediaType = (name: string): string | undefined => MEDIA[extensionOf
 export const imageType = (name: string): string | undefined => {
   const type = mediaType(name)
   return type?.startsWith('image/') ? type : undefined
+}
+
+export type MediaKind = 'video' | 'audio'
+
+/** Whether a file is played, as a video or as sound, by its name; undefined when it is not. */
+export const mediaKind = (name: string): MediaKind | undefined => {
+  const type = mediaType(name)
+  return type?.startsWith('video/') ? 'video' : type?.startsWith('audio/') ? 'audio' : undefined
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })

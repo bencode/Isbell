@@ -9,16 +9,14 @@ import type { FileRead } from './remote'
 /** At most this many of a document's files are read at once. */
 const AT_ONCE = 3
 
-/** Reads the files of one document by their paths under the root: each path once, AT_ONCE at a
- * time, typed by name. A file larger than `readFile`'s limit rejects as `too_large`. */
-export function assetReader(readFile: (rel: string) => Promise<FileRead>): (rel: string) => Promise<Blob> {
-  const reads = new Map<string, Promise<Blob>>()
+/** Runs what it is given at most `n` at a time, the rest in the order they came. */
+export function limiter(n: number): <T>(run: () => Promise<T>) => Promise<T> {
   const waiting: (() => void)[] = []
   let running = 0
 
-  // A slot freed goes straight to the next read waiting, so none can slip in between.
+  // A slot freed goes straight to the next run waiting, so none can slip in between.
   const acquire = () => {
-    if (running < AT_ONCE) {
+    if (running < n) {
       running += 1
       return Promise.resolve()
     }
@@ -32,17 +30,29 @@ export function assetReader(readFile: (rel: string) => Promise<FileRead>): (rel:
     else running -= 1
   }
 
-  const readOne = async (rel: string) => {
+  return async run => {
     await acquire()
     try {
-      const { bytes } = await readFile(rel)
-      if (!bytes) throw new CallError('too_large', `${rel} is larger than the preview limit`)
-      const type = mediaType(rel)
-      return new Blob([bytes], type ? { type } : {})
+      return await run()
     } finally {
       release()
     }
   }
+}
+
+/** Reads the files of one document by their paths under the root: each path once, AT_ONCE at a
+ * time, typed by name. A file larger than `readFile`'s limit rejects as `too_large`. */
+export function assetReader(readFile: (rel: string) => Promise<FileRead>): (rel: string) => Promise<Blob> {
+  const reads = new Map<string, Promise<Blob>>()
+  const gate = limiter(AT_ONCE)
+
+  const readOne = (rel: string) =>
+    gate(async () => {
+      const { bytes } = await readFile(rel)
+      if (!bytes) throw new CallError('too_large', `${rel} is larger than the preview limit`)
+      const type = mediaType(rel)
+      return new Blob([bytes], type ? { type } : {})
+    })
 
   return rel => {
     const known = reads.get(rel)
