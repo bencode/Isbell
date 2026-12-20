@@ -115,10 +115,11 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
 - Try it at isbell-next.fmap.dev first; everyone else stays on isbell.fmap.dev:
   - Deploy the tag's web app there: `/root/repos/Isbell-next`, checked out at the tag, runs
     `deploy/compose.next.yml`. Set up once: clone the repository there, copy `/root/repos/Isbell`'s
-    `deploy/.env` (`VITE_VOICE_URL` relative, `/voice`), point isbell-next.fmap.dev at machine i, and
-    pull skylab there (`/root/skylab`) and restart its Caddy (`docker compose restart caddy` in
-    `machines/i`): the Caddyfile is mounted as a file, which a pull replaces, so a reload would read
-    the old one.
+    `deploy/.env` (`VITE_VOICE_URL` relative, `/voice`), point isbell-next.fmap.dev and
+    isbell-preview-next.fmap.dev (its own preview origin, so a change to `web/preview` is tried
+    there too) at machine i, and pull skylab there (`/root/skylab`) and restart its Caddy
+    (`docker compose restart caddy` in `machines/i`): the Caddyfile is mounted as a file, which a
+    pull replaces, so a reload would read the old one.
   - Each tester upgrades to it, macOS and Linux: `ISBELL_VERSION=v<version> isbell upgrade`.
     Windows, from isbell-next, whose install.ps1 isbell.fmap.dev may not have yet:
     `$env:ISBELL_VERSION='v<version>'; irm https://isbell-next.fmap.dev/install.ps1 | iex`, then

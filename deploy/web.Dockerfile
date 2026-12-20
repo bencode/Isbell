@@ -15,6 +15,8 @@ COPY Cargo.toml /Cargo.toml
 COPY integrations/agent-hook.sh integrations/agent-hook.ps1 /integrations/
 # The speech service voice input goes to, if any (compose.yml).
 ARG VITE_VOICE_URL
+# The preview origin, where one other than isbell-preview.fmap.dev is (compose.next.yml).
+ARG VITE_PREVIEW_ORIGIN
 RUN pnpm build
 
 FROM caddy:2-alpine

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { decodeText, formatSize, kindOf } from './content'
+import { decodeText, formatSize, kindOf, mediaKind } from './content'
 
 test('a file is markdown, html, mermaid or text by its extension', () => {
   const names = [
@@ -40,4 +40,10 @@ test('sizes read in the nearest unit', () => {
     '14 KB',
     '5.0 MB',
   ])
+})
+
+test('a file is played as a video or as sound by its extension', () => {
+  expect(
+    ['clip.MP4', 'a.mov', 'b.webm', 'song.mp3', 'memo.m4a', 'x.wav', 'p.png', 'v.mkv'].map(mediaKind),
+  ).toEqual(['video', 'video', 'video', 'audio', 'audio', 'audio', undefined, undefined])
 })

@@ -46,10 +46,11 @@ export function useSearch(mid: string, root: string, query: string): Loaded<Foun
   return useLoaded(useCallback(() => search(call, mid, root, query), [call, mid, root, query]))
 }
 
-/** The file at `path` for its preview: its bytes, unless it is over PREVIEW_MAX. */
-export function useFile(mid: string, path: string): Loaded<FileRead> {
+/** The file at `path` for its preview: its bytes, unless it is over `limit`, as a file played is
+ * (0: only its size and time). */
+export function useFile(mid: string, path: string, limit = PREVIEW_MAX): Loaded<FileRead> {
   const { openStream } = useSpace()
-  return useLoaded(useCallback(() => read(openStream, mid, path, PREVIEW_MAX), [openStream, mid, path]))
+  return useLoaded(useCallback(() => read(openStream, mid, path, limit), [openStream, mid, path, limit]))
 }
 
 type Fresh = Loaded<FileRead> & {
@@ -61,12 +62,12 @@ type Fresh = Loaded<FileRead> & {
 
 /** The file at `path` for a preview kept while hidden (an Activity): read when it shows, each time it
  * shows again, and on `again`. A read that finds the file as it was sends none of it and leaves what
- * is held; one that fails keeps what was read, beside the error. */
-export function useFreshFile(mid: string, path: string): Fresh {
+ * is held; one that fails keeps what was read, beside the error. Its bytes unless over `limit`. */
+export function useFreshFile(mid: string, path: string, limit = PREVIEW_MAX): Fresh {
   const { openStream } = useSpace()
   const load = useCallback(
-    (previous?: FileRead) => read(openStream, mid, path, PREVIEW_MAX, {}, previous),
-    [openStream, mid, path],
+    (previous?: FileRead) => read(openStream, mid, path, limit, {}, previous),
+    [openStream, mid, path, limit],
   )
   type Held = Loaded<FileRead> & { by?: typeof load }
   const [{ by, ...loaded }, setHeld] = useState<Held>({})

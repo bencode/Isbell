@@ -11,4 +11,6 @@ declare const __ISBELL_HOOK__: {
 interface ImportMetaEnv {
   /** The speech service voice input goes to (`POST {url}/v1/transcribe`); without it, there is none. */
   readonly VITE_VOICE_URL?: string
+  /** Where pages and files played run apart from the app; isbell-preview.fmap.dev without it. */
+  readonly VITE_PREVIEW_ORIGIN?: string
 }

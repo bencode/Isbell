@@ -3,7 +3,10 @@
   The bridge on the preview origin. The app frames it as host.html?t=<token>&open=<path>; it
   registers the worker, then opens the page as /p/<token>/<path>. Each file the page asks for, the
   worker hands here and this asks the app, which reads it from the machine. The page itself is
-  never touched.
+  never touched. With &as=video or &as=audio, the file is played here instead, by the browser's own
+  player, which asks for it part by part; one it cannot play is told to the app. Hidden, as a tab
+  kept while another shows, nothing plays on; shown again, what was asked meanwhile is asked again,
+  as the app answered none of it.
 -->
 <meta charset="utf-8" />
 <title>Isbell preview</title>
@@ -17,41 +20,89 @@
     border: 0;
     display: block;
   }
+  body.player {
+    display: grid;
+    place-items: center;
+    background: #000;
+  }
+  video {
+    max-width: 100%;
+    max-height: 100%;
+  }
+  audio {
+    width: min(480px, calc(100% - 32px));
+  }
 </style>
 <script>
   const query = new URLSearchParams(location.search)
   const token = query.get('t')
   const open = query.get('open')
+  const as = query.get('as')
   document.title = open.slice(open.lastIndexOf('/') + 1)
-  const ports = new Map()
+  // The asks not yet answered, by id: the worker's port, and what to ask the app for.
+  const asks = new Map()
   let last = 0
+  let page = null
 
   // The worker asks for a file; the app answers. Paths are no secret, and this page does not know
   // the app's origin, so it asks whoever framed it.
+  const ask = (id, { rel, range }) => parent.postMessage({ isbell: 'read', id, rel, range }, '*')
   navigator.serviceWorker.addEventListener('message', e => {
     const id = ++last
-    ports.set(id, e.ports[0])
-    parent.postMessage({ isbell: 'read', id, rel: e.data.rel }, '*')
+    const what = { rel: e.data.rel, range: e.data.range }
+    asks.set(id, { port: e.ports[0], what })
+    ask(id, what)
   })
 
+  // The players here, and in the page.
+  const players = () =>
+    [document, page?.contentDocument].flatMap(d => (d ? [...d.querySelectorAll('video, audio')] : []))
+
   addEventListener('message', e => {
-    if (e.source !== parent || e.data?.isbell !== 'file') return
-    const port = ports.get(e.data.id)
-    ports.delete(e.data.id)
-    port?.postMessage(e.data, e.data.bytes ? [e.data.bytes] : [])
+    if (e.source !== parent) return
+    if (e.data?.isbell === 'file') {
+      const port = asks.get(e.data.id)?.port
+      asks.delete(e.data.id)
+      port?.postMessage(e.data, e.data.bytes ? [e.data.bytes] : [])
+    } else if (e.data?.isbell === 'hidden') {
+      for (const player of players()) player.pause()
+    } else if (e.data?.isbell === 'shown') {
+      for (const [id, { what }] of asks) ask(id, what)
+    }
   })
 
   navigator.serviceWorker
     .register('/sw.js')
     .then(() => navigator.serviceWorker.ready)
     .then(() => {
-      const page = document.createElement('iframe')
-      page.title = open
-      page.src = `/p/${token}/${open.split('/').map(encodeURIComponent).join('/')}`
-      document.body.append(page)
+      const src = `/p/${token}/${open.split('/').map(encodeURIComponent).join('/')}`
+      if (as === 'video' || as === 'audio') play(src)
+      else {
+        page = document.createElement('iframe')
+        page.title = open
+        page.src = src
+        document.body.append(page)
+      }
     })
     .catch(err => {
       console.error('could not start the preview', err)
       document.body.textContent = 'This browser cannot show the preview: it needs service workers.'
     })
+
+  function play(src) {
+    const player = document.createElement(as)
+    player.controls = true
+    player.preload = 'metadata'
+    // On an iPhone, played in the page until its full-screen button is pressed.
+    if (as === 'video') player.playsInline = true
+    const unplayable = () => parent.postMessage({ isbell: 'unplayable' }, '*')
+    player.addEventListener('error', unplayable)
+    // A video whose picture the browser cannot decode, as HEVC can be, plays as sound alone.
+    player.addEventListener('loadedmetadata', () => {
+      if (as === 'video' && player.videoWidth === 0) unplayable()
+    })
+    player.src = src
+    document.body.className = 'player'
+    document.body.append(player)
+  }
 </script>

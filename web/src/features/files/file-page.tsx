@@ -10,6 +10,7 @@ import { IconButton, SMALL_ICON } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { formatSize } from '../../model/files/content'
 import { type Lines, lineParam } from '../../model/files/lines'
+import type { PartReader } from '../../model/files/parts'
 import type { FileRead } from '../../model/files/remote'
 import { since, useNow } from '../../utils/time'
 import { ShareButton, type ShareTarget } from './share-button'
@@ -46,6 +47,8 @@ export type FileViewProps = {
   /** Reads a file under the root (root-relative), for the documents that show more than themselves:
    * a document's images, a page's files. */
   asset: (rel: string) => Promise<Blob>
+  /** Reads part of a file under the root, as a player in a page asks for it. */
+  part: PartReader
   /** The file alone in a browser tab of its own, where it can be. */
   apartHref?: string | undefined
   /** The lines it is opened at, marked and scrolled to where it is read as source. */

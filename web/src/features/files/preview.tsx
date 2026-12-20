@@ -1,6 +1,7 @@
-// One file read, and read again as its tab shows again, shown in place by the view for its kind (an
-// image as one, else text by its kind); or, when it is neither or too large to show, what it is and
-// a way to download it. The files a document shows beside itself are read for it as it asks.
+// One file read, and read again as its tab shows again, shown in place by the view for its kind (a
+// video or a song played, an image as one, else text by its kind); or, when it is none of them or too
+// large to show, what it is and a way to download it. The files a document shows beside itself are
+// read for it as it asks, and a file played, part by part.
 
 import { type ComponentType, useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -8,8 +9,16 @@ import { errorText, useI18n } from '../../core/i18n'
 import { useFreshFile } from '../../core/remote-files'
 import { useSpace } from '../../core/space'
 import { assetReader } from '../../model/files/assets'
-import { decodeText, type FileKind, formatSize, imageType, kindOf } from '../../model/files/content'
+import {
+  decodeText,
+  type FileKind,
+  formatSize,
+  imageType,
+  kindOf,
+  mediaKind,
+} from '../../model/files/content'
 import type { Lines } from '../../model/files/lines'
+import { PART_MAX, partReader } from '../../model/files/parts'
 import { dirOf, join, nameOf } from '../../model/files/paths'
 import { type FileRead, PREVIEW_MAX, read } from '../../model/files/remote'
 import type { FilesRoot } from '../../model/files/worktrees'
@@ -19,6 +28,7 @@ import { FilePage, type FileShell, type FileViewProps, Notice, Reading } from '.
 import { HtmlFile } from './html-file'
 import { ImageFile } from './image-file'
 import { MarkdownFile } from './markdown-file'
+import { MediaFile } from './media-file'
 import { MermaidFile } from './mermaid-file'
 
 const VIEWS: Record<FileKind, ComponentType<FileViewProps>> = {
@@ -48,7 +58,9 @@ export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines, shar
   const t = useI18n()
   const { openStream } = useSpace()
   const path = join(root.path, rel)
-  const { data, error, again, reading } = useFreshFile(mid, path)
+  const media = mediaKind(rel)
+  // A file played is read as it plays: here, only its size and time.
+  const { data, error, again, reading } = useFreshFile(mid, path, media ? 0 : PREVIEW_MAX)
   const type = imageType(rel)
   const text = useMemo(() => (data?.bytes && !type ? decodeText(data.bytes) : null), [data, type])
   // Afresh for each version of the file, which answers for itself as it was read.
@@ -60,6 +72,10 @@ export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines, shar
           : read(openStream, mid, join(root.path, under), PREVIEW_MAX),
       ),
     [openStream, mid, root.path, rel, data],
+  )
+  const part = useMemo(
+    () => partReader((under, range) => read(openStream, mid, join(root.path, under), PART_MAX, range)),
+    [openStream, mid, root.path],
   )
   const [saveError, setSaveError] = useState<string>()
 
@@ -83,6 +99,7 @@ export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines, shar
     error: saveError ?? (data && error ? errorText(t, error) : undefined),
     ...(shareable ? { share: { mid, root, rel } } : {}),
   }
+  if (media && data) return <MediaFile shell={shell} rel={rel} kind={media} asset={asset} part={part} />
   if (type && data?.bytes) return <ImageFile shell={shell} bytes={data.bytes} type={type} />
   if (text !== null) {
     const View = VIEWS[kindOf(rel)]
@@ -93,6 +110,7 @@ export function Preview({ mid, root, rel, hrefOf, apartOf, folderOf, lines, shar
         rel={rel}
         hrefOf={hrefOf}
         asset={asset}
+        part={part}
         apartHref={apartOf?.(rel)}
         lines={lines}
       />

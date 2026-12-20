@@ -1,5 +1,5 @@
 // A file read on a phone, the whole page being the file and scrolling as one: a document, source, a
-// picture; or, for one that cannot be shown, what it is.
+// picture, a video or a song played; or, for one that cannot be shown, what it is.
 
 import { Check, Ellipsis } from 'lucide-react'
 import {
@@ -17,6 +17,7 @@ import { DropdownMenu, type MenuItem } from '../../../components/menu'
 import type { CodeRendererHandle } from '../../../components/renderers/code'
 import { HtmlRenderer } from '../../../components/renderers/html'
 import { DEFAULT_APPEARANCE } from '../../../components/renderers/markdown/appearance'
+import { MediaRenderer } from '../../../components/renderers/media'
 import { errorText, useI18n } from '../../../core/i18n'
 import { toggleWrapOnPhone, useLocal } from '../../../core/prefs'
 import { useFile } from '../../../core/remote-files'
@@ -25,8 +26,17 @@ import { SourceView } from '../../../features/files/code-file'
 import { Reading, ScrollScope, useTabScroll } from '../../../features/files/file-page'
 import { useDiagramLabels, useMarkdownParts } from '../../../features/files/markdown-parts'
 import { assetReader } from '../../../model/files/assets'
-import { decodeText, type FileKind, formatSize, imageType, kindOf } from '../../../model/files/content'
+import {
+  decodeText,
+  type FileKind,
+  formatSize,
+  imageType,
+  kindOf,
+  type MediaKind,
+  mediaKind,
+} from '../../../model/files/content'
 import { type Lines, linesFrom } from '../../../model/files/lines'
+import { PART_MAX, type PartReader, partReader } from '../../../model/files/parts'
 import { dirOf, join, nameOf } from '../../../model/files/paths'
 import { PREVIEW_MAX, read } from '../../../model/files/remote'
 import type { FilesRoot } from '../../../model/files/worktrees'
@@ -66,11 +76,17 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
   const { mid } = project
   const { key } = root
   const { wrapOnPhone } = useLocal().layout
-  const { data, error } = useFile(mid, join(root.path, rel))
+  const media = mediaKind(rel)
+  // A file played is read as it plays: here, only its size.
+  const { data, error } = useFile(mid, join(root.path, rel), media ? 0 : PREVIEW_MAX)
   const type = imageType(rel)
   const text = useMemo(() => (data?.bytes && !type ? decodeText(data.bytes) : null), [data, type])
   const asset = useMemo(
     () => assetReader(under => read(openStream, mid, join(root.path, under), PREVIEW_MAX)),
+    [openStream, mid, root.path],
+  )
+  const part = useMemo(
+    () => partReader((under, range) => read(openStream, mid, join(root.path, under), PART_MAX, range)),
     [openStream, mid, root.path],
   )
   const hrefOf = useCallback((to: string) => projectFilesHref(key, to), [key])
@@ -127,6 +143,8 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
             <p className="m-6 text-danger">{errorText(t, error)}</p>
           ) : !data ? (
             <Reading />
+          ) : media ? (
+            <Played name={name} rel={rel} kind={media} asset={asset} part={part} />
           ) : type && data.bytes ? (
             <Picture name={name} bytes={data.bytes} type={type} size={data.size} />
           ) : text !== null ? (
@@ -136,6 +154,7 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
               rel={rel}
               hrefOf={hrefOf}
               asset={asset}
+              part={part}
               wrap={wrapOnPhone}
               lines={lines}
             />
@@ -158,6 +177,7 @@ type ViewProps = {
   rel: string
   hrefOf: (rel: string) => string
   asset: (rel: string) => Promise<Blob>
+  part: PartReader
   wrap: boolean
   lines: Lines | undefined
 }
@@ -197,10 +217,39 @@ function Diagram({ text }: ViewProps) {
   )
 }
 
-function Page({ name, rel, asset }: ViewProps) {
+function Page({ name, rel, asset, part }: ViewProps) {
   return (
     <div className={`${BELOW_BAR} flex flex-col`}>
-      <HtmlRenderer entry={rel} title={name} read={asset} />
+      <HtmlRenderer entry={rel} title={name} read={asset} readPart={part} />
+    </div>
+  )
+}
+
+/** A video or a song, played under the bar; or why it cannot be. */
+function Played({
+  name,
+  rel,
+  kind,
+  asset,
+  part,
+}: Pick<ViewProps, 'name' | 'rel' | 'asset' | 'part'> & { kind: MediaKind }) {
+  const t = useI18n()
+  return (
+    <div className={`${BELOW_BAR} flex flex-col`}>
+      <MediaRenderer
+        entry={rel}
+        title={name}
+        kind={kind}
+        read={asset}
+        readPart={part}
+        fallback={why => (
+          <p className="m-auto px-6 text-center text-[13.5px] text-muted">
+            {typeof why === 'object'
+              ? errorText(t, why.error)
+              : t(why === 'old' ? 'mobile.mediaOld' : 'mobile.unplayable')}
+          </p>
+        )}
+      />
     </div>
   )
 }
