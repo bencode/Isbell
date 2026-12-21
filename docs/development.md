@@ -95,8 +95,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   change to the skill reaches users with the next release: their agents' `update.sh` fetches the
   skill of the isbell installed. A skill linked from a checkout, as on a development Mac, has no
   `VERSION` and follows the checkout instead.
-- Isbell runs on machine y at isbell.fmap.cn; isbell.fmap.dev, on machine i, passes everything but
-  voice on to it. isbell-next.fmap.dev and voice are on machine i.
+- Isbell runs on machine y at isbell.fmap.cn; isbell.fmap.dev, on machine i, passes everything on
+  to it, voice too. isbell-next.fmap.dev is on machine i, with a voice service of its own.
 - Mirror the release to machine y, which serves `/root/isbell-releases` at `/releases` of both
   sites: `install.sh` and `install.ps1`, and so `isbell upgrade` and the web app's update, download
   from there, as many networks reach GitHub's downloads too slowly. Leave `latest` where it is until
