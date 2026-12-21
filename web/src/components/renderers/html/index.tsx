@@ -8,12 +8,13 @@ import { useEffect, useRef, useState } from 'react'
 import { type MediaKind, mediaType } from '../../../model/files/content'
 import type { ByteRange, PartReader } from '../../../model/files/parts'
 import { isMissing } from '../../../model/files/remote'
+import { siteOf } from '../../../model/site'
 import { CallError } from '../../../model/streams'
 
 /** Where pages run, apart from the app. Empty, as a build given none has it, is none. */
 export const PREVIEW_ORIGIN: string =
   import.meta.env.VITE_PREVIEW_ORIGIN ||
-  (import.meta.env.DEV ? 'http://localhost:5174' : 'https://isbell-preview.fmap.dev')
+  (import.meta.env.DEV ? 'http://localhost:5174' : siteOf(location.hostname).preview)
 
 type Read = (rel: string) => Promise<Blob>
 
