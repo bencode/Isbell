@@ -17,6 +17,9 @@ const DOCS = `${REPO}/blob/main/docs`
 const SETUP =
   'Set up Isbell on this machine: read https://raw.githubusercontent.com/bencode/Isbell/main/docs/setup.md and follow it.'
 
+/** A site served from mainland China shows its filing number, linked to the registry. */
+const ICP = import.meta.env.VITE_ICP_NUMBER
+
 /** The page's copy marks its emphasis with *stars*; each starred part comes out as `mark`. */
 const rich = (text: string, mark: (part: string, key: number) => ReactNode) =>
   text.split('*').map((part, i) => (i % 2 ? mark(part, i) : part))
@@ -278,6 +281,11 @@ export function Landing({ about = false }: { about?: boolean }) {
           <a href={`${DOCS}/self-hosting.md`}>{t('landing.foot.self')}</a>
           <a href={`${REPO}/blob/main/LICENSE`}>MIT</a>
           <span className={styles.status}>{t('landing.foot.status')}</span>
+          {ICP ? (
+            <a className={styles.filing} href="https://beian.miit.gov.cn/">
+              {ICP}
+            </a>
+          ) : null}
         </div>
       </footer>
     </div>

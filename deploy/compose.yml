@@ -1,23 +1,45 @@
-# Isbell at isbell.fmap.dev, behind the host's TLS reverse proxy: the relay on 172.17.0.1:5800
+# Isbell at isbell.fmap.cn, behind the host's TLS reverse proxy: the relay on 172.17.0.1:5800
 # (/v1/ws, /healthz) and the web app on 172.17.0.1:5801 (every other path); the preview origin,
-# isbell-preview.fmap.dev, on 172.17.0.1:5802. Run from the repository root:
+# isbell-preview.fmap.cn, on 172.17.0.1:5802. deploy/.env sets what differs by server
+# (docs/self-hosting.md). Run from the repository root:
 #   docker compose -f deploy/compose.yml up -d --build
 name: isbell
+
+x-relay: &relay
+  image: isbell-relay
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  depends_on:
+    - redis
+  # The relay exits when it loses Redis pub/sub; this brings it back.
+  restart: unless-stopped
+  mem_limit: 256m
+  cpus: 0.5
+
+x-relay-env: &relay-env
+  REDIS_URL: redis://redis:6379
+  TRUST_PROXY: "1"
+
 services:
   relay:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    <<: *relay
     environment:
-      REDIS_URL: redis://redis:6379
-      PUBLIC_ORIGIN: wss://isbell.fmap.dev
-      TRUST_PROXY: "1"
+      <<: *relay-env
+      # Machines quit when the relay they reach announces another origin, so there is no default.
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?set it in deploy/.env, as in wss://your.domain}
     ports:
       - "172.17.0.1:5800:8787"
-    depends_on:
-      - redis
-    # The relay exits when it loses Redis pub/sub; this brings it back.
-    restart: unless-stopped
+  # The same spaces for those who still reach them at isbell.fmap.dev, whose proxy passes them on: a
+  # relay announces one origin only. Started where deploy/.env sets COMPOSE_PROFILES=fmap-dev.
+  relay-fmap-dev:
+    <<: *relay
+    profiles: [fmap-dev]
+    environment:
+      <<: *relay-env
+      PUBLIC_ORIGIN: wss://isbell.fmap.dev
+    ports:
+      - "172.17.0.1:5806:8787"
   web:
     build:
       context: ..
@@ -26,6 +48,8 @@ services:
         # Voice input, when deploy/.env names a speech service of the contract POST {url}/v1/transcribe
         # (multipart audio → { raw, polished }); without it there is none.
         VITE_VOICE_URL: ${VITE_VOICE_URL:-}
+        # The site's ICP filing number, which a site served from mainland China shows on its front page.
+        VITE_ICP_NUMBER: ${VITE_ICP_NUMBER:-}
     # isbell's releases, served at /releases (docs/development.md).
     volumes:
       - /root/isbell-releases:/srv/releases:ro
@@ -33,7 +57,11 @@ services:
       - "172.17.0.1:5801:80"
       - "172.17.0.1:5802:81"
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
