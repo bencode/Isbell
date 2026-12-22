@@ -1,10 +1,12 @@
 import { Square } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
+import { changeDraft, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
+import { paneKey } from '../../model/projects'
 import { onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { useShowTerminal } from './context'
@@ -163,13 +165,20 @@ export function useComposer({
   const t = useI18n()
   const space = useSpace()
   const showTerminal = useShowTerminal()
-  const [text, setText] = useState('')
+  const key = paneKey(mid, paneId)
+  const { text, files: attached } = useDraft(key)
+  const setText = (next: string) => changeDraft(key, () => ({ text: next }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const files = useAttachments(mid, machine)
+  const files = useAttachments(mid, machine, [
+    attached,
+    change => changeDraft(key, d => ({ files: change(d.files) })),
+  ])
   // What is said goes after what is written, on a line of its own.
   const voice = useVoice(said =>
-    setText(written => (written.trim() ? `${written.trimEnd()}\n${said}` : said)),
+    changeDraft(key, ({ text: written }) => ({
+      text: written.trim() ? `${written.trimEnd()}\n${said}` : said,
+    })),
   )
   const message = [text.trim(), ...files.paths].filter(Boolean).join('\n')
   const drafting = text.trim() !== '' || files.items.length > 0

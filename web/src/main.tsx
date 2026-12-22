@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
+import { dropOldDrafts } from './core/drafts'
 import { I18nProvider } from './core/i18n'
 import { registerWorker } from './core/push'
 import { reloadWhenChunksAreGone } from './core/stale-page'
@@ -31,6 +32,7 @@ const apart =
   ) : null
 
 if (!apart) registerWorker()
+dropOldDrafts()
 reloadWhenChunksAreGone()
 
 const root = document.getElementById('root')

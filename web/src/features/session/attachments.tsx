@@ -4,30 +4,26 @@
 import { Paperclip, X } from 'lucide-react'
 import { type ClipboardEvent, type DragEvent, useRef, useState } from 'react'
 import { type Side, Tip } from '../../components/tip'
+import { type Attachment, type Held, nextId } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace, useSpaceView } from '../../core/space'
 import { UPLOAD_MAX, upload } from '../../model/files/remote'
 import { machineOf } from '../../model/space'
 
-type Attachment = {
-  id: number
-  name: string
-  size: number
-  sent: number
-  path?: string
-  error?: string
-}
-
-/** Files added for machine `mid`, named `machine`. With `landed`, each is handed over as soon as it
- * is on the machine and leaves the list; without it, `paths` holds them until they are sent. */
-export function useAttachments(mid: string, machine: string, landed?: (path: string) => void) {
+/** Files added for machine `mid`, named `machine`, listed in `held`. With `landed`, each is handed
+ * over as soon as it is on the machine and leaves the list; without it, `paths` holds them until
+ * they are sent. */
+export function useAttachments(
+  mid: string,
+  machine: string,
+  [items, setItems]: Held,
+  landed?: (path: string) => void,
+) {
   const t = useI18n()
   const space = useSpace()
   const methods = machineOf(useSpaceView().machines, mid)?.state.caps.methods
   const taken = !!methods?.includes('isbell.file.upload')
-  const [items, setItems] = useState<Attachment[]>([])
   const [problem, setProblem] = useState<string>()
-  const ids = useRef(0)
   // Taken off the list while on its way: it still lands, but is not handed over.
   const removed = useRef(new Set<number>())
   const patch = (id: number, change: Partial<Attachment>) =>
@@ -50,9 +46,8 @@ export function useAttachments(mid: string, machine: string, landed?: (path: str
     if (!taken) return setProblem(t('upload.unsupported', { machine }))
     setProblem(undefined)
     const added = files.map(file => {
-      ids.current += 1
       const tooLarge = file.size > UPLOAD_MAX ? { error: t('upload.tooLarge') } : {}
-      return { file, item: { id: ids.current, name: file.name, size: file.size, sent: 0, ...tooLarge } }
+      return { file, item: { id: nextId(), name: file.name, size: file.size, sent: 0, ...tooLarge } }
     })
     setItems(all => [...all, ...added.map(a => a.item)])
     for (const { file, item } of added) if (!item.error) void send(item.id, file)
@@ -87,7 +82,7 @@ export function useAttachments(mid: string, machine: string, landed?: (path: str
       setItems(all => all.filter(a => a.id !== id))
     },
     clear: () => {
-      setItems([])
+      setItems(() => [])
       setProblem(undefined)
     },
     paths: items.flatMap(a => (a.path ? [a.path] : [])),
