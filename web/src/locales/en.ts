@@ -491,7 +491,7 @@ export const en = {
   'landing.open': 'Open Isbell',
   'landing.openText': 'This browser has your key already.',
   'landing.then':
-    'From then on, run herdr in a terminal and start your agents inside it: they show up in Isbell.',
+    'From then on, run {herdr} in a terminal and start your agents inside it: they show up in Isbell.',
   'landing.privacy': 'Agents and code stay on your machines; the server stores none of your data.',
   'landing.how': 'How it works',
   'landing.byHand': 'Install by hand',

@@ -41,13 +41,15 @@ function KeyLine({ onJoined }: { onJoined: () => void }) {
           placeholder="isbk1-…"
           spellCheck={false}
           aria-label={t('join.key')}
+          aria-invalid={problem !== null}
+          aria-describedby={problem ? 'key-problem' : undefined}
         />
         <Button type="submit" size="small" disabled={!key.trim()}>
           {t('landing.enter')}
         </Button>
       </div>
       {problem ? (
-        <p role="alert" className={styles.problem}>
+        <p id="key-problem" role="alert" className={styles.problem}>
           {t(problem)}
         </p>
       ) : null}
@@ -67,7 +69,7 @@ export function Landing({ about = false }: { about?: boolean }) {
   const labels = uiLabels(t)
   const [before, after] = t('landing.then').split('{herdr}')
   return (
-    <div className={styles.page}>
+    <div className={styles.page} lang={t.locale}>
       <div className={styles.wrap}>
         <nav className={styles.nav}>
           <span className={styles.brand}>
@@ -93,7 +95,7 @@ export function Landing({ about = false }: { about?: boolean }) {
         <main className={styles.main}>
           <section className={styles.what}>
             <div>
-              <h1 lang={t.locale}>{t('landing.title')}</h1>
+              <h1>{t('landing.title')}</h1>
               <p className={styles.lede}>{t('landing.lede')}</p>
               <p className={styles.works}>{t('landing.works')}</p>
             </div>
