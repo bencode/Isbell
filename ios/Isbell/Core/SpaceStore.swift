@@ -58,6 +58,8 @@ final class SpaceStore {
     let prefs: Prefs
     let identity: Identity
 
+    /// The replies written and not sent, by `Session.id`; one read by a page is held from then on.
+    @ObservationIgnored private var drafts: [String: Draft] = [:]
     private var pickedChoices: [String: PickedChoice] = [:]
     private var skillsCache: [String: SkillCacheEntry] = [:]
 
@@ -108,6 +110,15 @@ final class SpaceStore {
 
     func targetCandidates(mid: String) -> [TargetCandidate] {
         targetCandidates.filter { $0.placed.session.mid == mid }
+    }
+
+    /// What is being written to `session`.
+    func draft(_ session: Session) -> Draft {
+        let id = session.id
+        if let held = drafts[id] { return held }
+        let draft = Draft(mid: session.mid, saved: prefs.drafts[id]) { [prefs] in prefs.keepDraft(id, $0) }
+        drafts[id] = draft
+        return draft
     }
 
     func pickedChoice(scopeKey: String?, fingerprint: String) -> PickedChoice? {
