@@ -6,9 +6,9 @@ import { Check } from 'lucide-react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useRoleOf, useRunningRoles } from '../../core/books'
 import { useI18n } from '../../core/i18n'
+import { LeadBadge } from '../../features/session/agent-line'
 import type { Placed } from '../../model/projects'
 import { roleKey } from '../../model/roles'
-import { LeadBadge } from './agent-row'
 
 /** A role an agent runs, by `roleKey`; `members`, the running roles it leads. */
 export type RoleChoice = { key: string; name: string; placed: Placed; members: number }

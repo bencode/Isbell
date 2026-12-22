@@ -207,6 +207,12 @@ export const toggleAgentFold = (key: string) =>
     }
   })
 
+/** Opens these folds of the Agents list; those open stay so. */
+export const openAgentFolds = (keys: readonly string[]) =>
+  updateLocal(l => ({
+    layout: { ...l.layout, agentFolds: l.layout.agentFolds.filter(k => !keys.includes(k)) },
+  }))
+
 export const toggleTaskKey = (key: string) =>
   updateLocal(l => {
     const keys = l.layout.taskToggles

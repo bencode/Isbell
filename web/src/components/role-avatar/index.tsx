@@ -14,18 +14,24 @@ const HUES = [
 ]
 
 /** The hue `name` always gets, as classes: its ground and its ink. */
-export const hueOf = (name: string) =>
+const hueOf = (name: string) =>
   HUES[[...name].reduce((sum, c) => sum + (c.codePointAt(0) ?? 0), 0) % HUES.length]
 
-const SIZES = { md: 'size-[30px] text-[13px]', sm: 'size-[22px] text-[11px]' }
+const SIZES = {
+  md: 'size-[30px] text-[13px]',
+  list: 'size-6 text-[11.5px]',
+  sm: 'size-[22px] text-[11px]',
+}
 
-/** Where its dot sits: on the small one, smaller and out past its letter. */
+/** Where its dot sits: on the smaller ones, out past its letter, on the smallest smaller too. */
 const DOTS = {
   md: '-right-px -bottom-px p-[2px]',
+  list: '-right-1 -bottom-[3px] p-[1.5px]',
   sm: '-right-[3px] -bottom-[2px] p-px [&>span]:size-1.5',
 }
 
-/** Only seen: its name is in words beside it. */
+/** Only seen: its name is in words beside it. Its dot's ring is the ground it lies on: `--row`, where a
+ * row has one of its own, else a card's. */
 export function RoleAvatar({
   name,
   status,
@@ -45,7 +51,9 @@ export function RoleAvatar({
     >
       {[...name.trim()][0]?.toUpperCase() ?? '·'}
       {status ? (
-        <span className={`absolute grid place-items-center rounded-full ${DOTS[size]} bg-raised`}>
+        <span
+          className={`absolute grid place-items-center rounded-full ${DOTS[size]} bg-[var(--row,var(--raised))]`}
+        >
           <StatusDot status={status} />
         </span>
       ) : null}

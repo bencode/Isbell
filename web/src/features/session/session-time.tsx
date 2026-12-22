@@ -43,10 +43,38 @@ export function SessionTime({ status, at, now }: Props) {
 const TIME = 'font-mono text-[11.5px] tabular-nums'
 
 /** How long it has stood as it does: a spinner by it while it works, a dot while what it finished is
- * unseen; while it asks, as every list says it. */
-export function StateTime({ session, now }: { session: Session; now: number }) {
+ * unseen; while it asks, as every list says it. Without `marks`, where its face carries its status,
+ * the time alone, in the colour of how it stands, its right edge kept in line down a list. */
+export function StateTime({
+  session,
+  now,
+  marks = true,
+}: {
+  session: Session
+  now: number
+  marks?: boolean
+}) {
   const t = useI18n()
   const d = since(session.statusSince, now)
+  if (!marks) {
+    const { status, unread } = session
+    const look =
+      status === 'blocked'
+        ? 'font-semibold text-warn'
+        : status === 'working'
+          ? 'text-accent'
+          : status === 'done' && unread
+            ? 'text-text'
+            : 'text-faint'
+    return (
+      <span
+        title={new Date(session.statusSince).toLocaleString(t.locale)}
+        className={`min-w-[3ch] flex-none text-right font-mono text-xs tabular-nums ${look}`}
+      >
+        {d}
+      </span>
+    )
+  }
   if (session.status === 'working')
     return (
       <span title={t('time.working', { d })} className="inline-flex items-center gap-[5px]">
