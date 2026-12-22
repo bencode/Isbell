@@ -1,293 +1,157 @@
-// What a newcomer sees at isbell.fmap.cn without a key: what Isbell does, how it keeps to their
-// machines, how to set it up, and a place for the key at the end. Joining there opens the app.
-// At /about, apart from the app, it is the page to send anyone, those already in a space too.
+// What a newcomer sees at isbell.fmap.cn without a key, on one screen: what Isbell is, how to set it
+// up, and the place for the key, where joining opens the app. At /about, apart from the app, it is the
+// page to send anyone, those already in a space too.
 
 import '@fontsource-variable/instrument-sans/wdth.css'
-import type { ReactNode } from 'react'
+import { Button, buttonClass } from '../../components/button'
 import { Command } from '../../components/command'
-import { type Key, uiLabels, useI18n } from '../../core/i18n'
-import { useLocal } from '../../core/prefs'
-import { JoinForm } from '../../features/join/join-page'
-import { FileFrame, PrivacyWire, TeamFrame } from './frames'
+import { uiLabels, useI18n } from '../../core/i18n'
+import { applyTheme, type Prefs, updateLocal, useLocal, useSystemDark } from '../../core/prefs'
+import { useJoin } from '../../features/join/join-page'
 import styles from './landing.module.scss'
-import { Switchboard } from './switchboard'
 
 const REPO = 'https://github.com/bencode/Isbell'
 const DOCS = `${REPO}/blob/main/docs`
-const SETUP =
-  'Set up Isbell on this machine: read https://raw.githubusercontent.com/bencode/Isbell/main/docs/setup.md and follow it.'
+/** docs/setup.md, as the site serves it (deploy/web.Dockerfile): the agent reads it and follows it. */
+const SETUP = 'https://isbell.fmap.cn/setup.md'
 
 /** A site served from mainland China shows its filing number, linked to the registry. */
 const ICP = import.meta.env.VITE_ICP_NUMBER
 
-/** The page's copy marks its emphasis with *stars*; each starred part comes out as `mark`. */
-const rich = (text: string, mark: (part: string, key: number) => ReactNode) =>
-  text.split('*').map((part, i) => (i % 2 ? mark(part, i) : part))
+const setPrefs = (patch: Partial<Prefs>) => updateLocal(l => ({ prefs: { ...l.prefs, ...patch } }))
 
-const bold = (text: string) => rich(text, (part, key) => <b key={key}>{part}</b>)
-
-function Logo() {
-  return <img className={styles.logo} src="/icons/icon.svg" alt="" width={24} height={24} />
-}
-
-function Points({ items }: { items: readonly [Key, 'ask' | 'run' | 'idle'][] }) {
+/** The key, on one line; what is wrong with it goes under. */
+function KeyLine({ onJoined }: { onJoined: () => void }) {
   const t = useI18n()
+  const { key, setKey, problem, join } = useJoin({ onJoined })
   return (
-    <ul className={styles.points}>
-      {items.map(([key, look]) => (
-        <li key={key} className={styles[look]}>
-          {bold(t(key))}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Shot({ name, alt, width, height }: { name: string; alt: string; width: number; height: number }) {
-  return (
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcSet={`/landing/${name}-dark.png`} />
-      <img
-        className={styles.shot}
-        src={`/landing/${name}.png`}
-        alt={alt}
-        width={width}
-        height={height}
-        loading="lazy"
-      />
-    </picture>
-  )
-}
-
-function Head({ eyebrow, title, lede }: { eyebrow: Key; title: Key; lede: Key }) {
-  const t = useI18n()
-  return (
-    <>
-      <p className={styles.eyebrow}>{t(eyebrow)}</p>
-      <h2 className={styles.display}>{t(title)}</h2>
-      <p className={styles.lede}>{t(lede)}</p>
-    </>
+    <form
+      onSubmit={e => {
+        e.preventDefault()
+        join()
+      }}
+    >
+      <div className={styles.key}>
+        <input
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          value={key}
+          onChange={e => setKey(e.target.value)}
+          placeholder="isbk1-…"
+          spellCheck={false}
+          aria-label={t('join.key')}
+        />
+        <Button type="submit" size="small" disabled={!key.trim()}>
+          {t('landing.enter')}
+        </Button>
+      </div>
+      {problem ? (
+        <p role="alert" className={styles.problem}>
+          {t(problem)}
+        </p>
+      ) : null}
+    </form>
   )
 }
 
 /** `about`: opened at its own link rather than in place of the app, where joining then goes. */
 export function Landing({ about = false }: { about?: boolean }) {
   const t = useI18n()
-  const { key } = useLocal()
+  const { key, prefs } = useLocal()
+  const systemDark = useSystemDark()
+  const dark = prefs.theme === 'system' ? systemDark : prefs.theme === 'dark'
   // Someone already in a space, who has nothing to join.
   const member = about && key !== null
+  const shade = dark ? 'dark' : 'light'
+  const labels = uiLabels(t)
+  const [before, after] = t('landing.then').split('{herdr}')
   return (
     <div className={styles.page}>
-      <nav className={styles.nav}>
-        <div className={styles.wrap}>
-          <a className={styles.brand} href="#top">
-            <Logo />
+      <div className={styles.wrap}>
+        <nav className={styles.nav}>
+          <span className={styles.brand}>
+            <img src="/icons/icon.svg" alt="" width={24} height={24} />
             Isbell
-          </a>
-          <div className={styles.links}>
-            <a href="#features">{t('landing.nav.features')}</a>
-            <a href="#privacy">{t('landing.nav.privacy')}</a>
-            <a href="#start">{t('landing.nav.start')}</a>
-            <a href={REPO}>GitHub</a>
-          </div>
-          {member ? (
-            <a className={styles.btn} href="/">
-              {t('landing.nav.open')}
-            </a>
-          ) : (
-            <a className={styles.btn} href="#join">
-              {t('landing.nav.join')}
-            </a>
-          )}
-        </div>
-      </nav>
+          </span>
+          <a href={REPO}>GitHub</a>
+          <button
+            type="button"
+            onClick={() => {
+              const theme = dark ? 'light' : 'dark'
+              applyTheme(theme)
+              setPrefs({ theme })
+            }}
+          >
+            {t('landing.theme')}
+          </button>
+          <button type="button" onClick={() => setPrefs({ lang: t.locale === 'en' ? 'zh' : 'en' })}>
+            {t('landing.otherLang')}
+          </button>
+        </nav>
 
-      <header className={styles.hero} id="top">
-        <div className={styles.wrap}>
-          <div>
-            <h1 className={styles.display}>
-              {rich(t('landing.hero.title'), (part, key) => (
-                <em key={key}>{part}</em>
-              ))}
-            </h1>
-            <p className={styles.lede}>{t('landing.hero.lede')}</p>
-            <div className={styles.cta}>
-              <a className={`${styles.btn} ${styles.primary}`} href="#start">
-                {t('landing.hero.setup')}
-              </a>
-              <a className={styles.btn} href={REPO}>
-                {t('landing.hero.github')}
-              </a>
-            </div>
-            <p className={styles.works}>{t('landing.hero.works')}</p>
-          </div>
-          <Switchboard />
-        </div>
-      </header>
-
-      <main>
-        <section className={styles.feature} id="features">
-          <div className={styles.wrap}>
-            <Head
-              eyebrow="landing.browser.eyebrow"
-              title="landing.browser.title"
-              lede="landing.browser.lede"
-            />
-            <Points
-              items={[
-                ['landing.browser.asking', 'ask'],
-                ['landing.browser.chat', 'run'],
-                ['landing.browser.find', 'idle'],
-              ]}
-            />
-            <div className={styles.bleed}>
-              <Shot name="workbench" alt={t('landing.browser.alt')} width={3616} height={1840} />
-            </div>
-          </div>
-        </section>
-
-        <section className={styles.feature}>
-          <div className={styles.wrap}>
-            <Head eyebrow="landing.phone.eyebrow" title="landing.phone.title" lede="landing.phone.lede" />
-            <Points
-              items={[
-                ['landing.phone.push', 'ask'],
-                ['landing.phone.chat', 'run'],
-                ['landing.phone.rest', 'idle'],
-              ]}
-            />
-            <div className={styles.phones}>
-              <Shot name="phone" alt={t('landing.phone.alt')} width={2088} height={1480} />
-            </div>
-            <p className={styles.note}>{t('landing.phone.soon')}</p>
-          </div>
-        </section>
-
-        <section className={styles.feature}>
-          <div className={`${styles.wrap} ${styles.split}`}>
+        <main className={styles.main}>
+          <section className={styles.what}>
             <div>
-              <Head eyebrow="landing.files.eyebrow" title="landing.files.title" lede="landing.files.lede" />
-              <Points
-                items={[
-                  ['landing.files.share', 'run'],
-                  ['landing.files.apart', 'idle'],
-                ]}
-              />
+              <h1 lang={t.locale}>{t('landing.title')}</h1>
+              <p className={styles.lede}>{t('landing.lede')}</p>
+              <p className={styles.works}>{t('landing.works')}</p>
             </div>
-            <FileFrame />
-          </div>
-        </section>
+            <picture>
+              <source media="(max-width: 860px)" srcSet={`/landing/agents-phone-${shade}.webp`} />
+              <img className={styles.shot} src={`/landing/agents-${shade}.webp`} alt={t('landing.alt')} />
+            </picture>
+          </section>
 
-        <section className={styles.feature}>
-          <div className={styles.wrap}>
-            <Head eyebrow="landing.team.eyebrow" title="landing.team.title" lede="landing.team.lede" />
-            <TeamFrame />
-          </div>
-        </section>
-
-        <section className={styles.feature} id="privacy">
-          <div className={styles.wrap}>
-            <Head
-              eyebrow="landing.privacy.eyebrow"
-              title="landing.privacy.title"
-              lede="landing.privacy.lede"
-            />
-            <PrivacyWire />
-            <div className={styles.facts}>
-              <div>
-                <h4>{t('landing.privacy.directFirst')}</h4>
-                <p>{t('landing.privacy.directFirstText')}</p>
-              </div>
-              <div>
-                <h4>{t('landing.privacy.key')}</h4>
-                <p>{t('landing.privacy.keyText')}</p>
-              </div>
-              <div>
-                <h4>{t('landing.privacy.tls')}</h4>
-                <p>{t('landing.privacy.tlsText')}</p>
-              </div>
-              <div>
-                <h4>{t('landing.privacy.own')}</h4>
-                <p>
-                  {rich(t('landing.privacy.ownText'), (part, key) => (
-                    <a key={key} className={styles.inline} href={`${DOCS}/self-hosting.md`}>
-                      {part}
-                    </a>
-                  ))}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className={styles.feature} id="start">
-          <div className={styles.wrap}>
-            <p className={styles.eyebrow}>{t('landing.start.eyebrow')}</p>
-            <h2 className={styles.display}>{t('landing.start.title')}</h2>
+          <section>
+            <h2>{t('landing.setup')}</h2>
             <ol className={styles.steps}>
               <li>
-                <h4>{t('landing.start.agent')}</h4>
-                <p>{t('landing.start.agentText')}</p>
-                <div className={styles.paste}>
-                  <Command text={SETUP} labels={uiLabels(t)} />
-                </div>
+                <h3>{t('landing.agent')}</h3>
+                <p>{t('landing.agentText')}</p>
+                <Command text={t('landing.say', { url: SETUP })} labels={labels} primary />
               </li>
               <li>
-                <h4>{t('landing.start.key')}</h4>
-                <p>{t('landing.start.keyText')}</p>
+                <h3>{t('landing.key')}</h3>
+                <p>{t('landing.keyText')}</p>
+                <Command text="isbell space show" labels={labels} />
               </li>
-              <li>
-                <h4>{t('landing.start.paste')}</h4>
-                <p>{t('landing.start.pasteText')}</p>
-              </li>
+              {member ? (
+                <li>
+                  <h3>{t('landing.open')}</h3>
+                  <p>{t('landing.openText')}</p>
+                  <a className={`${styles.open} ${buttonClass('primary')}`} href="/">
+                    {t('landing.open')}
+                  </a>
+                </li>
+              ) : (
+                <li>
+                  <h3>{t('landing.paste')}</h3>
+                  <p>{t('landing.pasteText')}</p>
+                  <KeyLine
+                    onJoined={() => {
+                      if (about) location.assign('/')
+                    }}
+                  />
+                </li>
+              )}
             </ol>
-            <p className={styles.need}>
-              {rich(t('landing.start.systems'), (part, key) => (
-                <a key={key} className={styles.inline} href={`${DOCS}/install.md#from-source`}>
-                  {part}
-                </a>
-              ))}
+            <p className={styles.then}>
+              {before}
+              <code>herdr</code>
+              {after}
             </p>
-          </div>
-        </section>
-
-        {member ? null : (
-          <section className={styles.join} id="join">
-            <div className={styles.wrap}>
-              <div className={styles.joinbox}>
-                <div>
-                  <h2 className={styles.display}>{t('join.title')}</h2>
-                  <p>{t('join.body')}</p>
-                </div>
-                <JoinForm
-                  onJoined={() => {
-                    if (about) location.assign('/')
-                  }}
-                />
-              </div>
-            </div>
           </section>
-        )}
-      </main>
+        </main>
 
-      <footer className={styles.footer}>
-        <div className={styles.wrap}>
-          <a className={styles.brand} href="#top">
-            <Logo />
-            Isbell
-          </a>
-          <a href={REPO}>GitHub</a>
-          <a href={`${DOCS}/how-it-works.md`}>{t('landing.foot.how')}</a>
-          <a href={`${DOCS}/self-hosting.md`}>{t('landing.foot.self')}</a>
-          <a href={`${REPO}/blob/main/LICENSE`}>MIT</a>
-          <span className={styles.status}>{t('landing.foot.status')}</span>
-          {ICP ? (
-            <a className={styles.filing} href="https://beian.miit.gov.cn/">
-              {ICP}
-            </a>
-          ) : null}
-        </div>
-      </footer>
+        <footer className={styles.footer}>
+          <span>{t('landing.privacy')}</span>
+          <a href={`${DOCS}/how-it-works.md`}>{t('landing.how')}</a>
+          <a href={`${DOCS}/install.md`}>{t('landing.byHand')}</a>
+          <a href={`${DOCS}/self-hosting.md`}>{t('landing.self')}</a>
+          {ICP ? <a href="https://beian.miit.gov.cn/">{ICP}</a> : null}
+        </footer>
+      </div>
     </div>
   )
 }

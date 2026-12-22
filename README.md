@@ -4,8 +4,8 @@ Run AI coding agents on your own machines. Watch them, answer them and read what
 browser or your iPhone.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="web/public/landing/workbench-dark.png">
-  <img src="web/public/landing/workbench.png" alt="Isbell in a browser: projects on the left, an agent asking a question in the middle, and every agent on every machine on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workbench-dark.webp">
+  <img src="docs/images/workbench-light.webp" alt="Isbell in a browser: projects on the left, an agent asking a question in the middle, and every agent, task and message on the right">
 </picture>
 
 An agent can work for an hour and then stop to ask you one question. Isbell is for that moment.
@@ -19,8 +19,8 @@ guarantee of availability; you can [run your own](docs/self-hosting.md).
 ## Get started
 
 You need a Mac with Apple silicon, a Linux machine (x86_64 or arm64) or a Windows PC (x64)
-([other systems](docs/install.md#from-source)), and an agent: Claude Code, Codex and pi are fully
-supported; any other works through the terminal.
+([other systems](docs/install.md#from-source)), and an agent: Claude Code, Codex, pi and
+Antigravity (agy) are fully supported; any other works through the terminal.
 
 Paste this to the agent on your machine:
 
@@ -56,8 +56,8 @@ machines, so keep it to yourself. For another machine, paste the same text to th
 ## On your iPhone
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="web/public/landing/phone-dark.png">
-  <img src="web/public/landing/phone.png" alt="The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat" width="720">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
+  <img src="docs/images/phone-light.webp" alt="Isbell on a phone: every agent, the one asking marked, and answering it in the chat" width="720">
 </picture>
 
 A layout of its own: every session, the ones asking marked; chat and terminal; files; your tasks and

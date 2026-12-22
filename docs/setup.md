@@ -14,7 +14,7 @@ run.
 
 - [ ] `uname -sm` is `Darwin arm64`, `Linux x86_64` or `Linux aarch64`. On Windows, follow
       [On Windows](#on-windows) instead. Otherwise stop: the installer is for Macs with Apple
-      silicon, Linux and Windows; [install.md](install.md#from-source) says how to build from source.
+      silicon, Linux and Windows; [install.md](https://github.com/bencode/Isbell/blob/main/docs/install.md#from-source) says how to build from source.
 - [ ] Install or upgrade: `curl -fsSL https://isbell.fmap.cn/install.sh | sh`. Make sure
       `~/.local/bin` is on the user's `PATH`.
 - [ ] herdr is installed: `command -v herdr` in a login shell. If not, with the user's yes:
@@ -93,7 +93,7 @@ In PowerShell. The rules above hold: send `space init`'s and `space show`'s outp
 - [ ] Check: `isbell machine list` shows this machine `online`. If not, look at the end of
       `%LOCALAPPDATA%\isbell\logs\gateway.log`, or `gateway.2.log` if that is newer. The task runs
       only while the user is logged on: for a machine no one logs on to, see
-      [install.md](install.md#windows). After an upgrade from a page, the gateway runs outside its
+      [install.md](https://github.com/bencode/Isbell/blob/main/docs/install.md#windows). After an upgrade from a page, the gateway runs outside its
       task until the next login or boot, so the task may say `Ready`.
 - [ ] Tell the user the same as above.
 

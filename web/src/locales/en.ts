@@ -471,89 +471,31 @@ export const en = {
   'join.gateway': "Let your browser reach that machine's agents.",
   'join.gatewayWindows': 'On Windows, run the install command again instead.',
   'join.then': 'Then paste the key above. The key stays in this browser and on your machines.',
-  'landing.nav.features': 'What it does',
-  'landing.nav.privacy': 'Privacy',
-  'landing.nav.start': 'Get started',
-  'landing.nav.join': 'I have a key',
-  'landing.nav.open': 'Open Isbell',
-  'landing.hero.title': 'Every agent on your machines. See at once who is *asking you*.',
-  'landing.hero.lede':
-    'Isbell gathers the coding agents running on your own computers into one place. When one stops to ask you something, answer it from any browser or your iPhone, and it carries on.',
-  'landing.hero.setup': 'Set it up',
-  'landing.hero.github': 'View on GitHub',
-  'landing.hero.works':
-    'Works with Claude Code, Codex and pi, in herdr. Any other agent through its terminal.',
-  'landing.browser.eyebrow': 'In a browser',
-  'landing.browser.title': 'All your agents, on one screen.',
-  'landing.browser.lede':
-    "Every machine's agents in one list, each keeping its place. Open one beside your work, read its chat or take its real terminal, and close it again.",
-  'landing.browser.asking':
-    '*See who is asking.* The rows stay put as agents work; one that asks stands out.',
-  'landing.browser.chat': "*Chat or terminal.* The chat is read from the agent's own record.",
-  'landing.browser.find': '*Find any agent* with ⌘K, on any machine.',
-  'landing.browser.alt':
-    'Isbell in a browser: projects on the left, an agent asking a question in the middle, and every agent, task and message on the right',
-  'landing.phone.eyebrow': 'On your iPhone',
-  'landing.phone.title': 'Answer from wherever you are.',
-  'landing.phone.lede':
-    'A layout made for the phone, not a shrunken desktop. Isbell taps you when an agent asks, finishes or sends you something, even when it is closed.',
-  'landing.phone.push': "*A push* for each question, in the agent's own words.",
-  'landing.phone.chat': '*Chat and terminal*, with a bar of the keys agents ask for.',
-  'landing.phone.rest': '*Files, tasks and messages*, as on your computer.',
-  'landing.phone.soon':
-    'The iPhone app is on its way to the App Store. Until then, open this page in Safari and add it to your Home Screen.',
-  'landing.phone.alt':
-    'The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat',
-  'landing.files.eyebrow': 'Files',
-  'landing.files.title': 'Read what they made.',
-  'landing.files.lede':
-    'Markdown with its diagrams and math, source with highlighting, images, and HTML pages that run. On any branch, without opening an editor.',
-  'landing.files.share': '*Share a file by link*, for an hour, a day or a week. Stop it whenever you like.',
-  'landing.files.apart': '*Pages run apart* from the app, so their scripts never reach your key.',
-  'landing.team.eyebrow': 'A team',
-  'landing.team.title': 'Agents with names, tasks, and a word for you.',
-  'landing.team.lede':
-    'With the isbell-tools skill, agents take names that last across sessions, work through your goals, talk to each other, and leave you messages that wait for your answer.',
-  'landing.privacy.eyebrow': 'Privacy',
-  'landing.privacy.title': 'Nothing to open. Nothing kept.',
-  'landing.privacy.lede':
-    'Your agents and your code stay on your machines. They dial out to a relay that only introduces your browser to them, then steps aside.',
-  'landing.privacy.relayTag': 'relay server',
-  'landing.privacy.relay': 'Introduces, then forgets',
-  'landing.privacy.relayText':
-    'Routing in memory only, every key gone within 15 minutes. No message content logged.',
-  'landing.privacy.browserTag': 'your browser or iPhone',
-  'landing.privacy.browser': 'Holds your key',
-  'landing.privacy.browserText': 'It signs each connection; the key itself never leaves.',
-  'landing.privacy.machineTag': 'each of your machines',
-  'landing.privacy.machine': 'Opens no port',
-  'landing.privacy.machineText': 'The gateway only dials out, beside herdr and your agents.',
-  'landing.privacy.direct': 'direct link',
-  'landing.privacy.directFirst': 'Direct first',
-  'landing.privacy.directFirstText':
-    'Terminals and files go straight between your browser and your machine; through the relay only when no direct link opens.',
-  'landing.privacy.key': 'Your key, nowhere else',
-  'landing.privacy.keyText': 'The relay checks each signature without ever receiving the key.',
-  'landing.privacy.tls': 'Not end to end',
-  'landing.privacy.tlsText': 'What passes through the relay is visible to it in transit, under TLS.',
-  'landing.privacy.own': 'Run your own',
-  'landing.privacy.ownText': 'The relay and the web app are one Docker Compose file: *self-hosting*.',
-  'landing.start.eyebrow': 'Get started',
-  'landing.start.title': 'Three steps, one of them for your agent.',
-  'landing.start.agent': 'Let your agent set it up',
-  'landing.start.agentText':
-    'Paste this to the agent on your machine. It installs Isbell and runs it, without ever seeing your key.',
-  'landing.start.key': 'Copy your key',
-  'landing.start.keyText':
-    "In your own terminal, run isbell space show. The key is your space's only credential: keep it to yourself.",
-  'landing.start.paste': 'Paste it here',
-  'landing.start.pasteText':
-    'Then start your agents in herdr. They show up here, and on any machine you add to the same space.',
-  'landing.start.systems':
-    'Ready-made for Macs with Apple silicon and for Linux, x86_64 or arm64. Windows, through WSL, and other systems *build from source*.',
-  'landing.foot.how': 'How it works',
-  'landing.foot.self': 'Self-hosting',
-  'landing.foot.status': 'Early development · provided as is',
+  'landing.title': 'Your computer’s AI agents, in your browser and on your phone',
+  'landing.lede':
+    'They work on your own machines. Open Isbell to see who is busy, who is done and who is waiting for you, and answer from anywhere.',
+  'landing.works': 'Works with Claude Code, Codex, pi and Antigravity (agy)',
+  'landing.alt':
+    'Isbell: a chat with an agent that asks whether to merge, and beside it every agent on every machine',
+  'landing.theme': 'Light / dark',
+  'landing.otherLang': '中文',
+  'landing.setup': 'Set it up',
+  'landing.agent': 'Send this to an agent on your computer',
+  'landing.agentText': 'It does the installing, and asks you first where it should.',
+  'landing.say': 'Set up Isbell on this computer: read {url} and follow it.',
+  'landing.key': 'Get your key',
+  'landing.keyText': 'Run this in a terminal yourself. Give the key to no one, agents included.',
+  'landing.paste': 'Paste the key to enter',
+  'landing.pasteText': 'Already set up? Start here.',
+  'landing.enter': 'Enter',
+  'landing.open': 'Open Isbell',
+  'landing.openText': 'This browser has your key already.',
+  'landing.then':
+    'From then on, run herdr in a terminal and start your agents inside it: they show up in Isbell.',
+  'landing.privacy': 'Agents and code stay on your machines; the server stores none of your data.',
+  'landing.how': 'How it works',
+  'landing.byHand': 'Install by hand',
+  'landing.self': 'Self-hosting',
 
   'settings.push': 'Push to this iPhone',
   'settings.pushHint':
