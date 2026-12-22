@@ -1,5 +1,5 @@
 // The Agents list (model/agent-listing) as this browser has it: with the filter the right column has,
-// which shows the teams of one lane, and the machines and teams folded away, which stay so, while all
+// which shows the agents of one lane, and the machines and teams folded away, which stay so, while all
 // are shown.
 
 import { useAgentShares } from '../../core/agent-shares'
@@ -13,7 +13,7 @@ import type { Team } from './agent-line'
 
 export type Filter = Layout['activeFilter']
 
-/** The filter that shows a team, by the lane the team is in. */
+/** The filter that shows an agent, by its lane. */
 export const FILTER_OF: Readonly<Record<Lane, Exclude<Filter, 'all'>>> = {
   asking: 'blocked',
   running: 'working',
@@ -27,13 +27,13 @@ export type AgentList = Roster &
     all: boolean
     /** The notes of the shares each agent is in, by its key. */
     sharedTo: ReadonlyMap<string, string[]>
-    /** How many the filter shows, counted by the lanes of their teams. */
+    /** How many the filter shows. */
     countOf: (filter: Filter) => number
     asks: (key: string) => boolean
     /** Those listed that ask, with the folds they are in. */
     waiting: Ask[]
-    /** The role an agent reports to, when that is not its team's lead, which the line down from the
-     * lead shows. */
+    /** The role an agent reports to, unless that is its team's lead and listed, which the line down
+     * from the lead shows. */
     reportsTo: (key: string) => string | undefined
     /** The fold its lead's row has, while all are shown and it has others in it. */
     teamOf: (block: ListedBlock) => Team | undefined
@@ -45,7 +45,7 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
   const filter: Filter = everyone ? 'all' : activeFilter
   const all = filter === 'all'
   const roster = useRoster()
-  const { mids, members, placings, roles, teamLane, placedBy } = roster
+  const { mids, members, placings, roles, laneOf, placedBy } = roster
   const { machines } = useSpaceView()
   const shares = sharedTo(useAgentShares())
   const online = mids.map(mid => ({
@@ -57,6 +57,7 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
     // Folds hold for all of them: a filter shows each it picks.
     folds: all ? agentFolds : [],
   })
+  const shown = new Set(listing.machines.flatMap(m => m.keys))
   const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
 
   return {
@@ -68,12 +69,14 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
     countOf: value =>
       value === 'all'
         ? members.length
-        : members.filter(m => FILTER_OF[teamLane.get(m.key) ?? 'standing'] === value).length,
+        : members.filter(m => FILTER_OF[laneOf.get(m.key) ?? 'standing'] === value).length,
     asks,
     waiting: asksIn(listing, asks),
     reportsTo: key => {
       const placing = placings.get(key)
-      return placing?.under && placing.under !== placing.team ? roles.get(placing.under) : undefined
+      // A line down from the team's lead shows that one, unless the filter leaves the lead out.
+      const drawn = placing?.under === placing?.team && !!placing && shown.has(placing.team)
+      return placing?.under && !drawn ? roles.get(placing.under) : undefined
     },
     teamOf: ({ members: led, foldKey, shut }) =>
       all && foldKey && led.length

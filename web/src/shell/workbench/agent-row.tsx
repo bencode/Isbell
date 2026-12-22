@@ -1,22 +1,15 @@
-// An agent in the right column, in two lines, on its machine's card (agents-card): its face with where
-// it stands at its corner, its name (its role, else its title; a lead marked so) and the task it does,
-// over its project, its agent, the role it reports to when that is not its team's lead, the tool it
-// runs while it works, its scheduled message and its shares. One led is set in, on a line down from its
-// lead's face. On the right, how long it has stood as it does; one that asks stands out and can be
-// answered in its terminal; a lead folds its team. The one looked at, and the tab on screen, stand out,
-// the one looked at with a bar. Opening it looks at it.
+// An agent in the right column, in two lines: its face with where it stands at its corner, its name
+// (its role, else its title) and the task it does, over its project, its agent, the role it reports to
+// unless a line from its lead shows it, the tool it runs while it works, its scheduled message and its
+// shares. One led is set in, on a line down from its lead's face, which with the lead's fold says who
+// leads. On the right, how long it has stood as it does; one that asks stands out and can be answered
+// in its terminal; a lead folds its team. The one looked at, and the tab on screen, stand out, the one
+// looked at with a bar. Opening it looks at it.
 
 import { SquareTerminal } from 'lucide-react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import {
-  AgentMeta,
-  AgentTask,
-  LeadBadge,
-  type Team,
-  TeamToggle,
-  useAgentLine,
-} from '../../features/session/agent-line'
+import { AgentMeta, AgentTask, type Team, TeamToggle, useAgentLine } from '../../features/session/agent-line'
 import { StateTime } from '../../features/session/session-time'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
@@ -27,7 +20,7 @@ type Props = {
   role?: string | undefined
   /** What the role does, by the tasks it follows. */
   doing?: Doing | undefined
-  /** The role it reports to, when that is not its team's lead, which the line down from it shows. */
+  /** The role it reports to, unless a line down from its lead shows it. */
   reportsTo?: string | undefined
   /** The notes of the shares it is in. */
   sharedTo?: string[] | undefined
@@ -37,8 +30,6 @@ type Props = {
   toolsEvery?: number | undefined
   /** The fold of the team it leads. */
   team?: Team | undefined
-  /** It leads others here. */
-  lead?: boolean
   /** Led by the one above: the line from its lead's face goes on past it, or ends at it. */
   led?: 'middle' | 'last' | undefined
   /** What finds its row in the list. */
@@ -52,10 +43,12 @@ type Props = {
 }
 
 // The ground of a row, which its dot's ring takes on too. On any but the plain one, what is faint is
-// a step darker, to stay readable.
-const PLAIN = '[--row:var(--raised)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
-const PICKED = '[--row:var(--row-selected)] [--faint:var(--muted)]'
-const ASKING = '[--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]'
+// a step darker, to stay readable; and a greyed face (`--face`) stands off each.
+const PLAIN =
+  '[--face:var(--face-plain)] [--row:var(--bg)] hover:[--face:var(--face-hover)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
+const PICKED = '[--face:var(--bg)] [--row:var(--row-selected)] [--faint:var(--muted)]'
+const ASKING =
+  '[--face:var(--face-plain)] [--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]'
 const BAR =
   "before:absolute before:inset-y-[7px] before:left-0 before:w-0.5 before:bg-accent before:content-['']"
 
@@ -68,7 +61,6 @@ export function AgentRow({
   now,
   toolsEvery,
   team,
-  lead = false,
   led,
   anchor,
   peeking,
@@ -83,12 +75,12 @@ export function AgentRow({
   return (
     <div
       data-agent={anchor}
-      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) pr-2.5 transition-colors duration-75 ${led ? 'pl-[34px]' : 'pl-2.5'} ${ground} ${peeking ? BAR : ''}`}
+      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) pr-3.5 transition-colors duration-75 ${led ? 'pl-[38px]' : 'pl-3.5'} ${ground} ${peeking ? BAR : ''}`}
     >
       {led ? (
         <span
           aria-hidden
-          className={`absolute top-0 left-[21px] border-l border-line ${led === 'last' ? 'bottom-1/2' : 'bottom-0'}`}
+          className={`absolute top-0 left-[26px] border-l border-line ${led === 'last' ? 'bottom-1/2' : 'bottom-0'}`}
         />
       ) : null}
       {role ? (
@@ -107,7 +99,6 @@ export function AgentRow({
           >
             {name}
           </button>
-          {lead ? <LeadBadge dense /> : null}
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
             <AgentTask blocked={blocked} doing={doing} />
           </span>

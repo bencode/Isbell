@@ -105,17 +105,17 @@ describe('teams', () => {
   })
   const byKey = (members: Member[]) => Object.fromEntries(teams(members).map(p => [p.key, p]))
 
-  test('a lead and those reporting to it go under the most urgent lane of them, the lead on top', () => {
+  test('a lead and those reporting to it make a team, the lead on top', () => {
     const placed = byKey([
       m('lead', 'standing', 'Ada'),
       m('asks', 'asking', 'Bob', 'Ada'),
       m('works', 'running', 'Cy', 'Ada'),
       m('alone', 'running'),
     ])
-    expect(placed.lead).toEqual({ key: 'lead', lane: 'asking', team: 'lead', depth: 0 })
-    expect(placed.asks).toEqual({ key: 'asks', lane: 'asking', team: 'lead', depth: 1, under: 'lead' })
-    expect(placed.works).toEqual({ key: 'works', lane: 'asking', team: 'lead', depth: 1, under: 'lead' })
-    expect(placed.alone).toEqual({ key: 'alone', lane: 'running', team: 'alone', depth: 0 })
+    expect(placed.lead).toEqual({ key: 'lead', team: 'lead', depth: 0 })
+    expect(placed.asks).toEqual({ key: 'asks', team: 'lead', depth: 1, under: 'lead' })
+    expect(placed.works).toEqual({ key: 'works', team: 'lead', depth: 1, under: 'lead' })
+    expect(placed.alone).toEqual({ key: 'alone', team: 'alone', depth: 0 })
   })
 
   test('one level is set in: one led by a member comes in the team, after its own lead', () => {
@@ -124,14 +124,13 @@ describe('teams', () => {
       m('b', 'running', 'Bob', 'ada'),
       m('c', 'asking', 'Cy', 'Bob'),
     ])
-    expect(placed.c).toEqual({ key: 'c', lane: 'asking', team: 'a', depth: 1, under: 'b' })
-    expect(placed.b).toEqual({ key: 'b', lane: 'asking', team: 'a', depth: 1, under: 'a' })
+    expect(placed.c).toEqual({ key: 'c', team: 'a', depth: 1, under: 'b' })
+    expect(placed.b).toEqual({ key: 'b', team: 'a', depth: 1, under: 'a' })
   })
 
   test('one whose lead is not listed comes alone', () => {
     expect(byKey([m('b', 'running', 'Bob', 'Ada')]).b).toEqual({
       key: 'b',
-      lane: 'running',
       team: 'b',
       depth: 0,
     })
@@ -143,17 +142,16 @@ describe('teams', () => {
       m('b1', 'running', 'Bob', 'Ada', 'mini'),
       m('b2', 'asking', 'Bob', 'Ada', 'pro'),
     ])
-    expect(placed.b1).toEqual({ key: 'b1', lane: 'running', team: 'a1', depth: 1, under: 'a1' })
-    expect(placed.b2).toEqual({ key: 'b2', lane: 'asking', team: 'b2', depth: 0 })
-    expect(placed.a1?.lane).toBe('running')
+    expect(placed.b1).toEqual({ key: 'b1', team: 'a1', depth: 1, under: 'a1' })
+    expect(placed.b2).toEqual({ key: 'b2', team: 'b2', depth: 0 })
   })
 })
 
 test('a list is cut where its teams change, each with its lead and the others in it', () => {
   const placings = new Map<string, Placing>([
-    ['a', { key: 'a', lane: 'running', team: 'a', depth: 0 }],
-    ['b', { key: 'b', lane: 'running', team: 'a', depth: 1, under: 'a' }],
-    ['c', { key: 'c', lane: 'running', team: 'c', depth: 0 }],
+    ['a', { key: 'a', team: 'a', depth: 0 }],
+    ['b', { key: 'b', team: 'a', depth: 1, under: 'a' }],
+    ['c', { key: 'c', team: 'c', depth: 0 }],
   ])
   expect(teamBlocks(['a', 'b', 'c'], k => k, placings)).toEqual([
     { team: 'a', lead: 'a', members: ['b'] },

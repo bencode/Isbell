@@ -93,7 +93,7 @@ export function AskingStrip({ asks, nameOf, listRef, covered }: Props) {
     <button
       type="button"
       onClick={go}
-      className="absolute right-4 bottom-3 left-4 z-[4] flex h-8 cursor-pointer items-center gap-2 rounded-[7px] border border-ask-line bg-ask px-2.5 text-left text-[12.5px] text-text shadow-[0_4px_14px_rgb(0_0_0/0.16)] hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
+      className="absolute right-3.5 bottom-3 left-3.5 z-[4] flex h-8 cursor-pointer items-center gap-2 rounded-[7px] border border-ask-line bg-ask px-2.5 text-left text-[12.5px] text-text shadow-[0_4px_14px_rgb(0_0_0/0.16)] hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
     >
       <b className="flex-none font-semibold text-warn">{t('active.unseen', { n: hidden.length })}</b>
       <span className="min-w-0 flex-1 truncate">

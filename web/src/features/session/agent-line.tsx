@@ -86,14 +86,11 @@ export function useAgentLine({ placed, role, sharedTo, now, toolsEvery }: LineOf
   return line
 }
 
-/** That a role leads others: beside its name, here and where a role is picked. `dense`: in a
- * computer's list. */
-export function LeadBadge({ dense = false }: { dense?: boolean }) {
+/** That a role leads others: beside its name on a phone, and where a role is picked. */
+export function LeadBadge() {
   const t = useI18n()
   return (
-    <span
-      className={`flex-none self-center bg-accent-soft font-semibold tracking-wide text-accent uppercase ${dense ? 'rounded px-1 text-[9.5px] leading-[14px]' : 'rounded-[5px] px-[5px] text-[10px] leading-4'}`}
-    >
+    <span className="flex-none self-center rounded-[5px] bg-accent-soft px-[5px] text-[10px] leading-4 font-semibold tracking-wide text-accent uppercase">
       {t('mobile.lead')}
     </span>
   )
@@ -142,7 +139,9 @@ export function AgentMeta({
       {reportsTo ? <span className="flex-none">↳ {reportsTo}</span> : null}
       {/* It takes only the room the rest leave. */}
       {tool ? (
-        <span className="max-w-max min-w-0 flex-1 truncate font-mono text-[0.92em]">{tool}</span>
+        <span className={`max-w-max min-w-0 flex-1 truncate font-mono ${tips ? '' : 'text-[0.92em]'}`}>
+          {tool}
+        </span>
       ) : null}
       {loop && schedule
         ? tipped(
@@ -190,7 +189,7 @@ export function TeamToggle({ team, touch = false }: { team: Team; touch?: boolea
       aria-label={t('active.team', { n: team.count })}
       title={t('active.team', { n: team.count })}
       onClick={team.onToggle}
-      className={`relative z-[1] inline-flex cursor-pointer items-center gap-px border-0 bg-transparent font-mono hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${touch ? 'h-8 rounded-md px-1.5 text-[12.5px] active:bg-press' : 'h-7 min-w-6 justify-center rounded-[5px] px-1 text-[11px]'} ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
+      className={`relative z-[1] inline-flex cursor-pointer items-center gap-px border-0 bg-transparent font-mono hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${touch ? 'h-8 rounded-md px-1.5 text-[12.5px] active:bg-press' : 'h-7 min-w-6 justify-center rounded-[5px] px-1 text-xs'} ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
     >
       {team.open ? <ChevronDown size={touch ? 13 : 11} /> : <ChevronRight size={touch ? 13 : 11} />}
       {team.count}

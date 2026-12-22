@@ -31,7 +31,7 @@ const DOTS = {
 }
 
 /** Only seen: its name is in words beside it. Its dot's ring is the ground it lies on: `--row`, where a
- * row has one of its own, else a card's. */
+ * row has one of its own, else a card's. A greyed one is `--face`, where its list has one. */
 export function RoleAvatar({
   name,
   status,
@@ -47,7 +47,7 @@ export function RoleAvatar({
   return (
     <span
       aria-hidden
-      className={`relative grid flex-none place-items-center rounded-full font-bold ${SIZES[size]} ${muted ? 'bg-raised-2 text-muted' : hueOf(name)}`}
+      className={`relative grid flex-none place-items-center rounded-full font-bold ${SIZES[size]} ${muted ? 'bg-[var(--face,var(--raised-2))] text-muted' : hueOf(name)}`}
     >
       {[...name.trim()][0]?.toUpperCase() ?? '·'}
       {status ? (

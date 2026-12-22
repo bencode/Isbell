@@ -114,9 +114,9 @@ export type Lane = (typeof LANES)[number]
 /** A running agent, by its key, on the machine whose book its role is in. */
 export type Member = { key: string; machine: string; lane: Lane; role?: RoleOf }
 
-/** Where an agent goes: the lane of its team, its team (by its lead's key), set in under the lead or
+/** Where an agent goes: its team (by its lead's key), set in under the lead or
  * not, and the agent it reports to in the team. */
-export type Placing = { key: string; lane: Lane; team: string; depth: 0 | 1; under?: string }
+export type Placing = { key: string; team: string; depth: 0 | 1; under?: string }
 
 /** A role is a name in one machine's book, whatever its case. */
 export const roleKey = (machine: string, name: string) => `${machine}\n${name.toLowerCase()}`
@@ -159,8 +159,8 @@ export function openedKeys(opened: Omit<Member, 'lane'>[], kept: Member[]): stri
   return oneEach(opened).map(m => (m.role && keptAs.get(roleKey(m.machine, m.role.name))) || m.key)
 }
 
-/** As Jun has them: an agent comes with the one it reports to, directly or through others, as a team
- * under the most urgent lane of any in it. The one at the top leads; the others are set in one level.
+/** As Jun has them: an agent comes with the one it reports to, directly or through others, as a
+ * team. The one at the top leads; the others are set in one level.
  * One whose lead is not among `members` comes alone. Each machine keeps its own roles, so a team is
  * all on one machine. */
 export function teams(members: Member[]): Placing[] {
@@ -179,18 +179,10 @@ export function teams(members: Member[]): Placing[] {
     return top
   }
   const tops = new Map(members.map(m => [m.key, topOf(m)]))
-  const rank = (lane: Lane) => LANES.indexOf(lane)
-  const laneOf = new Map<string, Lane>()
-  for (const m of members) {
-    const team = tops.get(m.key)?.key ?? m.key
-    const was = laneOf.get(team)
-    if (was === undefined || rank(m.lane) < rank(was)) laneOf.set(team, m.lane)
-  }
   return members.map(m => {
     const team = tops.get(m.key)?.key ?? m.key
-    const lane = laneOf.get(team) ?? m.lane
-    if (team === m.key) return { key: m.key, lane, team, depth: 0 }
-    return { key: m.key, lane, team, depth: 1, under: leadOf(m)?.key ?? team }
+    if (team === m.key) return { key: m.key, team, depth: 0 }
+    return { key: m.key, team, depth: 1, under: leadOf(m)?.key ?? team }
   })
 }
 

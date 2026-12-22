@@ -17,7 +17,6 @@ import { LANES } from '../../model/roles'
 import { PHONE } from '../../utils/phone'
 import { useNow } from '../../utils/time'
 import { AgentRow } from '../workbench/agent-row'
-import { AgentsCard } from '../workbench/agents-card'
 import { PhoneShared } from './agents-phone'
 import { useShareSpace } from './share-page'
 
@@ -100,24 +99,20 @@ function Desk({ agents, projects, joining }: Shown) {
     <div className="flex min-h-0 flex-1">
       <nav
         aria-label={t('sharedAgents.list')}
-        className="@container flex w-60 flex-none flex-col overflow-auto border-r border-line bg-side px-1.5 py-2"
+        className="@container flex w-60 flex-none flex-col overflow-auto border-r border-line"
       >
-        <AgentsCard
-          teams={agents.map(placed => {
-            const { session: s } = placed
-            return {
-              key: paneKey(s.mid, s.paneId),
-              node: (
-                <AgentRow
-                  placed={placed}
-                  now={now}
-                  peeking={s.mid === mid && s.paneId === paneId}
-                  onOpen={inTerminal => setLooked({ mid: s.mid, paneId: s.paneId, terminal: !!inTerminal })}
-                />
-              ),
-            }
-          })}
-        />
+        {agents.map(placed => {
+          const { session: s } = placed
+          return (
+            <AgentRow
+              key={paneKey(s.mid, s.paneId)}
+              placed={placed}
+              now={now}
+              peeking={s.mid === mid && s.paneId === paneId}
+              onOpen={inTerminal => setLooked({ mid: s.mid, paneId: s.paneId, terminal: !!inTerminal })}
+            />
+          )
+        })}
       </nav>
       <main className="min-w-0 flex-1">{session}</main>
     </div>
