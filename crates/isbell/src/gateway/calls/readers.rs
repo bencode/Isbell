@@ -12,12 +12,12 @@ use tokio::task::JoinSet;
 
 use super::ToCalls;
 use super::route::{Inbound, Method, response_frame, route};
-use super::streams::{Streams, close_caller, feed, register, serve_stream};
+use super::streams::{Limit, Streams, close_caller, feed, register, serve_stream};
 use crate::gateway::link::Link;
 use crate::gateway::{direct, file};
 
 /// Files read at once, by all the share's readers together.
-const MAX_READS: usize = 32;
+const MAX_READS: Limit = Limit { caller: 32, total: 32 };
 
 /// Methods a share's machine advertises.
 pub fn methods() -> Vec<String> {
