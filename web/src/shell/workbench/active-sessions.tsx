@@ -29,7 +29,7 @@ import { isTab } from './tab-kinds'
 /** What a working agent works with is read again this often, while shown. */
 const TOOLS_EVERY_MS = 5000
 
-type RowOf = { team?: Team | undefined; lead?: boolean; led?: 'middle' | 'last' }
+type RowOf = { team?: Team | undefined; led?: 'middle' | 'last' }
 
 export function ActiveSessions() {
   const t = useI18n()
@@ -43,7 +43,7 @@ export function ActiveSessions() {
   const { filter, all, named, machines: listed, roles, placedBy, doingOf, asks } = list
   const listRef = useRef<HTMLDivElement>(null)
 
-  const row = (key: string, { team, lead, led }: RowOf = {}) => {
+  const row = (key: string, { team, led }: RowOf = {}) => {
     const placed = placedBy.get(key)
     if (!placed) return null
     const { mid, paneId } = placed.session
@@ -59,7 +59,6 @@ export function ActiveSessions() {
         toolsEvery={TOOLS_EVERY_MS}
         now={now}
         team={team}
-        lead={lead ?? false}
         led={led}
         anchor={key}
         peeking={peek?.mid === mid && peek.paneId === paneId}
@@ -76,7 +75,7 @@ export function ActiveSessions() {
       key: lead ?? led[0] ?? team,
       node: (
         <>
-          {lead ? row(lead, { team: list.teamOf(block), lead: led.length > 0 }) : null}
+          {lead ? row(lead, { team: list.teamOf(block) }) : null}
           {shut ? null : led.map((key, i) => row(key, lead ? { led: i === last ? 'last' : 'middle' } : {}))}
         </>
       ),

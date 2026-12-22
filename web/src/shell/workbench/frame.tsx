@@ -95,7 +95,8 @@ function useFold(base: number, sizeTo?: (px: number) => void) {
 type Fold = ReturnType<typeof useFold>
 
 /** A column that folds: what is on it keeps its width as it goes, cut rather than squeezed, and is
- * out of reach of the keyboard once gone. `ground`: what it lies on. `shut` starts it folded where no layout was saved. */
+ * out of reach of the keyboard once gone. `ground`: what it lies on. `shut` starts it folded where no
+ * layout was saved. */
 function FoldingColumn({
   id,
   fold,

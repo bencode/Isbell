@@ -86,14 +86,11 @@ export function useAgentLine({ placed, role, sharedTo, now, toolsEvery }: LineOf
   return line
 }
 
-/** That a role leads others: beside its name, here and where a role is picked. `dense`: in a
- * computer's list. */
-export function LeadBadge({ dense = false }: { dense?: boolean }) {
+/** That a role leads others: beside its name on a phone, and where a role is picked. */
+export function LeadBadge() {
   const t = useI18n()
   return (
-    <span
-      className={`flex-none self-center bg-accent-soft font-semibold tracking-wide text-accent uppercase ${dense ? 'rounded px-1 text-[10px] leading-[14px]' : 'rounded-[5px] px-[5px] text-[10px] leading-4'}`}
-    >
+    <span className="flex-none self-center rounded-[5px] bg-accent-soft px-[5px] text-[10px] leading-4 font-semibold tracking-wide text-accent uppercase">
       {t('mobile.lead')}
     </span>
   )
