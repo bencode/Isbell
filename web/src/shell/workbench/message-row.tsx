@@ -1,6 +1,6 @@
-// A message in the right column, all of it to be read at a glance: its title, its text, its replies,
-// a button for each choice it offers, and where it came from and what it is about. Only a text that runs
-// long, and the replies before the last few, wait to be asked for.
+// A message in the right column, to be read at a glance: its title and text, which say what it is; its
+// latest reply, how it stands; a button for each choice it offers; and where it came from and what it is
+// about. The replies before the latest, and the rest of a text that runs long, wait to be asked for.
 
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -78,13 +78,18 @@ function SourceView({ source }: { source: Source }) {
 const MORE =
   'cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-xs leading-5 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
-/** A text over this many lines is cut to six, so that asking for the rest is worth it. */
-const LONG = 10
 const LINE = 20
 
+/** Over how many lines a text is cut, and to how many: few enough for the rest to be worth asking for. */
+const CUTS = {
+  text: { over: 10, look: 'line-clamp-6' },
+  reply: { over: 6, look: 'line-clamp-4' },
+}
+
 /** A text, after `lead`; one that runs long is cut until asked for. */
-function LongText({ lead, text }: { lead?: ReactNode; text: string }) {
+function LongText({ as, lead, text }: { as: keyof typeof CUTS; lead?: ReactNode; text: string }) {
   const t = useI18n()
+  const { over, look } = CUTS[as]
   const body = useRef<HTMLParagraphElement>(null)
   const [long, setLong] = useState(false)
   const [all, setAll] = useState(false)
@@ -92,12 +97,12 @@ function LongText({ lead, text }: { lead?: ReactNode; text: string }) {
   useLayoutEffect(() => {
     const p = body.current
     if (!p) return
-    const measure = () => setLong(p.scrollHeight > LONG * LINE)
+    const measure = () => setLong(p.scrollHeight > over * LINE)
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(p)
     return () => observer.disconnect()
-  }, [text])
+  }, [text, over])
   const toggle = () => {
     flushSync(() => setAll(was => !was))
     // Cut again, a text may have its start out of sight, above.
@@ -107,7 +112,7 @@ function LongText({ lead, text }: { lead?: ReactNode; text: string }) {
     <>
       <p
         ref={body}
-        className={`m-0 whitespace-pre-line [overflow-wrap:anywhere] ${long && !all ? 'line-clamp-6' : ''}`}
+        className={`m-0 whitespace-pre-line [overflow-wrap:anywhere] ${long && !all ? look : ''}`}
       >
         {lead}
         {text}
@@ -120,9 +125,6 @@ function LongText({ lead, text }: { lead?: ReactNode; text: string }) {
     </>
   )
 }
-
-/** The replies shown at first, the latest. */
-const LATEST = 3
 
 type Props = {
   message: Message
@@ -149,8 +151,8 @@ export function MessageRow(props: Props) {
   const [older, setOlder] = useState(false)
   const kind = KINDS[message.kind]
   const { title, text } = message
-  const replies = older ? message.replies : message.replies.slice(-LATEST)
-  const earlier = message.replies.length - replies.length
+  const replies = older ? message.replies : message.replies.slice(-1)
+  const earlier = message.replies.length - 1
   const age = (ms: number) => (
     <span title={new Date(ms).toLocaleString(t.locale)} className="flex-none font-mono text-xs text-faint">
       {since(ms, now)}
@@ -192,27 +194,33 @@ export function MessageRow(props: Props) {
             {title}
           </h4>
         ) : (
-          <div className="min-w-0 text-text">{text ? <LongText text={text} /> : null}</div>
+          <div className="min-w-0 text-text">{text ? <LongText as="text" text={text} /> : null}</div>
         )}
         <span className="flex-none font-mono text-xs text-faint">M{message.id}</span>
         <span className="ml-auto flex-none">{age(lastActive(message))}</span>
       </div>
       {title && text ? (
         <div className="text-muted">
-          <LongText text={text} />
+          <LongText as="text" text={text} />
         </div>
       ) : null}
       {message.replies.length ? (
         <div className="mt-1.5 flex flex-col gap-1 border-l-2 border-line-strong pl-2.5 text-muted">
-          {earlier ? (
-            <button type="button" onClick={() => setOlder(true)} className={`${MORE} self-start`}>
-              {t('messages.earlier', { n: earlier })}
+          {earlier > 0 ? (
+            <button
+              type="button"
+              aria-expanded={older}
+              onClick={() => setOlder(was => !was)}
+              className={`${MORE} self-start`}
+            >
+              {older ? t('messages.hideEarlier') : t('messages.earlier', { n: earlier })}
             </button>
           ) : null}
           {replies.map(r => (
             <div key={`${r.time}:${r.text}`} className="flex gap-2.5">
               <div className="min-w-0 flex-1">
                 <LongText
+                  as="reply"
                   lead={r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
                   text={r.text}
                 />

@@ -273,6 +273,7 @@ export const zh: Record<Key, string> = {
   'workbench.messages': 'Messages',
   'messages.none': '还没有消息。agent 用 isbell message send 发。',
   'messages.earlier': '还有 {n} 条更早的回复',
+  'messages.hideEarlier': '收起更早的回复',
   'messages.showAll': '展开全文',
   'messages.showLess': '收起',
   'messages.ended': '已结束，打开它的会话记录',
