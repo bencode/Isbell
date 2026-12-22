@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Frame, Header } from './frame'
-import { createRouter, type DataFrame, type StreamEvents, WINDOW } from './streams'
+import { CallError, createRouter, type DataFrame, type StreamEvents, WINDOW, withRoom } from './streams'
 
 /** A router whose sent frames are kept, with the stream events it reported. */
 const setup = () => {
@@ -73,4 +73,35 @@ test("a write hears the far side's credit, and how it ends after this side finis
   ])
   router.handle(frame({ t: 'end', id: 1 }))
   expect(ends).toEqual([undefined])
+})
+
+test('a stream the machine had no room for is tried again, and any other failure is not', async () => {
+  const waited: number[] = []
+  const wait = async (ms: number) => {
+    waited.push(ms)
+  }
+  let tries = 0
+  const full = () => new CallError('too_many_streams', 'too many open streams')
+  const opened = await withRoom(
+    async () => {
+      tries += 1
+      if (tries < 3) throw full()
+      return 'open'
+    },
+    [10, 20, 30],
+    wait,
+  )
+  expect(opened).toBe('open')
+  expect(waited).toEqual([10, 20])
+
+  waited.length = 0
+  await expect(withRoom(async () => Promise.reject(full()), [10, 20], wait)).rejects.toMatchObject({
+    code: 'too_many_streams',
+  })
+  expect(waited).toEqual([10, 20])
+
+  waited.length = 0
+  const missing = new CallError('not_found', 'no such file')
+  await expect(withRoom(async () => Promise.reject(missing), [10], wait)).rejects.toBe(missing)
+  expect(waited).toEqual([])
 })

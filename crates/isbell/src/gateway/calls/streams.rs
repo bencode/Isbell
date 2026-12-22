@@ -12,8 +12,16 @@ use super::route::{output_frame, response_frame};
 use crate::gateway::link::Link;
 use crate::gateway::stream::{Input, Output};
 
-/// Open terminals and files together.
-pub const MAX_STREAMS: usize = 8;
+/// How many streams may be open at once: by one caller (a page), and by all callers together.
+#[derive(Clone, Copy, Debug)]
+pub struct Limit {
+    pub caller: usize,
+    pub total: usize,
+}
+
+/// Open terminals and files together. A page that left without closing its streams holds them
+/// until they go idle, so a caller's own share leaves room for the others.
+pub const MAX_STREAMS: Limit = Limit { caller: 32, total: 64 };
 /// Queued caller input per stream; input beyond this is dropped while the stream lags.
 const STREAM_INPUT_BUFFER: usize = 256;
 
@@ -64,10 +72,12 @@ impl Drop for Registered {
     }
 }
 
-/// Takes a place for the stream `key`, unless `max` streams are open.
-pub fn register(streams: &Streams, key: StreamKey, max: usize) -> Result<Slot, RpcError> {
+/// Takes a place for the stream `key`, unless its caller, or all callers, have as many open as
+/// `max` allows.
+pub fn register(streams: &Streams, key: StreamKey, max: Limit) -> Result<Slot, RpcError> {
     let mut open = streams.lock().expect("streams poisoned");
-    if open.len() >= max {
+    let callers = open.keys().filter(|(caller, _)| *caller == key.0).count();
+    if open.len() >= max.total || callers >= max.caller {
         return Err(RpcError::new("too_many_streams", "too many open streams"));
     }
     // Taking the place would leave the open stream unreachable, and its end would free ours.
@@ -120,5 +130,20 @@ mod tests {
         let again = register(&streams, ("c1".into(), 7), MAX_STREAMS).err().expect("refused");
         assert_eq!(again.code, "bad_request");
         assert!(streams.lock().unwrap().contains_key(&("c1".into(), 7)), "the first stays");
+    }
+
+    #[test]
+    fn a_caller_at_its_limit_leaves_room_for_others() {
+        let streams = Streams::default();
+        let max = Limit { caller: 2, total: 3 };
+        let _a = register(&streams, ("c1".into(), 1), max).unwrap();
+        let b = register(&streams, ("c1".into(), 2), max).unwrap();
+        let refused = register(&streams, ("c1".into(), 3), max).err().expect("caller is full");
+        assert_eq!(refused.code, "too_many_streams");
+        let _c = register(&streams, ("c2".into(), 1), max).expect("another caller still gets one");
+        let full = register(&streams, ("c3".into(), 1), max).err().expect("all are taken");
+        assert_eq!(full.code, "too_many_streams");
+        drop(b);
+        register(&streams, ("c1".into(), 3), max).expect("a closed stream frees its place");
     }
 }

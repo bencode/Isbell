@@ -16,6 +16,29 @@ export class CallError extends Error {
   }
 }
 
+/** How long to wait before each new try at a stream the machine had no room for: streams a page
+ * left without closing are freed once they go idle. */
+export const ROOM_WAITS_MS = [500, 1_500, 3_000] as const
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+/** `open`, tried again after each of `waits` while the machine has no room for another stream. */
+export async function withRoom<T>(
+  open: () => Promise<T>,
+  waits: readonly number[] = ROOM_WAITS_MS,
+  wait: (ms: number) => Promise<void> = sleep,
+): Promise<T> {
+  for (const ms of waits) {
+    try {
+      return await open()
+    } catch (err) {
+      if (!(err instanceof CallError && err.code === 'too_many_streams')) throw err
+    }
+    await wait(ms)
+  }
+  return open()
+}
+
 export type DataFrame = { full: boolean; cols?: number; rows?: number; body: Uint8Array }
 
 export type StreamEvents = {

@@ -15,7 +15,7 @@ import { type ProjectConfig, projectsPath, readProjects, serializeProjects } fro
 import { dirKey, type Repos } from './projects'
 import { parseRoots, type Roots, rootsPath } from './sessions'
 import { isNewer, isWindows, type MachineState, readState } from './state'
-import { CallError, type Opened, type StreamEvents } from './streams'
+import { CallError, type Opened, type StreamEvents, withRoom } from './streams'
 
 export type MachineEntry = { state: MachineState; online: boolean }
 
@@ -251,9 +251,9 @@ export function createSpace(url: string, id: Identity): Space {
 
   const openStream: Space['openStream'] = async (mid, m, p, timeoutMs, events, transport = 'auto') => {
     const link = transport === 'auto' ? await within(directTo(mid), DIRECT_WAIT_MS) : undefined
-    const opened = link
-      ? await link.open(m, p, timeoutMs, events)
-      : await conn.open(mid, m, p, timeoutMs, events)
+    const opened = await withRoom(() =>
+      link ? link.open(m, p, timeoutMs, events) : conn.open(mid, m, p, timeoutMs, events),
+    )
     return { ...opened, result: heard(mid, opened.result), via: link ? link.path : 'relay' }
   }
 

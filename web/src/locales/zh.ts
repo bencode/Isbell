@@ -552,7 +552,7 @@ export const zh: Record<Key, string> = {
   'error.invalid_cwd': '机器上没有这个目录。',
   'error.herdr_unavailable': '这台机器上的 herdr 没有运行。',
   'error.herdr_error': 'herdr 执行失败：{msg}',
-  'error.too_many_streams': '这台机器上开着的终端太多了。',
+  'error.too_many_streams': '这台机器上同时打开的终端和文件太多了，关掉一些终端或页面再试。',
   'error.idle': '终端闲置太久，已断开。',
   'error.slow_client': '页面跟不上终端的输出，已断开。',
   'error.direct_failed': '无法直连这台机器：{msg}。',

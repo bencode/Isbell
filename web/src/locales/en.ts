@@ -564,7 +564,8 @@ export const en = {
   'error.invalid_cwd': 'That directory does not exist on the machine.',
   'error.herdr_unavailable': 'herdr is not running on that machine.',
   'error.herdr_error': 'herdr could not do that: {msg}',
-  'error.too_many_streams': 'The machine has too many terminals open.',
+  'error.too_many_streams':
+    'The machine has too many terminals and files open at once. Close some terminals or pages and try again.',
   'error.idle': 'The terminal was idle for too long.',
   'error.slow_client': 'This page fell too far behind the terminal.',
   'error.direct_failed': 'Could not reach the machine directly: {msg}.',
