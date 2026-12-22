@@ -104,7 +104,7 @@ private struct AddMachine: View {
     var body: some View {
         Form {
             Section {
-                CommandRow(command: "curl -fsSL https://isbell.fmap.dev/install.sh | sh")
+                CommandRow(command: "curl -fsSL https://isbell.fmap.cn/install.sh | sh")
                 CommandRow(command: "isbell gateway")
             } footer: {
                 Text("Run these two on a machine with herdr installed.")

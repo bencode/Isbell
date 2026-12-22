@@ -24,7 +24,7 @@ and `role-resume` brings a role back.
 Each release of isbell carries its own version of this skill. Once a session, before you first use
 it, run `sh <this skill's directory>/update.sh`. It does nothing when the skill already matches the
 isbell installed; when it says `updated`, read this file again. It downloads from
-isbell.fmap.dev, which Codex's sandbox does not let through.
+isbell.fmap.cn, which Codex's sandbox does not let through.
 
 ## Name yourself
 

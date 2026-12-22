@@ -5,9 +5,9 @@
 export const NEWEST: string = __ISBELL_VERSION__
 
 /** Installs or upgrades isbell; it works on every version, older ones having no `isbell upgrade`. */
-export const INSTALL = 'curl -fsSL https://isbell.fmap.dev/install.sh | sh'
+export const INSTALL = 'curl -fsSL https://isbell.fmap.cn/install.sh | sh'
 /** The same on Windows, in PowerShell; once the machine is in a space, it also starts the gateway. */
-export const INSTALL_WINDOWS = 'irm https://isbell.fmap.dev/install.ps1 | iex'
+export const INSTALL_WINDOWS = 'irm https://isbell.fmap.cn/install.ps1 | iex'
 
 /** The command that installs or upgrades isbell on a machine. */
 export const installOf = (windows: boolean): string => (windows ? INSTALL_WINDOWS : INSTALL)

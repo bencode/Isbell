@@ -2,7 +2,7 @@
 # (That first line is how `isbell upgrade` knows this script from a web page: keep it.)
 # Installs isbell on Windows (x64), or upgrades it; the same command does both, in PowerShell:
 #
-#   irm https://isbell.fmap.dev/install.ps1 | iex
+#   irm https://isbell.fmap.cn/install.ps1 | iex
 #
 # $env:ISBELL_VERSION = 'v<version>' first installs that release instead of the latest, to go back
 # to it.
@@ -19,7 +19,7 @@
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
 
-    $Site = 'https://isbell.fmap.dev'
+    $Site = 'https://isbell.fmap.cn'
     $Repo = 'bencode/Isbell'
     $Task = 'isbell-gateway'
     $Root = Join-Path $env:LOCALAPPDATA 'isbell'
@@ -246,6 +246,6 @@
         Say '  isbell space join <key>'
         Say 'Then run this install command again, to start the gateway:'
         Say "  irm $Site/install.ps1 | iex"
-        Say 'and open https://isbell.fmap.dev and paste the key.'
+        Say 'and open https://isbell.fmap.cn and paste the key.'
     }
 }

@@ -2,7 +2,7 @@
 # Installs isbell on a Mac with Apple silicon or on Linux (x86_64 or arm64), or upgrades it; the same
 # command does both:
 #
-#   curl -fsSL https://isbell.fmap.dev/install.sh | sh
+#   curl -fsSL https://isbell.fmap.cn/install.sh | sh
 #
 # ISBELL_VERSION=v0.1.0 installs that release instead of the latest, to go back to it.
 set -eu
@@ -29,7 +29,7 @@ esac
 ASSET=isbell-$TARGET.tar.gz
 
 # The releases, mirrored here from GitHub's, which many networks reach too slowly to download from.
-url=https://isbell.fmap.dev/releases/${ISBELL_VERSION:-latest}
+url=https://isbell.fmap.cn/releases/${ISBELL_VERSION:-latest}
 # Fails rather than hangs where the network does not get through: no connection in 15 s, or under
 # 1 KB/s for 30 s.
 fetch() { curl -fsSL --connect-timeout 15 --speed-limit 1024 --speed-time 30 "$1" -o "$2"; }
@@ -65,7 +65,7 @@ fi
 # errors warn only and never abort the isbell upgrade.
 hook_path=$HOME/.isbell/hooks/agent-hook.sh
 if [ -z "${ISBELL_VERSION:-}" ] && [ -f "$hook_path" ] && [ ! -L "$hook_path" ] && [ -r "$hook_path" ]; then
-  if fetch "https://isbell.fmap.dev/agent-hook.sh" "$tmp/agent-hook.sh" 2>/dev/null; then
+  if fetch "https://isbell.fmap.cn/agent-hook.sh" "$tmp/agent-hook.sh" 2>/dev/null; then
     hook_head=$(sed -n '1p' "$tmp/agent-hook.sh" 2>/dev/null || true)
     hook_want=$(sed -n 's/^ISBELL_HOOK_VERSION=\([0-9][0-9]*\)$/\1/p' "$tmp/agent-hook.sh" 2>/dev/null | sed -n '1p' || true)
     hook_have=$(sed -n 's/^ISBELL_HOOK_VERSION=\([0-9][0-9]*\)$/\1/p' "$hook_path" 2>/dev/null | sed -n '1p' || true)
@@ -196,5 +196,5 @@ if ! "$BIN" space show >/dev/null 2>&1; then
   say "  isbell space init && isbell gateway install"
   say "or on another machine, with the key from your first:"
   say "  isbell space join <key> && isbell gateway install"
-  say "Then open https://isbell.fmap.dev and paste the key."
+  say "Then open https://isbell.fmap.cn and paste the key."
 fi

@@ -36,7 +36,7 @@ pub async fn pump(
                 None => return,
             },
             () = sleep_until(out.deadline()), if out.deadline().is_some() => {
-                let (next, output) = out.flush();
+                let (next, output) = out.flush(Instant::now());
                 output.into_iter().for_each(&mut emit);
                 out = next;
             }
@@ -79,7 +79,7 @@ fn on_herdr(
 
 /// Sends pending output, then ends the stream.
 fn end(out: Coalescer, err: Option<RpcError>, emit: &mut impl FnMut(Output)) {
-    let (_, output) = out.flush();
+    let (_, output) = out.flush(Instant::now());
     output.into_iter().chain([Output::End(err)]).for_each(emit);
 }
 

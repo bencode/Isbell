@@ -11,7 +11,7 @@
       |                                             |
 +-----+--------------+                 +------------+---------------+
 | Browser            |     WebRTC      | Each of your Macs          |
-| isbell.fmap.dev    |<===============>| gateway -- herdr -- agents |
+| isbell.fmap.cn     |<===============>| gateway -- herdr -- agents |
 +--------------------+     direct      +----------------------------+
      terminal and files go direct; through the relay only if that fails
 ```
