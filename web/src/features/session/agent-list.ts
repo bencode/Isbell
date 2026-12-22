@@ -45,7 +45,7 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
   const filter: Filter = everyone ? 'all' : activeFilter
   const all = filter === 'all'
   const roster = useRoster()
-  const { mids, members, placings, roles, teamLane, placedBy } = roster
+  const { mids, members, placings, roles, laneOf, placedBy } = roster
   const { machines } = useSpaceView()
   const shares = sharedTo(useAgentShares())
   const online = mids.map(mid => ({
@@ -57,6 +57,7 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
     // Folds hold for all of them: a filter shows each it picks.
     folds: all ? agentFolds : [],
   })
+  const shown = new Set(listing.machines.flatMap(m => m.keys))
   const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
 
   return {
@@ -68,12 +69,14 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
     countOf: value =>
       value === 'all'
         ? members.length
-        : members.filter(m => FILTER_OF[teamLane.get(m.key) ?? 'standing'] === value).length,
+        : members.filter(m => FILTER_OF[laneOf.get(m.key) ?? 'standing'] === value).length,
     asks,
     waiting: asksIn(listing, asks),
     reportsTo: key => {
       const placing = placings.get(key)
-      return placing?.under && placing.under !== placing.team ? roles.get(placing.under) : undefined
+      // A line down from the team's lead shows that one, unless the filter leaves the lead out.
+      const drawn = placing?.under === placing?.team && !!placing && shown.has(placing.team)
+      return placing?.under && !drawn ? roles.get(placing.under) : undefined
     },
     teamOf: ({ members: led, foldKey, shut }) =>
       all && foldKey && led.length

@@ -95,22 +95,24 @@ function useFold(base: number, sizeTo?: (px: number) => void) {
 type Fold = ReturnType<typeof useFold>
 
 /** A column that folds: what is on it keeps its width as it goes, cut rather than squeezed, and is
- * out of reach of the keyboard once gone. `shut` starts it folded where no layout was saved. */
+ * out of reach of the keyboard once gone. `ground`: what it lies on. `shut` starts it folded where no layout was saved. */
 function FoldingColumn({
   id,
   fold,
+  ground = 'bg-side',
   shut = false,
   children,
 }: {
   id: string
   fold: Fold
+  ground?: 'bg-side' | 'bg-bg'
   shut?: boolean
   children: ReactNode
 }) {
   return (
     <Panel
       id={id}
-      className="flex bg-side"
+      className={`flex ${ground}`}
       defaultSize={shut ? '0px' : `${fold.base}px`}
       minSize={COLUMN_MIN}
       collapsible
@@ -261,8 +263,8 @@ export function Frame({ inProject }: { inProject: boolean }) {
                     return (
                       <Fragment key={view}>
                         <ResizeHandle label={t('workbench.resizeRight')} disabled={fold.folded} />
-                        <FoldingColumn id={view} fold={fold} shut={!views.includes(view)}>
-                          <div className={`${BAR} pr-2 pl-3.5 text-[13px] font-semibold`}>
+                        <FoldingColumn id={view} fold={fold} ground="bg-bg" shut={!views.includes(view)}>
+                          <div className={`${BAR} bg-side pr-2 pl-3.5 text-[13px] font-semibold`}>
                             {t(title)}
                             {Tools && !fold.folded && views.includes(view) ? (
                               <span className="ml-auto font-normal">

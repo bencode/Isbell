@@ -24,12 +24,12 @@ export type RosterCore = {
   members: Member[]
   /** Their keys, the last opened first on each machine, however they stand. */
   opened: string[]
-  /** Where each goes: its team, its lead, and the lane of the team. */
+  /** Where each goes: its team and its lead. */
   placings: ReadonlyMap<string, Placing>
   /** The name of the role of each that has one, by its key. */
   roles: ReadonlyMap<string, string>
-  /** The lane of each one's team. */
-  teamLane: ReadonlyMap<string, Lane>
+  /** The lane of each. */
+  laneOf: ReadonlyMap<string, Lane>
   /** The running agents, by their keys. */
   placedBy: ReadonlyMap<string, Placed>
 }
@@ -53,7 +53,7 @@ export function rosterOf(projects: Project[], roleFor: (placed: Placed) => RoleO
     opened: openedKeys(running, members),
     placings,
     roles: new Map(members.flatMap(m => (m.role ? [[m.key, m.role.name] as const] : []))),
-    teamLane: new Map(members.map(m => [m.key, placings.get(m.key)?.lane ?? m.lane])),
+    laneOf: new Map(members.map(m => [m.key, m.lane])),
     placedBy: new Map(LANES.flatMap(lane => byLane[lane].map(p => [placedKey(p), p] as const))),
   }
 }
@@ -78,10 +78,10 @@ export type Listing = {
 
 const machineFold = (mid: string) => `machine:${mid}`
 
-/** `shows`: whether the teams of a lane are listed. `folds`: the machines (`machine:<mid>`) and teams
+/** `shows`: whether the agents of a lane are listed. `folds`: the machines (`machine:<mid>`) and teams
  * (`team:<mid>:<lead>`) folded away. */
 export function agentListing(
-  { members, opened, placings, roles, teamLane, placedBy }: RosterCore,
+  { members, opened, placings, roles, laneOf, placedBy }: RosterCore,
   online: readonly { mid: string; name: string }[],
   { shows, folds }: { shows: (lane: Lane) => boolean; folds: readonly string[] },
 ): Listing {
@@ -96,7 +96,7 @@ export function agentListing(
       opened.filter(key => placedBy.get(key)?.session.mid === mid),
       placings,
     )
-    const keys = order.filter(key => shows(teamLane.get(key) ?? 'standing'))
+    const keys = order.filter(key => shows(laneOf.get(key) ?? 'standing'))
     if (!keys.length) return []
     const blocks = teamBlocks(keys, key => key, placings).map(block => {
       const foldKey = block.lead ? teamFold(mid, block.lead) : undefined

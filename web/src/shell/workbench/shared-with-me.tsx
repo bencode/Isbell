@@ -8,11 +8,11 @@ import { useI18n } from '../../core/i18n'
 import { leaveShare } from '../../core/prefs'
 import { type SharedSpace, useSharedSpaces } from '../../core/shared-spaces'
 import { ProvideSpace, useProjects, useSpaceView } from '../../core/space'
-import { MachineHeading } from '../../features/machine/machine-heading'
 import { lanes, openedOrder, paneKey, placedKey } from '../../model/projects'
 import { LANES, type Lane } from '../../model/roles'
 import { AgentRow } from './agent-row'
-import { AgentsCard } from './agents-card'
+import { AgentTeams } from './agent-teams'
+import { GroupHeading } from './column'
 import { usePeek } from './peek'
 
 /** `shows`: whether the column's filter shows agents in the lane. */
@@ -47,25 +47,20 @@ function SharedGroup({
   const ended = view.loaded && !online.length
 
   const body = !view.loaded ? (
-    <p className="m-0 px-2 text-[12.5px] text-faint">{t('sharedWithMe.connecting')}</p>
+    <p className="m-0 px-3.5 pb-2.5 text-[12.5px] text-faint">{t('sharedWithMe.connecting')}</p>
   ) : ended ? (
-    <p className="m-0 px-2 text-[12.5px] text-faint">{t('sharedWithMe.ended')}</p>
+    <p className="m-0 px-3.5 pb-2.5 text-[12.5px] text-faint">{t('sharedWithMe.ended')}</p>
   ) : !all.length ? (
-    <p className="m-0 px-2 text-[12.5px] text-faint">{t('sharedWithMe.none')}</p>
+    <p className="m-0 px-3.5 pb-2.5 text-[12.5px] text-faint">{t('sharedWithMe.none')}</p>
   ) : (
     online.map(m => {
       const mid = m.state.machine.id
       const list = shown.filter(p => p.session.mid === mid)
       if (!list.length) return null
       return (
-        <section key={mid} className="flex flex-col gap-1.5">
-          <MachineHeading
-            name={m.state.machine.name}
-            count={list.length}
-            asking={list.filter(p => p.session.status === 'blocked').length}
-            open
-          />
-          <AgentsCard
+        <section key={mid} className="flex flex-col border-line [&+&]:border-t">
+          <GroupHeading label={m.state.machine.name} count={list.length} />
+          <AgentTeams
             teams={list.map(placed => {
               const { paneId } = placed.session
               return {
@@ -87,8 +82,8 @@ function SharedGroup({
   )
 
   return (
-    <section className={`flex flex-none flex-col gap-1.5 ${ended ? 'opacity-65' : ''}`}>
-      <h3 className="group m-0 flex h-6 items-center gap-1.5 px-1 text-[11.5px] font-semibold text-accent">
+    <section className={`flex flex-none flex-col border-b border-line ${ended ? 'opacity-65' : ''}`}>
+      <h3 className="group m-0 flex h-[30px] items-center gap-1.5 pr-2 pl-3.5 text-xs font-semibold text-accent">
         <Share2 size={12} />
         {t('sharedWithMe.title')}
         {all.length ? <span className="font-mono font-medium text-faint">{shown.length}</span> : null}

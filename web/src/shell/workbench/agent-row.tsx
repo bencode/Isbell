@@ -1,4 +1,4 @@
-// An agent in the right column, in two lines, on its machine's card (agents-card): its face with where
+// An agent in the right column, in two lines: its face with where
 // it stands at its corner, its name (its role, else its title; a lead marked so) and the task it does,
 // over its project, its agent, the role it reports to when that is not its team's lead, the tool it
 // runs while it works, its scheduled message and its shares. One led is set in, on a line down from its
@@ -52,10 +52,12 @@ type Props = {
 }
 
 // The ground of a row, which its dot's ring takes on too. On any but the plain one, what is faint is
-// a step darker, to stay readable.
-const PLAIN = '[--row:var(--raised)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
-const PICKED = '[--row:var(--row-selected)] [--faint:var(--muted)]'
-const ASKING = '[--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]'
+// a step darker, to stay readable; and a greyed face (`--face`) stands off each.
+const PLAIN =
+  '[--face:var(--face-plain)] [--row:var(--bg)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
+const PICKED = '[--face:var(--bg)] [--row:var(--row-selected)] [--faint:var(--muted)]'
+const ASKING =
+  '[--face:var(--face-plain)] [--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]'
 const BAR =
   "before:absolute before:inset-y-[7px] before:left-0 before:w-0.5 before:bg-accent before:content-['']"
 
@@ -83,12 +85,12 @@ export function AgentRow({
   return (
     <div
       data-agent={anchor}
-      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) pr-2.5 transition-colors duration-75 ${led ? 'pl-[34px]' : 'pl-2.5'} ${ground} ${peeking ? BAR : ''}`}
+      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) pr-3.5 transition-colors duration-75 ${led ? 'pl-[38px]' : 'pl-3.5'} ${ground} ${peeking ? BAR : ''}`}
     >
       {led ? (
         <span
           aria-hidden
-          className={`absolute top-0 left-[21px] border-l border-line ${led === 'last' ? 'bottom-1/2' : 'bottom-0'}`}
+          className={`absolute top-0 left-[26px] border-l border-line ${led === 'last' ? 'bottom-1/2' : 'bottom-0'}`}
         />
       ) : null}
       {role ? (

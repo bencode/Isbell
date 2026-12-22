@@ -1,5 +1,5 @@
 // The right column's Agents: the agents running on the machines online, a role once, under their
-// machine, named once there is more than one, on a card. Each machine's agents keep their places, the
+// machine, named once there is more than one. Each machine's agents keep their places, the
 // last opened first, whatever each does, which its row shows; a role with the one it reports to on that
 // machine, as a team, its members on a line down from the lead. A role no agent runs is not listed: it
 // is memory, which an agent brings back. A machine or a team folds away, and stays so. Those that ask
@@ -10,26 +10,24 @@ import { useRef } from 'react'
 import { useI18n } from '../../core/i18n'
 import { markAllSeen, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useProjects } from '../../core/space'
-import { MachineHeading } from '../../features/machine/machine-heading'
-import { AgentFilters } from '../../features/session/agent-filters'
 import type { Team } from '../../features/session/agent-line'
 import { FILTER_OF, useAgentList } from '../../features/session/agent-list'
 import type { ListedBlock } from '../../model/agent-listing'
 import { lanes, placedKey } from '../../model/projects'
 import { sessionTabId, tabOf } from '../../model/tabs'
 import { useNow } from '../../utils/time'
+import { AgentFilters } from './agent-filters'
 import { AgentRow } from './agent-row'
 import { SharePanel, ShareToggle } from './agent-share/share-panel'
-import { AgentsCard } from './agents-card'
+import { AgentTeams } from './agent-teams'
 import { AskingStrip } from './asking-strip'
+import { GroupHeading, HEADING } from './column'
 import { usePeek } from './peek'
 import { SharedWithMe } from './shared-with-me'
 import { isTab } from './tab-kinds'
 
 /** What a working agent works with is read again this often, while shown. */
 const TOOLS_EVERY_MS = 5000
-/** A machine's name, which stays at the top of the list over its agents, in pixels. */
-const HEADING = 28
 
 type RowOf = { team?: Team | undefined; lead?: boolean; led?: 'middle' | 'last' }
 
@@ -86,20 +84,17 @@ export function ActiveSessions() {
   }
 
   const groups = listed.map(({ mid, name, keys, blocks, shut }) => (
-    <section key={mid} className="flex flex-none flex-col">
+    <section key={mid} className="flex flex-none flex-col border-b border-line">
       {named ? (
-        // It stays in sight over its agents, and over what a row has on it.
-        <div className="sticky top-0 z-[2] flex flex-col justify-center bg-side" style={{ height: HEADING }}>
-          <MachineHeading
-            name={name}
-            count={keys.length}
-            asking={keys.filter(asks).length}
-            open={!shut}
-            {...(all ? { onToggle: () => toggleAgentFold(`machine:${mid}`) } : {})}
-          />
-        </div>
+        <GroupHeading
+          label={name}
+          count={keys.length}
+          asking={keys.filter(asks).length}
+          sticky
+          fold={all ? { open: !shut, onToggle: () => toggleAgentFold(`machine:${mid}`) } : undefined}
+        />
       ) : null}
-      {shut ? null : <AgentsCard teams={blocks.map(team)} />}
+      {shut ? null : <AgentTeams teams={blocks.map(team)} />}
     </section>
   ))
   // As its row has it, but for one with neither role nor title, which goes by what it was asked there:
@@ -109,14 +104,11 @@ export function ActiveSessions() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AgentFilters filter={filter} countOf={list.countOf} />
-      <div
-        ref={listRef}
-        className={`@container flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto px-2 pb-[52px] ${named ? '' : 'pt-1'}`}
-      >
+      <div ref={listRef} className="@container flex min-h-0 flex-1 flex-col overflow-auto pb-[52px]">
         {groups.length ? (
           groups
         ) : (
-          <p className="m-0 px-2 py-2.5 text-[13px] text-muted">{t('active.none')}</p>
+          <p className="m-0 px-3.5 py-2.5 text-[13px] text-muted">{t('active.none')}</p>
         )}
         <SharedWithMe shows={lane => all || FILTER_OF[lane] === filter} now={now} />
       </div>

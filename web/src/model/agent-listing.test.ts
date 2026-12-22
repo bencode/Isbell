@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { agentListing, asksIn, rosterOf, sightOf } from './agent-listing'
 import type { Placed, Project, Session } from './projects'
-import type { Lane, RoleOf } from './roles'
+import { LANES, type Lane, type RoleOf } from './roles'
 import type { AgentStatus } from './state'
 
 const ROLES: Readonly<Record<string, RoleOf>> = {
@@ -82,6 +82,24 @@ const listed = (projects: Project[], options = ALL, online = [MAC, MINI]) =>
 const short = (keys: string[] = []) => keys.map(key => key.split('/')[1])
 const macOf = (listing: ReturnType<typeof listed>) => listing.machines.find(m => m.mid === 'mac')
 
+const PANES = ['cy', 'ada', 'x', 'gil', 'fay', 'eve', 'bob', 'm1']
+/** Each agent however it may stand, `n` times over, the same each run. */
+function* stands(n: number) {
+  const statuses: AgentStatus[] = ['blocked', 'working', 'done', 'idle', 'unknown']
+  let seed = 7
+  const upTo = (most: number) => {
+    seed = (seed * 48271) % 2147483647
+    return seed % most
+  }
+  for (let i = 0; i < n; i++)
+    yield Object.fromEntries(
+      PANES.map((p): [string, Stand] => [
+        p,
+        { status: statuses[upTo(5)] ?? 'idle', unread: !!upTo(2), statusSince: upTo(1000) },
+      ]),
+    )
+}
+
 describe('agentListing', () => {
   test('each machine has its agents, the last opened first, each team where its lead is', () => {
     const { named, machines } = listed(space())
@@ -98,20 +116,7 @@ describe('agentListing', () => {
 
   test('nothing they do moves an agent or parts a team', () => {
     const still = listed(space()).machines.map(m => m.keys)
-    const panes = ['cy', 'ada', 'x', 'gil', 'fay', 'eve', 'bob', 'm1']
-    const statuses: AgentStatus[] = ['blocked', 'working', 'done', 'idle', 'unknown']
-    let seed = 7
-    const upTo = (n: number) => {
-      seed = (seed * 48271) % 2147483647
-      return seed % n
-    }
-    for (let i = 0; i < 500; i++) {
-      const at = Object.fromEntries(
-        panes.map(p => [
-          p,
-          { status: statuses[upTo(5)], unread: !!upTo(2), statusSince: upTo(1000) } as Stand,
-        ]),
-      )
+    for (const at of stands(500)) {
       const { machines } = listed(space(at))
       expect(machines.map(m => m.keys)).toEqual(still)
       for (const { blocks } of machines) expect(new Set(blocks.map(b => b.team)).size).toBe(blocks.length)
@@ -142,11 +147,27 @@ describe('agentListing', () => {
     expect(twice({ ada1: done(2), ada2: done(1) })).toEqual(['ada1', 'x'])
   })
 
-  test('a filter lists the teams of its lane, whole, in their places', () => {
+  test('a filter lists those in its lane, in their places, with or without their lead', () => {
     const at = { cy: { status: 'blocked' as const }, x: { status: 'working' as const } }
     const shows = (lane: Lane) => lane === 'asking'
     const { machines } = listed(space(at), { shows, folds: [] })
-    expect(machines.map(m => [m.name, short(m.keys)])).toEqual([['Mac', ['ada', 'bob', 'cy']]])
+    expect(machines.map(m => [m.name, short(m.keys)])).toEqual([['Mac', ['cy']]])
+    expect(machines[0]?.blocks.map(b => [b.lead, short(b.members)])).toEqual([[undefined, ['cy']]])
+  })
+
+  test('each agent is listed by one filter, the one of its own lane', () => {
+    for (const at of stands(200)) {
+      const roster = rosterOf(space(at), roleFor)
+      const keys = LANES.map(lane =>
+        agentListing(roster, [MAC, MINI], { shows: l => l === lane, folds: [] }).machines.flatMap(
+          m => m.keys,
+        ),
+      )
+      expect(keys.map(k => k.length)).toEqual(
+        LANES.map(lane => roster.members.filter(m => m.lane === lane).length),
+      )
+      expect(new Set(keys.flat()).size).toBe(PANES.length)
+    }
   })
 
   test('machines and teams fold; one machine alone has no name, and no fold', () => {
