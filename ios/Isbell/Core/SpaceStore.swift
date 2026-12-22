@@ -116,7 +116,11 @@ final class SpaceStore {
     func draft(_ session: Session) -> Draft {
         let id = session.id
         if let held = drafts[id] { return held }
-        let draft = Draft(mid: session.mid, saved: prefs.drafts[id]) { [prefs] in prefs.keepDraft(id, $0) }
+        let draft = Draft(mid: session.mid, saved: prefs.drafts[id]) { [weak self] saved in
+            // An upload cut off by leaving the space ends after its drafts are forgotten.
+            guard let self, !closed else { return }
+            prefs.keepDraft(id, saved)
+        }
         drafts[id] = draft
         return draft
     }
