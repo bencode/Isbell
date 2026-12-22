@@ -172,6 +172,8 @@ export const zh: Record<Key, string> = {
   'tasks.peek': '看看 {name}',
   'tasks.all': '全部任务',
   'tasks.mine': '等我处理',
+  'tasks.doneToday': '今天完成',
+  'tasks.endedGoals': '已结束的目标',
   'tasks.rest': '待办池 {backlog} · 今天完成 {done}',
   'tasks.overdue': '已过期 {n} 天',
   'tasks.today': '今天',

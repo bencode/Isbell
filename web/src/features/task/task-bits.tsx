@@ -71,8 +71,16 @@ export function StateRing({ state, size = 13 }: { state: TaskState; size?: numbe
   )
 }
 
-/** A due day: red once past, amber within three days, faint after. */
-export function DueTag({ due, today }: { due: string; today: string }) {
+/** A due day: red once past, amber within three days, faint after; `look`, its type. */
+export function DueTag({
+  due,
+  today,
+  look = 'font-mono text-[10.5px]',
+}: {
+  due: string
+  today: string
+  look?: string
+}) {
   const t = useI18n()
   const { kind, days } = dueState(due, today)
   const [text, tone] =
@@ -82,23 +90,33 @@ export function DueTag({ due, today }: { due: string; today: string }) {
         ? [days === 0 ? t('tasks.today') : periodLabel(t.locale, due), 'font-semibold text-warn']
         : [periodLabel(t.locale, due), 'text-faint']
   return (
-    <span title={`${t('tasks.due')} ${due}`} className={`flex-none font-mono text-[10.5px] ${tone}`}>
+    <span title={`${t('tasks.due')} ${due}`} className={`flex-none ${look} ${tone}`}>
       {text}
     </span>
   )
 }
 
 /** Who handles a task: the user as an amber "me", a role as its face with the dot of its agent. */
-export function OwnerFace({ owner, agent }: { owner?: string | undefined; agent?: Placed | undefined }) {
+export function OwnerFace({
+  owner,
+  agent,
+  size = 'sm',
+}: {
+  owner?: string | undefined
+  agent?: Placed | undefined
+  size?: 'sm' | 'xs'
+}) {
   const t = useI18n()
   if (!owner) return null
   if (owner === USER)
     return (
-      <span className="inline-flex h-[18px] flex-none items-center rounded bg-ask px-1.5 text-[11px] font-semibold text-warn ring-1 ring-ask-line ring-inset">
+      <span
+        className={`inline-flex h-[18px] flex-none items-center rounded bg-ask font-semibold text-warn ring-1 ring-ask-line ring-inset ${size === 'xs' ? 'px-[3px] text-xs' : 'px-1.5 text-[11px]'}`}
+      >
         {t('tasks.me')}
       </span>
     )
-  return <RoleAvatar name={owner} size="sm" {...(agent ? { status: agent.session.status } : {})} />
+  return <RoleAvatar name={owner} size={size} {...(agent ? { status: agent.session.status } : {})} />
 }
 
 /** One thing that happened to a task, on a line: when, by whom, what. */
@@ -130,8 +148,8 @@ export function ActivityLine({ a, now }: { a: Activity; now: number }) {
     }
   }
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] leading-5">
-      <span className="flex-none font-mono text-[10.5px] text-faint">
+    <div className="flex min-w-0 items-center gap-1.5 text-xs leading-5">
+      <span className="flex-none font-mono text-faint">
         {shortDay(t.locale, a.at, now, t('sessions.yesterday'))}
       </span>
       <span className="flex-none text-muted">{who(a.by)}</span>

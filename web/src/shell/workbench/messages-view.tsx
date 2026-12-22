@@ -2,8 +2,6 @@
 // rest, each the latest active first, a reply bringing its message up. A message's sender is looked at
 // while it runs, its record opened once it ended; its task opens in All tasks.
 
-import { useState } from 'react'
-import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router'
 import {
   type Posted,
@@ -23,8 +21,8 @@ import { roleKey } from '../../model/roles'
 import { closedTabId, withTab } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
 import { useNow } from '../../utils/time'
+import { ChoicePicker } from './choice-picker'
 import { GroupHeading } from './column'
-import { MessageChoices, useChoiceSending } from './message-choices'
 import { MessageRow, type Place, type Source } from './message-row'
 import { usePeek } from './peek'
 import { fileTabId, GOALS_TAB } from './tab-kinds'
@@ -114,19 +112,12 @@ function usePlaces(posted: Posted[]) {
 type ItemProps = { posted: Posted; places: ReturnType<typeof usePlaces>; now: number }
 
 function Item({ posted: { mid, message }, places, now }: ItemProps) {
-  const eff = effectiveChoices(message, places.tasksOf(mid))
-  const sending = useChoiceSending(mid, eff)
-  // The choice picked, to be sent; no more so once the agent offers others.
-  const [chosen, setChoice] = useState<string>()
-  const choice = eff.choices.find(c => c.label === chosen)?.label
   const source = places.source(mid, message)
   const link = places.link(mid, message)
   const whoOf = (role: string) => {
     const place = places.role(mid, role)
     return !place.onPeek && source && message.from?.role === role ? source : place
   }
-  const settled = sending.sending || sending.pickedText !== undefined
-  const panel = eff.source !== 'none' && (settled || choice !== undefined)
   return (
     <MessageRow
       message={message}
@@ -136,14 +127,13 @@ function Item({ posted: { mid, message }, places, now }: ItemProps) {
         ...(link ? [{ key: 'link', ...link }] : []),
         ...(message.task ? [{ key: 'task', ...places.task(mid, message.task) }] : []),
       ]}
-      options={panel ? [] : eff.choices.map(c => c.label)}
-      onChoose={label => flushSync(() => setChoice(label))}
       choices={
-        panel ? (
-          <MessageChoices mid={mid} eff={eff} state={sending} initial={choice} onPeekAgent={places.peekAt} />
-        ) : null
+        <ChoicePicker
+          mid={mid}
+          eff={effectiveChoices(message, places.tasksOf(mid))}
+          onPeekAgent={places.peekAt}
+        />
       }
-      onCancel={settled ? undefined : () => flushSync(() => setChoice(undefined))}
       now={now}
     />
   )

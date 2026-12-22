@@ -21,7 +21,6 @@ import {
   progressOf,
   type Task,
   type TaskFilter,
-  taskCount,
   todoTasks,
   USER,
 } from './goals'
@@ -255,10 +254,6 @@ describe('openTree', () => {
       { id: 4, tasks: [4], children: [] },
       { id: 5, tasks: [], children: [] },
     ])
-  })
-
-  test('a goal counts the tasks not ended under it, at every level', () => {
-    expect(openTree(book).map(taskCount)).toEqual([2, 1, 0])
   })
 })
 

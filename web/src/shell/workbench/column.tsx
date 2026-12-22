@@ -15,6 +15,10 @@ export function ColumnTools({ children }: { children: ReactNode }) {
   )
 }
 
+/** A button that reads as a link, in a line of its own. */
+export const TEXT_BUTTON =
+  'cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-xs leading-5 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
 type Tool = {
   on: boolean
   onClick: () => void
@@ -50,7 +54,7 @@ type Heading = {
   /** How many in the part ask, said while it is folded. */
   asking?: number
   /** `warn` for what waits on the user. */
-  tone?: 'muted' | 'warn'
+  tone?: 'muted' | 'warn' | undefined
   /** It stays at the top of the list over its part, and over what a row has on it. */
   sticky?: boolean
   /** Folds the part away; one without it is always open. */

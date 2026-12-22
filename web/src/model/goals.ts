@@ -465,7 +465,3 @@ export function periodLabel(locale: string, value: string) {
   const day = /^\d{4}-(\d{2})-(\d{2})$/.exec(value)
   return day ? `${Number(day[1])}/${Number(day[2])}` : value
 }
-
-/** The tasks not ended under a goal, its own and those of the goals under it. */
-export const taskCount = (node: GoalNode): number =>
-  node.tasks.length + node.children.reduce((n, child) => n + taskCount(child), 0)

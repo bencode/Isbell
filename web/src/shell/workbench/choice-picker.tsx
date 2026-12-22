@@ -1,7 +1,8 @@
-// The choices of a message, its own or its task's: where sending one of them stands, and the panel it is
-// sent from, there once one is picked.
+// The choices of a message or a task, in a right column: a button for each; the panel one is sent from, in
+// their place once it is picked, for what it does and who gets it to be read first; then what was sent.
 
-import { useState } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChoiceList } from '../../components/choice-list'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../core/choices'
 import { errorText, useI18n } from '../../core/i18n'
@@ -19,6 +20,7 @@ import {
 import { projectHolding } from '../../model/files/worktrees'
 import type { Placed } from '../../model/projects'
 import { skillsForDispatch } from '../../model/skills'
+import { TEXT_BUTTON } from './column'
 
 type Offered = Exclude<EffectiveChoices, { source: 'none' }>
 
@@ -28,7 +30,7 @@ const scopeOf = (mid: string, eff: Offered) =>
     : choiceScopeKey(mid, 'message', eff.message.id)
 
 /** Where sending one of these choices stands. */
-export function useChoiceSending(mid: string, eff: EffectiveChoices) {
+function useChoiceSending(mid: string, eff: EffectiveChoices) {
   const t = useI18n()
   const scopeKey = eff.source === 'none' ? undefined : scopeOf(mid, eff)
   const fingerprint = choicesFingerprint(eff.choices)
@@ -59,9 +61,9 @@ export function useChoiceSending(mid: string, eff: EffectiveChoices) {
     reset: () => scopeKey && clearPicked(scopeKey),
   }
 }
-export type ChoiceSending = ReturnType<typeof useChoiceSending>
+type ChoiceSending = ReturnType<typeof useChoiceSending>
 
-type Props = {
+type PanelProps = {
   mid: string
   eff: Offered
   state: ChoiceSending
@@ -70,7 +72,7 @@ type Props = {
   onPeekAgent: (placed: Placed) => void
 }
 
-export function MessageChoices({ mid, eff, state, initial, onPeekAgent }: Props) {
+function Panel({ mid, eff, state, initial, onPeekAgent }: PanelProps) {
   const t = useI18n()
   const projects = useProjects()
   const dispatch = useChoiceDispatch()
@@ -139,5 +141,71 @@ export function MessageChoices({ mid, eff, state, initial, onPeekAgent }: Props)
         missingSkills: names => t('choices.missingSkills', { names }),
       }}
     />
+  )
+}
+
+type Props = {
+  mid: string
+  eff: EffectiveChoices
+  /** Looks at the agent a choice was sent to. */
+  onPeekAgent: (placed: Placed) => void
+}
+
+export function ChoicePicker({ mid, eff, onPeekAgent }: Props) {
+  const t = useI18n()
+  const box = useRef<HTMLDivElement>(null)
+  const state = useChoiceSending(mid, eff)
+  // The choice picked, to be sent; no more so once the agent offers others.
+  const [chosen, setChosen] = useState<string>()
+  const choice = eff.choices.find(c => c.label === chosen)?.label
+  if (eff.source === 'none') return null
+
+  const settled = state.sending || state.pickedText !== undefined
+  const pick = (label: string) => {
+    flushSync(() => setChosen(label))
+    const radio = box.current?.querySelector<HTMLInputElement>('input:checked')
+    radio?.focus({ preventScroll: true })
+    radio?.closest('label')?.scrollIntoView({ block: 'nearest' })
+  }
+  const cancel = () => {
+    flushSync(() => setChosen(undefined))
+    box.current?.querySelector('button')?.focus({ preventScroll: true })
+  }
+  // Escape in what floats over the panel, as its skills' list, comes here too, and is for that.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const ours = e.target instanceof Node && e.currentTarget.contains(e.target)
+    if (e.key !== 'Escape' || settled || !ours || e.defaultPrevented) return
+    e.stopPropagation()
+    cancel()
+  }
+
+  return (
+    <div ref={box}>
+      {settled || choice !== undefined ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape, from any control in it
+        <div onKeyDown={onKeyDown} className="mt-2 mb-1">
+          <Panel mid={mid} eff={eff} state={state} initial={choice} onPeekAgent={onPeekAgent} />
+          {settled ? null : (
+            <button type="button" onClick={cancel} className={`${TEXT_BUTTON} mt-1`}>
+              {t('cancel')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {eff.choices.map(({ label }) => (
+            <button
+              key={label}
+              type="button"
+              title={label}
+              onClick={() => pick(label)}
+              className="max-w-full cursor-pointer truncate rounded-md border border-line-strong bg-transparent px-[9px] py-0.5 text-xs leading-[18px] text-text transition-colors duration-75 hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
