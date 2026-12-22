@@ -2,7 +2,7 @@
 // a wide character, as Chinese is, fills two cells, so where a link is on the screen is counted by
 // the cell, not the character.
 
-import type { Mention, Piece } from './files/mentions'
+import type { Mention, Perhaps, Piece } from './files/mentions'
 
 /** A cell as xterm has it: `width` 0 for the second half of a wide character, `chars` empty when
  * nothing was written there. */
@@ -13,7 +13,7 @@ export type At = { x: number; y: number }
  * started with. */
 export type Target =
   | { kind: 'url'; text: string; url: string }
-  | { kind: 'path'; text: string; mention: Mention }
+  | { kind: 'path'; text: string; mention: Mention | Perhaps }
 /** `end`: the last cell of the link, in it. */
 export type TermLink = { target: Target; start: At; end: At }
 /** How the paths in some text are found, where the project is known. */

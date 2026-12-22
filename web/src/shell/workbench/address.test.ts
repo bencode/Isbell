@@ -19,6 +19,13 @@ describe('addressTo', () => {
     )
   })
 
+  test('a file outside the project opens in a tab of the project', () => {
+    expect(addressTo(at('/p/k/outside/tmp/a%20b.md', '?line=3'), null, undefined)).toBe(
+      '/p/k?line=3&tab=outside/k/tmp/a%20b.md',
+    )
+    expect(addressTo(at('/p/k/outside/~/a.md'), null, undefined)).toBe('/p/k?tab=outside/k/~/a.md')
+  })
+
   test('an address of a directory stays', () => {
     expect(addressTo(at('/p/k/files/docs/'), null, undefined)).toBeUndefined()
     expect(addressTo(at('/p/k/files'), null, undefined)).toBeUndefined()

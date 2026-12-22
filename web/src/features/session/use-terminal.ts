@@ -6,7 +6,7 @@ import { type IBufferLine, type ILinkHandler, type ILinkProvider, Terminal as XT
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useSpace } from '../../core/space'
-import type { Mention } from '../../model/files/mentions'
+import type { Mention, Perhaps } from '../../model/files/mentions'
 import type { Via } from '../../model/space'
 import { type BarKey, barKeyBytes } from '../../model/term-keys'
 import { type Cell, type FindPaths, lineAround, lineLinks } from '../../model/term-links'
@@ -46,7 +46,9 @@ type Links = {
   find: FindPaths
   /** Where a link's address leads in the project, if it does. */
   link: (href: string) => Mention | undefined
-  open: (mention: Mention) => void
+  /** Opens it; one that may not be there, once its machine says it is. Asked only then, so that a tap
+   * opens it at once: what is not there does nothing. */
+  open: (mention: Mention | Perhaps) => void
 }
 
 /** A link opens at a tap on a phone or a tablet, elsewhere with ⌘ or Ctrl held, so that a click or
@@ -159,7 +161,10 @@ export function useTerminal(
     links.current = mentioned && {
       find: mentioned.find,
       link: mentioned.link,
-      open: m => navigate(mentioned.href(m)),
+      open: async m => {
+        const to = 'places' in m ? await mentioned.settle(m) : m
+        if (to) navigate(mentioned.href(to))
+      },
     }
   }, [mentioned, navigate])
 

@@ -40,6 +40,15 @@ export function limiter(n: number): <T>(run: () => Promise<T>) => Promise<T> {
   }
 }
 
+/** `read`, for the file at `rel` alone: a page's scripts can ask for any file under its root, which for
+ * one outside a project may be a whole home, keys and all. */
+export const onlyOf =
+  <A extends unknown[], T>(rel: string, read: (rel: string, ...rest: A) => Promise<T>) =>
+  (asked: string, ...rest: A): Promise<T> =>
+    asked === rel
+      ? read(asked, ...rest)
+      : Promise.reject(new CallError('not_found', `${asked} is not read for a page outside a project`))
+
 /** Reads the files of one document by their paths under the root: each path once, AT_ONCE at a
  * time, typed by name. A file larger than `readFile`'s limit rejects as `too_large`. */
 export function assetReader(readFile: (rel: string) => Promise<FileRead>): (rel: string) => Promise<Blob> {
