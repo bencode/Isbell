@@ -21,7 +21,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=12
+ISBELL_HOOK_VERSION=13
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -594,7 +594,9 @@ export default function (pi) {
   // Each report tells what pi is set to as well, for Isbell to show without reading pi's screen.
   const tell = (ctx, event, model, level) =>
     report(ctx, { ...event, isbell_pi: settings(pi, ctx, model, level) });
-  pi.on("session_start", (_e, ctx) => tell(ctx, { hook_event_name: "SessionStart" }));
+  // /new is pi's /clear.
+  pi.on("session_start", (e, ctx) =>
+    tell(ctx, { hook_event_name: "SessionStart", source: e.reason === "new" ? "clear" : undefined }));
   pi.on("input", (e, ctx) => {
     // What an extension sends in is not what the session was asked.
     if (e.source !== "extension") tell(ctx, { hook_event_name: "UserPromptSubmit", prompt: e.text });

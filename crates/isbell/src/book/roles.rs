@@ -172,19 +172,6 @@ pub fn take(book: Roles, name: &str, session: Session, live: &[Live]) -> Result<
     Ok(book)
 }
 
-/// The book with the session `after`, which the agent that ran `before` runs since a clear, in the
-/// same role, unless it took one itself.
-pub fn carry_on(mut book: Roles, before: &Live, after: &Live, now: u64) -> Roles {
-    if before.agent != after.agent || book.of(after.agent, &after.session).is_some() {
-        return book;
-    }
-    let last = book.sessions.iter().find(|s| s.agent == before.agent && s.id == before.session);
-    if let Some(last) = last.cloned() {
-        book.sessions.push(Session { id: after.session.clone(), path: None, at: now, ..last });
-    }
-    book
-}
-
 /// The roles that agents in `live` run, by their ids.
 pub fn running(book: &Roles, live: &[Live]) -> HashSet<u64> {
     live.iter().filter_map(|l| book.of(l.agent, &l.session)).map(|r| r.id).collect()
@@ -336,22 +323,6 @@ mod tests {
 
     fn live(id: &str) -> Live {
         Live { agent: Agent::Claude, session: id.into(), pane: "w1:p1".into(), name: None }
-    }
-
-    #[test]
-    fn a_role_goes_on_in_the_session_a_clear_starts() {
-        let book = named(&[("Hertz", "a"), ("Euler", "e")]);
-        let of = |b: &Roles, id: &str| b.of(Agent::Claude, id).map(|r| r.name.clone());
-        let on = carry_on(book.clone(), &live("a"), &live("b"), 9);
-        assert_eq!(of(&on, "b").as_deref(), Some("Hertz"));
-        assert_eq!(on.memory(1)[0].id, "b", "its latest");
-        assert_eq!(on.check().map_err(|e| e.message), Ok(()));
-
-        let kept = carry_on(on.clone(), &live("a"), &live("b"), 10);
-        assert_eq!(kept.sessions, on.sessions, "taken already, as by the agent's hook");
-        let own = carry_on(book.clone(), &live("a"), &live("e"), 9);
-        assert_eq!(of(&own, "e").as_deref(), Some("Euler"), "in a role of its own");
-        assert_eq!(carry_on(book.clone(), &live("x"), &live("b"), 9).sessions, book.sessions);
     }
 
     #[test]

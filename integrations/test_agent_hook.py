@@ -294,6 +294,34 @@ class Parity(Case):
         self.assertIn('spawn("powershell"', differ[0][1])
 
 
+@unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
+class PiExtension(Case):
+    """What pi's extension tells the hook, run by node with pi's own events."""
+
+    def test_new_is_told_as_a_clear(self):
+        # For the hook to carry the pane's role over; no other start of a session does.
+        home = self.home(SH)
+        ran = self.run_hook(SH, ["install", "pi", "--config-dir", os.path.join(home, "pi")])
+        self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors="replace"))
+        extension = os.path.join(home, "extension.mjs")
+        shutil.copy(os.path.join(home, "pi", "extensions", "isbell-agent-hook.ts"), extension)
+        told = os.path.join(home, "told")
+        with open(os.path.join(home, ".isbell", "hooks", "agent-hook.sh"), "w") as f:
+            f.write('cat >> "$HOME/told"; echo >> "$HOME/told"\n')
+        subprocess.run(["node", "--input-type=module", "-e", """
+            const { default: extend } = await import(process.argv[1]);
+            const on = {};
+            extend({ on: (name, f) => (on[name] = f) });
+            const ctx = { cwd: "/", sessionManager: { getSessionFile: () => "/s", getSessionId: () => "s" } };
+            for (const reason of ["startup", "new", "resume", "fork", "reload"])
+              on.session_start({ type: "session_start", reason }, ctx);
+        """, extension], check=True, timeout=60, env={**os.environ, "HOME": home})
+        with open(told) as f:
+            events = [json.loads(line) for line in f]
+        self.assertEqual([e["hook_event_name"] for e in events], ["SessionStart"] * 5)
+        self.assertEqual([e.get("source") for e in events], [None, "clear", None, None, None])
+
+
 @unittest.skipUnless(os.name == "nt", "Windows PowerShell runs on Windows")
 class WindowsPowerShell(Case):
     """What runs the hook on Windows: Windows PowerShell 5.1, which reads JSON with .NET's reader."""
