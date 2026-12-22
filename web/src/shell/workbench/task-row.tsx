@@ -111,7 +111,7 @@ export function TaskRow(props: Props) {
               sideOffset={10}
               className="z-50 outline-none"
             >
-              <Popover.Popup className="flex max-h-[70vh] w-[320px] flex-col rounded-[10px] border border-line-strong bg-raised text-xs text-text shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
+              <Popover.Popup className="flex max-h-[min(70vh,var(--available-height))] w-[400px] max-w-(--available-width) flex-col rounded-[10px] border border-line-strong bg-raised text-xs text-text shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
                 <Detail
                   mid={mid}
                   task={task}
@@ -210,7 +210,9 @@ function Detail({
               {rows.map(({ label, value }) => (
                 <div key={label}>
                   <dt className="text-xs text-faint">{label}</dt>
-                  <dd className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{value}</dd>
+                  <dd className="m-0 text-[13px] leading-5 whitespace-pre-line [overflow-wrap:anywhere]">
+                    {value}
+                  </dd>
                 </div>
               ))}
               {sessions.length ? (
