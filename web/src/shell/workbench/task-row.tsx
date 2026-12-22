@@ -24,8 +24,10 @@ export const PRIORITIES = { P0: 'text-danger', P1: 'text-warn' }
 type Props = {
   mid: string
   task: Task
-  /** In the part that waits for the user: its goal's number, written where the others have who. */
-  mine?: string | undefined
+  /** In the part that waits for the user: its goal's number stands where the others have who. */
+  mine?: boolean
+  /** Its machine's name, where nothing over the row says it. */
+  machine?: string | undefined
   /** Its goal, for the detail. */
   goal?: Goal | undefined
   /** The agent running its owner's role, if one does. */
@@ -44,30 +46,29 @@ const GROUND =
   '[--row:var(--bg)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)] has-[[data-popup-open]]:[--row:var(--row-selected)] has-[[data-popup-open]]:[--faint:var(--muted)]'
 
 export function TaskRow(props: Props) {
-  const { mid, task, mine, goal, agent, onPeek, onPeekAgent, now, today } = props
+  const { mid, task, mine, machine, goal, agent, onPeek, onPeekAgent, now, today } = props
   const t = useI18n()
   const row = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const owner = task.owner ? ownerLabel(task.owner, t('tasks.me')) : undefined
   const quiet = ended(task.state) || task.state === 'backlog'
-  const who =
-    mine !== undefined ? (
-      <span className="max-w-28 truncate font-mono text-faint">{mine}</span>
-    ) : task.owner && onPeek ? (
-      <button
-        type="button"
-        onClick={onPeek}
-        title={t('tasks.peek', { name: owner ?? '' })}
-        className="relative z-[1] flex flex-none cursor-pointer rounded-full border-0 bg-transparent p-0 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <OwnerFace owner={task.owner} agent={agent} size="xs" />
-      </button>
-    ) : task.owner ? (
-      <span title={owner} className="relative z-[1] flex flex-none">
-        <OwnerFace owner={task.owner} size="xs" />
-        <span className="sr-only">{owner}</span>
-      </span>
-    ) : null
+  const who = mine ? (
+    <span className="font-mono text-faint">G{task.goal}</span>
+  ) : task.owner && onPeek ? (
+    <button
+      type="button"
+      onClick={onPeek}
+      title={t('tasks.peek', { name: owner ?? '' })}
+      className="relative z-[1] flex flex-none cursor-pointer rounded-full border-0 bg-transparent p-0 hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <OwnerFace owner={task.owner} agent={agent} size="xs" />
+    </button>
+  ) : task.owner ? (
+    <span title={owner} className="relative z-[1] flex flex-none">
+      <OwnerFace owner={task.owner} size="xs" />
+      <span className="sr-only">{owner}</span>
+    </span>
+  ) : null
   return (
     <div className="flex-none text-[13px] leading-5">
       <div
@@ -78,7 +79,7 @@ export function TaskRow(props: Props) {
           <StateRing state={task.state} />
         </span>
         {/* Floated, for the title to run under it from its second line. */}
-        <span className="float-right ml-2.5 flex h-5 items-center gap-2 text-xs">
+        <span className="float-right ml-2.5 flex min-h-5 max-w-full flex-wrap items-center justify-end gap-x-2 text-xs whitespace-nowrap">
           {task.state === 'review' ? (
             <span className="font-medium text-warn">{t('goals.review')}</span>
           ) : null}
@@ -128,8 +129,9 @@ export function TaskRow(props: Props) {
             </Popover.Positioner>
           </Popover.Portal>
         </Popover.Root>
+        {machine ? <div className="truncate text-xs leading-[18px] text-faint">{machine}</div> : null}
       </div>
-      {mine !== undefined && task.choices.length ? (
+      {mine && task.choices.length ? (
         <div className="-mt-1 pr-3.5 pb-1 pl-12">
           <ChoicePicker
             mid={mid}

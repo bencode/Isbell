@@ -58,15 +58,16 @@ function GoalRow({ goal, progress, open, onToggle }: GoalRowProps) {
       aria-expanded={open}
       onClick={onToggle}
       title={goal.outcome}
-      className="relative flex w-full cursor-pointer items-baseline gap-[7px] border-0 bg-transparent pt-1.5 pr-3.5 pb-1 pl-12 text-left text-[13px] leading-5 hover:bg-(--row-hover) hover:[--faint:var(--muted)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      className="relative block w-full cursor-pointer border-0 bg-transparent pt-1.5 pr-3.5 pb-1 pl-12 text-left text-[13px] leading-5 hover:bg-(--row-hover) hover:[--faint:var(--muted)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
       <Chevron aria-hidden size={12} className="absolute top-2.5 left-5 text-faint" />
-      <span className="min-w-0 font-semibold text-text [overflow-wrap:anywhere]">{goal.title}</span>
-      {when ? <span className="flex-none text-xs text-faint">{when}</span> : null}
-      <span className="ml-auto flex flex-none items-baseline gap-[7px] text-muted">
+      {/* Floated, for the title to run under it from its second line. */}
+      <span className="float-right ml-2.5 flex items-baseline gap-[7px] text-muted">
         <Done progress={progress} />
         <span className="font-mono text-xs text-faint">G{goal.id}</span>
       </span>
+      <span className="font-semibold text-text [overflow-wrap:anywhere]">{goal.title}</span>
+      {when ? <span className="ml-[7px] text-xs whitespace-nowrap text-faint">{when}</span> : null}
     </button>
   )
 }
@@ -89,7 +90,7 @@ export function TasksView() {
   type Item = (typeof items)[number]
   const progress = new Map(shelves.map(s => [s.mid, progressOf(s.book)]))
 
-  const row = (shelf: Shelf, task: Task, mine?: string) => {
+  const row = (shelf: Shelf, task: Task, mine = false) => {
     const agent = task.owner ? agents.get(roleKey(shelf.mid, task.owner)) : undefined
     return (
       <TaskRow
@@ -97,6 +98,7 @@ export function TasksView() {
         mid={shelf.mid}
         task={task}
         mine={mine}
+        machine={mine && named ? shelf.name : undefined}
         goal={shelf.book.goals.find(g => g.id === task.goal)}
         agent={agent}
         onPeek={agent ? () => peekAt(agent) : undefined}
@@ -139,13 +141,7 @@ export function TasksView() {
       label: t('tasks.mine'),
       list: board.mine,
       tone: 'warn' as const,
-      body: () => (
-        <div className="pb-1.5">
-          {board.mine.map(i =>
-            row(i.shelf, i.task, named ? `G${i.task.goal} ${i.shelf.name}` : `G${i.task.goal}`),
-          )}
-        </div>
-      ),
+      body: () => <div className="pb-1.5">{board.mine.map(i => row(i.shelf, i.task, true))}</div>,
     },
     { key: 'doing', label: t('goals.doing'), list: board.underWay },
     { key: 'todo', label: t('goals.todo'), list: board.todo },
