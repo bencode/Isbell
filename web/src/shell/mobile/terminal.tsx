@@ -5,8 +5,9 @@
 // is typed at the cursor. Back from the background, it attaches again by itself.
 
 import '@xterm/xterm/css/xterm.css'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '../../components/button'
+import type { Attachment } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpaceView } from '../../core/space'
 import { Attachments, useAttachments } from '../../features/session/attachments'
@@ -78,7 +79,7 @@ export function PhoneTerminal({
   const { state, reconnect, press, toggleKeyboard, paste } = useTerminal(box, mid, paneId, false)
   // What is said is pasted at the cursor; Enter sends it.
   const voice = useVoice(paste)
-  const files = useAttachments(mid, machine, path => paste(`${typedPath(path)} `))
+  const files = useAttachments(mid, machine, useState<Attachment[]>([]), path => paste(`${typedPath(path)} `))
   const waiting = useReattach(state.phase, state.error !== undefined, reconnect)
   useEffect(() => onVia(state.via), [onVia, state.via])
   const ended = state.phase === 'ended' && !waiting

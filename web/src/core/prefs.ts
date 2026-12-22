@@ -1,5 +1,5 @@
-// Everything Isbell keeps, all in this browser: the space key, settings, what has been looked at,
-// and where each project was left. Nothing goes to a server.
+// What Isbell keeps, all in this browser: the space key, settings, what has been looked at, and
+// where each project was left; replies not sent are in core/drafts. Nothing goes to a server.
 
 import { useSyncExternalStore } from 'react'
 import {
@@ -11,6 +11,7 @@ import { type ChatAppearance, chatAppearance, DEFAULT_CHAT } from '../model/chat
 import type { Seen } from '../model/projects'
 import type { Tabs } from '../model/tabs'
 import { DEFAULT_TERMINAL, type TerminalAppearance, terminalAppearance } from '../model/terminal-appearance'
+import { forgetDrafts } from './drafts'
 
 export type Prefs = {
   notify: boolean
@@ -324,6 +325,7 @@ export function clearLocal() {
   } catch (err) {
     console.warn('could not forget what was kept', err)
   }
+  forgetDrafts()
   current = DEFAULTS
   for (const listener of listeners) listener()
 }
