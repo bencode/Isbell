@@ -1,7 +1,7 @@
 import { Square } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
-import { changeDraft, useDraft } from '../../core/drafts'
+import { changeDraft, dropSent, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
@@ -44,7 +44,7 @@ export function Composer({
   cwd: string
   self: string | undefined
   onSent: (text: string) => void
-  /** Something is written or attached, so the reply must not be lost with its tab. */
+  /** Something is being written or attached, which keeps its tab. */
   onDraft: () => void
   machine: string
   stoppable: boolean
@@ -166,12 +166,13 @@ export function useComposer({
   const space = useSpace()
   const showTerminal = useShowTerminal()
   const key = paneKey(mid, paneId)
-  const { text, files: attached } = useDraft(key)
+  const draft = useDraft(key)
+  const { text } = draft
   const setText = (next: string) => changeDraft(key, () => ({ text: next }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const files = useAttachments(mid, machine, [
-    attached,
+    draft.files,
     change => changeDraft(key, d => ({ files: change(d.files) })),
   ])
   // What is said goes after what is written, on a line of its own.
@@ -182,8 +183,11 @@ export function useComposer({
   )
   const message = [text.trim(), ...files.paths].filter(Boolean).join('\n')
   const drafting = text.trim() !== '' || files.items.length > 0
+  // One found written, as the box is shown again, is not being written.
+  const found = useRef(drafting)
   useEffect(() => {
-    if (drafting) onDraft?.()
+    if (!drafting) found.current = false
+    else if (!found.current) onDraft?.()
   }, [drafting, onDraft])
 
   const send = async () => {
@@ -192,8 +196,8 @@ export function useComposer({
     setBusy(true)
     try {
       await prompt(space.call, mid, paneId, route.send)
-      setText('')
-      files.clear()
+      dropSent(key, draft)
+      files.clearProblem()
       setError(undefined)
       if (route.terminal) showTerminal()
       else onSent(message)

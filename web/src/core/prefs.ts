@@ -1,5 +1,5 @@
-// Everything Isbell keeps, all in this browser: the space key, settings, what has been looked at,
-// and where each project was left. Nothing goes to a server.
+// What Isbell keeps, all in this browser: the space key, settings, what has been looked at, and
+// where each project was left; replies not sent are in core/drafts. Nothing goes to a server.
 
 import { useSyncExternalStore } from 'react'
 import {

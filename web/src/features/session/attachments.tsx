@@ -81,10 +81,7 @@ export function useAttachments(
       removed.current.add(id)
       setItems(all => all.filter(a => a.id !== id))
     },
-    clear: () => {
-      setItems(() => [])
-      setProblem(undefined)
-    },
+    clearProblem: () => setProblem(undefined),
     paths: items.flatMap(a => (a.path ? [a.path] : [])),
     uploading: items.some(a => !a.path && !a.error),
     problem,

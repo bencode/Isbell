@@ -66,8 +66,18 @@ describe('drafts', () => {
   test('once sent, nothing is left of it', async () => {
     const page = await openPage()
     page.changeDraft('m/w1:p1', () => ({ text: 'x', files: [file] }))
-    page.changeDraft('m/w1:p1', () => ({ text: '', files: [] }))
+    page.dropSent('m/w1:p1', page.draftOf('m/w1:p1'))
     expect(kept).toEqual({})
+  })
+
+  test('what is written while a send is on its way is not lost with it', async () => {
+    const page = await openPage()
+    page.changeDraft('m/w1:p1', () => ({ text: 'first', files: [file] }))
+    const sent = page.draftOf('m/w1:p1')
+    const later = { ...file, id: 2, name: 'b.png' }
+    page.changeDraft('m/w1:p1', d => ({ text: 'second', files: [...d.files, later] }))
+    page.dropSent('m/w1:p1', sent)
+    expect(page.draftOf('m/w1:p1')).toEqual({ text: 'second', files: [later] })
   })
 
   test('one broken, or unused for a month, goes', async () => {
