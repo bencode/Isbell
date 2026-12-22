@@ -11,7 +11,6 @@ import { ProvideSpace, useProjects, useSpaceView } from '../../core/space'
 import { lanes, openedOrder, paneKey, placedKey } from '../../model/projects'
 import { LANES, type Lane } from '../../model/roles'
 import { AgentRow } from './agent-row'
-import { AgentTeams } from './agent-teams'
 import { GroupHeading } from './column'
 import { usePeek } from './peek'
 
@@ -60,22 +59,18 @@ function SharedGroup({
       return (
         <section key={mid} className="flex flex-col border-line [&+&]:border-t">
           <GroupHeading label={m.state.machine.name} count={list.length} />
-          <AgentTeams
-            teams={list.map(placed => {
-              const { paneId } = placed.session
-              return {
-                key: paneKey(mid, paneId),
-                node: (
-                  <AgentRow
-                    placed={placed}
-                    now={now}
-                    peeking={peek?.space === shared.sid && peek.mid === mid && peek.paneId === paneId}
-                    onOpen={terminal => open(placed, terminal, shared.sid)}
-                  />
-                ),
-              }
-            })}
-          />
+          {list.map(placed => {
+            const { paneId } = placed.session
+            return (
+              <AgentRow
+                key={paneKey(mid, paneId)}
+                placed={placed}
+                now={now}
+                peeking={peek?.space === shared.sid && peek.mid === mid && peek.paneId === paneId}
+                onOpen={terminal => open(placed, terminal, shared.sid)}
+              />
+            )
+          })}
         </section>
       )
     })

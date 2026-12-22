@@ -6,7 +6,7 @@
 // out of sight are said at the foot. Opening one looks at it over the workspace, unless it is the tab
 // on screen.
 
-import { useRef } from 'react'
+import { Fragment, useRef } from 'react'
 import { useI18n } from '../../core/i18n'
 import { markAllSeen, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useProjects } from '../../core/space'
@@ -19,7 +19,6 @@ import { useNow } from '../../utils/time'
 import { AgentFilters } from './agent-filters'
 import { AgentRow } from './agent-row'
 import { SharePanel, ShareToggle } from './agent-share/share-panel'
-import { AgentTeams } from './agent-teams'
 import { AskingStrip } from './asking-strip'
 import { GroupHeading, HEADING } from './column'
 import { usePeek } from './peek'
@@ -71,15 +70,12 @@ export function ActiveSessions() {
   const team = (block: ListedBlock) => {
     const { team, lead, members: led, shut } = block
     const last = led.length - 1
-    return {
-      key: lead ?? led[0] ?? team,
-      node: (
-        <>
-          {lead ? row(lead, { team: list.teamOf(block) }) : null}
-          {shut ? null : led.map((key, i) => row(key, lead ? { led: i === last ? 'last' : 'middle' } : {}))}
-        </>
-      ),
-    }
+    return (
+      <Fragment key={lead ?? led[0] ?? team}>
+        {lead ? row(lead, { team: list.teamOf(block) }) : null}
+        {shut ? null : led.map((key, i) => row(key, lead ? { led: i === last ? 'last' : 'middle' } : {}))}
+      </Fragment>
+    )
   }
 
   const groups = listed.map(({ mid, name, keys, blocks, shut }) => (
@@ -93,7 +89,7 @@ export function ActiveSessions() {
           fold={all ? { open: !shut, onToggle: () => toggleAgentFold(`machine:${mid}`) } : undefined}
         />
       ) : null}
-      {shut ? null : <AgentTeams teams={blocks.map(team)} />}
+      {shut ? null : blocks.map(team)}
     </section>
   ))
   // As its row has it, but for one with neither role nor title, which goes by what it was asked there:
