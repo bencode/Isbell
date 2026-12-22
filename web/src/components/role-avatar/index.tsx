@@ -21,6 +21,7 @@ const SIZES = {
   md: 'size-[30px] text-[13px]',
   list: 'size-6 text-[11.5px]',
   sm: 'size-[22px] text-[11px]',
+  xs: 'size-[18px] text-[10.5px]',
 }
 
 /** Where its dot sits: on the smaller ones, out past its letter, on the smallest smaller too. */
@@ -28,6 +29,7 @@ const DOTS = {
   md: '-right-px -bottom-px p-[2px]',
   list: '-right-1 -bottom-[3px] p-[1.5px]',
   sm: '-right-[3px] -bottom-[2px] p-px [&>span]:size-1.5',
+  xs: '-right-[3px] -bottom-[2px] p-px [&>span]:size-1.5',
 }
 
 /** Only seen: its name is in words beside it. Its dot's ring is the ground it lies on: `--row`, where a

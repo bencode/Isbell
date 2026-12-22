@@ -1,11 +1,13 @@
-// A message in the right column: its kind, number and title, the text and the latest replies under
-// them, and what it is about at the foot, with how long since it was last active. Opened, it shows
-// all of its text and every reply; each tag at its foot goes where it says.
+// A message in the right column. Closed: its title, the last said on it with who said it, and a button
+// for each choice it offers. Opened, in place: all of its text and replies, its choices to send, and
+// where it came from and what it is about. Its names and links go where they say.
 
-import type { ReactNode } from 'react'
+import { Check } from 'lucide-react'
+import { type KeyboardEvent, type ReactNode, useRef } from 'react'
 import { Link, type To } from 'react-router'
+import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { lastActive, type Message, type MessageKind } from '../../model/messages'
+import { digest, lastActive, type Message, type MessageKind } from '../../model/messages'
 import { since } from '../../utils/time'
 
 const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
@@ -15,126 +17,198 @@ const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
   info: { glyph: 'i', tone: 'text-faint' },
 }
 
-/** Replies shown while a message is not opened, the latest. */
-const LATEST = 2
+/** What a name or a link leads to: an agent looked at (`onPeek`), a page gone to (`to`, with `onGo` as
+ * it goes), or neither. */
+export type Place = { label: string; title?: string; to?: To; onPeek?: () => void; onGo?: () => void }
 
-/** What a message is about, at its foot: an agent looked at (`onPeek`), a place gone to (`to`), or
- * neither. `gone`: its session ended. */
-export type Tag = {
-  key: string
-  label: ReactNode
-  title?: string
-  to?: To
-  onPeek?: () => void
-  tone?: 'gone' | 'task'
+/** Who sent a message. */
+export type Source = Place & {
+  /** An agent with no role, called by its kind. */
+  plain: boolean
+  /** Its session ended. */
+  gone: boolean
+  /** Its project, and its machine once more than one has messages. */
+  where: string
 }
 
-const TAG = 'relative z-[1] max-w-full truncate rounded px-[5px] text-[11px] leading-[17px] no-underline'
-const TONES = {
-  plain: 'bg-selected text-muted',
-  gone: 'border border-dashed border-line-strong text-faint',
-  task: 'bg-accent-soft text-accent',
-}
-const GOES = 'cursor-pointer hover:text-text focus-visible:outline-2 focus-visible:outline-accent'
+const GOES =
+  'relative z-[1] cursor-pointer rounded-[3px] no-underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
-function TagView({ tag }: { tag: Tag }) {
-  const look = `${TAG} ${TONES[tag.tone ?? 'plain']}`
-  if (tag.onPeek)
+/** A place's label, in `look`; one that leads somewhere in `lit` too. */
+function PlaceView({ place, look, lit = '' }: { place: Place; look: string; lit?: string }) {
+  const { label, title, to, onPeek, onGo } = place
+  if (onPeek)
     return (
-      <button type="button" onClick={tag.onPeek} title={tag.title} className={`${look} ${GOES} border-0`}>
-        {tag.label}
+      <button
+        type="button"
+        onClick={onPeek}
+        title={title}
+        className={`${GOES} ${look} ${lit} border-0 bg-transparent p-0`}
+      >
+        {label}
       </button>
     )
-  if (tag.to)
+  if (to)
     return (
-      <Link to={tag.to} title={tag.title} className={`${look} ${GOES}`}>
-        {tag.label}
+      <Link to={to} onClick={onGo} title={title} className={`${GOES} ${look} ${lit}`}>
+        {label}
       </Link>
     )
   return (
-    <span title={tag.title} className={look}>
-      {tag.label}
+    <span title={title} className={look}>
+      {label}
+    </span>
+  )
+}
+
+const NAME = 'mr-1.5 font-medium text-text'
+
+function SourceView({ source }: { source: Source }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+      <span className={`flex-none ${source.gone ? 'opacity-50' : ''}`}>
+        <RoleAvatar name={source.label} size="xs" muted={source.plain} />
+      </span>
+      <PlaceView place={source} look="flex-none font-medium text-muted" />
+      {source.where ? <span className="min-w-0 truncate">{source.where}</span> : null}
     </span>
   )
 }
 
 type Props = {
+  /** Its machine and number, told on its element for the list to find it by. */
+  id: string
   message: Message
-  tags: Tag[]
-  choices?: ReactNode
+  source: Source | undefined
+  /** Who a reply is from, by their role. */
+  whoOf: (role: string) => Place
+  /** What it links to, and its task. */
+  places: (Place & { key: string })[]
+  /** The choice sent, in words. */
+  picked: string | undefined
+  /** The choices to offer while it is closed. */
+  options: readonly string[]
+  onChoose: (label: string) => void
+  /** The panel its choices are sent from. */
+  choices: ReactNode
   open: boolean
+  /** Opens or closes it, done once it returns. */
   onToggle: () => void
   now: number
 }
 
-export function MessageRow({ message, tags, choices, open, onToggle, now }: Props) {
+export function MessageRow(props: Props) {
+  const { id, message, source, whoOf, places, picked, options, onChoose, choices, open, onToggle, now } =
+    props
   const t = useI18n()
+  const title = useRef<HTMLButtonElement>(null)
   const kind = KINDS[message.kind]
-  const replies = open ? message.replies : message.replies.slice(-LATEST)
-  const earlier = message.replies.length - replies.length
-  const active = lastActive(message)
+  const { heading, titled, latest } = digest(message)
   const age = (ms: number) => (
-    <span
-      title={new Date(ms).toLocaleString(t.locale)}
-      className="flex-none font-mono text-[11px] text-faint"
-    >
+    <span title={new Date(ms).toLocaleString(t.locale)} className="flex-none font-mono text-xs text-faint">
       {since(ms, now)}
     </span>
   )
+  const reply = latest?.reply
+  const who = reply ? (reply.role ? whoOf(reply.role) : undefined) : source
+
+  // Escape in what floats over the row, as its skills' list, comes here too, and is for that.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const ours = e.target instanceof Node && e.currentTarget.contains(e.target)
+    if (e.key !== 'Escape' || !open || !ours || e.defaultPrevented) return
+    e.stopPropagation()
+    onToggle()
+    title.current?.focus({ preventScroll: true })
+  }
+
   return (
-    <div
-      className={`relative flex flex-none flex-col gap-1 rounded-lg border-b border-line px-2.5 pt-2 pb-[7px] transition-colors duration-75 ${open ? 'bg-selected' : 'hover:bg-hover'}`}
+    <article
+      data-message={id}
+      onKeyDown={onKeyDown}
+      className={`relative pt-[9px] pr-3.5 pb-2.5 pl-12 text-[13px] leading-5 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-0 not-first-of-type:before:left-12 not-first-of-type:before:border-t not-first-of-type:before:border-line ${open ? '' : 'hover:bg-(--row-hover) hover:[--faint:var(--muted)]'}`}
     >
-      <div className="flex items-center gap-1.5">
-        <span
-          aria-hidden
-          className={`grid h-[15px] w-[15px] flex-none place-items-center rounded-full border-[1.5px] font-mono text-[9.5px] leading-none font-bold ${kind.tone}`}
-        >
-          {kind.glyph}
-        </span>
+      {open ? <span aria-hidden className="absolute inset-y-[7px] left-0 w-0.5 bg-accent" /> : null}
+      <span
+        aria-hidden
+        className={`absolute top-[9px] left-4 grid size-5 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)] text-xs leading-none font-bold ${kind.tone}`}
+      >
+        {kind.glyph}
+      </span>
+      {/* The title takes the clicks of the whole row; of an open one, whose text is to be selected,
+          only those around it. */}
+      <div className={`flex items-baseline gap-[7px] ${open ? 'relative' : ''}`}>
         <button
+          ref={title}
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 border-0 bg-transparent p-0 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-accent"
+          className={`min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-text outline-none after:absolute focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent ${titled ? 'font-semibold' : ''} ${open ? 'whitespace-pre-line after:-top-[9px] after:-right-3.5 after:bottom-0 after:-left-12 [overflow-wrap:anywhere]' : 'truncate after:inset-0'}`}
         >
-          <span className="flex-none font-mono text-[11px] text-faint">M{message.id}</span>
-          {message.title ? (
-            <span className="min-w-0 truncate text-[12.5px] font-semibold text-text">{message.title}</span>
-          ) : null}
+          {heading}
         </button>
+        <span className={`flex-none font-mono text-xs text-faint ${open ? '' : '@max-[300px]:hidden'}`}>
+          M{message.id}
+        </span>
+        <span className="ml-auto flex-none">{age(lastActive(message))}</span>
       </div>
-      {message.text ? (
-        <p
-          className={`m-0 text-xs whitespace-pre-line text-muted [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-4'}`}
-        >
-          {message.text}
-        </p>
-      ) : null}
-      {earlier ? (
-        <span className="ml-3.5 text-[11.5px] text-faint">{t('messages.earlier', { n: earlier })}</span>
-      ) : null}
-      {replies.map(reply => (
-        <div
-          key={`${reply.time}:${reply.text}`}
-          className="ml-3.5 flex gap-2 border-l-2 border-line pl-2 text-xs text-muted"
-        >
-          <span
-            className={`min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-2'}`}
-          >
-            {open && reply.role ? <b className="mr-1 font-semibold text-text">{reply.role}</b> : null}
-            {reply.text}
-          </span>
-          {age(reply.time)}
-        </div>
-      ))}
-      {choices ? <div className="pt-1">{choices}</div> : null}
-      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-        {tags.map(tag => (
-          <TagView key={tag.key} tag={tag} />
-        ))}
-        <span className="ml-auto">{age(active)}</span>
-      </div>
-    </div>
+      {open ? (
+        <>
+          {titled && message.text ? (
+            <p className="m-0 whitespace-pre-line text-text [overflow-wrap:anywhere]">{message.text}</p>
+          ) : null}
+          {message.replies.length ? (
+            <div className="mt-1.5 flex flex-col gap-1.5 border-l-2 border-line-strong pl-2.5 text-muted">
+              {message.replies.map(r => (
+                <div key={`${r.time}:${r.text}`} className="flex gap-2.5">
+                  <div className="min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">
+                    {r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
+                    {r.text}
+                  </div>
+                  {age(r.time)}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {choices ? <div className="mt-2">{choices}</div> : null}
+          {source || places.length ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-5 text-faint">
+              {source ? <SourceView source={source} /> : null}
+              {places.map(({ key, ...place }) => (
+                <PlaceView key={key} place={place} look="max-w-full truncate" lit="text-accent" />
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {picked ? (
+            <p className="m-0 line-clamp-2 text-muted [overflow-wrap:anywhere]">
+              <Check aria-hidden size={13} className="mr-1 inline align-[-2px] text-ok" />
+              {picked}
+            </p>
+          ) : who || latest ? (
+            <p className="m-0 line-clamp-2 text-muted [overflow-wrap:anywhere]">
+              {who ? <PlaceView place={who} look={NAME} /> : null}
+              {latest?.text}
+            </p>
+          ) : null}
+          {options.length ? (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {options.map(label => (
+                <button
+                  key={label}
+                  type="button"
+                  title={label}
+                  onClick={() => onChoose(label)}
+                  className="relative z-[1] max-w-full cursor-pointer truncate rounded-md border border-line-strong bg-transparent px-[9px] py-0.5 text-xs leading-[18px] text-text transition-colors duration-75 hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+    </article>
   )
 }

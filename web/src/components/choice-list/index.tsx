@@ -31,6 +31,8 @@ export type ChoiceListLabels = {
 
 export type ChoiceListProps = {
   choices: readonly Choice[]
+  /** The label of the choice selected at first, rather than the first one. */
+  initialLabel?: string | undefined
   /** Single fallback action shown when `choices` is empty. */
   fallbackLabel?: string | undefined
   targets: readonly TargetCandidate[]
@@ -57,6 +59,7 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 
 export function ChoiceList({
   choices,
+  initialLabel,
   fallbackLabel,
   targets,
   selectedKey,
@@ -75,7 +78,7 @@ export function ChoiceList({
   labels,
 }: ChoiceListProps) {
   const radioGroup = useId()
-  const [selectedLabel, setSelectedLabel] = useState<string>()
+  const [selectedLabel, setSelectedLabel] = useState(initialLabel)
   const [edits, setEdits] = useState<Record<string, string[]>>({})
   const [note, setNote] = useState('')
 
