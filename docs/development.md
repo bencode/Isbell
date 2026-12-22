@@ -44,7 +44,7 @@ cargo run -p isbell -- terminal attach <machine>/<pane-or-agent> --control
 
 | Variable | Purpose |
 |---|---|
-| `ISBELL_RELAY` | Relay URL (default `wss://isbell.fmap.dev/v1/ws`) |
+| `ISBELL_RELAY` | Relay URL (default `wss://isbell.fmap.cn/v1/ws`) |
 | `ISBELL_KEY` | Space key, instead of this machine's key file |
 | `ISBELL_CONFIG_DIR` | Config directory (default `~/.config/isbell`); a second directory simulates a second machine |
 | `ISBELL_HERDR_SOCKET` | Use this herdr socket instead of discovering it with `herdr status` |

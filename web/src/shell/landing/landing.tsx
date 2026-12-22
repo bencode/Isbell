@@ -1,4 +1,4 @@
-// What a newcomer sees at isbell.fmap.dev without a key: what Isbell does, how it keeps to their
+// What a newcomer sees at isbell.fmap.cn without a key: what Isbell does, how it keeps to their
 // machines, how to set it up, and a place for the key at the end. Joining there opens the app.
 // At /about, apart from the app, it is the page to send anyone, those already in a space too.
 

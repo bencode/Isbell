@@ -1,7 +1,7 @@
 # Install by hand
 
 ```bash
-curl -fsSL https://isbell.fmap.dev/install.sh | sh
+curl -fsSL https://isbell.fmap.cn/install.sh | sh
 ```
 
 This installs the latest release to `~/.local/bin/isbell` after checking its checksum, and offers
@@ -9,7 +9,7 @@ herdr's own installer when herdr is missing. Then:
 
 1. On your first machine: `isbell space init`, which creates your space and prints its key.
 2. `isbell gateway install`, which keeps the gateway running on this machine.
-3. Open <https://isbell.fmap.dev> and paste the key.
+3. Open <https://isbell.fmap.cn> and paste the key.
 4. On each other machine: `isbell space join <key>`, then `isbell gateway install`.
 
 - `isbell space show` prints the key again on any machine in the space.
@@ -27,7 +27,7 @@ herdr's own installer when herdr is missing. Then:
 In PowerShell:
 
 ```powershell
-irm https://isbell.fmap.dev/install.ps1 | iex
+irm https://isbell.fmap.cn/install.ps1 | iex
 ```
 
 - Installs the latest release to `%LOCALAPPDATA%\isbell\bin\isbell.exe` after checking its

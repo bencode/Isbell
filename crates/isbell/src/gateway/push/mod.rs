@@ -49,7 +49,7 @@ impl Push {
             store: Store::load(file),
             key: vapid::public_key(&vapid),
             vapid,
-            subject: format!("https://{}", host.as_deref().unwrap_or("isbell.fmap.dev")),
+            subject: format!("https://{}", host.as_deref().unwrap_or("isbell.fmap.cn")),
             http: reqwest::Client::builder().timeout(SEND_TIMEOUT).build().expect("an HTTP client"),
         }
     }
@@ -368,7 +368,7 @@ mod tests {
         let push = Push::new(
             &Identity::generate(),
             dir.path().join("push.json"),
-            "wss://isbell.fmap.dev/ws",
+            "wss://isbell.fmap.cn/ws",
         );
         let key = URL_SAFE_NO_PAD.encode(
             PublicKey::from_sec1_bytes(&URL_SAFE_NO_PAD.decode(&push.key).unwrap())

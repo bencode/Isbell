@@ -15,7 +15,7 @@ run.
 - [ ] `uname -sm` is `Darwin arm64`, `Linux x86_64` or `Linux aarch64`. On Windows, follow
       [On Windows](#on-windows) instead. Otherwise stop: the installer is for Macs with Apple
       silicon, Linux and Windows; [install.md](install.md#from-source) says how to build from source.
-- [ ] Install or upgrade: `curl -fsSL https://isbell.fmap.dev/install.sh | sh`. Make sure
+- [ ] Install or upgrade: `curl -fsSL https://isbell.fmap.cn/install.sh | sh`. Make sure
       `~/.local/bin` is on the user's `PATH`.
 - [ ] herdr is installed: `command -v herdr` in a login shell. If not, with the user's yes:
       `curl -fsSL https://herdr.dev/install.sh | sh`.
@@ -31,7 +31,7 @@ run.
       show what each agent is asked and doing, and records each session in `~/.isbell/sessions` so
       a project's Sessions can resume it after its pane is closed. A machine with an older hook
       gets this by installing again. Fetch it once:
-      `curl -fsSL https://isbell.fmap.dev/agent-hook.sh -o /tmp/agent-hook.sh`, then for each agent
+      `curl -fsSL https://isbell.fmap.cn/agent-hook.sh -o /tmp/agent-hook.sh`, then for each agent
       the user runs:
   - Claude Code: `sh /tmp/agent-hook.sh install claude`. It registers itself in
     `$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`; for another config
@@ -65,7 +65,7 @@ run.
   on a Mac, `~/.local/state/isbell/gateway.log` on Linux.
 - [ ] Tell the user:
   1. Run `isbell space show` in your own terminal and copy the key.
-  2. Open <https://isbell.fmap.dev> and paste it.
+  2. Open <https://isbell.fmap.cn> and paste it.
   3. Start agents inside herdr (run `herdr`); Isbell sees what runs there.
   4. For another machine, give its agent this same file.
 
@@ -73,7 +73,7 @@ run.
 
 In PowerShell. The rules above hold: send `space init`'s and `space show`'s output to `$null`.
 
-- [ ] Install or upgrade: `irm https://isbell.fmap.dev/install.ps1 | iex`. It adds isbell to the
+- [ ] Install or upgrade: `irm https://isbell.fmap.cn/install.ps1 | iex`. It adds isbell to the
       user's `PATH`; read it again in this shell, here and after installing herdr:
       `$env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')`.
 - [ ] If it says PowerShell will not run scripts, ask the user, then
@@ -85,7 +85,7 @@ In PowerShell. The rules above hold: send `space init`'s and `space show`'s outp
       on a first machine, or the user runs `isbell space join <key>` themselves.
 - [ ] Gateway: run the install command again; it says `The gateway runs`.
 - [ ] Optional, with the user's yes, the agent hook, as above but in PowerShell. Fetch it once:
-      `irm https://isbell.fmap.dev/agent-hook.ps1 -OutFile $env:TEMP\agent-hook.ps1`, then for each
+      `irm https://isbell.fmap.cn/agent-hook.ps1 -OutFile $env:TEMP\agent-hook.ps1`, then for each
       agent the user runs (`claude`, `codex`, `pi`, `agy`):
       `powershell -ExecutionPolicy Bypass -File $env:TEMP\agent-hook.ps1 install claude`
       (`-ConfigDir DIR` for another config directory). What each agent then needs is as above.
@@ -104,8 +104,8 @@ carries its own version: install the one of the isbell installed, which needs is
 
 ```sh
 v=$(isbell --version | awk '{print $2}'); d=$(mktemp -d)
-curl -fsSL "https://isbell.fmap.dev/releases/v$v/isbell-tools.tar.gz" -o "$d/isbell-tools.tar.gz"
-curl -fsSL "https://isbell.fmap.dev/releases/v$v/isbell-tools.tar.gz.sha256" -o "$d/isbell-tools.tar.gz.sha256"
+curl -fsSL "https://isbell.fmap.cn/releases/v$v/isbell-tools.tar.gz" -o "$d/isbell-tools.tar.gz"
+curl -fsSL "https://isbell.fmap.cn/releases/v$v/isbell-tools.tar.gz.sha256" -o "$d/isbell-tools.tar.gz.sha256"
 (cd "$d" && shasum -a 256 -c isbell-tools.tar.gz.sha256)
 mkdir -p ~/.isbell/skills && tar -xzf "$d/isbell-tools.tar.gz" -C ~/.isbell/skills
 ```

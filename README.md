@@ -13,7 +13,7 @@ Your agents keep running on your own machines, inside [herdr](https://herdr.dev)
 Isbell connects to; Isbell does not replace them or run any model. Your machines open no port, and the
 server stores none of your data.
 
-Status: early development. The public server at `isbell.fmap.dev` is provided as is, with no
+Status: early development. The public server at `isbell.fmap.cn` is provided as is, with no
 guarantee of availability; you can [run your own](docs/self-hosting.md).
 
 ## Get started
@@ -32,7 +32,7 @@ It installs `isbell` (and herdr, if you agree) and runs the gateway. It never se
 Then:
 
 1. Run `isbell space show` in your own terminal and copy the key.
-2. Open <https://isbell.fmap.dev> and paste it.
+2. Open <https://isbell.fmap.cn> and paste it.
 3. Run `herdr` and start your agents in it: Isbell only sees what runs there.
 
 The key is the only credential for your space: anyone who has it can reach the agents on your
@@ -64,7 +64,7 @@ A layout of its own: every session, the ones asking first; chat and terminal; fi
 messages; and a push when an agent asks, finishes or sends you something, even with Isbell closed.
 
 The iPhone app is on its way to the App Store. Until then, the web app does the same from your Home
-Screen: open <https://isbell.fmap.dev> in Safari, then Share → Add to Home Screen. Open Isbell from
+Screen: open <https://isbell.fmap.cn> in Safari, then Share → Add to Home Screen. Open Isbell from
 the Home Screen, paste your key, and turn on **Push to this iPhone** in Settings.
 
 ## CLI

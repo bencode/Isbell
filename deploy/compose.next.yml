@@ -1,5 +1,5 @@
 # Isbell's next web app at isbell-next.fmap.dev, on 172.17.0.1:5804, behind the host's TLS reverse
-# proxy: a release tried there before isbell.fmap.dev moves to it (docs/development.md). The web app
+# proxy: a release tried there before isbell.fmap.cn moves to it (docs/development.md). The web app
 # alone: it reaches the relay at isbell.fmap.dev, and voice at a service on its own host. Pages and files
 # played run on a preview origin of its own, isbell-preview-next.fmap.dev on 172.17.0.1:5805, so a
 # change to the preview's worker is tried here too. From its own checkout, /root/repos/Isbell-next,
@@ -14,7 +14,7 @@ services:
       args:
         VITE_VOICE_URL: ${VITE_VOICE_URL:-}
         VITE_PREVIEW_ORIGIN: https://isbell-preview-next.fmap.dev
-    # isbell's releases, as isbell.fmap.dev serves them.
+    # isbell's releases, as isbell.fmap.cn serves them.
     volumes:
       - /root/isbell-releases:/srv/releases:ro
     ports:

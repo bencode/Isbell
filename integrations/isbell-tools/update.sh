@@ -26,7 +26,7 @@ fi
 
 # The releases mirrored for install.sh, which many networks reach faster than GitHub's; the same
 # limits, so it fails rather than hangs.
-url=https://isbell.fmap.dev/releases/v$want
+url=https://isbell.fmap.cn/releases/v$want
 asset=isbell-tools.tar.gz
 fetch() { curl -fsSL --connect-timeout 15 --speed-limit 1024 --speed-time 30 "$1" -o "$2"; }
 # Linux has sha256sum; a Mac, and many Linux systems too, shasum.
