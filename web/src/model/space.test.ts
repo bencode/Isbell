@@ -6,7 +6,7 @@ import type { RpcError } from './frame'
 import { parseKey } from './identity'
 import { parseProjects, projectsPath, serializeProjects } from './project-config'
 import { createSpace, projectsSettled, type Space } from './space'
-import { CallError, type Stream, type StreamEvents } from './streams'
+import { CallError, ROOM_WAITS_MS, type Stream, type StreamEvents } from './streams'
 
 // The relay connection and the direct link are stood in for: the test plays the relay and decides
 // whether a direct link opens. A plain function, not vi.fn: a vi.fn whose promise rejects is
@@ -161,6 +161,27 @@ test('streams take an open direct link, and it closes when the machine goes offl
 })
 
 const readVisible = { method: 'agent.read', params: { target: 'p1', source: 'visible' } }
+
+test('a stream waiting for room takes the relay when the link it tried is lost', async () => {
+  vi.useFakeTimers()
+  let lose = () => {}
+  const link = {
+    ...lanLink([]),
+    closed: new Promise<void>(resolve => {
+      lose = resolve
+    }),
+    open: () => Promise.reject(new CallError('too_many_streams', 'too many open streams')),
+  }
+  direct.open = async () => link
+  const space = spaceWithMachine()
+
+  const opening = open(space)
+  await vi.advanceTimersByTimeAsync(0)
+  direct.open = () => Promise.reject(new CallError('direct_failed', 'no direct link'))
+  lose()
+  await vi.advanceTimersByTimeAsync(ROOM_WAITS_MS[0])
+  expect((await opening).via).toBe('relay')
+})
 
 test('a call takes the relay and starts a direct link, and the calls after it take the link', async () => {
   const sent: string[] = []

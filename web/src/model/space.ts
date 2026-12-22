@@ -249,13 +249,15 @@ export function createSpace(url: string, id: Identity): Space {
   const openThenEnd: Caller = async (mid, m, p, timeoutMs) =>
     heard(mid, await conn.openThenEnd(mid, m, p, timeoutMs))
 
-  const openStream: Space['openStream'] = async (mid, m, p, timeoutMs, events, transport = 'auto') => {
-    const link = transport === 'auto' ? await within(directTo(mid), DIRECT_WAIT_MS) : undefined
-    const opened = await withRoom(() =>
-      link ? link.open(m, p, timeoutMs, events) : conn.open(mid, m, p, timeoutMs, events),
-    )
-    return { ...opened, result: heard(mid, opened.result), via: link ? link.path : 'relay' }
-  }
+  const openStream: Space['openStream'] = (mid, m, p, timeoutMs, events, transport = 'auto') =>
+    // The link is picked at each try: the one before may be lost by then, and would never answer.
+    withRoom(async () => {
+      const link = transport === 'auto' ? await within(directTo(mid), DIRECT_WAIT_MS) : undefined
+      const opened = link
+        ? await link.open(m, p, timeoutMs, events)
+        : await conn.open(mid, m, p, timeoutMs, events)
+      return { ...opened, result: heard(mid, opened.result), via: link ? link.path : 'relay' }
+    })
 
   const directStatus = (mid: string): DirectStatus => {
     const open = direct.get(mid)
