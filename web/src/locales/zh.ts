@@ -601,7 +601,8 @@ export const zh: Record<Key, string> = {
   'loop.result.sent': '上次发送成功',
   'loop.result.clear_failed': '上次清空失败，未发送',
   'loop.result.send_failed': '上次发送失败',
-  'sessions.endedLoops': '已结束的定时消息',
+  'loop.awaits': '等{name}回来',
+  'sessions.awayLoops': '没在执行的定时消息',
   'share.share': '分享这个文件',
   'share.about':
     '拿到链接的人在这台机器在线时，可以打开这个文件，以及 {root} 下它旁边的文件（隐藏文件除外），看不到别的。',

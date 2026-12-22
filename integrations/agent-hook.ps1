@@ -20,7 +20,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 12
+$ISBELL_HOOK_VERSION = 13
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -424,10 +424,14 @@ $SESSION_VAR = @{ claude = 'CLAUDE_CODE_SESSION_ID'; codex = 'CODEX_THREAD_ID'; 
 function Get-PaneRole {
     try { $answer = Invoke-Herdr 'agent.get' ([ordered]@{ target = $env:HERDR_PANE_ID }) }
     catch { Say "cannot read the pane's role: $($_.Exception.Message)"; return $null }
-    $tokens = Get-Field (Get-Field (Get-Field $answer 'result') 'agent') 'tokens'
+    $running = Get-Field (Get-Field $answer 'result') 'agent'
+    $tokens = Get-Field $running 'tokens'
     $taken = Get-Field $tokens 'isbell_role_session'
     # A role left by a session before the one the pane ran last is no one's now.
     if ((Get-Field $tokens 'isbell_agent') -cne $Agent -or -not $taken -or $taken -cne (Get-Field $tokens 'isbell_session')) { return $null }
+    # agy tells a clear and its own start alike: only after a clear does herdr still have the session
+    # before, from its own agy hook, which reports after this one.
+    if ($Agent -ceq 'agy' -and (Get-Field (Get-Field $running 'agent_session') 'value') -cne $taken) { return $null }
     [ordered]@{ role = Get-Field $tokens 'isbell_role'; session = $taken }
 }
 
@@ -535,7 +539,7 @@ function Invoke-Report {
             $tokens = Get-Tokens $e
             if ($null -eq $tokens) { return }
             # After `/clear`, the role the session before left on the pane, read before this one reports.
-            $cleared = (Get-Field $e 'hook_event_name') -ceq 'SessionStart' -and (Get-Field $e 'source') -ceq 'clear'
+            $cleared = (Get-Field $e 'hook_event_name') -ceq 'SessionStart' -and ((Get-Field $e 'source') -ceq 'clear' -or $Agent -ceq 'agy')
             $before = if ($cleared) { Get-PaneRole }
             $pi = Get-PiTokens $e
             foreach ($k in @($pi.Keys)) { $tokens[$k] = $pi[$k] }
@@ -689,7 +693,9 @@ export default function (pi) {
   // Each report tells what pi is set to as well, for Isbell to show without reading pi's screen.
   const tell = (ctx, event, model, level) =>
     report(ctx, { ...event, isbell_pi: settings(pi, ctx, model, level) });
-  pi.on("session_start", (_e, ctx) => tell(ctx, { hook_event_name: "SessionStart" }));
+  // /new is pi's /clear.
+  pi.on("session_start", (e, ctx) =>
+    tell(ctx, { hook_event_name: "SessionStart", source: e.reason === "new" ? "clear" : undefined }));
   pi.on("input", (e, ctx) => {
     // What an extension sends in is not what the session was asked.
     if (e.source !== "extension") tell(ctx, { hook_event_name: "UserPromptSubmit", prompt: e.text });

@@ -14,6 +14,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +36,13 @@ SETTINGS = {
 
 class Herdr:
     """A herdr that takes reports on a socket, as herdr does, and keeps them; asked for its pane, it
-    answers with `title` for the terminal's, or with an error when that is None."""
+    answers with `title` for the terminal's, or with an error when that is None; asked for the agent
+    in it, with `agent`."""
 
     def __init__(self, path):
         self.reports = []
         self.title = ""
+        self.agent = {}
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
         self.server.listen()
@@ -59,6 +62,8 @@ class Herdr:
                         answer = {"id": request["id"], "error": {"code": "pane_not_found", "message": "no pane"}}
                     else:
                         answer["result"] = {"pane": {"pane_id": request["params"]["pane_id"], "terminal_title_stripped": self.title}}
+                elif request["method"] == "agent.get":
+                    answer["result"] = {"agent": self.agent}
                 else:
                     self.reports.append(request)
                 client.sendall((json.dumps(answer) + "\n").encode())
@@ -282,6 +287,44 @@ class Parity(Case):
         self.assertEqual([t.get("isbell_effort") for t in told], ["high", None, None])
         self.assertEqual(reports["pwsh"], reports["sh"])
 
+    def test_a_role_goes_on_after_a_clear(self):
+        socket_path = os.path.join(self.tmp, "herdr.sock")
+        herdr = Herdr(socket_path)
+        self.addCleanup(herdr.server.close)
+        # An isbell that notes the session it runs for and the role that session takes.
+        took = os.path.join(self.tmp, "took")
+        isbell = os.path.join(self.tmp, "bin", "isbell")
+        os.makedirs(os.path.dirname(isbell))
+        with open(isbell, "w") as f:
+            f.write('#!/bin/sh\necho "$CLAUDE_CODE_SESSION_ID$ANTIGRAVITY_CONVERSATION_ID $4" >> "%s"\n' % took)
+        os.chmod(isbell, 0o755)
+        env = {"HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p2", "HERDR_SOCKET_PATH": socket_path,
+               "PATH": os.path.dirname(isbell) + os.pathsep + os.environ["PATH"],
+               "CLAUDE_CODE_SESSION_ID": "", "ANTIGRAVITY_CONVERSATION_ID": ""}
+        starts = {
+            "claude": lambda sid, source: {"hook_event_name": "SessionStart", "session_id": sid, "source": source},
+            # agy says nothing of a clear.
+            "agy": lambda sid, _: {"hookEventName": "SessionStart", "conversationId": sid, "rootConversationId": sid},
+        }
+        for hook in (SH, PS):
+            for agent, start in starts.items():
+                pane = {"tokens": {"isbell_agent": agent, "isbell_session": "old", "isbell_role": "Hertz",
+                                   "isbell_role_session": "old"}}
+                # Started again in the pane, the agent is another: herdr has no session of it yet.
+                herdr.agent = {**pane, "agent_session": None}
+                self.report(hook, agent, start("again", "startup"), env)
+                herdr.agent = {**pane, "agent_session": {"agent": agent, "kind": "id", "value": "old"}}
+                self.report(hook, agent, start("cleared", "clear"), env)
+                # Taken aside, for the agent not to wait.
+                deadline = time.monotonic() + 10
+                while not os.path.exists(took) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                time.sleep(0.3)
+                self.assertTrue(os.path.exists(took), "%s, %s: no role taken" % (hook[0], agent))
+                with open(took) as f:
+                    self.assertEqual(f.read(), "cleared Hertz\n", "%s, %s" % (hook[0], agent))
+                os.remove(took)
+
     def test_install(self):
         sh, ps = self.installs(SH), self.installs(PS)
         for step in ("install", "status", "uninstall", "status again"):
@@ -292,6 +335,34 @@ class Parity(Case):
         differ = [(a, b) for a, b in zip(sh["pi"].splitlines(), ps["pi"].replace("agent-hook.ps1", "agent-hook.sh").splitlines()) if a != b]
         self.assertEqual(len(differ), 1)
         self.assertIn('spawn("powershell"', differ[0][1])
+
+
+@unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
+class PiExtension(Case):
+    """What pi's extension tells the hook, run by node with pi's own events."""
+
+    def test_new_is_told_as_a_clear(self):
+        # For the hook to carry the pane's role over; no other start of a session does.
+        home = self.home(SH)
+        ran = self.run_hook(SH, ["install", "pi", "--config-dir", os.path.join(home, "pi")])
+        self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors="replace"))
+        extension = os.path.join(home, "extension.mjs")
+        shutil.copy(os.path.join(home, "pi", "extensions", "isbell-agent-hook.ts"), extension)
+        told = os.path.join(home, "told")
+        with open(os.path.join(home, ".isbell", "hooks", "agent-hook.sh"), "w") as f:
+            f.write('cat >> "$HOME/told"; echo >> "$HOME/told"\n')
+        subprocess.run(["node", "--input-type=module", "-e", """
+            const { default: extend } = await import(process.argv[1]);
+            const on = {};
+            extend({ on: (name, f) => (on[name] = f) });
+            const ctx = { cwd: "/", sessionManager: { getSessionFile: () => "/s", getSessionId: () => "s" } };
+            for (const reason of ["startup", "new", "resume", "fork", "reload"])
+              on.session_start({ type: "session_start", reason }, ctx);
+        """, extension], check=True, timeout=60, env={**os.environ, "HOME": home})
+        with open(told) as f:
+            events = [json.loads(line) for line in f]
+        self.assertEqual([e["hook_event_name"] for e in events], ["SessionStart"] * 5)
+        self.assertEqual([e.get("source") for e in events], [None, "clear", None, None, None])
 
 
 @unittest.skipUnless(os.name == "nt", "Windows PowerShell runs on Windows")

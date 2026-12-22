@@ -22,7 +22,7 @@ import { EndPane } from '../../features/session/end-pane-dialog'
 import { SessionRow } from '../../features/session/session-row'
 import { SessionTime } from '../../features/session/session-time'
 import { type FilesRoot, rootHolding } from '../../model/files/worktrees'
-import { endedLoops, type Loop, loopOf } from '../../model/loops'
+import { awayLoops, type Loop, loopOf } from '../../model/loops'
 import { type Project, paneKey } from '../../model/projects'
 import { matches, type SessionLine, sessionKey } from '../../model/sessions'
 import { describeShell } from '../../model/shells'
@@ -91,8 +91,9 @@ function branchOf(roots: FilesRoot[], cwd: string) {
   return root && !root.own ? (root.branch ?? undefined) : undefined
 }
 
-/** A scheduled message whose agent is gone: kept until removed, as it may have taken some writing. */
-function EndedLoop({ mid, loop }: { mid: string; loop: Loop }) {
+/** A scheduled message whose agent does not run: one of a name waits for it to run again, any other is
+ * kept until removed, as it may have taken some writing. */
+function AwayLoop({ mid, loop }: { mid: string; loop: Loop }) {
   const t = useI18n()
   const { openStream } = useSpace()
   const [failed, setFailed] = useState<string>()
@@ -109,6 +110,11 @@ function EndedLoop({ mid, loop }: { mid: string; loop: Loop }) {
         <span className="min-w-0 flex-1 truncate" title={loop.message}>
           {loop.message}
         </span>
+        {loop.role && loop.enabled ? (
+          <span className="max-w-[50%] flex-none truncate text-xs">
+            {t('loop.awaits', { name: loop.role })}
+          </span>
+        ) : null}
         <IconButton label={t('loop.delete')} size="tiny" onClick={remove}>
           <Trash2 size={12} />
         </IconButton>
@@ -225,10 +231,8 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
   const none = read && !count
   // Only herdr answering can say an agent is gone.
   const herdrKnows = machineOf(machines, project.mid)?.state.herdr.status === 'ready'
-  const agents = new Set(
-    projects.filter(p => p.mid === project.mid).flatMap(p => p.sessions.map(s => s.paneId)),
-  )
-  const ended = able && herdrKnows && !needle ? endedLoops(loops, project.path, agents) : []
+  const agents = projects.filter(p => p.mid === project.mid).flatMap(p => p.sessions)
+  const away = able && herdrKnows && !needle ? awayLoops(loops, project.path, agents) : []
   // An agent's tab opens in the view it was last looked at in; one open shows as it was left.
   const viewKey = (r: Row) => paneKey(project.mid, r.paneId)
   const ownQuery = (r: Row) =>
@@ -243,7 +247,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
       r={r}
       roots={roots}
       now={now}
-      looping={able && loopOf(loops, r.paneId)?.enabled}
+      looping={able && loopOf(loops, r)?.enabled}
       needle={needle}
       link={row(r.id, ownQuery(r))}
       onTerminal={() => openInTerminal(r)}
@@ -293,10 +297,10 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
             <div className="rounded-[9px] border border-line bg-raised p-[3px]">{open.map(paneRow)}</div>
           </Group>
         ) : null}
-        {ended.length ? (
-          <Group title={t('sessions.endedLoops')} count={ended.length}>
-            {ended.map(loop => (
-              <EndedLoop key={loop.id} mid={project.mid} loop={loop} />
+        {away.length ? (
+          <Group title={t('sessions.awayLoops')} count={away.length}>
+            {away.map(loop => (
+              <AwayLoop key={loop.id} mid={project.mid} loop={loop} />
             ))}
           </Group>
         ) : null}

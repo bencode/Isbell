@@ -21,7 +21,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=12
+ISBELL_HOOK_VERSION=13
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -177,10 +177,15 @@ def pane_role():
     except (OSError, ValueError) as err:
         print("isbell hook: cannot read the pane's role: %s" % err, file=sys.stderr)
         return None, None
-    tokens = ((answer.get("result") or {}).get("agent") or {}).get("tokens") or {}
+    agent = (answer.get("result") or {}).get("agent") or {}
+    tokens = agent.get("tokens") or {}
     taken = tokens.get("isbell_role_session")
     # A role left by a session before the one the pane ran last is no one's now.
     if tokens.get("isbell_agent") != AGENT or not taken or taken != tokens.get("isbell_session"):
+        return None, None
+    # agy tells a clear and its own start alike: only after a clear does herdr still have the
+    # session before, from its own agy hook, which reports after this one.
+    if AGENT == "agy" and (agent.get("agent_session") or {}).get("value") != taken:
         return None, None
     return tokens.get("isbell_role"), taken
 
@@ -402,7 +407,7 @@ try:
         found = None if skip else tokens(e)
         # After `/clear`, the role the session before left on the pane, read before this one reports.
         cleared = (found is not None and e.get("hook_event_name") == "SessionStart"
-                   and e.get("source") == "clear")
+                   and (e.get("source") == "clear" or AGENT == "agy"))
         role, role_session = pane_role() if cleared else (None, None)
         if found is not None:
             found.update(pi_tokens(e))
@@ -594,7 +599,9 @@ export default function (pi) {
   // Each report tells what pi is set to as well, for Isbell to show without reading pi's screen.
   const tell = (ctx, event, model, level) =>
     report(ctx, { ...event, isbell_pi: settings(pi, ctx, model, level) });
-  pi.on("session_start", (_e, ctx) => tell(ctx, { hook_event_name: "SessionStart" }));
+  // /new is pi's /clear.
+  pi.on("session_start", (e, ctx) =>
+    tell(ctx, { hook_event_name: "SessionStart", source: e.reason === "new" ? "clear" : undefined }));
   pi.on("input", (e, ctx) => {
     // What an extension sends in is not what the session was asked.
     if (e.source !== "extension") tell(ctx, { hook_event_name: "UserPromptSubmit", prompt: e.text });

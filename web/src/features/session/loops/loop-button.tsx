@@ -7,18 +7,18 @@ import { IconButton, SMALL_ICON } from '../../../components/icon-button'
 import { useI18n } from '../../../core/i18n'
 import { refreshLoops, useLoops } from '../../../core/loops'
 import { useSpace } from '../../../core/space'
-import { loopOf } from '../../../model/loops'
+import { type LoopAgent, loopOf } from '../../../model/loops'
 import { LoopForm } from './loop-form'
 
-type Props = { mid: string; paneId: string; project: string }
+type Props = { mid: string; agent: LoopAgent; project: string }
 
-export function LoopButton({ mid, paneId, project }: Props) {
+export function LoopButton({ mid, agent, project }: Props) {
   const t = useI18n()
   const { openStream } = useSpace()
   const { able, loops, runs } = useLoops(mid)
   const [open, setOpen] = useState(false)
   if (!able) return null
-  const loop = loopOf(loops, paneId)
+  const loop = loopOf(loops, agent)
   const onOpenChange = (next: boolean) => {
     setOpen(next)
     if (!next) return
@@ -41,7 +41,7 @@ export function LoopButton({ mid, paneId, project }: Props) {
             <LoopForm
               key={loop?.id ?? 'new'}
               mid={mid}
-              paneId={paneId}
+              agent={agent}
               project={project}
               loop={loop}
               run={loop && runs[loop.id]}
