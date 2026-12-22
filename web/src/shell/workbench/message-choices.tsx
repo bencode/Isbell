@@ -1,5 +1,5 @@
-// The choices of a message, its own or its task's: what was sent of them, kept while the message is
-// closed, and the panel that sends one, there only while it is opened.
+// The choices of a message, its own or its task's: where sending one of them stands, and the panel it is
+// sent from, there once one is picked.
 
 import { useState } from 'react'
 import { ChoiceList } from '../../components/choice-list'
@@ -65,7 +65,7 @@ type Props = {
   mid: string
   eff: Offered
   state: ChoiceSending
-  /** The label of the choice it was opened from. */
+  /** The label of the choice it was opened for. */
   initial?: string | undefined
   onPeekAgent: (placed: Placed) => void
 }

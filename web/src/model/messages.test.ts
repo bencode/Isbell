@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { digest, feed, type Message, parseLink, parseMessages } from './messages'
+import { feed, type Message, parseLink, parseMessages } from './messages'
 
 const message = (id: number, time: number, replies: number[] = []): Message => ({
   id,
@@ -8,36 +8,6 @@ const message = (id: number, time: number, replies: number[] = []): Message => (
   title: `M${id}`,
   replies: replies.map(at => ({ time: at, text: 'again' })),
   choices: [],
-})
-
-describe('digest', () => {
-  const said = { time: 9, text: 'Merged', role: '高斯' }
-  const of = (over: Partial<Message>) => {
-    const { title: _, ...bare } = message(1, 5)
-    return digest({ ...bare, ...over })
-  }
-
-  test('says the latest reply, with who wrote it', () => {
-    const replies = [{ time: 6, text: 'Wait' }, said]
-    expect(of({ title: 'Merge?', text: 'It passes.', replies })).toEqual({
-      heading: 'Merge?',
-      titled: true,
-      latest: { text: 'Merged', reply: said },
-    })
-  })
-
-  test('says its text while nobody replied', () => {
-    expect(of({ title: 'Merge?', text: 'It passes.' }).latest).toEqual({ text: 'It passes.' })
-  })
-
-  test('has its text as the heading when it has no title, and does not say it twice', () => {
-    expect(of({ text: 'Backed up' })).toEqual({ heading: 'Backed up', titled: false })
-    expect(of({ text: 'Backed up', replies: [said] }).latest?.text).toBe('Merged')
-  })
-
-  test('says nothing more when it is only a title', () => {
-    expect(of({ title: 'Merge?' })).toEqual({ heading: 'Merge?', titled: true })
-  })
 })
 
 describe('parseMessages', () => {

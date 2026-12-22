@@ -1,13 +1,13 @@
-// A message in the right column. Closed: its title, the last said on it with who said it, and a button
-// for each choice it offers. Opened, in place: all of its text and replies, its choices to send, and
-// where it came from and what it is about. Its names and links go where they say.
+// A message in the right column, all of it to be read at a glance: its title, its text, its replies,
+// a button for each choice it offers, and where it came from and what it is about. Only a text that runs
+// long, and the replies before the last few, wait to be asked for.
 
-import { Check } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useRef } from 'react'
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, type To } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { digest, lastActive, type Message, type MessageKind } from '../../model/messages'
+import { lastActive, type Message, type MessageKind } from '../../model/messages'
 import { since } from '../../utils/time'
 
 const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
@@ -32,7 +32,7 @@ export type Source = Place & {
 }
 
 const GOES =
-  'relative z-[1] cursor-pointer rounded-[3px] no-underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'cursor-pointer rounded-[3px] no-underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 /** A place's label, in `look`; one that leads somewhere in `lit` too. */
 function PlaceView({ place, look, lit = '' }: { place: Place; look: string; lit?: string }) {
@@ -75,140 +75,188 @@ function SourceView({ source }: { source: Source }) {
   )
 }
 
+const MORE =
+  'cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-xs leading-5 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+/** A text over this many lines is cut to six, so that asking for the rest is worth it. */
+const LONG = 10
+const LINE = 20
+
+/** A text, after `lead`; one that runs long is cut until asked for. */
+function LongText({ lead, text }: { lead?: ReactNode; text: string }) {
+  const t = useI18n()
+  const body = useRef<HTMLParagraphElement>(null)
+  const [long, setLong] = useState(false)
+  const [all, setAll] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another text, cut as the last was, is as high
+  useLayoutEffect(() => {
+    const p = body.current
+    if (!p) return
+    const measure = () => setLong(p.scrollHeight > LONG * LINE)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(p)
+    return () => observer.disconnect()
+  }, [text])
+  const toggle = () => {
+    flushSync(() => setAll(was => !was))
+    // Cut again, a text may have its start out of sight, above.
+    if (all) body.current?.scrollIntoView({ block: 'nearest' })
+  }
+  return (
+    <>
+      <p
+        ref={body}
+        className={`m-0 whitespace-pre-line [overflow-wrap:anywhere] ${long && !all ? 'line-clamp-6' : ''}`}
+      >
+        {lead}
+        {text}
+      </p>
+      {long ? (
+        <button type="button" aria-expanded={all} onClick={toggle} className={MORE}>
+          {t(all ? 'messages.showLess' : 'messages.showAll')}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
+/** The replies shown at first, the latest. */
+const LATEST = 3
+
 type Props = {
-  /** Its machine and number, told on its element for the list to find it by. */
-  id: string
   message: Message
   source: Source | undefined
   /** Who a reply is from, by their role. */
   whoOf: (role: string) => Place
   /** What it links to, and its task. */
   places: (Place & { key: string })[]
-  /** The choice sent, in words. */
-  picked: string | undefined
-  /** The choices to offer while it is closed. */
+  /** The choices it offers; none while `choices` is there. */
   options: readonly string[]
+  /** Brings `choices`, with this one picked, by when it returns. */
   onChoose: (label: string) => void
-  /** The panel its choices are sent from. */
+  /** The panel a choice is sent from. */
   choices: ReactNode
-  open: boolean
-  /** Opens or closes it, done once it returns. */
-  onToggle: () => void
+  /** Puts `choices` away; without it, they stay. */
+  onCancel: (() => void) | undefined
   now: number
 }
 
 export function MessageRow(props: Props) {
-  const { id, message, source, whoOf, places, picked, options, onChoose, choices, open, onToggle, now } =
-    props
+  const { message, source, whoOf, places, options, onChoose, choices, onCancel, now } = props
   const t = useI18n()
-  const title = useRef<HTMLButtonElement>(null)
+  const row = useRef<HTMLElement>(null)
+  const [older, setOlder] = useState(false)
   const kind = KINDS[message.kind]
-  const { heading, titled, latest } = digest(message)
+  const { title, text } = message
+  const replies = older ? message.replies : message.replies.slice(-LATEST)
+  const earlier = message.replies.length - replies.length
   const age = (ms: number) => (
     <span title={new Date(ms).toLocaleString(t.locale)} className="flex-none font-mono text-xs text-faint">
       {since(ms, now)}
     </span>
   )
-  const reply = latest?.reply
-  const who = reply ? (reply.role ? whoOf(reply.role) : undefined) : source
 
-  // Escape in what floats over the row, as its skills' list, comes here too, and is for that.
+  const choose = (label: string) => {
+    onChoose(label)
+    const radio = row.current?.querySelector<HTMLInputElement>('input:checked')
+    radio?.focus({ preventScroll: true })
+    radio?.closest('label')?.scrollIntoView({ block: 'nearest' })
+  }
+  const cancel = () => {
+    onCancel?.()
+    row.current?.querySelector<HTMLElement>('[data-option]')?.focus({ preventScroll: true })
+  }
+  // Escape in what floats over the panel, as its skills' list, comes here too, and is for that.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const ours = e.target instanceof Node && e.currentTarget.contains(e.target)
-    if (e.key !== 'Escape' || !open || !ours || e.defaultPrevented) return
+    if (e.key !== 'Escape' || !onCancel || !ours || e.defaultPrevented) return
     e.stopPropagation()
-    onToggle()
-    title.current?.focus({ preventScroll: true })
+    cancel()
   }
 
   return (
     <article
-      data-message={id}
-      onKeyDown={onKeyDown}
-      className={`relative pt-[9px] pr-3.5 pb-2.5 pl-12 text-[13px] leading-5 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-0 not-first-of-type:before:left-12 not-first-of-type:before:border-t not-first-of-type:before:border-line ${open ? '' : 'hover:bg-(--row-hover) hover:[--faint:var(--muted)]'}`}
+      ref={row}
+      className="relative pt-[9px] pr-3.5 pb-2.5 pl-12 text-[13px] leading-5 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-0 not-first-of-type:before:left-12 not-first-of-type:before:border-t not-first-of-type:before:border-line"
     >
-      {open ? <span aria-hidden className="absolute inset-y-[7px] left-0 w-0.5 bg-accent" /> : null}
       <span
         aria-hidden
         className={`absolute top-[9px] left-4 grid size-5 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)] text-xs leading-none font-bold ${kind.tone}`}
       >
         {kind.glyph}
       </span>
-      {/* The title takes the clicks of the whole row; of an open one, whose text is to be selected,
-          only those around it. */}
-      <div className={`flex items-baseline gap-[7px] ${open ? 'relative' : ''}`}>
-        <button
-          ref={title}
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className={`min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-text outline-none after:absolute focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent ${titled ? 'font-semibold' : ''} ${open ? 'whitespace-pre-line after:-top-[9px] after:-right-3.5 after:bottom-0 after:-left-12 [overflow-wrap:anywhere]' : 'truncate after:inset-0'}`}
-        >
-          {heading}
-        </button>
-        <span className={`flex-none font-mono text-xs text-faint ${open ? '' : '@max-[300px]:hidden'}`}>
-          M{message.id}
-        </span>
+      <div className="flex items-baseline gap-[7px]">
+        {title ? (
+          <h4 className="m-0 min-w-0 text-[13px] leading-5 font-semibold text-text [overflow-wrap:anywhere]">
+            {title}
+          </h4>
+        ) : (
+          <div className="min-w-0 text-text">{text ? <LongText text={text} /> : null}</div>
+        )}
+        <span className="flex-none font-mono text-xs text-faint">M{message.id}</span>
         <span className="ml-auto flex-none">{age(lastActive(message))}</span>
       </div>
-      {open ? (
-        <>
-          {titled && message.text ? (
-            <p className="m-0 whitespace-pre-line text-text [overflow-wrap:anywhere]">{message.text}</p>
+      {title && text ? (
+        <div className="text-muted">
+          <LongText text={text} />
+        </div>
+      ) : null}
+      {message.replies.length ? (
+        <div className="mt-1.5 flex flex-col gap-1 border-l-2 border-line-strong pl-2.5 text-muted">
+          {earlier ? (
+            <button type="button" onClick={() => setOlder(true)} className={`${MORE} self-start`}>
+              {t('messages.earlier', { n: earlier })}
+            </button>
           ) : null}
-          {message.replies.length ? (
-            <div className="mt-1.5 flex flex-col gap-1.5 border-l-2 border-line-strong pl-2.5 text-muted">
-              {message.replies.map(r => (
-                <div key={`${r.time}:${r.text}`} className="flex gap-2.5">
-                  <div className="min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">
-                    {r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
-                    {r.text}
-                  </div>
-                  {age(r.time)}
-                </div>
-              ))}
+          {replies.map(r => (
+            <div key={`${r.time}:${r.text}`} className="flex gap-2.5">
+              <div className="min-w-0 flex-1">
+                <LongText
+                  lead={r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
+                  text={r.text}
+                />
+              </div>
+              {age(r.time)}
             </div>
+          ))}
+        </div>
+      ) : null}
+      {options.length ? (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {options.map(label => (
+            <button
+              key={label}
+              type="button"
+              data-option
+              title={label}
+              onClick={() => choose(label)}
+              className="max-w-full cursor-pointer truncate rounded-md border border-line-strong bg-transparent px-[9px] py-0.5 text-xs leading-[18px] text-text transition-colors duration-75 hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {choices ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape, from any control in it
+        <div onKeyDown={onKeyDown} className="mt-2 mb-1">
+          {choices}
+          {onCancel ? (
+            <button type="button" onClick={cancel} className={`${MORE} mt-1`}>
+              {t('cancel')}
+            </button>
           ) : null}
-          {choices ? <div className="mt-2">{choices}</div> : null}
-          {source || places.length ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-5 text-faint">
-              {source ? <SourceView source={source} /> : null}
-              {places.map(({ key, ...place }) => (
-                <PlaceView key={key} place={place} look="max-w-full truncate" lit="text-accent" />
-              ))}
-            </div>
-          ) : null}
-        </>
-      ) : (
-        <>
-          {picked ? (
-            <p className="m-0 line-clamp-2 text-muted [overflow-wrap:anywhere]">
-              <Check aria-hidden size={13} className="mr-1 inline align-[-2px] text-ok" />
-              {picked}
-            </p>
-          ) : who || latest ? (
-            <p className="m-0 line-clamp-2 text-muted [overflow-wrap:anywhere]">
-              {who ? <PlaceView place={who} look={NAME} /> : null}
-              {latest?.text}
-            </p>
-          ) : null}
-          {options.length ? (
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {options.map(label => (
-                <button
-                  key={label}
-                  type="button"
-                  title={label}
-                  onClick={() => onChoose(label)}
-                  className="relative z-[1] max-w-full cursor-pointer truncate rounded-md border border-line-strong bg-transparent px-[9px] py-0.5 text-xs leading-[18px] text-text transition-colors duration-75 hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </>
-      )}
+        </div>
+      ) : null}
+      {source || places.length ? (
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-5 text-faint">
+          {source ? <SourceView source={source} /> : null}
+          {places.map(({ key, ...place }) => (
+            <PlaceView key={key} place={place} look="max-w-full truncate" lit="text-accent" />
+          ))}
+        </div>
+      ) : null}
     </article>
   )
 }

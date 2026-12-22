@@ -95,21 +95,6 @@ export function parseMessages(text: string): Messages | undefined {
 /** When it was last active: its latest reply, or when it was sent. */
 export const lastActive = (m: Message) => m.replies.at(-1)?.time ?? m.time
 
-/** What a message shows before it is opened. */
-export type Digest = {
-  /** Its title; its text, when it has none. */
-  heading: string
-  titled: boolean
-  /** The last said on it: its latest reply, or its text, unless that is its heading. */
-  latest?: { text: string; reply?: Reply }
-}
-
-export function digest({ title, text, replies }: Message): Digest {
-  const reply = replies.at(-1)
-  const latest = reply ? { text: reply.text, reply } : title && text ? { text } : undefined
-  return { heading: title || text || '', titled: Boolean(title), ...(latest ? { latest } : {}) }
-}
-
 /** Whether it waits on the user: a question, or a warning. */
 export const asksYou = (m: Message) => m.kind === 'ask' || m.kind === 'warn'
 

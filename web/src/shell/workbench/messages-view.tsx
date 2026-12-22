@@ -1,9 +1,8 @@
 // The right column's Messages, from each machine's messages book: those that wait on the user, then the
-// rest, each the latest active first, a reply bringing its message up. One opens in place, at a time,
-// and stays where it was clicked. Its sender is looked at while it runs, its record opened once it
-// ended; its task opens in All tasks.
+// rest, each the latest active first, a reply bringing its message up. A message's sender is looked at
+// while it runs, its record opened once it ended; its task opens in All tasks.
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router'
 import {
@@ -24,7 +23,7 @@ import { roleKey } from '../../model/roles'
 import { closedTabId, withTab } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
 import { useNow } from '../../utils/time'
-import { GroupHeading, HEADING } from './column'
+import { GroupHeading } from './column'
 import { MessageChoices, useChoiceSending } from './message-choices'
 import { MessageRow, type Place, type Source } from './message-row'
 import { usePeek } from './peek'
@@ -33,8 +32,6 @@ import { fileTabId, GOALS_TAB } from './tab-kinds'
 const basename = (path: string) => path.split('/').filter(Boolean).pop() ?? path
 
 const agentName = (kind: string) => AGENT_NAMES[kind] ?? kind
-
-const keyOf = ({ mid, message }: Posted) => `${mid}:${message.id}`
 
 /** Where what the messages name leads to, on each machine; worked out once for all of them. */
 function usePlaces(posted: Posted[]) {
@@ -114,30 +111,24 @@ function usePlaces(posted: Posted[]) {
   }
 }
 
-type ItemProps = {
-  posted: Posted
-  places: ReturnType<typeof usePlaces>
-  open: boolean
-  /** The choice it was opened from. */
-  choice: string | undefined
-  /** Opens it, or closes it; opened from a choice, with that one selected. */
-  onToggle: (choice?: string) => void
-  now: number
-}
+type ItemProps = { posted: Posted; places: ReturnType<typeof usePlaces>; now: number }
 
-function Item({ posted, places, open, choice, onToggle, now }: ItemProps) {
-  const { mid, message } = posted
+function Item({ posted: { mid, message }, places, now }: ItemProps) {
   const eff = effectiveChoices(message, places.tasksOf(mid))
   const sending = useChoiceSending(mid, eff)
+  // The choice picked, to be sent; no more so once the agent offers others.
+  const [chosen, setChoice] = useState<string>()
+  const choice = eff.choices.find(c => c.label === chosen)?.label
   const source = places.source(mid, message)
   const link = places.link(mid, message)
   const whoOf = (role: string) => {
     const place = places.role(mid, role)
     return !place.onPeek && source && message.from?.role === role ? source : place
   }
+  const settled = sending.sending || sending.pickedText !== undefined
+  const panel = eff.source !== 'none' && (settled || choice !== undefined)
   return (
     <MessageRow
-      id={keyOf(posted)}
       message={message}
       source={source}
       whoOf={whoOf}
@@ -145,16 +136,14 @@ function Item({ posted, places, open, choice, onToggle, now }: ItemProps) {
         ...(link ? [{ key: 'link', ...link }] : []),
         ...(message.task ? [{ key: 'task', ...places.task(mid, message.task) }] : []),
       ]}
-      picked={sending.pickedText}
-      options={sending.pickedText || sending.sending ? [] : eff.choices.map(c => c.label)}
-      onChoose={onToggle}
+      options={panel ? [] : eff.choices.map(c => c.label)}
+      onChoose={label => flushSync(() => setChoice(label))}
       choices={
-        open && eff.source !== 'none' ? (
+        panel ? (
           <MessageChoices mid={mid} eff={eff} state={sending} initial={choice} onPeekAgent={places.peekAt} />
         ) : null
       }
-      open={open}
-      onToggle={() => onToggle()}
+      onCancel={settled ? undefined : () => flushSync(() => setChoice(undefined))}
       now={now}
     />
   )
@@ -165,59 +154,24 @@ export function MessagesView() {
   const now = useNow()
   const posted = useMessageFeed()
   const places = usePlaces(posted)
-  const list = useRef<HTMLDivElement>(null)
-  // The message opened, and the choice it was opened from.
-  const [opened, setOpened] = useState<{ key: string; choice?: string | undefined } | null>(null)
 
   if (!posted.length) return <p className="m-0 px-3.5 py-3 text-[13px] text-muted">{t('messages.none')}</p>
-
-  // Another one, above, may close as this one opens: the list scrolls by as much, for this one to stay.
-  const toggle = (key: string, choice?: string) => {
-    const box = list.current
-    const row = box?.querySelector<HTMLElement>(`[data-message="${CSS.escape(key)}"]`)
-    if (!box || !row) return
-    const top = () => row.getBoundingClientRect().top
-    const was = top()
-    box.style.overflowAnchor = 'none'
-    flushSync(() => setOpened(now => (now?.key === key ? null : { key, choice })))
-    box.scrollTop += top() - was
-    const under = box.getBoundingClientRect().top + HEADING - top()
-    if (under > 0) box.scrollTop -= under
-    requestAnimationFrame(() => {
-      box.style.overflowAnchor = ''
-    })
-    if (choice === undefined) return
-    const radio = row.querySelector<HTMLInputElement>('input:checked')
-    radio?.focus({ preventScroll: true })
-    radio?.closest('label')?.scrollIntoView({ block: 'nearest' })
-  }
 
   const groups = [
     { label: t('mobile.forYou'), tone: 'warn' as const, items: posted.filter(p => asksYou(p.message)) },
     { label: t('mobile.recent'), tone: 'muted' as const, items: posted.filter(p => !asksYou(p.message)) },
   ]
   return (
-    <div ref={list} className="@container min-h-0 flex-1 scroll-pt-[30px] overflow-auto pb-3.5">
+    // What is scrolled to stops under the heading that stays, 30px high.
+    <div className="min-h-0 flex-1 scroll-pt-[30px] overflow-auto pb-3.5">
       {groups
         .filter(g => g.items.length)
         .map(({ label, tone, items }) => (
           <section key={tone} className="border-line not-first-of-type:border-t">
             <GroupHeading label={label} count={items.length} tone={tone} sticky />
-            {items.map(p => {
-              const key = keyOf(p)
-              const open = opened?.key === key
-              return (
-                <Item
-                  key={key}
-                  posted={p}
-                  places={places}
-                  open={open}
-                  choice={open ? opened.choice : undefined}
-                  onToggle={choice => toggle(key, choice)}
-                  now={now}
-                />
-              )
-            })}
+            {items.map(p => (
+              <Item key={`${p.mid}:${p.message.id}`} posted={p} places={places} now={now} />
+            ))}
           </section>
         ))}
     </div>
