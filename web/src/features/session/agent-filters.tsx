@@ -18,7 +18,7 @@ const FILTER_DOTS: Readonly<Record<Exclude<Filter, 'all'>, string>> = {
   blocked: 'bg-warn',
   working: 'bg-accent',
   finished: 'bg-ok',
-  idle: 'bg-line-strong',
+  idle: 'shadow-[inset_0_0_0_1.5px_var(--faint)]',
 }
 
 type Props = Pick<AgentList, 'filter' | 'countOf'>
@@ -46,7 +46,9 @@ export function AgentFilters({ filter, countOf }: Props) {
                 <span className="hidden @[440px]:inline">{t(label)}</span>
               </>
             )}
-            <span className="font-normal text-faint">{countOf(value)}</span>
+            <span className={`font-normal ${filter === value ? 'text-muted' : 'text-faint'}`}>
+              {countOf(value)}
+            </span>
           </button>
         ))}
       </div>

@@ -1,17 +1,22 @@
-// An agent in the right column, in two lines while the column has room, else in one. Two lines: its
-// face with where it stands at its corner, its name (its role, else its title) and the task it does,
-// over where it runs (project and agent), the role it reports to when that is not its team's lead,
-// the tool it runs while it works, its scheduled message and its shares. One line: where it stands as
-// a dot, its name and its task (else the tool it runs), marks for its schedule and shares, and its
-// project as a tile; the rest on pointing. On the right, how long it has stood as it does; one that
-// asks stands out and can be answered in its terminal; a lead folds its team. The one looked at, and
-// the tab on screen, stand out, the one looked at with a bar. Opening it looks at it.
+// An agent in the right column, in two lines, on its machine's card (agents-card): its face with where
+// it stands at its corner, its name (its role, else its title; a lead marked so) and the task it does,
+// over its project, its agent, the role it reports to when that is not its team's lead, the tool it
+// runs while it works, its scheduled message and its shares. One led is set in, on a line down from its
+// lead's face. On the right, how long it has stood as it does; one that asks stands out and can be
+// answered in its terminal; a lead folds its team. The one looked at, and the tab on screen, stand out,
+// the one looked at with a bar. Opening it looks at it.
 
-import { Clock, Share2, SquareTerminal } from 'lucide-react'
-import { hueOf, RoleAvatar } from '../../components/role-avatar'
-import { StatusDot } from '../../components/status-dot'
+import { SquareTerminal } from 'lucide-react'
+import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { AgentMeta, AgentTask, type Team, TeamToggle, useAgentLine } from '../../features/session/agent-line'
+import {
+  AgentMeta,
+  AgentTask,
+  LeadBadge,
+  type Team,
+  TeamToggle,
+  useAgentLine,
+} from '../../features/session/agent-line'
 import { StateTime } from '../../features/session/session-time'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
@@ -24,142 +29,112 @@ type Props = {
   doing?: Doing | undefined
   /** The role it reports to, when that is not its team's lead, which the line down from it shows. */
   reportsTo?: string | undefined
+  /** The notes of the shares it is in. */
+  sharedTo?: string[] | undefined
   now: number
-  /** In one line, for want of room. */
-  compact?: boolean
   /** How often what it works with is read again while it works and shows; when not given, only as
    * its status changes. */
   toolsEvery?: number | undefined
+  /** The fold of the team it leads. */
+  team?: Team | undefined
+  /** It leads others here. */
+  lead?: boolean
+  /** Led by the one above: the line from its lead's face goes on past it, or ends at it. */
+  led?: 'middle' | 'last' | undefined
+  /** What finds its row in the list. */
+  anchor?: string
   /** It is the one looked at. */
   peeking: boolean
   /** It is the tab on screen. */
   current?: boolean
-  team?: Team | undefined
-  /** The notes of the shares it is in. */
-  sharedTo?: string[] | undefined
   /** Opens it in its terminal, or else as it was last viewed. */
   onOpen: (terminal?: boolean) => void
 }
 
-export const OPEN =
-  'min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left text-[13px] leading-5 text-text outline-none after:absolute after:inset-0 after:rounded-[7px] focus-visible:after:outline-2 focus-visible:after:outline-accent'
+// The ground of a row, which its dot's ring takes on too. On any but the plain one, what is faint is
+// a step darker, to stay readable.
+const PLAIN = '[--row:var(--raised)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
+const PICKED = '[--row:var(--row-selected)] [--faint:var(--muted)]'
+const ASKING = '[--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]'
+const BAR =
+  "before:absolute before:inset-y-[7px] before:left-0 before:w-0.5 before:bg-accent before:content-['']"
 
-export function AgentRow(props: Props) {
-  const {
-    placed,
-    role,
-    doing,
-    reportsTo,
-    now,
-    compact = false,
-    toolsEvery,
-    peeking,
-    current,
-    team,
-    sharedTo,
-    onOpen,
-  } = props
+export function AgentRow({
+  placed,
+  role,
+  doing,
+  reportsTo,
+  sharedTo,
+  now,
+  toolsEvery,
+  team,
+  lead = false,
+  led,
+  anchor,
+  peeking,
+  current,
+  onOpen,
+}: Props) {
+  const t = useI18n()
   const { session } = placed
-  const line = useAgentLine({ placed, role, doing, sharedTo, now, compact, toolsEvery })
-  const { status, blocked, name, where, tool, loop, scheduleTip, shared } = line
-  const nameLook = `truncate ${role ? 'font-semibold' : 'font-medium'}`
-  const task = blocked || doing ? <AgentTask blocked={blocked} doing={doing} /> : null
-  const look = `relative flex flex-none items-center gap-2 rounded-[7px] px-2 transition-colors duration-75 ${blocked ? 'bg-ask shadow-[inset_0_0_0_1px_var(--ask-line)]' : peeking || current ? 'bg-selected' : 'hover:bg-hover'} ${peeking ? "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent before:content-['']" : ''}`
-  const tail = <Tail session={session} now={now} team={team} onOpen={onOpen} />
-
-  if (compact) {
-    const tip = [where.title, reportsTo && `↳ ${reportsTo}`, scheduleTip, shared].filter(Boolean).join('\n')
-    return (
-      <div className={`${look} h-7`} title={tip}>
-        <span className="grid w-3 flex-none place-items-center">
-          <StatusDot status={status} />
-        </span>
-        <button
-          type="button"
-          onClick={() => onOpen()}
-          className={`${OPEN} flex-none ${nameLook} max-w-[45%]`}
-        >
-          {name}
-        </button>
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-          {task ?? (tool ? <span className="font-mono text-[11px] text-faint">{tool}</span> : null)}
-        </span>
-        {loop ? (
-          <Clock
-            size={11}
-            aria-hidden
-            className={`flex-none ${loop.enabled ? 'text-faint' : 'text-line-strong'}`}
-          />
-        ) : null}
-        {shared ? <Share2 size={11} aria-hidden className="flex-none text-accent" /> : null}
-        <span className="flex flex-none items-center gap-1.5">{tail}</span>
-        <ProjectTile name={where.name} />
-      </div>
-    )
-  }
-
+  const line = useAgentLine({ placed, role, sharedTo, now, toolsEvery })
+  const { status, blocked, name, where } = line
+  const ground = blocked ? ASKING : peeking || current ? PICKED : PLAIN
   return (
-    <div className={`${look} h-11`}>
+    <div
+      data-agent={anchor}
+      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) pr-2.5 transition-colors duration-75 ${led ? 'pl-[34px]' : 'pl-2.5'} ${ground} ${peeking ? BAR : ''}`}
+    >
+      {led ? (
+        <span
+          aria-hidden
+          className={`absolute top-0 left-[21px] border-l border-line ${led === 'last' ? 'bottom-1/2' : 'bottom-0'}`}
+        />
+      ) : null}
       {role ? (
-        <RoleAvatar name={role} size="sm" status={status} />
+        <RoleAvatar name={role} size="list" status={status} />
       ) : (
-        <RoleAvatar name={where.agent ?? '·'} size="sm" status={status} muted />
+        <RoleAvatar name={where.agent ?? '·'} size="list" status={status} muted />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex min-w-0 items-baseline gap-1.5">
+        <div className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-[19px]">
+          {/* The whole row opens it. */}
           <button
             type="button"
             title={where.title}
             onClick={() => onOpen()}
-            className={`${OPEN} ${nameLook}`}
+            className={`${blocked || doing ? 'max-w-[60%]' : ''} min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-text outline-none after:absolute after:inset-0 focus-visible:after:z-[1] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent ${role ? 'font-semibold' : 'font-medium'}`}
           >
             {name}
           </button>
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">{task}</span>
+          {lead ? <LeadBadge dense /> : null}
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
+            <AgentTask blocked={blocked} doing={doing} />
+          </span>
         </div>
-        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[11.5px] leading-4 whitespace-nowrap text-faint">
+        <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden text-xs leading-[17px] whitespace-nowrap text-faint">
+          {/* For want of room the tool goes first, then the end of the project. */}
+          <span className="min-w-0 truncate text-[12.5px] font-[450] text-text">{where.name}</span>
+          {where.agent ? <span className="flex-none">{where.agent}</span> : null}
           <AgentMeta line={line} reportsTo={reportsTo} sharedTo={sharedTo} />
         </div>
       </div>
-      <span className="flex flex-none items-center gap-1.5">{tail}</span>
+      <span className="flex flex-none items-center gap-1.5">
+        {team ? <TeamToggle team={team} /> : null}
+        {blocked ? (
+          <button
+            type="button"
+            aria-label={t('active.answer')}
+            title={t('active.answer')}
+            onClick={() => onOpen(true)}
+            className="relative z-[1] inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[5px] border border-ask-line bg-raised px-2 text-[11.5px] text-text hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <SquareTerminal size={11} />
+            <span className="@max-[340px]:hidden">{t('active.answer')}</span>
+          </button>
+        ) : null}
+        <StateTime session={session} now={now} marks={false} />
+      </span>
     </div>
-  )
-}
-
-/** Its project, as a tile of its first letters on the hue its name always gets. */
-function ProjectTile({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className={`grid h-4 w-[22px] flex-none place-items-center rounded font-mono text-[10px] font-semibold ${hueOf(name)}`}
-    >
-      {[...name.replace(/^[~/.]+/, '')].slice(0, 2).join('')}
-    </span>
-  )
-}
-
-/** Its time, the way to answer it while it asks, and the fold of the team it leads. */
-function Tail({
-  session,
-  now,
-  team,
-  onOpen,
-}: Pick<Props, 'now' | 'team' | 'onOpen'> & { session: Placed['session'] }) {
-  const t = useI18n()
-  return (
-    <>
-      <StateTime session={session} now={now} />
-      {session.status === 'blocked' ? (
-        <button
-          type="button"
-          onClick={() => onOpen(true)}
-          className="relative z-[1] inline-flex h-5 cursor-pointer items-center gap-1 rounded-[5px] border border-ask-line bg-raised px-1.5 text-[11px] text-text hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <SquareTerminal size={11} />
-          {t('active.answer')}
-        </button>
-      ) : null}
-      {team ? <TeamToggle team={team} /> : null}
-    </>
   )
 }

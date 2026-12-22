@@ -8,7 +8,14 @@ import { SquareTerminal } from 'lucide-react'
 import { Link } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { AgentMeta, AgentTask, type Team, TeamToggle, useAgentLine } from '../../features/session/agent-line'
+import {
+  AgentMeta,
+  AgentTask,
+  LeadBadge,
+  type Team,
+  TeamToggle,
+  useAgentLine,
+} from '../../features/session/agent-line'
 import { StateTime } from '../../features/session/session-time'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
@@ -33,16 +40,6 @@ type Props = {
   now: number
 }
 
-/** That a role leads others: beside its name, here and where a role is picked. */
-export function LeadBadge() {
-  const t = useI18n()
-  return (
-    <span className="flex-none self-center rounded-[5px] bg-accent-soft px-[5px] text-[10px] leading-4 font-semibold tracking-wide text-accent uppercase">
-      {t('mobile.lead')}
-    </span>
-  )
-}
-
 export function PhoneAgentRow({
   placed,
   role,
@@ -57,7 +54,7 @@ export function PhoneAgentRow({
 }: Props) {
   const t = useI18n()
   const { session } = placed
-  const line = useAgentLine({ placed, role, doing, sharedTo, now, toolsEvery: TOOLS_EVERY_MS })
+  const line = useAgentLine({ placed, role, sharedTo, now, toolsEvery: TOOLS_EVERY_MS })
   const { status, blocked, name, where } = line
   return (
     <div
@@ -92,6 +89,7 @@ export function PhoneAgentRow({
           </span>
         </div>
         <div className="flex min-w-0 items-center gap-[7px] overflow-hidden text-[12px] leading-[17px] whitespace-nowrap text-faint">
+          <span className="flex-none">{where.text}</span>
           <AgentMeta line={line} reportsTo={reportsTo} sharedTo={sharedTo} tips={false} />
         </div>
       </div>

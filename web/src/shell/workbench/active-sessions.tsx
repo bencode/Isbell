@@ -1,10 +1,10 @@
 // The right column's Agents: the agents running on the machines online, a role once, under their
-// machine, named once there is more than one. Each machine's agents keep their places, the last opened
-// first, whatever each does, which its row shows; a role with the one it reports to on that machine,
-// as a team, its members on a line down from the lead. A role no agent runs is not listed: it is
-// memory, which an agent brings back. While the column has room each agent takes two lines, else one
-// (model/list-fit). A machine or a team folds away, and stays so. Opening one looks at it over the
-// workspace, unless it is the tab on screen.
+// machine, named once there is more than one, on a card. Each machine's agents keep their places, the
+// last opened first, whatever each does, which its row shows; a role with the one it reports to on that
+// machine, as a team, its members on a line down from the lead. A role no agent runs is not listed: it
+// is memory, which an agent brings back. A machine or a team folds away, and stays so. Those that ask
+// out of sight are said at the foot. Opening one looks at it over the workspace, unless it is the tab
+// on screen.
 
 import { useRef } from 'react'
 import { useI18n } from '../../core/i18n'
@@ -13,20 +13,25 @@ import { useProjects } from '../../core/space'
 import { MachineHeading } from '../../features/machine/machine-heading'
 import { AgentFilters } from '../../features/session/agent-filters'
 import type { Team } from '../../features/session/agent-line'
-import { FILTER_OF, type ListedBlock, useAgentList } from '../../features/session/agent-list'
-import { listFit } from '../../model/list-fit'
+import { FILTER_OF, useAgentList } from '../../features/session/agent-list'
+import type { ListedBlock } from '../../model/agent-listing'
 import { lanes, placedKey } from '../../model/projects'
 import { sessionTabId, tabOf } from '../../model/tabs'
-import { useElementHeight } from '../../utils/element-height'
 import { useNow } from '../../utils/time'
 import { AgentRow } from './agent-row'
 import { SharePanel, ShareToggle } from './agent-share/share-panel'
+import { AgentsCard } from './agents-card'
+import { AskingStrip } from './asking-strip'
 import { usePeek } from './peek'
 import { SharedWithMe } from './shared-with-me'
 import { isTab } from './tab-kinds'
 
 /** What a working agent works with is read again this often, while shown. */
 const TOOLS_EVERY_MS = 5000
+/** A machine's name, which stays at the top of the list over its agents, in pixels. */
+const HEADING = 28
+
+type RowOf = { team?: Team | undefined; lead?: boolean; led?: 'middle' | 'last' }
 
 export function ActiveSessions() {
   const t = useI18n()
@@ -39,13 +44,8 @@ export function ActiveSessions() {
   const list = useAgentList()
   const { filter, all, named, machines: listed, roles, placedBy, doingOf, asks } = list
   const listRef = useRef<HTMLDivElement>(null)
-  const height = useElementHeight(listRef)
-  const { compact } = listFit(
-    height,
-    listed.map(m => ({ heading: named, blocks: m.shut ? [] : m.blocks.map(b => b.rows) })),
-  )
 
-  const row = (key: string, team?: Team) => {
+  const row = (key: string, { team, lead, led }: RowOf = {}) => {
     const placed = placedBy.get(key)
     if (!placed) return null
     const { mid, paneId } = placed.session
@@ -57,11 +57,13 @@ export function ActiveSessions() {
         role={role}
         doing={doingOf(mid, role)}
         reportsTo={list.reportsTo(key)}
-        compact={compact}
-        toolsEvery={TOOLS_EVERY_MS}
-        team={team}
         sharedTo={list.sharedTo.get(key)}
+        toolsEvery={TOOLS_EVERY_MS}
         now={now}
+        team={team}
+        lead={lead ?? false}
+        led={led}
+        anchor={key}
         peeking={peek?.mid === mid && peek.paneId === paneId}
         current={onScreen === sessionTabId(mid, paneId)}
         onOpen={terminal => open(placed, terminal)}
@@ -71,43 +73,46 @@ export function ActiveSessions() {
   // A team: its lead, then the others on a line down from the lead's face.
   const team = (block: ListedBlock) => {
     const { team, lead, members: led, shut } = block
-    const toggle = list.teamOf(block)
-    return (
-      <div key={lead ?? led[0] ?? team} className="flex flex-none flex-col gap-0.5">
-        {lead ? row(lead, toggle) : null}
-        {led.length && !shut ? (
-          <div
-            className={
-              lead
-                ? `flex flex-col gap-0.5 border-l border-line-strong pl-[3px] ${compact ? 'ml-[13px]' : 'ml-[19px]'}`
-                : 'flex flex-col gap-0.5'
-            }
-          >
-            {led.map(key => row(key))}
-          </div>
-        ) : null}
-      </div>
-    )
+    const last = led.length - 1
+    return {
+      key: lead ?? led[0] ?? team,
+      node: (
+        <>
+          {lead ? row(lead, { team: list.teamOf(block), lead: led.length > 0 }) : null}
+          {shut ? null : led.map((key, i) => row(key, lead ? { led: i === last ? 'last' : 'middle' } : {}))}
+        </>
+      ),
+    }
   }
 
   const groups = listed.map(({ mid, name, keys, blocks, shut }) => (
-    <section key={mid} className="flex flex-none flex-col gap-1">
+    <section key={mid} className="flex flex-none flex-col">
       {named ? (
-        <MachineHeading
-          name={name}
-          count={keys.length}
-          asking={keys.filter(asks).length}
-          open={!shut}
-          {...(all ? { onToggle: () => toggleAgentFold(`machine:${mid}`) } : {})}
-        />
+        // It stays in sight over its agents, and over what a row has on it.
+        <div className="sticky top-0 z-[2] flex flex-col justify-center bg-side" style={{ height: HEADING }}>
+          <MachineHeading
+            name={name}
+            count={keys.length}
+            asking={keys.filter(asks).length}
+            open={!shut}
+            {...(all ? { onToggle: () => toggleAgentFold(`machine:${mid}`) } : {})}
+          />
+        </div>
       ) : null}
-      {shut ? null : blocks.map(team)}
+      {shut ? null : <AgentsCard teams={blocks.map(team)} />}
     </section>
   ))
+  // As its row has it, but for one with neither role nor title, which goes by what it was asked there:
+  // only a row reads that, and one folded away has none.
+  const nameOf = (key: string) =>
+    roles.get(key) ?? placedBy.get(key)?.session.title ?? placedBy.get(key)?.session.name ?? ''
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AgentFilters filter={filter} countOf={list.countOf} />
-      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-2 pt-0.5 pb-3.5">
+      <div
+        ref={listRef}
+        className={`@container flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto px-2 pb-[52px] ${named ? '' : 'pt-1'}`}
+      >
         {groups.length ? (
           groups
         ) : (
@@ -115,6 +120,7 @@ export function ActiveSessions() {
         )}
         <SharedWithMe shows={lane => all || FILTER_OF[lane] === filter} now={now} />
       </div>
+      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={listRef} covered={named ? HEADING : 0} />
       {agentSharesOpen ? <SharePanel /> : null}
     </div>
   )

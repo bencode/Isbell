@@ -12,6 +12,7 @@ import { MachineHeading } from '../../features/machine/machine-heading'
 import { lanes, openedOrder, paneKey, placedKey } from '../../model/projects'
 import { LANES, type Lane } from '../../model/roles'
 import { AgentRow } from './agent-row'
+import { AgentsCard } from './agents-card'
 import { usePeek } from './peek'
 
 /** `shows`: whether the column's filter shows agents in the lane. */
@@ -64,18 +65,22 @@ function SharedGroup({
             asking={list.filter(p => p.session.status === 'blocked').length}
             open
           />
-          {list.map(placed => {
-            const { paneId } = placed.session
-            return (
-              <AgentRow
-                key={paneKey(mid, paneId)}
-                placed={placed}
-                now={now}
-                peeking={peek?.space === shared.sid && peek.mid === mid && peek.paneId === paneId}
-                onOpen={terminal => open(placed, terminal, shared.sid)}
-              />
-            )
-          })}
+          <AgentsCard
+            teams={list.map(placed => {
+              const { paneId } = placed.session
+              return {
+                key: paneKey(mid, paneId),
+                node: (
+                  <AgentRow
+                    placed={placed}
+                    now={now}
+                    peeking={peek?.space === shared.sid && peek.mid === mid && peek.paneId === paneId}
+                    onOpen={terminal => open(placed, terminal, shared.sid)}
+                  />
+                ),
+              }
+            })}
+          />
         </section>
       )
     })

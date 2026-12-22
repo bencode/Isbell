@@ -23,8 +23,8 @@ export function MachineHeading({ name, count, asking, open, onToggle, touch = fa
       {!open && asking ? <span className="text-warn">{t('active.asking', { n: asking })}</span> : null}
     </>
   )
-  const size = touch ? 'h-7 px-2 text-[12.5px] active:bg-press' : 'h-6 px-1 text-[11.5px]'
-  const look = `flex min-w-0 flex-none items-center gap-1 font-semibold text-faint ${size}`
+  const size = touch ? 'h-7 px-2 text-[12.5px] text-faint active:bg-press' : 'h-6 px-1 text-xs text-muted'
+  const look = `flex min-w-0 flex-none items-center gap-1 font-semibold ${size}`
   return onToggle ? (
     <button
       type="button"
