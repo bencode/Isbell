@@ -136,6 +136,10 @@ describe('agentListing', () => {
       )
     expect(twice({ ada1: { status: 'blocked' } })).toEqual(['ada1', 'x'])
     expect(twice({ ada2: { status: 'blocked' } })).toEqual(['ada2', 'x'])
+    // Of two that finished, the one that did last.
+    const done = (statusSince: number): Stand => ({ status: 'done', unread: true, statusSince })
+    expect(twice({ ada1: done(1), ada2: done(2) })).toEqual(['ada2', 'x'])
+    expect(twice({ ada1: done(2), ada2: done(1) })).toEqual(['ada1', 'x'])
   })
 
   test('a filter lists the teams of its lane, whole, in their places', () => {

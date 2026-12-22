@@ -66,9 +66,16 @@ export function StateTime({
           : status === 'done' && unread
             ? 'text-text'
             : 'text-faint'
+    // Its look says it in colour alone, so in words on pointing.
+    const title =
+      status === 'working'
+        ? t('time.working', { d })
+        : status === 'done' && unread
+          ? t('active.finished')
+          : new Date(session.statusSince).toLocaleString(t.locale)
     return (
       <span
-        title={new Date(session.statusSince).toLocaleString(t.locale)}
+        title={title}
         className={`min-w-[3ch] flex-none text-right font-mono text-xs tabular-nums ${look}`}
       >
         {d}

@@ -77,7 +77,7 @@ export function AgentRow({
 }: Props) {
   const t = useI18n()
   const { session } = placed
-  const line = useAgentLine({ placed, role, doing, sharedTo, now, toolsEvery })
+  const line = useAgentLine({ placed, role, sharedTo, now, toolsEvery })
   const { status, blocked, name, where } = line
   const ground = blocked ? ASKING : peeking || current ? PICKED : PLAIN
   return (

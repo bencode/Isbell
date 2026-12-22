@@ -42,8 +42,6 @@ type LineOf = {
   placed: Placed
   /** The role it took. */
   role?: string | undefined
-  /** What the role does, by the tasks it follows. */
-  doing?: Doing | undefined
   /** The notes of the shares it is in. */
   sharedTo?: string[] | undefined
   now: number
@@ -115,9 +113,9 @@ export function AgentTask({ blocked, doing }: { blocked: boolean; doing?: Doing 
   return doing ? <TaskText doing={doing} /> : null
 }
 
-/** A row's second line, after where it runs, which each list says its own way: who it reports to, its tool, its schedule and its shares, the
- * last two named in full on pointing; on a phone, which cannot point, they stay out of the way of the
- * row's tap. */
+/** A row's second line, after where it runs, which each list says its own way: who it reports to, its
+ * tool, its schedule and its shares, the last two named in full on pointing; on a phone, which cannot
+ * point, they stay out of the way of the row's tap. */
 export function AgentMeta({
   line,
   reportsTo,

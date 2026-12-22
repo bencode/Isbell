@@ -13,11 +13,14 @@ type Props = {
   nameOf: (key: string) => string
   /** The list, which scrolls; the row of each has its key as `data-agent`. */
   listRef: RefObject<HTMLDivElement | null>
+  /** How much of the list's top what stays there covers, in pixels. */
+  covered: number
 }
 
 const rowOf = (list: HTMLElement, key: string) => list.querySelector(`[data-agent="${CSS.escape(key)}"]`)
 
-/** Scrolls the list alone, for the row to be in its middle. */
+/** Scrolls the list alone, for the row to be in its middle, and puts the focus on it, as the strip it
+ * was on may go. */
 function goTo(list: HTMLElement, row: Element) {
   const from = list.getBoundingClientRect()
   const { top, height } = row.getBoundingClientRect()
@@ -26,9 +29,10 @@ function goTo(list: HTMLElement, row: Element) {
     top: top - from.top - (from.height - height) / 2,
     behavior: still ? 'auto' : 'smooth',
   })
+  row.querySelector('button')?.focus({ preventScroll: true })
 }
 
-export function AskingStrip({ asks, nameOf, listRef }: Props) {
+export function AskingStrip({ asks, nameOf, listRef, covered }: Props) {
   const t = useI18n()
   const [sights, setSights] = useState<Readonly<Record<string, Sight>>>({})
   // The one to go to once its folds are open.
@@ -37,7 +41,8 @@ export function AskingStrip({ asks, nameOf, listRef }: Props) {
   const measure = () => {
     const list = listRef.current
     if (!list) return
-    const span = list.getBoundingClientRect()
+    const { top, bottom } = list.getBoundingClientRect()
+    const span = { top: top + covered, bottom }
     const found = Object.fromEntries(
       asks.map(({ key }) => [key, sightOf(rowOf(list, key)?.getBoundingClientRect(), span)]),
     )

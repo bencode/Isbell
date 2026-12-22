@@ -28,6 +28,8 @@ import { isTab } from './tab-kinds'
 
 /** What a working agent works with is read again this often, while shown. */
 const TOOLS_EVERY_MS = 5000
+/** A machine's name, which stays at the top of the list over its agents, in pixels. */
+const HEADING = 28
 
 type RowOf = { team?: Team | undefined; lead?: boolean; led?: 'middle' | 'last' }
 
@@ -87,7 +89,7 @@ export function ActiveSessions() {
     <section key={mid} className="flex flex-none flex-col">
       {named ? (
         // It stays in sight over its agents, and over what a row has on it.
-        <div className="sticky top-0 z-[2] flex flex-col bg-side py-0.5">
+        <div className="sticky top-0 z-[2] flex flex-col justify-center bg-side" style={{ height: HEADING }}>
           <MachineHeading
             name={name}
             count={keys.length}
@@ -100,6 +102,8 @@ export function ActiveSessions() {
       {shut ? null : <AgentsCard teams={blocks.map(team)} />}
     </section>
   ))
+  // As its row has it, but for one with neither role nor title, which goes by what it was asked there:
+  // only a row reads that, and one folded away has none.
   const nameOf = (key: string) =>
     roles.get(key) ?? placedBy.get(key)?.session.title ?? placedBy.get(key)?.session.name ?? ''
   return (
@@ -116,7 +120,7 @@ export function ActiveSessions() {
         )}
         <SharedWithMe shows={lane => all || FILTER_OF[lane] === filter} now={now} />
       </div>
-      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={listRef} />
+      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={listRef} covered={named ? HEADING : 0} />
       {agentSharesOpen ? <SharePanel /> : null}
     </div>
   )
