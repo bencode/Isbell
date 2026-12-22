@@ -111,7 +111,7 @@ export function TaskRow(props: Props) {
               sideOffset={10}
               className="z-50 outline-none"
             >
-              <Popover.Popup className="max-h-[70vh] w-[320px] overflow-auto rounded-[10px] border border-line-strong bg-raised px-3 py-2.5 text-xs text-text shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
+              <Popover.Popup className="flex max-h-[70vh] w-[320px] flex-col rounded-[10px] border border-line-strong bg-raised text-xs text-text shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
                 <Detail
                   mid={mid}
                   task={task}
@@ -142,6 +142,7 @@ export function TaskRow(props: Props) {
   )
 }
 
+/** However much is written on it, its title stays at the top and the next step at the foot. */
 function Detail({
   mid,
   task,
@@ -172,7 +173,7 @@ function Detail({
 
   return (
     <>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-none items-start gap-2 px-3 pt-2.5">
         <p className="m-0 min-w-0 flex-1 text-[13px] leading-5 font-semibold [overflow-wrap:anywhere]">
           <span className="mr-1.5 font-mono text-xs font-normal text-faint">T{task.id}</span>
           {task.title}
@@ -189,7 +190,7 @@ function Detail({
           {t('tasks.openDetail')}
         </Link>
       </div>
-      <p className="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+      <p className="m-0 mt-1 flex flex-none flex-wrap items-center gap-x-2 gap-y-0.5 px-3 pb-2 text-xs text-muted">
         <span className="inline-flex items-center gap-1">
           <StateRing state={task.state} size={11} />
           {t(`goals.${task.state}`)}
@@ -202,41 +203,45 @@ function Detail({
           </span>
         ) : null}
       </p>
-      {rows.length || sessions.length ? (
-        <dl className="m-0 mt-2 flex flex-col gap-2">
-          {rows.map(({ label, value }) => (
-            <div key={label}>
-              <dt className="text-xs text-faint">{label}</dt>
-              <dd className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{value}</dd>
-            </div>
-          ))}
-          {sessions.length ? (
-            <div>
-              <dt className="text-xs text-faint">{t('tasks.sessions')}</dt>
-              <dd className="m-0 mt-0.5">
-                <SessionList
-                  mid={mid}
-                  sessions={sessions}
-                  now={now}
-                  onPeek={onPeekAgent}
-                  onNavigate={onClose}
-                />
-              </dd>
+      {rows.length || sessions.length || recent.length ? (
+        <div className="min-h-0 overflow-auto px-3 pb-2.5">
+          {rows.length || sessions.length ? (
+            <dl className="m-0 flex flex-col gap-2">
+              {rows.map(({ label, value }) => (
+                <div key={label}>
+                  <dt className="text-xs text-faint">{label}</dt>
+                  <dd className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{value}</dd>
+                </div>
+              ))}
+              {sessions.length ? (
+                <div>
+                  <dt className="text-xs text-faint">{t('tasks.sessions')}</dt>
+                  <dd className="m-0 mt-0.5">
+                    <SessionList
+                      mid={mid}
+                      sessions={sessions}
+                      now={now}
+                      onPeek={onPeekAgent}
+                      onNavigate={onClose}
+                    />
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+          {recent.length ? (
+            <div className="not-first:mt-2">
+              <p className="m-0 text-xs text-faint">{t('tasks.recent')}</p>
+              {recent.map((a, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: two things can happen at the same moment
+                <ActivityLine key={`${a.at}:${i}`} a={a} now={now} />
+              ))}
             </div>
           ) : null}
-        </dl>
-      ) : null}
-      {recent.length ? (
-        <div className="mt-2">
-          <p className="m-0 text-xs text-faint">{t('tasks.recent')}</p>
-          {recent.map((a, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: two things can happen at the same moment
-            <ActivityLine key={`${a.at}:${i}`} a={a} now={now} />
-          ))}
         </div>
       ) : null}
       {!ended(task.state) ? (
-        <div className="mt-2.5 border-t border-line pt-2.5">
+        <div className="max-h-[42vh] flex-none overflow-auto border-t border-line px-3 py-2.5">
           <NextStep mid={mid} task={task} onSent={onPeekAgent} compact />
         </div>
       ) : null}
