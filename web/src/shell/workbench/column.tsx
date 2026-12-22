@@ -83,7 +83,7 @@ export function GroupHeading({ label, count, asking = 0, sticky = false, fold }:
       aria-expanded={fold.open}
       onClick={fold.onToggle}
       style={{ height: HEADING }}
-      className={`${look} cursor-pointer border-0 bg-bg text-left hover:bg-(--row-hover) hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
+      className={`${look} cursor-pointer border-0 bg-bg text-left hover:bg-(--row-hover) hover:text-text hover:[--faint:var(--muted)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
     >
       {inner}
       <Chevron aria-hidden size={12} className="ml-auto flex-none text-faint" />

@@ -1,5 +1,5 @@
 // The Agents list (model/agent-listing) as this browser has it: with the filter the right column has,
-// which shows the teams of one lane, and the machines and teams folded away, which stay so, while all
+// which shows the agents of one lane, and the machines and teams folded away, which stay so, while all
 // are shown.
 
 import { useAgentShares } from '../../core/agent-shares'
@@ -13,7 +13,7 @@ import type { Team } from './agent-line'
 
 export type Filter = Layout['activeFilter']
 
-/** The filter that shows a team, by the lane the team is in. */
+/** The filter that shows an agent, by its lane. */
 export const FILTER_OF: Readonly<Record<Lane, Exclude<Filter, 'all'>>> = {
   asking: 'blocked',
   running: 'working',
@@ -27,13 +27,13 @@ export type AgentList = Roster &
     all: boolean
     /** The notes of the shares each agent is in, by its key. */
     sharedTo: ReadonlyMap<string, string[]>
-    /** How many the filter shows, counted by the lanes of their teams. */
+    /** How many the filter shows. */
     countOf: (filter: Filter) => number
     asks: (key: string) => boolean
     /** Those listed that ask, with the folds they are in. */
     waiting: Ask[]
-    /** The role an agent reports to, when that is not its team's lead, which the line down from the
-     * lead shows. */
+    /** The role an agent reports to, unless that is its team's lead and listed, which the line down
+     * from the lead shows. */
     reportsTo: (key: string) => string | undefined
     /** The fold its lead's row has, while all are shown and it has others in it. */
     teamOf: (block: ListedBlock) => Team | undefined

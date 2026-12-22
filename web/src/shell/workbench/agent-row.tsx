@@ -1,8 +1,7 @@
-// An agent in the right column, in two lines: its face with where
-// it stands at its corner, its name (its role, else its title; a lead marked so) and the task it does,
-// over its project, its agent, the role it reports to when that is not its team's lead, the tool it
-// runs while it works, its scheduled message and its shares. One led is set in, on a line down from its
-// lead's face. On the right, how long it has stood as it does; one that asks stands out and can be
+// An agent in the right column, in two lines: its face with where it stands at its corner, its name
+// (its role, else its title; a lead marked so) and the task it does, over its project, its agent, the
+// role it reports to unless a line from its lead shows it, the tool it runs while it works, its
+// scheduled message and its shares. One led is set in, on a line down from its lead's face. On the right, how long it has stood as it does; one that asks stands out and can be
 // answered in its terminal; a lead folds its team. The one looked at, and the tab on screen, stand out,
 // the one looked at with a bar. Opening it looks at it.
 
@@ -27,7 +26,7 @@ type Props = {
   role?: string | undefined
   /** What the role does, by the tasks it follows. */
   doing?: Doing | undefined
-  /** The role it reports to, when that is not its team's lead, which the line down from it shows. */
+  /** The role it reports to, unless a line down from its lead shows it. */
   reportsTo?: string | undefined
   /** The notes of the shares it is in. */
   sharedTo?: string[] | undefined
@@ -54,7 +53,7 @@ type Props = {
 // The ground of a row, which its dot's ring takes on too. On any but the plain one, what is faint is
 // a step darker, to stay readable; and a greyed face (`--face`) stands off each.
 const PLAIN =
-  '[--face:var(--face-plain)] [--row:var(--bg)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
+  '[--face:var(--face-plain)] [--row:var(--bg)] hover:[--face:var(--face-hover)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]'
 const PICKED = '[--face:var(--bg)] [--row:var(--row-selected)] [--faint:var(--muted)]'
 const ASKING =
   '[--face:var(--face-plain)] [--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]'
