@@ -31,7 +31,7 @@ final class VoiceInput {
     /// When the recording began.
     private(set) var since: Date?
 
-    static let service = URL(string: "https://isbell.fmap.dev/voice")!
+    static let service = URL(string: "https://isbell.fmap.cn/voice")!
     /// The service takes five minutes at most.
     static let longest: TimeInterval = 300
     /// How many of the latest levels are kept to be shown.

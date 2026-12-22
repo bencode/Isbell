@@ -48,9 +48,9 @@ private struct SkillCacheEntry {
 
 @Observable
 final class SpaceStore {
-    static let relayURL = URL(string: "wss://isbell.fmap.dev/v1/ws")!
+    static let relayURL = URL(string: "wss://isbell.fmap.cn/v1/ws")!
     /// Where the web app is served, which opens the links of shares.
-    static let webURL = URL(string: "https://isbell.fmap.dev")!
+    static let webURL = URL(string: "https://isbell.fmap.cn")!
     private static let refreshEvery: Duration = .seconds(15)
     private static let skillsTTL: TimeInterval = 60
 
