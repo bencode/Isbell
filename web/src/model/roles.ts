@@ -107,7 +107,7 @@ export function roleNamed(book: Roles | undefined, name: string): RoleOf {
   return lead === undefined ? { name } : { name, lead }
 }
 
-/** Where an agent stands in the right column, the most urgent first. */
+/** How an agent stands, the most urgent first. */
 export const LANES = ['asking', 'running', 'finished', 'standing'] as const
 export type Lane = (typeof LANES)[number]
 
@@ -150,6 +150,15 @@ export function oneEach(members: Member[]): Member[] {
   })
 }
 
+/** The keys of `kept` in the order of `opened`. A role run by more than one agent goes where the first
+ * of them is, whichever of them `kept` has, so that how they stand does not move it. */
+export function openedKeys(opened: Member[], kept: Member[]): string[] {
+  const keptAs = new Map(
+    kept.flatMap(m => (m.role ? [[roleKey(m.machine, m.role.name), m.key] as const] : [])),
+  )
+  return oneEach(opened).map(m => (m.role && keptAs.get(roleKey(m.machine, m.role.name))) || m.key)
+}
+
 /** As Jun has them: an agent comes with the one it reports to, directly or through others, as a team
  * under the most urgent lane of any in it. The one at the top leads; the others are set in one level.
  * One whose lead is not among `members` comes alone. Each machine keeps its own roles, so a team is
@@ -185,10 +194,9 @@ export function teams(members: Member[]): Placing[] {
   })
 }
 
-/** `keys`, in their order, with each team brought together where its first one is: its lead, then
- * each one after the one it reports to. */
-export function clustered(keys: string[], placings: ReadonlyMap<string, Placing>): string[] {
-  const teamOf = (key: string) => placings.get(key)?.team ?? key
+/** `keys`, in their order, with each team together where its lead is: the lead, then each one after
+ * the one it reports to. */
+export function listOrder(keys: string[], placings: ReadonlyMap<string, Placing>): string[] {
   const reports = new Map<string, string[]>()
   for (const key of keys) {
     const under = placings.get(key)?.under
@@ -201,18 +209,8 @@ export function clustered(keys: string[], placings: ReadonlyMap<string, Placing>
     placed.add(key)
     return [key, ...(reports.get(key) ?? []).flatMap(below)]
   }
-  const order = [...new Set(keys.map(teamOf))].flatMap(below)
-  return [...order.filter(k => keys.includes(k)), ...keys.filter(k => !placed.has(k))]
-}
-
-/** The keys of `members` as listed, Jun's way: each team together, where the most urgent of it goes,
- * the teams of a lane in their order; in a team its lead, then each one after the one it reports to. */
-export function listOrder(members: Member[], placings: ReadonlyMap<string, Placing>): string[] {
-  const laneOf = (m: Member) => placings.get(m.key)?.lane ?? m.lane
-  return clustered(
-    LANES.flatMap(lane => members.filter(m => laneOf(m) === lane).map(m => m.key)),
-    placings,
-  )
+  const order = keys.filter(key => !placings.get(key)?.depth).flatMap(below)
+  return [...order, ...keys.filter(key => !placed.has(key))]
 }
 
 /** The agents of each lane, in the lanes' order, with the roles they took: what `teams` places. */

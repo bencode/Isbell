@@ -1,7 +1,7 @@
 // The Agents list as a computer's right column and a phone's Agents tab both show it: the agents
-// running on the machines online, a role once, under their machine. Each machine's agents go by how
-// they stand: asking, then working, then finished unseen, then standing by; a role with the one it
-// reports to on that machine, as a team, where the most urgent of the team goes. A filter shows the
+// running on the machines online, a role once, under their machine. Each machine's agents go by herdr's
+// order reversed, the last opened first; a role with the one it reports to on that machine, as a
+// team, where its lead goes. How they stand changes their rows, not their places. A filter shows the
 // teams of one lane; a machine or a team folds away, and stays so, while all are shown.
 
 import { useAgentShares } from '../../core/agent-shares'
@@ -10,7 +10,6 @@ import { type Roster, useRoster } from '../../core/roster'
 import { useSpaceView } from '../../core/space'
 import { sharedTo } from '../../model/agent-share'
 import { type Lane, listOrder, type TeamBlock, teamBlocks } from '../../model/roles'
-import { keysIn, usePinned } from '../../utils/held-order'
 import type { Team } from './agent-line'
 
 export type Filter = Layout['activeFilter']
@@ -54,26 +53,23 @@ export type AgentList = Roster & {
   teamOf: (block: ListedBlock) => Team | undefined
 }
 
-/** The list, with the agent `pinned` kept in its place, as looking at it marks it seen. `all`: every
- * agent, whatever filter the right column has, for a phone, which has none. */
-export function useAgentList(pinned?: string, { all: everyone = false }: { all?: boolean } = {}): AgentList {
+/** The list. `all`: every agent, whatever filter the right column has, for a phone, which has none. */
+export function useAgentList({ all: everyone = false }: { all?: boolean } = {}): AgentList {
   const { activeFilter, agentFolds } = useLocal().layout
   const filter: Filter = everyone ? 'all' : activeFilter
   const roster = useRoster()
-  const { mids, members, placings, roles, teamLane, placedBy } = roster
+  const { mids, members, opened, placings, roles, teamLane, placedBy } = roster
   const { machines } = useSpaceView()
   const shares = sharedTo(useAgentShares())
   // With agents on one machine only, as most have, its name says nothing: it is left out, with its fold.
   const named = new Set(members.map(m => m.machine)).size > 1
   const laneOf = (key: string) => teamLane.get(key) ?? 'standing'
-  // Each machine's agents in their order: each team together, where its most urgent goes.
-  const ordered = mids.flatMap(mid =>
+  // A machine's agents in their order.
+  const orderOf = (mid: string) =>
     listOrder(
-      members.filter(m => m.machine === mid),
+      opened.filter(key => placedBy.get(key)?.session.mid === mid),
       placings,
-    ).map(key => ({ key, group: mid })),
-  )
-  const slots = usePinned(ordered, pinned)
+    )
   const all = filter === 'all'
   const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
   // Folds hold for all of them: a filter shows each it picks.
@@ -84,7 +80,7 @@ export function useAgentList(pinned?: string, { all: everyone = false }: { all?:
   }
 
   const listed = mids.flatMap(mid => {
-    const keys = keysIn(slots, mid).filter(key => all || FILTER_OF[laneOf(key)] === filter)
+    const keys = orderOf(mid).filter(key => all || FILTER_OF[laneOf(key)] === filter)
     if (!keys.length) return []
     const blocks = teamBlocks(keys, key => key, placings).map(block => {
       const foldKey = block.lead ? teamFold(mid, block.lead) : undefined

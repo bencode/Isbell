@@ -93,7 +93,7 @@ public func newTask(_ text: String, skills: [String] = []) -> String {
     .joined(separator: "\n\n")
 }
 
-/// Where an agent stands, the most urgent first.
+/// How an agent stands, the most urgent first.
 public enum Lane: Sendable, CaseIterable {
     case asking, running, finished, standing
 }
@@ -152,10 +152,9 @@ func teams(_ members: [Member]) -> [Placing] {
     }
 }
 
-/// `keys`, in their order, with each team brought together where its first one is: its lead, then
-/// each one after the one it reports to.
-func clustered(_ keys: [String], _ placings: [String: Placing]) -> [String] {
-    let teamOf = { (key: String) in placings[key]?.team ?? key }
+/// `keys`, in their order, with each team together where its lead is: the lead, then each one after
+/// the one it reports to. As web/src/model/roles.ts `listOrder`.
+func listOrder(_ keys: [String], _ placings: [String: Placing]) -> [String] {
     let reports = keys.reduce(into: [String: [String]]()) { reports, key in
         if let under = placings[key]?.under { reports[under, default: []].append(key) }
     }
@@ -165,9 +164,8 @@ func clustered(_ keys: [String], _ placings: [String: Placing]) -> [String] {
         guard placed.insert(key).inserted else { return [] }
         return [key] + (reports[key] ?? []).flatMap(below)
     }
-    var teamsSeen = Set<String>()
-    let order = keys.map(teamOf).filter { teamsSeen.insert($0).inserted }.flatMap(below)
-    return order.filter(keys.contains) + keys.filter { !placed.contains($0) }
+    let order = keys.filter { (placings[$0]?.depth ?? 0) == 0 }.flatMap(below)
+    return order + keys.filter { !placed.contains($0) }
 }
 
 /// The agents of each lane, in the lanes' order, with the roles they took: what `teams` places.
@@ -199,11 +197,13 @@ func oneEach(_ members: [Member]) -> [Member] {
     }
 }
 
-/// The keys of `members` as listed: each team together, where the most urgent of it goes, the teams of
-/// a lane in their order. As web/src/model/roles.ts `listOrder`.
-func listOrder(_ members: [Member], _ placings: [String: Placing]) -> [String] {
-    let laneOf = { (m: Member) in placings[m.key]?.lane ?? m.lane }
-    return clustered(Lane.allCases.flatMap { lane in members.filter { laneOf($0) == lane }.map(\.key) }, placings)
+/// The keys of `kept` in the order of `opened`. A role run by more than one agent goes where the first
+/// of them is, whichever of them `kept` has, so that how they stand does not move it.
+/// As web/src/model/roles.ts `openedKeys`.
+func openedKeys(_ opened: [Member], _ kept: [Member]) -> [String] {
+    let nameOf = { (m: Member) in m.role.map { roleKey(m.machine, $0.name) } }
+    let keptAs = Dictionary(kept.compactMap { m in nameOf(m).map { ($0, m.key) } }) { first, _ in first }
+    return oneEach(opened).map { m in nameOf(m).flatMap { keptAs[$0] } ?? m.key }
 }
 
 /// A team as listed: its lead, unless that stays elsewhere for now, and the others in it; and its fold,
@@ -230,8 +230,8 @@ public struct ListedMachine: Sendable, Equatable, Identifiable {
 }
 
 /// The Agents list, as a computer's right column has it: the agents running on the machines online, a
-/// role once, under their machine, each machine's by how they stand, each team together where its most
-/// urgent goes. As web/src/features/session/agent-list.ts, with every agent shown.
+/// role once, under their machine, each machine's the last opened first, however they stand, each team
+/// together where its lead goes. As web/src/features/session/agent-list.ts, with every agent shown.
 public struct AgentListing: Sendable, Equatable {
     /// Agents run on more than one machine, so each machine's name is shown, with its fold.
     public var named: Bool
@@ -256,7 +256,7 @@ func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [ListedBlock]
     }
 }
 
-/// The agents of `lanes` on the machines `online`, in their order, placed by the roles `roleFor` finds
+/// The agents of `lanes` on the machines `online`, the last opened first, placed by the roles `roleFor` finds
 /// them in; `folds` the machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away.
 public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], roleFor: (Placed) -> RoleOf?,
                          folds: Set<String>) -> AgentListing {
@@ -267,15 +267,18 @@ public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], r
         .finished: lanes.finished.reversed(),
         .standing: lanes.standing,
     ]
-    let members = oneEach(membersOf(byLane, roleFor))
+    let running = membersOf(byLane, roleFor)
+    let members = oneEach(running)
     let placings = Dictionary(teams(members).map { ($0.key, $0) }) { first, _ in first }
     let placed = Dictionary(byLane.values.flatMap { $0 }.map { ($0.id, $0) }) { first, _ in first }
     let roles = Dictionary(members.compactMap { m in m.role.map { (m.key, $0.name) } }) { first, _ in first }
     let asks = { (key: String) in placed[key]?.session.status == .blocked }
     // With agents on one machine only, as most have, its name says nothing: it is left out, with its fold.
     let named = Set(members.map(\.machine)).count > 1
+    let nthOf = { (m: Member) in placed[m.key]?.session.nth ?? 0 }
+    let opened = openedKeys(running.sorted { nthOf($0) > nthOf($1) }, members)
     let machines = online.compactMap { machine -> ListedMachine? in
-        let keys = listOrder(members.filter { $0.machine == machine.id }, placings)
+        let keys = listOrder(opened.filter { placed[$0]?.session.mid == machine.id }, placings)
         guard !keys.isEmpty else { return nil }
         let list = keys.compactMap { key in placed[key].map { Named(placed: $0, role: roles[key]) } }
         let blocks = teamBlocks(list, placings).map { block -> ListedBlock in

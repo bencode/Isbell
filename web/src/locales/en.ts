@@ -142,7 +142,6 @@ export const en = {
   'active.waiting': 'Waiting',
   'active.running': 'Running',
   'active.idle': 'Idle',
-  'active.idleCount': 'Idle {n}',
   'active.none': 'Nothing right now.',
   'active.answer': 'Answer',
   'active.waits': 'Waiting for your answer',
@@ -470,7 +469,7 @@ export const en = {
   'landing.nav.start': 'Get started',
   'landing.nav.join': 'I have a key',
   'landing.nav.open': 'Open Isbell',
-  'landing.hero.title': 'Every agent on your machines. The one *asking you*, first.',
+  'landing.hero.title': 'Every agent on your machines. See at once who is *asking you*.',
   'landing.hero.lede':
     'Isbell gathers the coding agents running on your own computers into one place. When one stops to ask you something, answer it from any browser or your iPhone, and it carries on.',
   'landing.hero.setup': 'Set it up',
@@ -480,8 +479,9 @@ export const en = {
   'landing.browser.eyebrow': 'In a browser',
   'landing.browser.title': 'All your agents, on one screen.',
   'landing.browser.lede':
-    "Every machine's agents in one list, the ones waiting for you on top. Open one beside your work, read its chat or take its real terminal, and close it again.",
-  'landing.browser.asking': '*Asking first.* Then those just finished, then those running.',
+    "Every machine's agents in one list, each keeping its place. Open one beside your work, read its chat or take its real terminal, and close it again.",
+  'landing.browser.asking':
+    '*See who is asking.* The rows stay put as agents work; one that asks stands out.',
   'landing.browser.chat': "*Chat or terminal.* The chat is read from the agent's own record.",
   'landing.browser.find': '*Find any agent* with ⌘K, on any machine.',
   'landing.browser.alt':

@@ -97,15 +97,19 @@ private func placed(_ members: [Member]) -> [String: Placing] {
     #expect(p["a1"]?.lane == .running)
 }
 
-@Test func theLeadComesFirstWhereverItsTeamWasEachOneAfterTheOneItReportsTo() {
-    let p = placed([
-        member("x", .asking),
-        member("c", .asking, "Cy", lead: "Bob"),
-        member("d", .asking, "Di", lead: "Ada"),
-        member("b", .running, "Bob", lead: "Ada"),
-        member("a", .standing, "Ada"),
-    ])
-    #expect(clustered(["x", "c", "d", "b", "a"], p) == ["x", "a", "d", "b", "c"])
+@Test func teamsGoWhereTheirLeadIsHoweverTheyStand() {
+    let keys = ["x", "c", "d", "b", "a"]
+    for turn in Lane.allCases.indices {
+        let lane = { (i: Int) in Lane.allCases[(i + turn) % Lane.allCases.count] }
+        let p = placed([
+            member("x", lane(0)),
+            member("c", lane(1), "Cy", lead: "Bob"),
+            member("d", lane(2), "Di", lead: "Ada"),
+            member("b", lane(3), "Bob", lead: "Ada"),
+            member("a", lane(4), "Ada"),
+        ])
+        #expect(listOrder(keys, p) == ["x", "a", "d", "b", "c"])
+    }
 }
 
 @Test func oneMemberForEachRoleTheFirstAsTheMostUrgentThoseWithNoRoleAllStay() {
@@ -120,8 +124,8 @@ private func placed(_ members: [Member]) -> [String: Placing] {
 }
 
 private func agent(_ paneId: String, _ status: AgentStatus, on mid: String = "mac", since: UInt64 = 0,
-                   unread: Bool = false) -> Session {
-    Session(mid: mid, paneId: paneId, name: paneId, status: status, statusSince: since, unread: unread)
+                   unread: Bool = false, nth: Int = 0) -> Session {
+    Session(mid: mid, paneId: paneId, name: paneId, status: status, statusSince: since, unread: unread, nth: nth)
 }
 
 private func project(_ mid: String, _ sessions: [Session]) -> Project {
@@ -129,14 +133,24 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
             sessions: sessions, shells: [])
 }
 
-@Test func theListPutsEachMachinesAgentsUnderItTeamsTogetherWhereTheirMostUrgentGoes() {
+@Test func aRoleTwoAgentsRunKeepsItsPlaceWhicheverOfThemIsTheMostUrgent() {
+    for (first, second) in [(AgentStatus.working, AgentStatus.idle), (.idle, .blocked)] {
+        let listing = agentListing(
+            lanes([project("mac", [agent("p1", first, nth: 0), agent("x", .working, nth: 1), agent("p9", second, nth: 2)])]),
+            online: [(id: "mac", name: "Mac")],
+            roleFor: { $0.session.paneId == "x" ? nil : RoleOf(name: "Ada") }, folds: [])
+        #expect(listing.machines[0].keys == [first == .working ? "mac/p1" : "mac/p9", "mac/x"])
+    }
+}
+
+@Test func theListPutsEachMachinesAgentsUnderItTheLastOpenedFirstTeamsTogetherWhereTheirLeadGoes() {
     let roles = ["lead": RoleOf(name: "Ada"), "asks": RoleOf(name: "Bob", lead: "Ada"),
                  "cy": RoleOf(name: "Cy", lead: "Bob")]
     let listing = agentListing(
         lanes([
-            project("mac", [agent("lead", .idle, since: 5), agent("asks", .blocked, since: 9),
-                            agent("cy", .working), agent("done1", .done, since: 1, unread: true),
-                            agent("done2", .done, since: 2, unread: true)]),
+            project("mac", [agent("asks", .blocked, since: 9, nth: 0), agent("done1", .done, since: 1, unread: true, nth: 1),
+                            agent("lead", .idle, since: 5, nth: 2), agent("cy", .working, nth: 3),
+                            agent("done2", .done, since: 2, unread: true, nth: 4)]),
             project("mini", [agent("m1", .idle, on: "mini")]),
         ]),
         online: [(id: "mini", name: "Mini"), (id: "mac", name: "Mac")],
@@ -145,11 +159,11 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
     #expect(listing.named, "agents on two machines")
     #expect(listing.machines.map(\.name) == ["Mini", "Mac"], "in the order of the machines online")
     let mac = listing.machines[1]
-    #expect(mac.keys.map { $0.split(separator: "/").last.map(String.init) } == ["lead", "asks", "cy", "done2", "done1"],
-            "the team where the one asking goes, then the latest finished first")
-    #expect(mac.blocks.map(\.lead?.role) == ["Ada", nil, nil])
-    #expect(mac.blocks[0].members.map(\.role) == ["Bob", "Cy"])
-    #expect(mac.blocks[0].foldKey == "team:mac:ada")
+    #expect(mac.keys.map { $0.split(separator: "/").last.map(String.init) } == ["done2", "lead", "asks", "cy", "done1"],
+            "the last opened first, the team where its lead goes")
+    #expect(mac.blocks.map(\.lead?.role) == [nil, "Ada", nil])
+    #expect(mac.blocks[1].members.map(\.role) == ["Bob", "Cy"])
+    #expect(mac.blocks[1].foldKey == "team:mac:ada")
     #expect(mac.asking == 1)
     #expect(listing.asking == 1)
     #expect(listing.reportsTo == ["mac/cy": "Bob"], "Cy reports to Bob, not to the lead")

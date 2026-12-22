@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { foldedIdle, listFit, listHeight } from './list-fit'
+import { listFit, listHeight } from './list-fit'
 
 const solo = (n: number) => Array<number>(n).fill(1)
 
@@ -23,34 +23,14 @@ describe('listHeight', () => {
 })
 
 describe('listFit', () => {
-  test('two lines while they fit, then one, then those standing by folded', () => {
-    expect(listFit(668, [{ heading: false, blocks: solo(14) }])).toEqual({ compact: false, foldIdle: false })
-    expect(listFit(650, [{ heading: false, blocks: solo(14) }])).toEqual({ compact: true, foldIdle: false })
-    expect(listFit(600, [{ heading: false, blocks: solo(28) }])).toEqual({ compact: true, foldIdle: true })
+  test('two lines while they fit, then one', () => {
+    expect(listFit(668, [{ heading: false, blocks: solo(14) }])).toEqual({ compact: false })
+    expect(listFit(650, [{ heading: false, blocks: solo(14) }])).toEqual({ compact: true })
   })
 
   test('all fits before the height is known', () => {
     expect(listFit(undefined, [{ heading: false, blocks: solo(100) }])).toEqual({
       compact: false,
-      foldIdle: false,
     })
-  })
-})
-
-describe('foldedIdle', () => {
-  const blocks = ['asks', 'idle', 'looked', 'idle2']
-  const standing = (b: string) => b !== 'asks'
-  const looked = (b: string) => b === 'looked'
-  const fold = { compact: true, foldIdle: true }
-
-  test('those standing by fold for want of room, but the one looked at', () => {
-    expect(foldedIdle(blocks, { fit: fold, all: true, standing, looked })).toEqual(['idle', 'idle2'])
-  })
-
-  test('none fold with room, nor under a filter, which shows each it picks', () => {
-    expect(
-      foldedIdle(blocks, { fit: { compact: true, foldIdle: false }, all: true, standing, looked }),
-    ).toEqual([])
-    expect(foldedIdle(blocks, { fit: fold, all: false, standing, looked })).toEqual([])
   })
 })
