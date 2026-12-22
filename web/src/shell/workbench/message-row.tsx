@@ -2,13 +2,14 @@
 // latest reply, how it stands; a button for each choice it offers; and where it came from and what it is
 // about. The replies before the latest, and the rest of a text that runs long, wait to be asked for.
 
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, type To } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { lastActive, type Message, type MessageKind } from '../../model/messages'
 import { since } from '../../utils/time'
+import { TEXT_BUTTON } from './column'
 
 const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
   ask: { glyph: '?', tone: 'text-warn' },
@@ -75,9 +76,6 @@ function SourceView({ source }: { source: Source }) {
   )
 }
 
-const MORE =
-  'cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-xs leading-5 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
-
 const LINE = 20
 
 /** Over how many lines a text is cut, and to how many: few enough for the rest to be worth asking for. */
@@ -118,7 +116,7 @@ function LongText({ as, lead, text }: { as: keyof typeof CUTS; lead?: ReactNode;
         {text}
       </p>
       {long ? (
-        <button type="button" aria-expanded={all} onClick={toggle} className={MORE}>
+        <button type="button" aria-expanded={all} onClick={toggle} className={TEXT_BUTTON}>
           {t(all ? 'messages.showLess' : 'messages.showAll')}
         </button>
       ) : null}
@@ -133,21 +131,14 @@ type Props = {
   whoOf: (role: string) => Place
   /** What it links to, and its task. */
   places: (Place & { key: string })[]
-  /** The choices it offers; none while `choices` is there. */
-  options: readonly string[]
-  /** Brings `choices`, with this one picked, by when it returns. */
-  onChoose: (label: string) => void
-  /** The panel a choice is sent from. */
+  /** The choices it offers, to be sent. */
   choices: ReactNode
-  /** Puts `choices` away; without it, they stay. */
-  onCancel: (() => void) | undefined
   now: number
 }
 
 export function MessageRow(props: Props) {
-  const { message, source, whoOf, places, options, onChoose, choices, onCancel, now } = props
+  const { message, source, whoOf, places, choices, now } = props
   const t = useI18n()
-  const row = useRef<HTMLElement>(null)
   const [older, setOlder] = useState(false)
   const kind = KINDS[message.kind]
   const { title, text } = message
@@ -159,29 +150,8 @@ export function MessageRow(props: Props) {
     </span>
   )
 
-  const choose = (label: string) => {
-    onChoose(label)
-    const radio = row.current?.querySelector<HTMLInputElement>('input:checked')
-    radio?.focus({ preventScroll: true })
-    radio?.closest('label')?.scrollIntoView({ block: 'nearest' })
-  }
-  const cancel = () => {
-    onCancel?.()
-    row.current?.querySelector<HTMLElement>('[data-option]')?.focus({ preventScroll: true })
-  }
-  // Escape in what floats over the panel, as its skills' list, comes here too, and is for that.
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    const ours = e.target instanceof Node && e.currentTarget.contains(e.target)
-    if (e.key !== 'Escape' || !onCancel || !ours || e.defaultPrevented) return
-    e.stopPropagation()
-    cancel()
-  }
-
   return (
-    <article
-      ref={row}
-      className="relative pt-[9px] pr-3.5 pb-2.5 pl-12 text-[13px] leading-5 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-0 not-first-of-type:before:left-12 not-first-of-type:before:border-t not-first-of-type:before:border-line"
-    >
+    <article className="relative pt-[9px] pr-3.5 pb-2.5 pl-12 text-[13px] leading-5 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-0 not-first-of-type:before:left-12 not-first-of-type:before:border-t not-first-of-type:before:border-line">
       <span
         aria-hidden
         className={`absolute top-[9px] left-4 grid size-5 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)] text-xs leading-none font-bold ${kind.tone}`}
@@ -211,7 +181,7 @@ export function MessageRow(props: Props) {
               type="button"
               aria-expanded={older}
               onClick={() => setOlder(was => !was)}
-              className={`${MORE} self-start`}
+              className={`${TEXT_BUTTON} self-start`}
             >
               {older ? t('messages.hideEarlier') : t('messages.earlier', { n: earlier })}
             </button>
@@ -230,33 +200,7 @@ export function MessageRow(props: Props) {
           ))}
         </div>
       ) : null}
-      {options.length ? (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {options.map(label => (
-            <button
-              key={label}
-              type="button"
-              data-option
-              title={label}
-              onClick={() => choose(label)}
-              className="max-w-full cursor-pointer truncate rounded-md border border-line-strong bg-transparent px-[9px] py-0.5 text-xs leading-[18px] text-text transition-colors duration-75 hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {choices ? (
-        // biome-ignore lint/a11y/noStaticElementInteractions: Escape, from any control in it
-        <div onKeyDown={onKeyDown} className="mt-2 mb-1">
-          {choices}
-          {onCancel ? (
-            <button type="button" onClick={cancel} className={`${MORE} mt-1`}>
-              {t('cancel')}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {choices}
       {source || places.length ? (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-5 text-faint">
           {source ? <SourceView source={source} /> : null}

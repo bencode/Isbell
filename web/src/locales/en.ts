@@ -171,6 +171,8 @@ export const en = {
   'tasks.peek': 'Look at {name}',
   'tasks.all': 'All tasks',
   'tasks.mine': 'For you',
+  'tasks.doneToday': 'Done today',
+  'tasks.endedGoals': 'Ended goals',
   'tasks.rest': 'Backlog {backlog} · done today {done}',
   'tasks.overdue': '{n}d overdue',
   'tasks.today': 'Today',

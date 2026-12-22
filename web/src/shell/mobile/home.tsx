@@ -94,7 +94,6 @@ export function Home() {
                 count={keys.length}
                 asking={keys.filter(asks).length}
                 open={!shut}
-                touch
                 onToggle={() => toggleAgentFold(`machine:${mid}`)}
               />
             ) : null}
