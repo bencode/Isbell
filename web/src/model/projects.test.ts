@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Shell } from './herdr'
-import { deriveProjects, judgeDir, lanes, needs, nextNeeding, projectKey } from './projects'
+import { deriveProjects, judgeDir, lanes, needs, nextNeeding, openedOrder, projectKey } from './projects'
 import type { MachineEntry } from './space'
 import type { Agent } from './state'
 
@@ -154,6 +154,22 @@ test('the lanes hold who asks, who finished unseen and who works, the longest wa
   expect(ids(standing)).toEqual(['unknown', 'idle', 'seen'])
   expect(offline).toEqual([])
   expect(shells.map(p => p.shell.paneId)).toEqual(['shell'])
+})
+
+test('agents are listed the last opened first, across projects, however they stand', () => {
+  const statuses = ['blocked', 'working', 'done', 'idle', 'unknown'] as const
+  const orders = statuses.map((_, turn) => {
+    const at = (i: number) => statuses[(i + turn) % statuses.length] ?? 'idle'
+    const agents = [
+      agent('p1', '/srv/b', at(0), 50 - turn),
+      agent('p2', '/srv/a', at(1), turn),
+      agent('p3', '/srv/b', at(2), 30),
+      agent('p4', '/srv/a', at(3), 100 * turn),
+    ]
+    return ids(openedOrder(deriveProjects([machine(agents)], [], {}, {})))
+  })
+  expect(orders).toEqual(statuses.map(() => ['p4', 'p3', 'p2', 'p1']))
+  expect(openedOrder(deriveProjects([machine([agent('p1', '/srv/a')], false)], [], {}, {}))).toEqual([])
 })
 
 test('every agent of an offline machine is offline, whatever it last reported, and its shells are not shown', () => {

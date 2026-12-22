@@ -29,6 +29,8 @@ export type Session = {
   unread: boolean
   /** Where the agent works, when it said. */
   cwd?: string
+  /** Its place among its machine's agents, as herdr lists them. */
+  nth: number
 }
 
 export type Project = {
@@ -124,8 +126,9 @@ export function deriveProjects(
         const root = repos[dirKey(mid, cwd)] ?? dir
         return (paths && (holderOf(dir, paths) ?? holderOf(root, paths))) ?? root
       }
-      const agents = state.agents.map(a => ({
+      const agents = state.agents.map((a, nth) => ({
         ...a,
+        nth,
         role: a.role ?? bookRoles[mid]?.[a.paneId],
         cwd: trimSlash(a.cwd ?? ''),
         root: rootOf(a.cwd),
@@ -162,6 +165,7 @@ export function deriveProjects(
             statusSince: a.statusSince,
             ...(a.title ? { title: a.title } : {}),
             unread: a.status === 'done' && a.statusSince > (seen[paneKey(mid, a.paneId)] ?? 0),
+            nth: a.nth,
           })),
         shells: mine.filter(s => s.root === path).map(s => s.shell),
       }))
@@ -248,6 +252,19 @@ export function lanes(projects: Project[]): Lanes {
       .flatMap(project => project.shells.map(shell => ({ shell, project }))),
   }
 }
+
+/** The agents on the machines online as lists show them: by machine, each one's in herdr's order
+ * reversed, the last opened first. How they stand does not move them. */
+export const openedOrder = (projects: Project[]): Placed[] =>
+  projects
+    .filter(p => p.online)
+    .flatMap(project => project.sessions.map(session => ({ session, project })))
+    .sort(
+      (a, b) =>
+        a.project.machine.localeCompare(b.project.machine) ||
+        a.session.mid.localeCompare(b.session.mid) ||
+        b.session.nth - a.session.nth,
+    )
 
 /** The agent to see to after `at`: down the asking lane, then the finished one, in the board's order
  * (the longest waiting first), around to the top; the first when `at` is not among them. */

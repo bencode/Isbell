@@ -41,7 +41,7 @@ machines, so keep it to yourself. For another machine, paste the same text to th
 
 ## What it does
 
-- **Every agent in one place**: across all your machines, the ones asking you first. Look at one in
+- **Every agent in one place**: across all your machines, the ones asking you marked. Look at one in
   a drawer without leaving your work; ⌘K finds any.
 - **Answer them**: in a chat read from the agent's own record, or in its real terminal; drop in a
   file, or speak.
@@ -60,7 +60,7 @@ machines, so keep it to yourself. For another machine, paste the same text to th
   <img src="web/public/landing/phone.png" alt="The Isbell iPhone app: a push from an agent asking, the agents with the one asking first, and answering it in the chat" width="720">
 </picture>
 
-A layout of its own: every session, the ones asking first; chat and terminal; files; your tasks and
+A layout of its own: every session, the ones asking marked; chat and terminal; files; your tasks and
 messages; and a push when an agent asks, finishes or sends you something, even with Isbell closed.
 
 The iPhone app is on its way to the App Store. Until then, the web app does the same from your Home

@@ -111,6 +111,13 @@ private func ids(_ lane: [Placed]) -> [String] { lane.map(\.session.paneId) }
     #expect(ids(found.standing) == ["unknown", "idle", "seen"])
 }
 
+@Test func aSessionKeepsItsPlaceAmongItsMachinesAgentsAcrossProjects() {
+    let projects = derive([machine([agent("p1", "/srv/b"), agent("p2", "/srv/a"), agent("p3", "/srv/b")])])
+    let sessions = projects.flatMap(\.sessions).sorted { $0.nth < $1.nth }
+    #expect(sessions.map(\.paneId) == ["p1", "p2", "p3"])
+    #expect(sessions.map(\.nth) == [0, 1, 2])
+}
+
 @Test func anOfflineMachineHasNoAgentInTheLanes() {
     let projects = derive([machine([agent("works", "/srv/a"), agent("asks", "/srv/b", "blocked", 2)], online: false)])
     #expect(lanes(projects) == Lanes(asking: [], finished: [], running: [], standing: []))

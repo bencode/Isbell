@@ -53,6 +53,7 @@ const candidate = (
     statusSince: 1,
     unread: false,
     cwd: proj.path,
+    nth: 0,
   }
   const placed: Placed = { session, project: proj }
   return {
@@ -324,6 +325,7 @@ describe('buildCandidates', () => {
           statusSince: 1,
           unread: false,
           cwd: '/w/app',
+          nth: 0,
         },
         {
           mid: 'm1',
@@ -335,6 +337,7 @@ describe('buildCandidates', () => {
           statusSince: 2,
           unread: false,
           cwd: '/w/app',
+          nth: 1,
         },
         {
           mid: 'm1',
@@ -346,6 +349,7 @@ describe('buildCandidates', () => {
           statusSince: 3,
           unread: false,
           cwd: '/w/app',
+          nth: 2,
         },
       ],
     }
@@ -388,6 +392,7 @@ describe('buildCandidates', () => {
           statusSince: 1,
           unread: false,
           cwd: '/w/app',
+          nth: 3,
         },
         {
           mid: 'm1',
@@ -399,6 +404,7 @@ describe('buildCandidates', () => {
           statusSince: 2,
           unread: false,
           cwd: '/w/app',
+          nth: 4,
         },
       ],
     }

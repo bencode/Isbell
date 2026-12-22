@@ -9,7 +9,7 @@ import { leaveShare } from '../../core/prefs'
 import { type SharedSpace, useSharedSpaces } from '../../core/shared-spaces'
 import { ProvideSpace, useProjects, useSpaceView } from '../../core/space'
 import { MachineHeading } from '../../features/machine/machine-heading'
-import { lanes, paneKey } from '../../model/projects'
+import { lanes, openedOrder, paneKey, placedKey } from '../../model/projects'
 import { LANES, type Lane } from '../../model/roles'
 import { AgentRow } from './agent-row'
 import { usePeek } from './peek'
@@ -34,17 +34,13 @@ function SharedGroup({
 }) {
   const t = useI18n()
   const view = useSpaceView()
-  const live = lanes(useProjects())
+  const projects = useProjects()
+  const live = lanes(projects)
   const { peek, open } = usePeek()
   const online = view.machines.filter(m => m.online)
-  const byLane: Record<Lane, typeof live.asking> = {
-    asking: live.asking,
-    running: live.running,
-    finished: [...live.finished].reverse(),
-    standing: live.standing,
-  }
-  const all = LANES.flatMap(lane => byLane[lane])
-  const shown = LANES.flatMap(lane => (shows(lane) ? byLane[lane] : []))
+  const all = openedOrder(projects)
+  const picked = new Set(LANES.filter(shows).flatMap(lane => live[lane].map(placedKey)))
+  const shown = all.filter(p => picked.has(placedKey(p)))
   // A filter that shows none of them leaves the group out.
   if (all.length && !shown.length) return null
   const ended = view.loaded && !online.length

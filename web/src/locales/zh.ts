@@ -143,7 +143,6 @@ export const zh: Record<Key, string> = {
   'active.waiting': '等你',
   'active.running': '运行中',
   'active.idle': '待命',
-  'active.idleCount': '待命 {n}',
   'active.none': '现在没有。',
   'active.answer': '回答',
   'active.waits': '在等你回答',
@@ -466,7 +465,7 @@ export const zh: Record<Key, string> = {
   'landing.nav.start': '开始使用',
   'landing.nav.join': '我有密钥',
   'landing.nav.open': '打开 Isbell',
-  'landing.hero.title': '你机器上的每个 agent，*在问你的*排在最前。',
+  'landing.hero.title': '你机器上的每个 agent，*谁在问你*，一眼看到。',
   'landing.hero.lede':
     'Isbell 把你自己电脑上运行的编码 agent 汇到一处。哪个停下来问你，就在任意浏览器或 iPhone 上回答，它接着干。',
   'landing.hero.setup': '开始安装',
@@ -475,8 +474,8 @@ export const zh: Record<Key, string> = {
   'landing.browser.eyebrow': '在浏览器里',
   'landing.browser.title': '所有 agent，一屏看完。',
   'landing.browser.lede':
-    '每台机器上的 agent 列在一起，在等你的排在最上面。在手头的工作旁边打开一个，读它的对话或接管它的真实终端，看完再关掉。',
-  'landing.browser.asking': '*问你的排最前。*接着是刚完成的，然后是运行中的。',
+    '每台机器上的 agent 列在一起，位置固定不乱跳。在手头的工作旁边打开一个，读它的对话或接管它的真实终端，看完再关掉。',
+  'landing.browser.asking': '*谁在问你，一眼看到。*agent 干活时行不会跳，在问你的会突出显示。',
   'landing.browser.chat': '*对话或终端。*对话读自 agent 自己的记录。',
   'landing.browser.find': '*找任何 agent*，用 ⌘K，哪台机器都行。',
   'landing.browser.alt':

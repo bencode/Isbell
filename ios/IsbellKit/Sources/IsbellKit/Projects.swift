@@ -22,6 +22,8 @@ public struct Session: Sendable, Equatable, Identifiable {
     public var unread: Bool
     /// Where the agent works, when it said.
     public var cwd: String?
+    /// Its place among its machine's agents, as herdr lists them.
+    public var nth = 0
 
     public var id: String { paneKey(mid, paneId) }
 }
@@ -115,7 +117,7 @@ private func projects(
         let root = repos[dirKey(mid, cwd)] ?? dir
         return paths.flatMap { holder(of: dir, in: $0) ?? holder(of: root, in: $0) } ?? root
     }
-    let agents = state.agents.map { (agent: $0, root: rootOf($0.cwd)) }
+    let agents = state.agents.enumerated().map { (nth: $0.offset, agent: $0.element, root: rootOf($0.element.cwd)) }
     let mine = shells.filter { $0.mid == mid }.map { shell in
         var trimmed = shell
         trimmed.cwd = trimSlash(shell.cwd)
@@ -135,13 +137,13 @@ private func projects(
             // A Windows machine's paths part at `\`.
             name: path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? (path.isEmpty ? state.machine.name : "/"),
             configured: (paths ?? running).contains(path),
-            sessions: agents.filter { $0.root == path }.map { session($0.agent, mid: mid, seen: seen, title: titles[$0.agent.paneId]) },
+            sessions: agents.filter { $0.root == path }.map { session($0.agent, nth: $0.nth, mid: mid, seen: seen, title: titles[$0.agent.paneId]) },
             shells: mine.filter { $0.root == path }.map(\.shell),
             updated: kept[path]?.updated)
     }
 }
 
-private func session(_ a: Agent, mid: String, seen: Seen, title: String?) -> Session {
+private func session(_ a: Agent, nth: Int, mid: String, seen: Seen, title: String?) -> Session {
     let cwd = trimSlash(a.cwd ?? "")
     return Session(
         mid: mid,
@@ -153,7 +155,8 @@ private func session(_ a: Agent, mid: String, seen: Seen, title: String?) -> Ses
         statusSince: a.statusSince,
         title: title,
         unread: a.status == .done && a.statusSince > (seen[paneKey(mid, a.paneId)] ?? 0),
-        cwd: cwd.isEmpty ? nil : cwd)
+        cwd: cwd.isEmpty ? nil : cwd,
+        nth: nth)
 }
 
 private func before(_ a: Project, _ b: Project, listed: [String: [String]]) -> Bool {

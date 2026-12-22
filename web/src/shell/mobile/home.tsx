@@ -1,8 +1,8 @@
 // A phone's first tab, Agents: the list a computer's right column has (features/session/agent-list),
 // each agent in two lines a finger's size: a role once, under its machine once there is more than
-// one, each machine's in a card, each team together where its most urgent goes, the others on a line
-// down from the lead's face. All of them, always: no filter, but a line saying how many machines are
-// online and how many agents ask. The page itself scrolls.
+// one, each machine's in a card, each keeping its place whatever it does, each team
+// together, the others on a line down from the lead's face. All of them, always: no filter, but a
+// line saying how many machines are online and how many agents ask. The page itself scrolls.
 
 import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
@@ -26,7 +26,7 @@ export function Home() {
   const t = useI18n()
   const now = useNow()
   const { loaded, machines: entries } = useSpaceView()
-  const list = useAgentList(undefined, { all: true })
+  const list = useAgentList({ all: true })
   const { named, machines, roles, placedBy, doingOf, asks } = list
 
   const online = entries.filter(m => m.online).length

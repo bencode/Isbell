@@ -1,5 +1,6 @@
 // The first tab: the agents running on every machine online, under their machine, each called by
-// the role it took, each team together where its most urgent goes, and a new one started from it.
+// the role it took, each keeping its place whatever it does, each team together, and a new one
+// started from it.
 // Reconnecting, the list stays as it was. As a computer's right column and the Agents tab of
 // web/src/shell/mobile/home.tsx: the same list, in a phone's cards.
 
