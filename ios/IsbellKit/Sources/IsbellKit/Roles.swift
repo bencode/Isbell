@@ -206,7 +206,7 @@ func openedKeys(_ opened: [Member], _ kept: [Member]) -> [String] {
     return oneEach(opened).map { m in nameOf(m).flatMap { keptAs[$0] } ?? m.key }
 }
 
-/// A team as listed: its lead, unless that stays elsewhere for now, and the others in it; and its fold,
+/// A team as listed: its lead, unless its leads go round, and the others in it; and its fold,
 /// while its lead has a role, and whether it is folded away to its lead.
 public struct ListedBlock: Sendable, Equatable, Identifiable {
     public var team: String
@@ -256,8 +256,8 @@ func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [ListedBlock]
     }
 }
 
-/// The agents of `lanes` on the machines `online`, the last opened first, placed by the roles `roleFor` finds
-/// them in; `folds` the machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away.
+/// The agents of `lanes` on the machines `online`, the last opened first, placed by the roles
+/// `roleFor` finds them in; `folds` the machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away.
 public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], roleFor: (Placed) -> RoleOf?,
                          folds: Set<String>) -> AgentListing {
     let byLane: [Lane: [Placed]] = [

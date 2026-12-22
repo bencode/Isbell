@@ -139,7 +139,7 @@ export function awayRoles(machine: string, book: Roles, running: ReadonlySet<str
 }
 
 /** The members with one for each role: the first, which in the lanes' order is the most urgent. */
-export function oneEach(members: Member[]): Member[] {
+export function oneEach<M extends Omit<Member, 'lane'>>(members: M[]): M[] {
   const seen = new Set<string>()
   return members.filter(m => {
     if (!m.role) return true
@@ -152,7 +152,7 @@ export function oneEach(members: Member[]): Member[] {
 
 /** The keys of `kept` in the order of `opened`. A role run by more than one agent goes where the first
  * of them is, whichever of them `kept` has, so that how they stand does not move it. */
-export function openedKeys(opened: Member[], kept: Member[]): string[] {
+export function openedKeys(opened: Omit<Member, 'lane'>[], kept: Member[]): string[] {
   const keptAs = new Map(
     kept.flatMap(m => (m.role ? [[roleKey(m.machine, m.role.name), m.key] as const] : [])),
   )
@@ -226,7 +226,7 @@ export function membersOf(
   )
 }
 
-/** A team as listed: its lead, unless that stays elsewhere for now, and the others in it. */
+/** A team as listed: its lead, unless its leads go round, and the others in it. */
 export type TeamBlock<T> = { team: string; lead?: T; members: T[] }
 
 /** `list` cut where its teams change, each of it known by `keyOf`. */

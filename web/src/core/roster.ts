@@ -57,9 +57,9 @@ export function useRoster(): Roster {
     standing: live.standing,
   }
   const members = oneEach(membersOf(byLane, roleFor))
-  const running = openedOrder(projects).map((p): Member => {
+  const running = openedOrder(projects).map(p => {
     const role = roleFor(p)
-    return { key: placedKey(p), machine: p.session.mid, lane: 'running', ...(role ? { role } : {}) }
+    return { key: placedKey(p), machine: p.session.mid, ...(role ? { role } : {}) }
   })
   const held = new Set(members.flatMap(m => (m.role ? [roleKey(m.machine, m.role.name)] : [])))
   const away = mids.flatMap(mid => {
