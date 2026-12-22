@@ -21,10 +21,6 @@ struct SessionView: View {
     @Environment(\.scenePhase) private var phase
     let route: SessionRoute
     @State private var model: ChatModel
-    /// What is written to the agent and the files added for it, kept while it asks and the reply bar
-    /// is away.
-    @State private var draft = ""
-    @State private var attachments: Attachments
     /// What is being said to the agent, which lands in the draft.
     @State private var voice = VoiceInput()
     /// Whether its terminal is open, full screen, from what is on the page; its menu opens it as a card's does.
@@ -43,7 +39,6 @@ struct SessionView: View {
     init(route: SessionRoute) {
         self.route = route
         _model = State(initialValue: ChatModel(mid: route.mid, paneId: route.paneId))
-        _attachments = State(initialValue: Attachments(mid: route.mid))
     }
 
     var body: some View {
@@ -156,7 +151,7 @@ struct SessionView: View {
             if session.status == .blocked {
                 AskingDock(session: session) { terminal = true }
             } else {
-                ReplyBar(session: session, draft: $draft, attachments: attachments, voice: voice) { model.didSend($0) }
+                ReplyBar(session: session, draft: store.draft(session), voice: voice) { model.didSend($0) }
             }
         }
         .task(id: FollowKey(status: session.status, since: session.statusSince, active: phase == .active)) {
