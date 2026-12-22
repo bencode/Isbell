@@ -616,7 +616,8 @@ export const en = {
   'loop.result.sent': 'Last sent',
   'loop.result.clear_failed': 'Last clear failed, nothing sent',
   'loop.result.send_failed': 'Last send failed',
-  'sessions.endedLoops': 'Ended scheduled messages',
+  'loop.awaits': 'Waits for {name}',
+  'sessions.awayLoops': 'Scheduled messages not running',
   'share.share': 'Share this file',
   'share.about':
     'Anyone with the link can open this file, and the files beside it under {root} except hidden ones, while this machine is online. Nothing else on it.',

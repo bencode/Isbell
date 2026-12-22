@@ -22,7 +22,10 @@ pub enum Schedule {
 #[serde(rename_all = "camelCase")]
 pub struct Loop {
     pub id: String,
+    /// Where its agent ran when it was set: who it is for only while it has no `role`.
     pub pane_id: String,
+    /// Its agent's name, which it keeps from pane to pane.
+    pub role: Option<String>,
     pub schedule: Schedule,
     pub message: String,
     /// Clears the context before the run that follows this many; absent keeps it.
@@ -52,6 +55,15 @@ pub struct Run {
 
 /// By loop id.
 pub type Runs = BTreeMap<String, Run>;
+
+/// The agent `l` is for, among those running: the one of its name, in whatever pane, and no other
+/// while that one is away; the one in its pane for a loop with no name.
+pub fn agent_of<'a>(l: &Loop, agents: &'a [Agent]) -> Option<&'a Agent> {
+    let Some(name) = l.role.as_deref().map(str::to_lowercase) else {
+        return agents.iter().find(|a| a.pane_id == l.pane_id);
+    };
+    agents.iter().find(|a| a.role.as_deref().is_some_and(|r| r.to_lowercase() == name))
+}
 
 pub fn ms<Tz: TimeZone>(at: &DateTime<Tz>) -> u64 {
     u64::try_from(at.timestamp_millis()).unwrap_or(0)
@@ -140,6 +152,7 @@ mod tests {
         Loop {
             id: "l".into(),
             pane_id: "w1:p1".into(),
+            role: None,
             schedule,
             message: "go".into(),
             clear_every,
@@ -200,6 +213,28 @@ mod tests {
         assert_eq!(paused.next_run_at, None);
         let resumed = planned(&a_loop(every, None, true), paused, &now);
         assert_eq!(resumed.next_run_at, Some(ms(&now) + 600_000));
+    }
+
+    #[test]
+    fn a_loop_follows_its_agents_name_from_pane_to_pane() {
+        let at = |pane: &str, role: Option<&str>| Agent {
+            pane_id: pane.into(),
+            role: role.map(Into::into),
+            ..agent(AgentStatus::Idle, 0)
+        };
+        let set = |role: Option<&str>| Loop {
+            role: role.map(Into::into),
+            ..a_loop(Schedule::EveryMinutes(60), None, true)
+        };
+        let to = |l: &Loop, agents: &[Agent]| agent_of(l, agents).map(|a| a.pane_id.clone());
+        let hertz = set(Some("Hertz"));
+
+        let moved = [at("w9:p1", Some("Euler")), at("w5:p1", Some("hertz"))];
+        assert_eq!(to(&hertz, &moved).as_deref(), Some("w5:p1"), "its agent, started again");
+        let others = [at("w1:p1", Some("Euler"))];
+        assert_eq!(to(&hertz, &others), None, "another agent in its old pane");
+        assert_eq!(to(&hertz, &[at("w1:p1", None)]), None, "one with no name there");
+        assert_eq!(to(&set(None), &others).as_deref(), Some("w1:p1"), "set with no name");
     }
 
     #[test]

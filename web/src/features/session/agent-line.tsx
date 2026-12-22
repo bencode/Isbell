@@ -65,7 +65,7 @@ export function useAgentLine({ placed, role, sharedTo, now, toolsEvery }: LineOf
   const untitled = !role && !session.title
   const note = useAgentNote(session, untitled || toolShown, toolShown ? toolsEvery : undefined)
   const { loops, runs } = useLoops(session.mid)
-  const loop = loopOf(loops, session.paneId)
+  const loop = loopOf(loops, session)
   // Its next run, while to come; a daily one's schedule says when already.
   const next = loop?.enabled && 'everyMinutes' in loop.schedule ? runs[loop.id]?.nextRunAt : undefined
   const schedule =

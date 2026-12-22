@@ -14,15 +14,22 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use self::schedule::{
-    Loop, Outcome, Run, Runs, after, clear_command, clears, fires, ms, next_after, planned,
+    Loop, Outcome, Run, Runs, after, agent_of, clear_command, clears, fires, ms, next_after,
+    planned,
 };
 use super::herdr::{Herdr, HerdrError, REQUEST_TIMEOUT};
 use super::{HerdrSlot, workspace};
+use crate::book::roles::{self, Live, Roles};
+use crate::book::{Books, live};
+use crate::now_ms;
 
 const TICK: Duration = Duration::from_secs(10);
 /// Long enough for an agent that works at clearing (codex takes some 3 s) to have shown it.
 const CLEAR_SETTLE: Duration = Duration::from_secs(5);
 const CLEAR_WAIT: Duration = Duration::from_secs(60);
+/// How long an agent gets to say which session it runs after a clear: pi does at once, agy as it
+/// starts on the message.
+const SESSION_WAIT: Duration = Duration::from_secs(20);
 const POLL_EVERY: Duration = Duration::from_secs(1);
 const VERSION: u32 = 1;
 
@@ -94,30 +101,41 @@ async fn fire_if_due(
     agents: &[Agent],
     now: &DateTime<Local>,
 ) -> Option<Run> {
-    let agent = agents.iter().find(|a| a.pane_id == l.pane_id)?;
+    let agent = agent_of(l, agents)?;
     let kind = agent.kind.as_deref()?;
     let at = ms(now);
     if !fires(&run, agent, at) {
         return None;
     }
     let clear = clears(l, &run);
-    let outcome = fire(herdr, l, kind, clear).await;
+    let outcome = fire(herdr, l, agent, kind, clear).await;
     Some(after(run, outcome, clear, at, next_after(&l.schedule, now)))
 }
 
-/// Clears the context if asked, and only once that is done sends the message.
-async fn fire(herdr: &Herdr, l: &Loop, kind: &str, clear: bool) -> Outcome {
+/// Clears the context if asked, and only once that is done sends the message. An agent of a name
+/// has it still in the session a clear starts.
+async fn fire(herdr: &Herdr, l: &Loop, agent: &Agent, kind: &str, clear: bool) -> Outcome {
+    let pane = agent.pane_id.as_str();
+    let before = if clear && agent.role.is_some() { session_in(herdr, pane).await } else { None };
+    let outcome = send(herdr, l, pane, kind, clear).await;
+    if let Some(before) = before {
+        carry_name(herdr, &before).await;
+    }
+    outcome
+}
+
+async fn send(herdr: &Herdr, l: &Loop, pane: &str, kind: &str, clear: bool) -> Outcome {
     if clear {
         let Some(command) = clear_command(kind) else {
             tracing::error!(loop_id = %l.id, kind, "no way to clear this agent's context");
             return Outcome::ClearFailed;
         };
-        if let Err(err) = clear_context(herdr, &l.pane_id, command).await {
+        if let Err(err) = clear_context(herdr, pane, command).await {
             tracing::error!(loop_id = %l.id, %err, "could not clear the context");
             return Outcome::ClearFailed;
         }
     }
-    match prompt(herdr, &l.pane_id, &l.message).await {
+    match prompt(herdr, pane, &l.message).await {
         Ok(()) => Outcome::Sent,
         Err(err) => {
             tracing::error!(loop_id = %l.id, %err, "could not send a loop's message");
@@ -130,6 +148,38 @@ async fn clear_context(herdr: &Herdr, pane_id: &str, command: &str) -> Result<()
     prompt(herdr, pane_id, command).await?;
     tokio::time::sleep(CLEAR_SETTLE).await;
     wait_stopped(herdr, pane_id).await
+}
+
+/// The session the agent in `pane` runs, if it is known.
+async fn session_in(herdr: &Herdr, pane: &str) -> Option<Live> {
+    let info = herdr.request("agent.get", json!({"target": pane}), Some(REQUEST_TIMEOUT)).await;
+    live::live_of(&info.ok()?["agent"])
+}
+
+/// Gives the role of the session `before` to the one its pane runs after a clear, once the agent
+/// says which. Claude Code's and Codex's hook does so itself: theirs has it by then.
+async fn carry_name(herdr: &Herdr, before: &Live) {
+    let deadline = Instant::now() + SESSION_WAIT;
+    let after = loop {
+        match session_in(herdr, &before.pane).await {
+            Some(now) if now.session != before.session => break now,
+            _ if Instant::now() >= deadline => {
+                tracing::warn!(pane = %before.pane, "no new session to keep the agent's name in");
+                return;
+            }
+            _ => tokio::time::sleep(POLL_EVERY).await,
+        }
+    };
+    let before = before.clone();
+    let carried = tokio::task::spawn_blocking(move || {
+        Books::home()?
+            .change(|_, book: Roles| Ok((roles::carry_on(book, &before, &after, now_ms()), ())))
+    });
+    match carried.await {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => tracing::error!(error = %err.message, "cannot keep the agent's name"),
+        Err(err) => tracing::error!(%err, "keeping the agent's name failed"),
+    }
 }
 
 /// Types `text` into the agent and submits it: a message and a clear command alike.

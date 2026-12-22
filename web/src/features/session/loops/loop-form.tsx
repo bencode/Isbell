@@ -7,7 +7,7 @@ import { Segmented } from '../../../components/segmented'
 import { errorText, type T, useI18n } from '../../../core/i18n'
 import { changeLoops } from '../../../core/loops'
 import { useSpace } from '../../../core/space'
-import type { Loop, LoopRun, Schedule } from '../../../model/loops'
+import { type Loop, type LoopAgent, type LoopRun, type Schedule, withLoop } from '../../../model/loops'
 
 type Mode = 'every' | 'daily'
 type Unit = 'minutes' | 'hours'
@@ -15,7 +15,7 @@ type Context = 'keep' | 'clear'
 
 type Props = {
   mid: string
-  paneId: string
+  agent: LoopAgent
   project: string
   loop: Loop | undefined
   run: LoopRun | undefined
@@ -59,7 +59,7 @@ function Status({ loop, run }: { loop: Loop; run: LoopRun | undefined }) {
   return <p className="m-0 text-xs text-muted">{parts.filter(Boolean).join(' · ')}</p>
 }
 
-export function LoopForm({ mid, paneId, project, loop, run, onDone }: Props) {
+export function LoopForm({ mid, agent, project, loop, run, onDone }: Props) {
   const t = useI18n()
   const { openStream } = useSpace()
   const schedule = loop?.schedule
@@ -93,14 +93,15 @@ export function LoopForm({ mid, paneId, project, loop, run, onDone }: Props) {
     const next: Loop = {
       id: loop?.id ?? crypto.randomUUID(),
       project,
-      paneId,
+      paneId: agent.paneId,
+      ...(agent.role ? { role: agent.role } : {}),
       schedule:
         mode === 'daily' ? { dailyAt: time } : { everyMinutes: Number(amount) * (unit === 'hours' ? 60 : 1) },
       message: message.trim(),
       ...(context === 'clear' ? { clearEvery: Number(clearEvery) } : {}),
       enabled: loop?.enabled ?? true,
     }
-    void apply(loops => [...loops.filter(l => l.paneId !== paneId), next])
+    void apply(loops => withLoop(loops, agent, next))
   }
 
   const toggle = (id: string) =>

@@ -12,7 +12,10 @@ export type Loop = {
   id: string
   /** The project's directory, to list it under once its pane is gone. */
   project: string
+  /** Where its agent ran when it was set: who it is for only while it has no `role`. */
   paneId: string
+  /** Its agent's name, which it keeps from pane to pane. */
+  role?: string
   schedule: Schedule
   message: string
   /** Clears the context before the run that follows this many; absent keeps it. */
@@ -40,6 +43,7 @@ const isLoop = (value: unknown): value is Loop =>
   typeof value.id === 'string' &&
   typeof value.project === 'string' &&
   typeof value.paneId === 'string' &&
+  (value.role === undefined || typeof value.role === 'string') &&
   isSchedule(value.schedule) &&
   typeof value.message === 'string' &&
   typeof value.enabled === 'boolean'
@@ -68,7 +72,22 @@ export function parseLoopRuns(text: string): LoopRuns {
   return isObject(file) ? (file as LoopRuns) : {}
 }
 
-export const loopOf = (loops: Loop[], paneId: string) => loops.find(l => l.paneId === paneId)
+/** A running agent, by its pane and its name if it has one. */
+export type LoopAgent = { paneId: string; role?: string | undefined }
+
+/** Whether `loop` is for `agent`, as the gateway has it: by name, by pane for one with no name. */
+const isFor = (loop: Loop, agent: LoopAgent) =>
+  loop.role === undefined
+    ? loop.paneId === agent.paneId
+    : loop.role.toLowerCase() === agent.role?.toLowerCase()
+
+export const loopOf = (loops: Loop[], agent: LoopAgent) => loops.find(l => isFor(l, agent))
+
+/** `loops` with `next` as the only one `agent` has. */
+export const withLoop = (loops: Loop[], agent: LoopAgent, next: Loop) => [
+  ...loops.filter(l => !isFor(l, agent)),
+  next,
+]
 
 /** How often a loop sends, short: `30m`, `2h`, `1h30m`; or the time of day it sends at. */
 export function scheduleText(schedule: Schedule): string {
@@ -78,6 +97,6 @@ export function scheduleText(schedule: Schedule): string {
   return [h ? `${h}h` : '', m % 60 || !h ? `${m % 60}m` : ''].join('')
 }
 
-/** The loops of `project` whose agent is no longer among those `running`, by pane. */
-export const endedLoops = (loops: Loop[], project: string, running: ReadonlySet<string>) =>
-  loops.filter(l => l.project === project && !running.has(l.paneId))
+/** The loops of `project` whose agent is not among those `running`. */
+export const awayLoops = (loops: Loop[], project: string, running: readonly LoopAgent[]) =>
+  loops.filter(l => l.project === project && !running.some(agent => isFor(l, agent)))
