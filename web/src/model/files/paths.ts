@@ -76,6 +76,10 @@ export const nameOf = (rel: string) => rel.slice(rel.lastIndexOf('/') + 1)
 /** The directory `rel` is in, ending in '/' ('' for the root); a directory's own, ending in '/'. */
 export const dirOf = (rel: string) => rel.slice(0, rel.lastIndexOf('/') + 1)
 
+/** A whole path (`/a/b`, `~/a`, `C:/a`) as the tail of an address, and read back from one. */
+export const outsideRest = (path: string) => path.replace(/^\//, '')
+export const outsidePath = (rest: string) => (rest.startsWith('~/') || onDrive(rest) ? rest : `/${rest}`)
+
 /** What a link in a file does: jump within it, leave for the web, open another file, or nothing. */
 export type Link =
   | { kind: 'anchor'; id: string }

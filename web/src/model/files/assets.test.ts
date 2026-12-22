@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { assetReader } from './assets'
+import { assetReader, onlyOf } from './assets'
 import type { FileRead } from './remote'
 
 test('a document reads each file once, three at a time, typed by name, and refuses one over the limit', async () => {
@@ -27,4 +27,10 @@ test('a document reads each file once, three at a time, typed by name, and refus
   expect(huge).toBe('refused')
   expect(blobs[1]?.type).toBe('image/svg+xml')
   expect(blobs[5]?.type).toBe('text/javascript;charset=utf-8')
+})
+
+test('a page outside a project is given itself, and nothing beside it', async () => {
+  const read = onlyOf('x.html', async (rel: string) => rel)
+  await expect(read('x.html')).resolves.toBe('x.html')
+  await expect(read('.ssh/id_ed25519')).rejects.toMatchObject({ code: 'not_found' })
 })

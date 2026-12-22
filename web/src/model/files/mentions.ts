@@ -1,16 +1,42 @@
 // The paths an agent mentions in what it says, found in the text so they can be opened. A word is a
-// path only when it reads unmistakably as one, and only one leading into the project, or another of
-// its worktrees, counts; whether the file is there is left to opening it. A link's address is
-// already meant as one: any path in it that leads into them counts.
+// path only when it reads unmistakably as one. One leading into the project, or another of its
+// worktrees, counts as it is: whether the file is there is left to opening it. A whole path leading
+// elsewhere, or a name alone, counts once its machine is known to have the file. A link's address is
+// already meant as one: any path in it counts.
 
 import { LINE, type Lines, linesAfter } from './lines'
-import { decode, fromFileUrl, isAbsPath, onDrive, resolveLink, toWire } from './paths'
+import {
+  decode,
+  dirOf,
+  fromFileUrl,
+  isAbsPath,
+  nameOf,
+  onDrive,
+  resolveLink,
+  toWire,
+  trimSlash,
+} from './paths'
 import { type FilesRoot, rootHolding } from './worktrees'
 
 /** `root`: the key of the root the path leads into; `rel`, where it leads in it; `line`, the lines
  * written after it, if any. */
-export type Mention = { text: string; root: string; rel: string; dir: boolean; line?: Lines }
-export type Piece = string | Mention
+export type Inside = { text: string; root: string; rel: string; dir: boolean; line?: Lines }
+/** A file outside every root, by its whole path, `~/` for its machine's home. */
+export type Outside = { text: string; path: string; line?: Lines }
+export type Mention = Inside | Outside
+/** A file that may be on the machine: `name` in the directory `dir`, and what it is there. */
+export type Place = { dir: string; name: string; to: Mention }
+/** What is a path where the machine has the file, looked for in `places` in their order. */
+export type Perhaps = { text: string; places: Place[] }
+export type Piece = string | Mention | Perhaps
+
+/** What `p` leads to: the first of its places that holds the file; false when none does, undefined
+ * while that is not known. */
+export function decide(p: Perhaps, holds: (at: Place) => boolean | undefined): Mention | false | undefined {
+  const at = p.places.find(place => holds(place) !== false)
+  if (!at) return false
+  return holds(at) ? at.to : undefined
+}
 
 // What words are cut at, the separators kept: spaces, quotes, brackets and the punctuation around a
 // path in English or Chinese.
@@ -34,7 +60,7 @@ const LIBRARY = /^[A-Z][a-z]+\.js$/
 // A Windows drive, which reads as a label but starts a path: `C:/x`, `C:\x`.
 const DRIVE_LABEL = /(?:^|[^A-Za-z])[A-Za-z]:$/
 
-/** `text` cut into plain runs and the paths in it that lead into one of `roots`, as read from `cwd`. */
+/** `text` cut into plain runs and the paths in it, as read from `cwd`. */
 export function mentions(text: string, roots: FilesRoot[], cwd: string): Piece[] {
   return text
     .split(SEPARATOR)
@@ -56,33 +82,59 @@ function inWord(word: string, roots: FilesRoot[], cwd: string): Piece[] | undefi
   const tail = TAIL.exec(rest)
   const after = tail && EXTENSION.test(rest.slice(0, tail.index).replace(LINE, '')) ? tail[0] : ''
   const body = rest.slice(0, rest.length - after.length)
-  const found = LABEL.exec(body)?.[0] ?? ''
-  const drive = onDrive(cwd) && DRIVE_LABEL.test(found) && /^[\\/]/.test(body.slice(found.length))
-  const label = drive ? found.slice(0, -2) : found
+  const prefix = LABEL.exec(body)?.[0] ?? ''
+  const drive = onDrive(cwd) && DRIVE_LABEL.test(prefix) && /^[\\/]/.test(body.slice(prefix.length))
+  const label = drive ? prefix.slice(0, -2) : prefix
   const chinese = CHINESE.exec(body.slice(label.length))?.[0] ?? ''
   const leads = !chinese
     ? [label]
     : body.startsWith('/', label.length + chinese.length)
       ? [label + chinese, label]
       : [label + chinese]
-  for (const lead of leads) {
+  const read = leads.flatMap(lead => {
     const at = mentionOf(body.slice(lead.length), roots, cwd)
-    if (at) return [lead, at, after + trailing]
-  }
-  return undefined
+    return at ? [{ lead, at }] : []
+  })
+  // One that leads into a root as it is comes before one the machine would be asked for.
+  const found = read.find(({ at }) => !('places' in at)) ?? read[0]
+  return found && [found.lead, found.at, after + trailing]
 }
 
-function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | undefined {
-  const path = written(text.replace(LINE, ''), cwd)
+function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | Perhaps | undefined {
+  const bare = text.replace(LINE, '')
+  const address = fromFileUrl(bare)
+  const path = written(address === bare ? bare : decode(address), cwd)
   if (!looksLikePath(path)) return undefined
+  if (!path.includes('/')) return named(text, path, roots, cwd)
   const dir = path.endsWith('/')
   const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
-  return at?.rel ? { text, root: at.root.key, rel: at.rel, dir, ...withLine(text) } : undefined
+  if (at) return at.rel ? { text, root: at.root.key, rel: at.rel, dir, ...withLine(text) } : undefined
+  if (dir || !isWhole(path, cwd)) return undefined
+  const to = { text, path, ...withLine(text) }
+  return { text, places: [{ dir: trimSlash(dirOf(path)), name: nameOf(path), to }] }
 }
 
-/** Where a link's address leads, written as a path or a `file:` URL, when it leads into one of
- * `roots`. Unlike a path in words, it needs no extension: one with none may be a directory, which
- * opening it tells. */
+/** A file's name alone: one in the agent's directory, else at the top of the root that holds it. */
+function named(text: string, name: string, roots: FilesRoot[], cwd: string): Perhaps | undefined {
+  const from = rootHolding(roots, cwd)
+  if (!from) return undefined
+  const place = (dir: string, rel: string): Place => ({
+    dir,
+    name,
+    to: { text, root: from.root.key, rel, dir: false, ...withLine(text) },
+  })
+  const top = place(from.root.path, name)
+  return { text, places: from.rel ? [place(cwd, `${from.rel}/${name}`), top] : [top] }
+}
+
+/** Whether `path` says by itself where it is on the machine `cwd` is on. One on another host
+ * (`//host/x`) does not count: asking for it would have the machine reach out to that host. */
+const isWhole = (path: string, cwd: string) =>
+  path.startsWith('~/') || (onDrive(cwd) ? onDrive(path) : /^\/(?!\/)/.test(path))
+
+/** Where a link's address leads, written as a path or a `file:` URL: into one of `roots`, or to a
+ * file elsewhere by its whole path. Unlike a path in words, it needs no extension: one with none may
+ * be a directory, which opening it tells. */
 export function linked(href: string, roots: FilesRoot[], cwd: string): Mention | undefined {
   const address = written(fromFileUrl(href), cwd)
   const bare = address.replace(LINE, '').replace(/[?#].*$/, '')
@@ -90,9 +142,10 @@ export function linked(href: string, roots: FilesRoot[], cwd: string): Mention |
   // An address is written with its spaces and its Chinese escaped; a relative one is read so anyway.
   const path = isAbsPath(bare) || bare.startsWith('~/') ? decode(bare) : bare
   const at = resolve(path.replace(/\/+$/, ''), roots, cwd)
-  return at?.rel
-    ? { text: href, root: at.root.key, rel: at.rel, dir: bare.endsWith('/'), ...withLine(address) }
-    : undefined
+  const dir = bare.endsWith('/')
+  if (at)
+    return at.rel ? { text: href, root: at.root.key, rel: at.rel, dir, ...withLine(address) } : undefined
+  return !dir && isWhole(path, cwd) ? { text: href, path, ...withLine(address) } : undefined
 }
 
 /** `path` as the web reads it: on a Windows machine an agent may write it with '\'. */

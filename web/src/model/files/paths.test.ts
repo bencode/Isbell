@@ -5,6 +5,8 @@ import {
   isAbsPath,
   isUnder,
   join,
+  outsidePath,
+  outsideRest,
   relative,
   resolveLink,
   toWire,
@@ -20,6 +22,11 @@ test('paths move between absolute and root-relative', () => {
   expect(relative('/w/isbell', '/w/isbell-two/x')).toBeUndefined()
   expect(ancestors('web/src/main.tsx')).toEqual(['web', 'web/src'])
   expect(ancestors('README.md')).toEqual([])
+})
+
+test('a whole path goes into an address and comes back', () => {
+  for (const path of ['/tmp/a.md', '~/.rec/a.md', 'C:/work/a.md'])
+    expect(outsidePath(outsideRest(path))).toBe(path)
 })
 
 test('a link opens a file under the root, jumps, leaves for the web, or goes nowhere', () => {

@@ -1,5 +1,7 @@
 // Where each view lives. Project keys need not be encoded, but the branch in a root key is.
 
+import { outsideRest } from '../model/files/paths'
+
 export const projectHref = (projectKey: string) => `/p/${projectKey}`
 
 /** `rel` as the tail of an address: each segment encoded, '/' kept. */
@@ -10,6 +12,10 @@ const keyPart = (key: string) => encodeURIComponent(key).replace(/%40|%3A/g, dec
 
 /** A project's files, at `rel` under the root `key` names (the project's own, or a worktree's). */
 export const projectFilesHref = (key: string, rel = '') => `/p/${keyPart(key)}/files${tail(rel)}`
+
+/** A file outside the project's directories, by its whole path, opened from the project. */
+export const outsideHref = (key: string, path: string) =>
+  `/p/${keyPart(key)}/outside${tail(outsideRest(path))}`
 
 /** A project's skills column, showing project skills first then the machine's global skills. */
 export const projectSkillsHref = (key: string) => `/p/${keyPart(key)}/skills`

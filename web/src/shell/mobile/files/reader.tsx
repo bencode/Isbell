@@ -25,7 +25,7 @@ import { useSpace } from '../../../core/space'
 import { SourceView } from '../../../features/files/code-file'
 import { Reading, ScrollScope, useTabScroll } from '../../../features/files/file-page'
 import { useDiagramLabels, useMarkdownParts } from '../../../features/files/markdown-parts'
-import { assetReader } from '../../../model/files/assets'
+import { assetReader, onlyOf } from '../../../model/files/assets'
 import {
   decodeText,
   type FileKind,
@@ -38,10 +38,10 @@ import {
 import { type Lines, linesFrom } from '../../../model/files/lines'
 import { PART_MAX, type PartReader, partReader } from '../../../model/files/parts'
 import { dirOf, join, nameOf } from '../../../model/files/paths'
-import { PREVIEW_MAX, read } from '../../../model/files/remote'
+import { PREVIEW_MAX, type Range, read } from '../../../model/files/remote'
 import type { FilesRoot } from '../../../model/files/worktrees'
 import type { Project } from '../../../model/projects'
-import { projectFilesHref } from '../../../utils/hrefs'
+import { outsideHref, projectFilesHref } from '../../../utils/hrefs'
 import { useObjectUrl } from '../../../utils/object-url'
 import { BackButton, BarTitle, PhoneBar, TAP } from '../bar'
 import { PhoneShare } from './share-sheet'
@@ -58,7 +58,9 @@ const BELOW_BAR = 'h-[calc(100dvh-52px-env(safe-area-inset-top))]'
 const APPEARANCE = { ...DEFAULT_APPEARANCE, fontSize: 16 }
 const NO_OUTLINE = { open: false, onOpenChange: () => {}, onState: () => {} }
 
-type Props = { project: Project; root: FilesRoot; rel: string }
+/** `outside`: whether the file is outside every project: its directory shown whole, no sharing, and a
+ * page given nothing but itself. */
+type Props = { project: Project; root: FilesRoot; rel: string; outside?: boolean }
 
 export function FileReader(props: Props) {
   const [round, setRound] = useState(0)
@@ -70,7 +72,7 @@ export function FileReader(props: Props) {
   return <Read key={round} {...props} again={() => setRound(r => r + 1)} />
 }
 
-function Read({ project, root, rel, again }: Props & { again: () => void }) {
+function Read({ project, root, rel, outside = false, again }: Props & { again: () => void }) {
   const t = useI18n()
   const { openStream } = useSpace()
   const { mid } = project
@@ -81,21 +83,26 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
   const { data, error } = useFile(mid, join(root.path, rel), media ? 0 : PREVIEW_MAX)
   const type = imageType(rel)
   const text = useMemo(() => (data?.bytes && !type ? decodeText(data.bytes) : null), [data, type])
-  const asset = useMemo(
-    () => assetReader(under => read(openStream, mid, join(root.path, under), PREVIEW_MAX)),
-    [openStream, mid, root.path],
-  )
-  const part = useMemo(
-    () => partReader((under, range) => read(openStream, mid, join(root.path, under), PART_MAX, range)),
-    [openStream, mid, root.path],
-  )
-  const hrefOf = useCallback((to: string) => projectFilesHref(key, to), [key])
   const kind = kindOf(rel)
+  const alone = outside && kind === 'html'
+  const asset = useMemo(() => {
+    const readFile = (under: string) => read(openStream, mid, join(root.path, under), PREVIEW_MAX)
+    return assetReader(alone ? onlyOf(rel, readFile) : readFile)
+  }, [openStream, mid, root.path, rel, alone])
+  const part = useMemo(() => {
+    const readPart = (under: string, range: Range) =>
+      read(openStream, mid, join(root.path, under), PART_MAX, range)
+    return partReader(alone ? onlyOf(rel, readPart) : readPart)
+  }, [openStream, mid, root.path, rel, alone])
+  const hrefOf = useCallback(
+    (to: string) => (outside ? outsideHref(project.key, join(root.path, to)) : projectFilesHref(key, to)),
+    [outside, project.key, root.path, key],
+  )
   const lines = linesFrom(new URLSearchParams(useLocation().search).get('line'))
   const name = nameOf(rel)
-  const where = [dirOf(rel).replace(/\/$/, ''), root.own ? project.name : root.branch]
-    .filter(Boolean)
-    .join(' · ')
+  const where = outside
+    ? root.display || '/'
+    : [dirOf(rel).replace(/\/$/, ''), root.own ? project.name : root.branch].filter(Boolean).join(' · ')
 
   const copyPath = () =>
     navigator.clipboard
@@ -125,7 +132,7 @@ function Read({ project, root, rel, again }: Props & { again: () => void }) {
       <PhoneBar>
         <BackButton />
         <BarTitle title={name} where={where} />
-        <PhoneShare mid={mid} root={root} rel={rel} name={name} />
+        {outside ? null : <PhoneShare mid={mid} root={root} rel={rel} name={name} />}
         <DropdownMenu
           trigger={
             <button type="button" aria-label={t('mobile.more')} className={TAP}>

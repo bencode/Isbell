@@ -9,6 +9,7 @@ import { useBooksPull } from '../../core/books'
 import { Loading } from '../loading'
 import { PhoneFiles } from './files/files'
 import { PhoneFilesTab } from './files/files-tab'
+import { PhoneOutside } from './files/outside'
 import { Home } from './home'
 import { PhoneInbox } from './inbox/inbox'
 import { PhoneNewSession } from './new-session'
@@ -22,6 +23,7 @@ const PhoneSession = lazy(() => import('./session').then(m => ({ default: m.Phon
 const PhoneEnded = lazy(() => import('./sessions/ended').then(m => ({ default: m.PhoneEnded })))
 
 const FILES = '/p/:key/files/*'
+const OUTSIDE = '/p/:key/outside/*'
 
 export function MobileRoutes() {
   // The roles agents took, for the Agents tab to name them by, the goals for Tasks, and the messages.
@@ -29,7 +31,7 @@ export function MobileRoutes() {
   // Whom each agent is shared with, on its row in the Agents tab.
   useAgentSharesPull()
   const location = useLocation()
-  const files = !!matchPath(FILES, location.pathname)
+  const files = [FILES, OUTSIDE].some(path => matchPath(path, location.pathname))
   // The page files were opened from stays behind them as it was left: its place, a reply half written.
   const [behind, setBehind] = useState(files ? null : location)
   if (!files && behind !== location) setBehind(location)
@@ -69,6 +71,7 @@ export function MobileRoutes() {
       {files ? (
         <Routes>
           <Route path={FILES} element={<PhoneFiles />} />
+          <Route path={OUTSIDE} element={<PhoneOutside />} />
         </Routes>
       ) : null}
     </>

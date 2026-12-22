@@ -1,13 +1,13 @@
-// The kinds of tab, each with the pattern its ids match (a file's is `file/<root key>/<rel>`, a
-// session's or a shell's `session/<machine>/<pane>`, a session that ran
-// `closed/<machine>/<agent>/<id>`, the goals `goals`): what one shows, and what it says in the bar.
-// Another kind of tab is another line in KINDS.
+// The kinds of tab, each with the pattern its ids match (a file's is `file/<root key>/<rel>`, one
+// outside the project `outside/<project key>/<path>`, a session's or a shell's
+// `session/<machine>/<pane>`, a session that ran `closed/<machine>/<agent>/<id>`, the goals `goals`):
+// what one shows, and what it says in the bar. Another kind of tab is another line in KINDS.
 
 import { FileText, History, type LucideIcon, Sparkles, SquareTerminal, Target } from 'lucide-react'
 import { type ComponentType, lazy } from 'react'
 import { matchPath, type Params, type To } from 'react-router'
 import type { Lookup } from '../../core/session-records'
-import { isAbsPath, isUnder, nameOf } from '../../model/files/paths'
+import { dirOf, isAbsPath, isUnder, nameOf, outsidePath, trimSlash } from '../../model/files/paths'
 import { parseRootKey, projectHolding } from '../../model/files/worktrees'
 import { locate, type Project } from '../../model/projects'
 import type { AgentStatus } from '../../model/state'
@@ -41,6 +41,7 @@ const ClosedPane = lazy(() =>
   import('../../features/session/closed-tab').then(m => ({ default: m.ClosedTabPane })),
 )
 const GoalsPane = lazy(() => import('./goals/goals-tab').then(m => ({ default: m.GoalsTab })))
+const OutsidePane = lazy(() => import('./outside-tab').then(m => ({ default: m.OutsideTabPane })))
 const SkillPane = lazy(() => import('./skill-tab').then(m => ({ default: m.SkillTabPane })))
 
 /** The tab of every machine's goals and tasks. */
@@ -64,6 +65,15 @@ const KINDS: TabKind[] = [
       return at.branch === undefined
         ? { name: nameOf(rel), where: name, full: `${display}/${rel}` }
         : { name: nameOf(rel), where: `${name} · ${at.branch}`, full: `${display}@${at.branch}/${rel}` }
+    },
+  },
+  {
+    pattern: '/outside/:key/*',
+    Icon: FileText,
+    Pane: OutsidePane,
+    label: ({ '*': rest = '' }) => {
+      const path = outsidePath(rest)
+      return { name: nameOf(path), where: nameOf(trimSlash(dirOf(path))), full: path }
     },
   },
   {
@@ -117,6 +127,9 @@ const KINDS: TabKind[] = [
 
 /** A file's tab, by the key of the root it is under. */
 export const fileTabId = (key: string, rel: string) => `file/${key}/${rel}`
+
+/** The tab of a file outside the project `key` names, by the tail of its address. */
+export const outsideTabId = (key: string, rest: string) => `outside/${key}/${rest}`
 
 /** A skill's tab, by its machine and absolute skill directory path. */
 export const skillTabId = (mid: string, dir: string) => `skill/${mid}/${dir.replace(/^\/+/, '')}`

@@ -5,8 +5,8 @@ import { matchRoutes } from 'react-router'
 import { dirOf } from '../../model/files/paths'
 import { parseRootKey } from '../../model/files/worktrees'
 import { withTab } from '../../model/tabs'
-import { projectFilesHref } from '../../utils/hrefs'
-import { fileTabId } from './tab-kinds'
+import { projectFilesHref, projectHref } from '../../utils/hrefs'
+import { fileTabId, outsideTabId } from './tab-kinds'
 
 type Address = { pathname: string; search: string }
 
@@ -25,6 +25,9 @@ export const projectOf = (pathname: string) => {
 /** The root's key and the path under it, on an address of a project's files. */
 export const filesOf = (pathname: string) => paramsOf('/p/:key/files/*', pathname)
 
+/** The project's key and the path, on an address of a file outside it. */
+const outsideOf = (pathname: string) => paramsOf('/p/:key/outside/*', pathname)
+
 /** The root's key on an address of a project's skills. */
 export const skillsOf = (pathname: string) => paramsOf('/p/:key/skills', pathname)
 
@@ -37,9 +40,11 @@ export function addressTo(
   shown: { id: string; query: string } | undefined,
 ) {
   const { key, '*': rel } = filesOf(pathname) ?? {}
+  const line = new URLSearchParams(search).get('line')
+  const query = line ? new URLSearchParams({ line }).toString() : ''
+  const { key: from, '*': rest } = outsideOf(pathname) ?? {}
+  if (from && rest) return `${projectHref(from)}${withTab(query, outsideTabId(from, rest))}`
   if (key && rel && !rel.endsWith('/')) {
-    const line = new URLSearchParams(search).get('line')
-    const query = line ? new URLSearchParams({ line }).toString() : ''
     return `${projectFilesHref(key, dirOf(rel))}${withTab(query, fileTabId(key, rel))}`
   }
   return active === null && shown ? `${pathname}${withTab(shown.query, shown.id)}` : undefined
