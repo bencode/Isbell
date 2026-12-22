@@ -1,9 +1,11 @@
-// A message in the right column: its kind, number and title, the text and the latest replies under
-// them, and what it is about at the foot, with how long since it was last active. Opened, it shows
-// all of its text and every reply; each tag at its foot goes where it says.
+// A message in the right column, all of it to be read at a glance: its title, its text, its replies,
+// a button for each choice it offers, and where it came from and what it is about. Only a text that runs
+// long, and the replies before the last few, wait to be asked for.
 
-import type { ReactNode } from 'react'
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, type To } from 'react-router'
+import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { lastActive, type Message, type MessageKind } from '../../model/messages'
 import { since } from '../../utils/time'
@@ -15,126 +17,246 @@ const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
   info: { glyph: 'i', tone: 'text-faint' },
 }
 
-/** Replies shown while a message is not opened, the latest. */
-const LATEST = 2
+/** What a name or a link leads to: an agent looked at (`onPeek`), a page gone to (`to`, with `onGo` as
+ * it goes), or neither. */
+export type Place = { label: string; title?: string; to?: To; onPeek?: () => void; onGo?: () => void }
 
-/** What a message is about, at its foot: an agent looked at (`onPeek`), a place gone to (`to`), or
- * neither. `gone`: its session ended. */
-export type Tag = {
-  key: string
-  label: ReactNode
-  title?: string
-  to?: To
-  onPeek?: () => void
-  tone?: 'gone' | 'task'
+/** Who sent a message. */
+export type Source = Place & {
+  /** An agent with no role, called by its kind. */
+  plain: boolean
+  /** Its session ended. */
+  gone: boolean
+  /** Its project, and its machine once more than one has messages. */
+  where: string
 }
 
-const TAG = 'relative z-[1] max-w-full truncate rounded px-[5px] text-[11px] leading-[17px] no-underline'
-const TONES = {
-  plain: 'bg-selected text-muted',
-  gone: 'border border-dashed border-line-strong text-faint',
-  task: 'bg-accent-soft text-accent',
-}
-const GOES = 'cursor-pointer hover:text-text focus-visible:outline-2 focus-visible:outline-accent'
+const GOES =
+  'cursor-pointer rounded-[3px] no-underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
-function TagView({ tag }: { tag: Tag }) {
-  const look = `${TAG} ${TONES[tag.tone ?? 'plain']}`
-  if (tag.onPeek)
+/** A place's label, in `look`; one that leads somewhere in `lit` too. */
+function PlaceView({ place, look, lit = '' }: { place: Place; look: string; lit?: string }) {
+  const { label, title, to, onPeek, onGo } = place
+  if (onPeek)
     return (
-      <button type="button" onClick={tag.onPeek} title={tag.title} className={`${look} ${GOES} border-0`}>
-        {tag.label}
+      <button
+        type="button"
+        onClick={onPeek}
+        title={title}
+        className={`${GOES} ${look} ${lit} border-0 bg-transparent p-0`}
+      >
+        {label}
       </button>
     )
-  if (tag.to)
+  if (to)
     return (
-      <Link to={tag.to} title={tag.title} className={`${look} ${GOES}`}>
-        {tag.label}
+      <Link to={to} onClick={onGo} title={title} className={`${GOES} ${look} ${lit}`}>
+        {label}
       </Link>
     )
   return (
-    <span title={tag.title} className={look}>
-      {tag.label}
+    <span title={title} className={look}>
+      {label}
     </span>
   )
 }
+
+const NAME = 'mr-1.5 font-medium text-text'
+
+function SourceView({ source }: { source: Source }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+      <span className={`flex-none ${source.gone ? 'opacity-50' : ''}`}>
+        <RoleAvatar name={source.label} size="xs" muted={source.plain} />
+      </span>
+      <PlaceView place={source} look="flex-none font-medium text-muted" />
+      {source.where ? <span className="min-w-0 truncate">{source.where}</span> : null}
+    </span>
+  )
+}
+
+const MORE =
+  'cursor-pointer rounded-[3px] border-0 bg-transparent p-0 text-xs leading-5 text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+/** A text over this many lines is cut to six, so that asking for the rest is worth it. */
+const LONG = 10
+const LINE = 20
+
+/** A text, after `lead`; one that runs long is cut until asked for. */
+function LongText({ lead, text }: { lead?: ReactNode; text: string }) {
+  const t = useI18n()
+  const body = useRef<HTMLParagraphElement>(null)
+  const [long, setLong] = useState(false)
+  const [all, setAll] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another text, cut as the last was, is as high
+  useLayoutEffect(() => {
+    const p = body.current
+    if (!p) return
+    const measure = () => setLong(p.scrollHeight > LONG * LINE)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(p)
+    return () => observer.disconnect()
+  }, [text])
+  const toggle = () => {
+    flushSync(() => setAll(was => !was))
+    // Cut again, a text may have its start out of sight, above.
+    if (all) body.current?.scrollIntoView({ block: 'nearest' })
+  }
+  return (
+    <>
+      <p
+        ref={body}
+        className={`m-0 whitespace-pre-line [overflow-wrap:anywhere] ${long && !all ? 'line-clamp-6' : ''}`}
+      >
+        {lead}
+        {text}
+      </p>
+      {long ? (
+        <button type="button" aria-expanded={all} onClick={toggle} className={MORE}>
+          {t(all ? 'messages.showLess' : 'messages.showAll')}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
+/** The replies shown at first, the latest. */
+const LATEST = 3
 
 type Props = {
   message: Message
-  tags: Tag[]
-  choices?: ReactNode
-  open: boolean
-  onToggle: () => void
+  source: Source | undefined
+  /** Who a reply is from, by their role. */
+  whoOf: (role: string) => Place
+  /** What it links to, and its task. */
+  places: (Place & { key: string })[]
+  /** The choices it offers; none while `choices` is there. */
+  options: readonly string[]
+  /** Brings `choices`, with this one picked, by when it returns. */
+  onChoose: (label: string) => void
+  /** The panel a choice is sent from. */
+  choices: ReactNode
+  /** Puts `choices` away; without it, they stay. */
+  onCancel: (() => void) | undefined
   now: number
 }
 
-export function MessageRow({ message, tags, choices, open, onToggle, now }: Props) {
+export function MessageRow(props: Props) {
+  const { message, source, whoOf, places, options, onChoose, choices, onCancel, now } = props
   const t = useI18n()
+  const row = useRef<HTMLElement>(null)
+  const [older, setOlder] = useState(false)
   const kind = KINDS[message.kind]
-  const replies = open ? message.replies : message.replies.slice(-LATEST)
+  const { title, text } = message
+  const replies = older ? message.replies : message.replies.slice(-LATEST)
   const earlier = message.replies.length - replies.length
-  const active = lastActive(message)
   const age = (ms: number) => (
-    <span
-      title={new Date(ms).toLocaleString(t.locale)}
-      className="flex-none font-mono text-[11px] text-faint"
-    >
+    <span title={new Date(ms).toLocaleString(t.locale)} className="flex-none font-mono text-xs text-faint">
       {since(ms, now)}
     </span>
   )
+
+  const choose = (label: string) => {
+    onChoose(label)
+    const radio = row.current?.querySelector<HTMLInputElement>('input:checked')
+    radio?.focus({ preventScroll: true })
+    radio?.closest('label')?.scrollIntoView({ block: 'nearest' })
+  }
+  const cancel = () => {
+    onCancel?.()
+    row.current?.querySelector<HTMLElement>('[data-option]')?.focus({ preventScroll: true })
+  }
+  // Escape in what floats over the panel, as its skills' list, comes here too, and is for that.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const ours = e.target instanceof Node && e.currentTarget.contains(e.target)
+    if (e.key !== 'Escape' || !onCancel || !ours || e.defaultPrevented) return
+    e.stopPropagation()
+    cancel()
+  }
+
   return (
-    <div
-      className={`relative flex flex-none flex-col gap-1 rounded-lg border-b border-line px-2.5 pt-2 pb-[7px] transition-colors duration-75 ${open ? 'bg-selected' : 'hover:bg-hover'}`}
+    <article
+      ref={row}
+      className="relative pt-[9px] pr-3.5 pb-2.5 pl-12 text-[13px] leading-5 not-first-of-type:before:absolute not-first-of-type:before:top-0 not-first-of-type:before:right-0 not-first-of-type:before:left-12 not-first-of-type:before:border-t not-first-of-type:before:border-line"
     >
-      <div className="flex items-center gap-1.5">
-        <span
-          aria-hidden
-          className={`grid h-[15px] w-[15px] flex-none place-items-center rounded-full border-[1.5px] font-mono text-[9.5px] leading-none font-bold ${kind.tone}`}
-        >
-          {kind.glyph}
-        </span>
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 border-0 bg-transparent p-0 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-accent"
-        >
-          <span className="flex-none font-mono text-[11px] text-faint">M{message.id}</span>
-          {message.title ? (
-            <span className="min-w-0 truncate text-[12.5px] font-semibold text-text">{message.title}</span>
-          ) : null}
-        </button>
+      <span
+        aria-hidden
+        className={`absolute top-[9px] left-4 grid size-5 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_15%,transparent)] text-xs leading-none font-bold ${kind.tone}`}
+      >
+        {kind.glyph}
+      </span>
+      <div className="flex items-baseline gap-[7px]">
+        {title ? (
+          <h4 className="m-0 min-w-0 text-[13px] leading-5 font-semibold text-text [overflow-wrap:anywhere]">
+            {title}
+          </h4>
+        ) : (
+          <div className="min-w-0 text-text">{text ? <LongText text={text} /> : null}</div>
+        )}
+        <span className="flex-none font-mono text-xs text-faint">M{message.id}</span>
+        <span className="ml-auto flex-none">{age(lastActive(message))}</span>
       </div>
-      {message.text ? (
-        <p
-          className={`m-0 text-xs whitespace-pre-line text-muted [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-4'}`}
-        >
-          {message.text}
-        </p>
-      ) : null}
-      {earlier ? (
-        <span className="ml-3.5 text-[11.5px] text-faint">{t('messages.earlier', { n: earlier })}</span>
-      ) : null}
-      {replies.map(reply => (
-        <div
-          key={`${reply.time}:${reply.text}`}
-          className="ml-3.5 flex gap-2 border-l-2 border-line pl-2 text-xs text-muted"
-        >
-          <span
-            className={`min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-2'}`}
-          >
-            {open && reply.role ? <b className="mr-1 font-semibold text-text">{reply.role}</b> : null}
-            {reply.text}
-          </span>
-          {age(reply.time)}
+      {title && text ? (
+        <div className="text-muted">
+          <LongText text={text} />
         </div>
-      ))}
-      {choices ? <div className="pt-1">{choices}</div> : null}
-      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-        {tags.map(tag => (
-          <TagView key={tag.key} tag={tag} />
-        ))}
-        <span className="ml-auto">{age(active)}</span>
-      </div>
-    </div>
+      ) : null}
+      {message.replies.length ? (
+        <div className="mt-1.5 flex flex-col gap-1 border-l-2 border-line-strong pl-2.5 text-muted">
+          {earlier ? (
+            <button type="button" onClick={() => setOlder(true)} className={`${MORE} self-start`}>
+              {t('messages.earlier', { n: earlier })}
+            </button>
+          ) : null}
+          {replies.map(r => (
+            <div key={`${r.time}:${r.text}`} className="flex gap-2.5">
+              <div className="min-w-0 flex-1">
+                <LongText
+                  lead={r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
+                  text={r.text}
+                />
+              </div>
+              {age(r.time)}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {options.length ? (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {options.map(label => (
+            <button
+              key={label}
+              type="button"
+              data-option
+              title={label}
+              onClick={() => choose(label)}
+              className="max-w-full cursor-pointer truncate rounded-md border border-line-strong bg-transparent px-[9px] py-0.5 text-xs leading-[18px] text-text transition-colors duration-75 hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {choices ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape, from any control in it
+        <div onKeyDown={onKeyDown} className="mt-2 mb-1">
+          {choices}
+          {onCancel ? (
+            <button type="button" onClick={cancel} className={`${MORE} mt-1`}>
+              {t('cancel')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {source || places.length ? (
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-5 text-faint">
+          {source ? <SourceView source={source} /> : null}
+          {places.map(({ key, ...place }) => (
+            <PlaceView key={key} place={place} look="max-w-full truncate" lit="text-accent" />
+          ))}
+        </div>
+      ) : null}
+    </article>
   )
 }

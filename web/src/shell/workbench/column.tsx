@@ -49,6 +49,8 @@ type Heading = {
   count?: number
   /** How many in the part ask, said while it is folded. */
   asking?: number
+  /** `warn` for what waits on the user. */
+  tone?: 'muted' | 'warn'
   /** It stays at the top of the list over its part, and over what a row has on it. */
   sticky?: boolean
   /** Folds the part away; one without it is always open. */
@@ -56,9 +58,9 @@ type Heading = {
 }
 
 /** The heading over a part of a column's list. */
-export function GroupHeading({ label, count, asking = 0, sticky = false, fold }: Heading) {
+export function GroupHeading({ label, count, asking = 0, tone = 'muted', sticky = false, fold }: Heading) {
   const t = useI18n()
-  const look = `flex w-full min-w-0 flex-none items-center gap-[7px] px-3.5 text-xs font-semibold text-muted ${sticky ? 'sticky top-0 z-[2]' : ''}`
+  const look = `flex w-full min-w-0 flex-none items-center gap-[7px] px-3.5 text-xs font-semibold ${tone === 'warn' ? 'text-warn' : 'text-muted'} ${sticky ? 'sticky top-0 z-[2]' : ''}`
   const inner = (
     <>
       <span className="min-w-0 truncate">{label}</span>
