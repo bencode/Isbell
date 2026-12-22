@@ -1,5 +1,6 @@
 // In the composer, what the agent is set to as it shows under its own input box: its mode, its
-// model and effort; and, apart, how full its context is. Only what was read. A tap on the mode, or
+// model and effort; and, apart, how full its context is. Only what was read. A tap on the model shows
+// those it can be set to (model-panel). A tap on the mode, or
 // on pi's thinking level, which its ⇧Tab steps instead, presses the agent's own ⇧Tab once, for where
 // there are no keys; in the input box, ⇧Tab does the same.
 
@@ -19,6 +20,9 @@ const TINT: Record<Mode, string> = {
   bypass: 'bg-end text-danger',
 }
 
+const SETTING =
+  'min-w-0 cursor-pointer truncate rounded-md border-0 bg-transparent px-1 py-1 text-xs text-faint hover:bg-hover active:bg-press disabled:cursor-default pointer-coarse:px-2 pointer-coarse:py-2.5 disabled:opacity-60'
+
 // Where pi itself starts to warn.
 const FULL = 70
 
@@ -28,8 +32,10 @@ export function ComposerStatus({
   unread,
   model,
   stepping,
+  held,
   stuck,
   onStep,
+  onModel,
 }: {
   status: AgentStatus
   footer: Footer | undefined
@@ -38,13 +44,20 @@ export function ComposerStatus({
   /** The model its record names, for an agent that does not show it under its input box. */
   model: string | undefined
   stepping: boolean
+  /** Its models' menu is up, which would take the keys. */
+  held: boolean
   /** The last ⇧Tab was not seen taken. */
   stuck: boolean
   onStep: () => void
+  /** Shows its models, where they can be chosen here. */
+  onModel: (() => void) | undefined
 }) {
   const t = useI18n()
   const mode = footer?.mode
   const busy = status === 'working' || status === 'blocked'
+  const effort = footer?.effort
+  // pi's, which has no modes.
+  const stepsEffort = !mode && !!effort
   const shown = footer?.model ?? (model ? modelName(model) : undefined)
 
   return (
@@ -52,7 +65,7 @@ export function ComposerStatus({
       {mode ? (
         <button
           type="button"
-          disabled={busy || stepping}
+          disabled={busy || stepping || held}
           onClick={onStep}
           title={busy ? t('mode.busy') : t('mode.hint')}
           aria-label={`${t('mode.label')}: ${t(`mode.${mode}`)}. ${t('mode.hint')}`}
@@ -72,20 +85,31 @@ export function ComposerStatus({
           {t('mode.stuck')} <TerminalLink>{t('session.terminal')}</TerminalLink>
         </span>
       ) : null}
-      {shown && !mode && footer?.effort ? (
+      {shown && onModel ? (
         <button
           type="button"
-          disabled={busy || stepping}
-          onClick={onStep}
-          title={busy ? t('mode.busy') : t('effort.hint')}
-          className="min-w-0 cursor-pointer truncate rounded-md border-0 bg-transparent px-1 py-1 text-xs text-faint hover:bg-hover active:bg-press disabled:cursor-default pointer-coarse:px-2 pointer-coarse:py-2.5 disabled:opacity-60"
+          disabled={busy || stepping || held}
+          onClick={onModel}
+          title={busy ? t('mode.busy') : t('model.hint')}
+          className={SETTING}
         >
-          {shown} · {footer.effort}
+          {[shown, stepsEffort ? undefined : effort].filter(Boolean).join(' · ')}
         </button>
       ) : shown ? (
         <span className="min-w-0 truncate px-1 text-xs text-faint">
-          {[shown, footer?.effort].filter(Boolean).join(' · ')}
+          {[shown, stepsEffort ? undefined : effort].filter(Boolean).join(' · ')}
         </span>
+      ) : null}
+      {stepsEffort ? (
+        <button
+          type="button"
+          disabled={busy || stepping || held}
+          onClick={onStep}
+          title={busy ? t('mode.busy') : t('effort.hint')}
+          className={`${SETTING} flex-none`}
+        >
+          {effort}
+        </button>
       ) : null}
     </>
   )

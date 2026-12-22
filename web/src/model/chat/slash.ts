@@ -1,10 +1,9 @@
 // The slash commands the chat offers for each agent: only those a chat needs, as the agent itself
 // takes them, sent as typed; no command of Isbell's own. The rest are the Terminal's, typed there.
-// One that opens the agent's own picker is sent and the Terminal shown, as is one sent without the
-// words it needs, where the agent asks for them in its own way. One that, given what to set, would
-// set it for every session (Claude Code's `/model x` and `/effort x`, agy's `/model x`) is sent bare,
-// to the agent's own picker, where what is chosen is seen: Claude Code's keeps it to this session by
-// `s`; agy's sets the default either way. Hints are mostly the agents' own words.
+// One sent without the words it needs has the Terminal shown, where the agent asks for them in its own
+// way. One that opens the agent's models is not sent: the chat's own panel works that menu
+// (model/model-menu). That goes, whatever is written after it, for one that would set it for every
+// session (Claude Code's `/model x` and `/effort x`, agy's `/model x`). Hints are mostly the agents' own words.
 
 import type { ChatAgent } from '../setup-check'
 import type { SkillEntry } from '../skills'
@@ -14,10 +13,9 @@ export type SlashCommand = {
   hint: string
   /** What is written after it, where it takes words: `<…>` needed, `[…]` not. */
   args?: string
-  /** Opens the agent's own picker: the Terminal is shown once it is sent. */
-  terminal?: true
-  /** Sent without the words after it, which would set the agent's default. */
-  bare?: true
+  /** Opens the chat's panel of the agent's models: when sent alone, or `always`, its words dropped,
+   * which would set the agent's default. */
+  models?: 'alone' | 'always'
 }
 
 const send = (name: string, hint: string, args?: string): SlashCommand => ({
@@ -25,34 +23,40 @@ const send = (name: string, hint: string, args?: string): SlashCommand => ({
   hint,
   ...(args ? { args } : {}),
 })
-/** The agent's own picker, answered in the Terminal. */
-const picker = (name: string, hint: string): SlashCommand => ({ name, hint, terminal: true, bare: true })
+const models = (name: string, hint: string, args?: string): SlashCommand => ({
+  ...send(name, hint, args),
+  models: args ? 'alone' : 'always',
+})
 
 export const SLASH: Readonly<Record<ChatAgent, readonly SlashCommand[]>> = {
   claude: [
     send('/clear', 'Start a new session with empty context'),
     send('/compact', 'Free up context by summarizing the conversation so far', '[instructions]'),
-    picker('/model', 'Switch model; s keeps it to this session'),
-    picker('/effort', "Set the model's effort level; s keeps it to this session"),
+    models('/model', 'Switch model, for this session'),
+    models('/effort', "Set the model's effort level, for this session"),
     send('/rename', 'Rename the current conversation', '<name>'),
   ],
   codex: [
     send('/new', 'Start a new chat during a conversation'),
     send('/compact', 'Summarize conversation to prevent hitting the context limit'),
-    send('/model', 'Choose the model and reasoning effort for this session', '<model> [--reasoning=<level>]'),
+    models(
+      '/model',
+      'Choose the model and reasoning effort for this session',
+      '[model] [--reasoning=<level>]',
+    ),
     send('/rename', 'Rename the current thread', '<name>'),
   ],
   pi: [
     send('/new', 'Start a new session'),
     send('/compact', 'Summarize the conversation to free up context', '[instructions]'),
-    send('/model', 'Select model for this session', '<provider/model>'),
+    models('/model', 'Select model for this session', '[provider/model]'),
     send('/thinking', 'Set thinking level', '<level>'),
     send('/name', 'Name this session', '<name>'),
   ],
   agy: [
     send('/clear', 'Start a new conversation'),
     send('/compact', 'Summarize the conversation to free up context'),
-    picker('/model', 'Set a model; it stays the default'),
+    models('/model', 'Set a model; it stays the default'),
     send('/plan', 'Plan carefully before executing a task', '<task>'),
   ],
 }
@@ -100,7 +104,6 @@ export function slashItems(
     label: c.name,
     hint: c.hint,
     ...(c.args ? { args: c.args } : {}),
-    ...(c.terminal ? { terminal: true as const } : {}),
   }))
   // A skill named as a command is not offered: the command is what the agent takes.
   const offered: SlashItem[] = skills
@@ -116,12 +119,15 @@ export function slashItems(
 /** The words a chosen item leaves in the reply box: a space after it where more is written. */
 export const chosen = (item: SlashItem) => (item.args || item.skill ? `${item.insert} ` : item.insert)
 
-/** Where a reply goes: as typed, the Terminal shown after a picker or a command missing the words it
- * needs; a command that would set the agent's default goes alone, any words after it
- * dropped. */
-export function routeSlash(kind: string | undefined, text: string): { send: string; terminal: boolean } {
+/** Where a reply goes: as typed, the Terminal shown after a command missing the words it needs; or,
+ * for one that opens the agent's models, nowhere, the chat's panel of them shown instead. */
+export function routeSlash(
+  kind: string | undefined,
+  text: string,
+): { send: string; show?: 'terminal' | 'models' } {
   const word = text.trim().split(/\s/, 1)[0] ?? ''
   const command = commandsOf(kind).find(c => c.name === word)
-  const missing = !!command?.args?.startsWith('<') && text.trim() === command.name
-  return { send: command?.bare ? command.name : text, terminal: !!command?.terminal || missing }
+  const alone = !!command && text.trim() === command.name
+  if (command?.models === 'always' || (command?.models && alone)) return { send: '', show: 'models' }
+  return alone && command.args?.startsWith('<') ? { send: text, show: 'terminal' } : { send: text }
 }

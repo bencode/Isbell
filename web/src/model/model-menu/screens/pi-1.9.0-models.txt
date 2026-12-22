@@ -1,0 +1,24 @@
+Only showing models from configured providers. Use /login to add providers.
+
+>
+
+→ ✓ deepseek-v4.1-flash (DeepSeek V4.1 Flash · 阿里 Token Plan) [codeplan] · default
+    deepseek-v4-pro (DeepSeek V4 Pro · 阿里 Token Plan) [codeplan]
+    qwen3.8-max (Qwen3.8 Max · 阿里 Token Plan) [codeplan]
+    qwen3.8-flash (Qwen3.8 Flash · 阿里 Token Plan) [codeplan]
+    qwen3.7-plus (Qwen3.7 Plus · 阿里 Token Plan) [codeplan]
+    qwen3.7-max (Qwen3.7 Max · 阿里 Token Plan) [codeplan]
+    glm-5.3 (GLM-5.3 · 阿里 Token Plan) [codeplan]
+    auto (Auto 路由 · 阿里 Token Plan) [codeplan]
+    deepseek-flash (DeepSeek V4.1 Flash) [deepseek]
+    deepseek-v4-pro [deepseek]
+  (1/83)
+
+  Model Name: DeepSeek V4.1 Flash · 阿里 Token Plan
+
+  Model catalogs refreshed.
+
+  Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/project (main)
+0.0%/1.0M (auto)                                                                  (codeplan) deepseek-v4.1-flash • high

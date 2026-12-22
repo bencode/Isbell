@@ -21,7 +21,7 @@ import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
  * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back.
  * `kind` and `project`: the agent's slash commands and skills, offered as a command is typed.
  * `cwd` and `self`: where the agent works and the role it took, for what `@` offers: the files
- * there and the other roles. */
+ * there and the other roles. `onModel` and `held`: as `useComposer`. */
 export function Composer({
   mid,
   paneId,
@@ -36,6 +36,8 @@ export function Composer({
   controls,
   aside,
   onShiftTab,
+  onModel,
+  held,
 }: {
   mid: string
   paneId: string
@@ -51,6 +53,8 @@ export function Composer({
   controls?: ReactNode
   aside?: ReactNode
   onShiftTab?: (() => void) | undefined
+  onModel: () => boolean
+  held: boolean
 }) {
   const t = useI18n()
   const { text, setText, send, stop, stopping, ready, error, files, voice } = useComposer({
@@ -60,6 +64,8 @@ export function Composer({
     onSent,
     onDraft,
     machine,
+    onModel,
+    held,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -145,8 +151,9 @@ export function Composer({
 }
 
 /** A reply being written, whatever it is laid out as: its words and files, sending it, and stopping
- * the agent. A slash command that opens the agent's own interface goes alone, and shows the
- * Terminal, where that interface is answered. */
+ * the agent. A slash command the agent asks more about shows the Terminal, where that is answered.
+ * `onModel` shows the agent's models, for one that opens them; false where it cannot now. `held`:
+ * nothing can be sent, that menu being up. */
 export function useComposer({
   mid,
   paneId,
@@ -154,6 +161,8 @@ export function useComposer({
   onSent,
   onDraft,
   machine,
+  onModel,
+  held,
 }: {
   mid: string
   paneId: string
@@ -161,6 +170,8 @@ export function useComposer({
   onSent: (text: string) => void
   onDraft?: () => void
   machine: string
+  onModel: () => boolean
+  held: boolean
 }) {
   const t = useI18n()
   const space = useSpace()
@@ -191,15 +202,21 @@ export function useComposer({
   }, [drafting, onDraft])
 
   const send = async () => {
-    if (!message || busy || files.uploading) return
-    const route = files.paths.length ? { send: message, terminal: false } : routeSlash(kind, message)
+    if (!message || busy || held || files.uploading) return
+    const route = files.paths.length ? { send: message } : routeSlash(kind, message)
+    if (route.show === 'models') {
+      const shown = onModel()
+      if (shown) dropSent(key, draft)
+      setError(shown ? undefined : t('model.busy'))
+      return
+    }
     setBusy(true)
     try {
       await prompt(space.call, mid, paneId, route.send)
       dropSent(key, draft)
       files.clearProblem()
       setError(undefined)
-      if (route.terminal) showTerminal()
+      if (route.show) showTerminal()
       else onSent(message)
     } catch (err) {
       setError(errorText(t, err))
@@ -219,6 +236,6 @@ export function useComposer({
       .finally(() => setStopping(false))
   }
 
-  const ready = !!message && !busy && !files.uploading
+  const ready = !!message && !busy && !held && !files.uploading
   return { text, setText, send, stop, stopping, ready, drafting, error, files, voice }
 }
