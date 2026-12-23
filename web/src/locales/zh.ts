@@ -484,7 +484,7 @@ export const zh: Record<Key, string> = {
   'landing.enter': '进入',
   'landing.open': '打开 Isbell',
   'landing.openText': '这个浏览器里已经有你的密钥了。',
-  'landing.then': '以后在终端里先运行 {herdr}，再在里面启动 agent，它们就会出现在 Isbell 里。',
+  'landing.then': '进去以后，添加一个项目，就能在里面新建 agent，手机上也能接着聊。',
   'landing.iphone': 'iPhone 上先把网页添加到主屏幕用，App 正在上架。',
   'landing.features': '特性',
   'landing.team': '团队协作',
