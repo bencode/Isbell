@@ -3,7 +3,8 @@
 # its terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked, the
 # tool it runs, the tool it asks leave to run, and its permission mode (pi: its model, thinking level and
 # how full its context is), so Isbell's board and chat can show them. After `/clear`, the new session
-# takes the role (`isbell role`) the one before it had on the pane.
+# takes the role (`isbell role`) the one before it had on the pane. An agent that another agent runs as a
+# command (`claude -p`) is left out of both.
 #
 #   powershell -File agent-hook.ps1 install   claude|codex|pi|agy [-ConfigDir DIR]   register it with the agent
 #   powershell -File agent-hook.ps1 uninstall claude|codex|pi|agy [-ConfigDir DIR]   remove it
@@ -20,7 +21,7 @@
 
 param([string]$Action = '', [string]$Agent = '', [string]$ConfigDir = '')
 
-$ISBELL_HOOK_VERSION = 13
+$ISBELL_HOOK_VERSION = 14
 $EVENTS = 'SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse Stop'
 $AGY_EVENTS = 'SessionStart PreInvocation Stop'
 
@@ -373,24 +374,52 @@ function Get-PiTokens($e) {
     $t
 }
 
-# Whether Codex's shared daemon runs the hook, not the codex in the pane: the daemon serves every
-# session, with the env of the terminal that first started it, so its HERDR_PANE_ID, if any, names
-# some other pane. The nearest codex above the hook says which. Asked for the title and for the report
-# alike; the answer holds for the hook's run.
-function Test-InCodexDaemon {
-    if ($null -eq $script:inCodexDaemon) { $script:inCodexDaemon = Test-UnderCodexDaemon }
-    $script:inCodexDaemon
-}
-
-function Test-UnderCodexDaemon {
+# The processes above the hook, nearest first, up to herdr's server: what started that says nothing
+# of the agents in its panes. Looked up once for the hook's run.
+function Get-Above {
+    if ($null -ne $script:above) { return , $script:above }
     # By its key, the quickest way WMI has (a query costs 0.1 s more).
     $process = { param($id) try { [wmi]"Win32_Process.Handle='$id'" } catch { $null } }
-    $id = (& $process $PID).ParentProcessId
-    for ($n = 0; $n -lt 4; $n++) {
-        $p = & $process $id
-        if (-not $p) { return $false }
+    $found = [Collections.Generic.List[object]]::new()
+    $p = & $process $PID
+    while ($p) {
+        $child = $p
+        $p = & $process $child.ParentProcessId
+        # Windows keeps the id of a parent that has ended, which a later process may have taken.
+        if (-not $p -or $p.Name -match '^herdr(\.exe)?$' -or $p.CreationDate -gt $child.CreationDate) { break }
+        $found.Add($p)
+    }
+    $script:above = $found
+    , $found
+}
+
+# The agent a process is, if any. pi is node there, running pi's launcher and then its package.
+function Get-AgentOf($p) {
+    if ($p.Name -match '^(claude|codex|pi|agy)(\.exe)?$') { return $Matches[1].ToLowerInvariant() }
+    if ($p.Name -match '^node(\.exe)?$' -and
+        $p.CommandLine -match '^\s*(?:"[^"]*"|\S+)\s+(?:"[^"]*|\S*)[\\/](?:pi-launcher\.js|pi-coding-agent[\\/])') { return 'pi' }
+}
+
+# Whether another agent runs this one, as a command of its own (`claude -p`, `codex exec`): it has
+# that agent's pane in its env, but is not the session the pane shows. An agent started by a process
+# of its own name, right above it, is one agent.
+function Test-Nested {
+    $runs = 0
+    $last = $null
+    foreach ($p in (Get-Above)) {
+        $name = Get-AgentOf $p
+        if ($name -and $name -cne $last) { $runs++ }
+        $last = $name
+    }
+    $runs -gt 1
+}
+
+# Whether Codex's shared daemon runs the hook, not the codex in the pane: the daemon serves every
+# session, with the env of the terminal that first started it, so its HERDR_PANE_ID, if any, names
+# some other pane. The nearest codex above the hook says which.
+function Test-InCodexDaemon {
+    foreach ($p in (Get-Above)) {
         if ($p.Name -match '^codex(\.exe)?$') { return $p.CommandLine -match '^\s*(?:"[^"]*"|\S+)\s+app-server(?:\s|$)' }
-        $id = $p.ParentProcessId
     }
     $false
 }
@@ -528,6 +557,9 @@ function Invoke-Report {
         [Console]::OpenStandardInput().CopyTo($stdin)
         try { $e = Read-Json ($UTF8.GetString($stdin.ToArray())) } catch { Say $_.Exception.Message; return }
         if ($Agent -ceq 'agy') { $e = ConvertFrom-Agy $e }
+
+        # Neither the pane's session nor one the user would look for: it is the other agent's errand.
+        if (Test-Nested) { return }
 
         try { Save-Session $e }
         # Never in the agent's way: the session is missing from Isbell's list, and its hook output says why.

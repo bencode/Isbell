@@ -4,7 +4,8 @@
 # terminal had in herdr; and tells herdr, for the pane the agent runs in, what the turn was asked,
 # the tool it runs, the tool it asks leave to run, and its permission mode (pi: its model, thinking
 # level and how full its context is), so Isbell's board and chat can show them. After `/clear`,
-# the new session takes the role (`isbell role`) the one before it had on the pane.
+# the new session takes the role (`isbell role`) the one before it had on the pane. An agent that
+# another agent runs as a command (`claude -p`) is left out of both.
 #
 #   sh agent-hook.sh install   claude|codex|pi|agy [--config-dir DIR]   register it with the agent
 #   sh agent-hook.sh uninstall claude|codex|pi|agy [--config-dir DIR]   remove it
@@ -21,7 +22,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=13
+ISBELL_HOOK_VERSION=14
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -31,7 +32,7 @@ EVENTS="SessionStart UserPromptSubmit PreToolUse PermissionRequest PostToolUse S
 AGY_EVENTS="SessionStart PreInvocation Stop"
 
 REPORT=$(cat <<'PY'
-import fcntl, functools, hashlib, json, os, re, shutil, socket, subprocess, sys, time
+import fcntl, functools, hashlib, itertools, json, os, re, shutil, socket, subprocess, sys, time
 
 AGENT = sys.argv[1]
 STORE = os.path.expanduser("~/.isbell/sessions")
@@ -73,23 +74,38 @@ def named(tool, i):
         return "Edit", ", ".join(os.path.basename(f.strip()) for f in files) or None
     return tool, target(tool, i)
 
-# Asked for the title and for the report alike; the answer holds for the hook's run.
 @functools.lru_cache(maxsize=None)
+def above():
+    """The commands of the processes above the hook, nearest first, each split into its words, up to
+    herdr's server: what started that says nothing of the agents in its panes."""
+    found, pid = [], os.getppid()
+    while pid > 1:
+        try:
+            ps = subprocess.run(["ps", "-o", "ppid=,command=", "-p", str(pid)], capture_output=True, text=True)
+        except OSError as err:
+            print("isbell hook: cannot tell what runs the agent: %s" % err, file=sys.stderr)
+            break
+        parent, _, command = ps.stdout.strip().partition(" ")
+        argv = command.split()
+        if not argv or os.path.basename(argv[0]) == "herdr":
+            break
+        found.append(argv)
+        pid = int(parent)
+    return found
+
+def nested():
+    """Whether another agent runs this one, as a command of its own (`claude -p`, `codex exec`): it
+    has that agent's pane in its env, but is not the session the pane shows. An agent started by a
+    process of its own name, right above it, is one agent."""
+    runs = [name for name, _ in itertools.groupby(os.path.basename(argv[0]) for argv in above())]
+    return len([name for name in runs if name in SESSION_VAR]) > 1
+
 def in_codex_daemon():
     """Whether Codex's shared daemon runs the hook, not the codex in the pane: the daemon serves
     every session, with the env of the terminal that first started it, so its HERDR_PANE_ID, if
     any, names some other pane. The nearest codex above the hook says which."""
-    pid = os.getppid()
-    for _ in range(4):
-        ps = subprocess.run(["ps", "-o", "ppid=,command=", "-p", str(pid)], capture_output=True, text=True)
-        parent, _, command = ps.stdout.strip().partition(" ")
-        argv = command.split()
-        if not argv:
-            return False
-        if os.path.basename(argv[0]) == "codex":
-            return argv[1:2] == ["app-server"]
-        pid = int(parent)
-    return False
+    codex = next((argv for argv in above() if os.path.basename(argv[0]) == "codex"), [])
+    return codex[1:2] == ["app-server"]
 
 def collapse(s):
     return re.sub(r"\s+", " ", s).strip() if isinstance(s, str) else None
@@ -394,6 +410,10 @@ try:
 
     if AGENT == "agy":
         e = normalize_agy(e)
+
+    # Neither the pane's session nor one the user would look for: it is the other agent's errand.
+    if nested():
+        sys.exit(0)
 
     try:
         record(e)
