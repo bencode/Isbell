@@ -111,51 +111,19 @@ describe('mobile page-chat place persistence', () => {
     const initial = { storageKey: placeKey('k1', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 2 }
     // Terminal toggle, unpin, or `?from=` strip: new location.key, same history.state.idx.
     expect(
-      isInPlaceReplace(
-        initial,
-        { storageKey: placeKey('k2', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 2 },
-        'POP',
-      ),
+      isInPlaceReplace(initial, { storageKey: placeKey('k2', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 2 }),
     ).toBe(true)
     // Fresh PUSH to the same session: idx increments, must not be treated as in-place replace.
     expect(
-      isInPlaceReplace(
-        initial,
-        { storageKey: placeKey('k3', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 3 },
-        'POP',
-      ),
+      isInPlaceReplace(initial, { storageKey: placeKey('k3', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 3 }),
     ).toBe(false)
     // POP to an earlier history entry for the same session: different idx.
     expect(
-      isInPlaceReplace(
-        initial,
-        { storageKey: placeKey('k0', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 1 },
-        'POP',
-      ),
+      isInPlaceReplace(initial, { storageKey: placeKey('k0', '/s/m1/p1'), pathname: '/s/m1/p1', idx: 1 }),
     ).toBe(false)
     // Different pathname with same idx (e.g. navigate('/other', { replace: true })): not same chat.
     expect(
-      isInPlaceReplace(
-        initial,
-        { storageKey: placeKey('k4', '/s/m1/p2'), pathname: '/s/m1/p2', idx: 2 },
-        'REPLACE',
-      ),
-    ).toBe(false)
-    // MemoryRouter / environments without history.state.idx fall back to navType === 'REPLACE'.
-    const noIdx = { storageKey: placeKey('k1', '/s/m1/p1'), pathname: '/s/m1/p1', idx: undefined }
-    expect(
-      isInPlaceReplace(
-        noIdx,
-        { storageKey: placeKey('k2', '/s/m1/p1'), pathname: '/s/m1/p1', idx: undefined },
-        'REPLACE',
-      ),
-    ).toBe(true)
-    expect(
-      isInPlaceReplace(
-        noIdx,
-        { storageKey: placeKey('k3', '/s/m1/p1'), pathname: '/s/m1/p1', idx: undefined },
-        'PUSH',
-      ),
+      isInPlaceReplace(initial, { storageKey: placeKey('k4', '/s/m1/p2'), pathname: '/s/m1/p2', idx: 2 }),
     ).toBe(false)
   })
 

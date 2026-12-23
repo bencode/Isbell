@@ -4,7 +4,7 @@
 // come in above.
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { useLocation, useNavigationType } from 'react-router'
+import { useLocation } from 'react-router'
 import type { ChatLog } from '../../core/chat-log'
 import { useChatFollow } from '../../features/session/use-chat-follow'
 
@@ -39,12 +39,16 @@ export function readPlace(storageKey: string, storage?: Pick<Storage, 'getItem'>
   return undefined
 }
 
+let warned = false
+
 export function writePlace(storageKey: string, place: Place, storage?: Pick<Storage, 'setItem'>) {
   try {
     ;(storage ?? sessionStorage).setItem(storageKey, JSON.stringify(place))
   } catch (err) {
     // Full or blocked storage: the place in memory still works.
-    console.warn('could not keep where the chat is', err)
+    // Said once: this is called with every scroll.
+    if (!warned) console.warn('could not keep where the chat is', err)
+    warned = true
   }
 }
 
@@ -92,12 +96,8 @@ export type HistoryEntry = { storageKey: string; pathname: string; idx: number |
 /** In-place `replace` (Terminal toggle, `?from=` strip, unpinning) mints a new `location.key` while
  * keeping `history.state.idx`; `<Routes location={behind}>` hardcodes `useNavigationType()` to
  * `'POP'`, so `idx` is what tells it apart from a fresh `PUSH` or `POP` to another entry. */
-export function isInPlaceReplace(prev: HistoryEntry, next: HistoryEntry, navType: string) {
-  return (
-    prev.pathname === next.pathname &&
-    ((next.idx !== undefined && next.idx === prev.idx) || navType === 'REPLACE')
-  )
-}
+export const isInPlaceReplace = (prev: HistoryEntry, next: HistoryEntry) =>
+  prev.pathname === next.pathname && next.idx !== undefined && next.idx === prev.idx
 
 const historyIdx = (): number | undefined => {
   if (typeof window === 'undefined') return undefined
@@ -110,7 +110,12 @@ const headerBottom = () => Math.max(0, document.querySelector('header')?.getBoun
 
 export function usePageChat(log: ChatLog, asking: boolean) {
   const { key, pathname } = useLocation()
-  const navType = useNavigationType()
+  // Put back as the chat shows again, before it goes to the end if left there: all there is to go by
+  // where no record can be read.
+  const top = useRef(0)
+  useLayoutEffect(() => {
+    if (PAGE.current) PAGE.current.scrollTop = top.current
+  }, [])
   const follow = useChatFollow(PAGE, log, asking)
   const { onScrolled } = follow
   const storageKey = placeKey(key, pathname)
@@ -124,24 +129,19 @@ export function usePageChat(log: ChatLog, asking: boolean) {
     const prev = entryRef.current
     if (prev?.storageKey === storageKey) return
     entryRef.current = next
-    if (prev && isInPlaceReplace(prev, next, navType)) {
+    if (prev && isInPlaceReplace(prev, next)) {
       if (restored.current && place.current) writePlace(storageKey, place.current)
       return
     }
     place.current = readPlace(storageKey)
     restored.current = false
-  }, [storageKey, pathname, navType])
+  }, [storageKey, pathname])
 
   // Restore once when the record first loads (after `useChatFollow`, so a saved mid-chat turn
   // overrides its initial jump to the end and `onScrolled` unpins it).
   useLayoutEffect(() => {
     const page = PAGE.current
-    if (!page) return
-    if (!ready) {
-      if (!restored.current) page.scrollTop = 0
-      return
-    }
-    if (restored.current) return
+    if (!page || !ready || restored.current) return
     restored.current = true
     restorePlace(page, turnNodes(), place.current)
     onScrolled()
@@ -159,8 +159,10 @@ export function usePageChat(log: ChatLog, asking: boolean) {
 
   useEffect(() => {
     const scrolled = () => {
-      if (!restored.current || !PAGE.current) return
+      if (!PAGE.current) return
+      top.current = PAGE.current.scrollTop
       onScrolled()
+      if (!restored.current) return
       const current = capturePlace(PAGE.current, turnNodes(), headerBottom())
       if (!current) return
       place.current = current
