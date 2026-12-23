@@ -15,6 +15,11 @@ import Testing
     #expect(toolLine(note.doing!) == "Bash Run web unit tests")
 }
 
+@Test func theQuestionIsReadWithoutTheMarksAroundPastedText() {
+    let tokens = ["isbell_ask": "<pasted_content id=\"96b1\"> see the logs </pasted_conte"]
+    #expect(noteOf(AgentInfo(agent: "claude", tokens: tokens)).asked == "see the logs")
+}
+
 @Test func clearedReportsAndTheDefaultModeSayNothing() {
     let tokens: [String: String?] = ["isbell_ask": "", "isbell_tool": .none, "isbell_target": "x", "isbell_mode": "default"]
     let cleared = AgentInfo(agent: "claude", tokens: tokens)

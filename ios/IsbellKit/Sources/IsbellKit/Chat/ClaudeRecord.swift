@@ -38,7 +38,7 @@ private func asked(_ blocks: [JSON]) -> Said? {
     let words = said.firstMatch(of: command).map { name in
         "\(name.1) \(said.firstMatch(of: args).map { String($0.1) } ?? "")".trimmingCharacters(in: .whitespacesAndNewlines)
     } ?? said
-    let (rest, images) = splitUploads(words)
+    let (rest, images) = splitUploads(unwrapPastes(words))
     return .asked(Asked(text: rest, images: images, data: data))
 }
 

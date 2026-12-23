@@ -102,21 +102,6 @@ private func recordOf(_ e: JSON) -> SessionRecord? {
 /// Absent, or text.
 private func optionalText(_ value: JSON?) -> Bool { value == nil || value?.string != nil }
 
-private let opened = "<pasted_content id=\""
-private let closed = "</pasted_content id=\""
-
-/// What was said, without the marks wrapped around pasted text. The hook keeps the first 200
-/// characters, which can cut the closing mark short.
-func withoutPasteMarks(_ text: String) -> String {
-    guard text.contains(opened) else { return text }
-    let clean = text.replacing(#/\s*<\/?pasted_content id="[^"]*">\s*/#, with: " ")
-    let cut = clean.lastIndex(of: "<").flatMap { at -> String.Index? in
-        let tail = String(clean[at...])
-        return closed.hasPrefix(tail) || (tail.hasPrefix(closed) && !tail.contains(">")) ? at : nil
-    }
-    return String(clean[..<(cut ?? clean.endIndex)]).trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
 /// Where some of a project's records are kept; `only`: of them, those that ran under it, as the
 /// project is a directory inside the repository they are recorded for.
 public struct RecordSource: Sendable, Equatable {

@@ -118,6 +118,17 @@ test("Claude Code's turns: the user's words, thinking, replies and tools with th
   expect(second?.you?.text).toBe('/model opus')
 })
 
+test("Claude Code's marks around pasted text are not the user's words, whose lines stay as they were", () => {
+  const said = (content: string) =>
+    read('claude', [{ type: 'user', uuid: 'u1', timestamp: at(1), message: { content } }])[0]?.you?.text
+  const pasted = (text: string) => `<pasted_content id="96b1">\n${text}\n</pasted_content id="96b1">`
+  expect(said(`\n\n${pasted('one\n\n  two\nthree')}\n`)).toBe('one\n\n  two\nthree')
+  expect(said(`see:\n\n${pasted('  one\n\ntwo')}\n\nwhy?`)).toBe('see:\n\n  one\n\ntwo\n\nwhy?')
+  expect(said(`${pasted('is a <')}`)).toBe('is a <')
+  // Pasted, it is the user's, not Claude Code's own.
+  expect(said(pasted('<system-reminder> why this?'))).toBe('<system-reminder> why this?')
+})
+
 test('Claude Code takes what was sent while it worked as a question from there on', () => {
   const sent = (uuid: string, prompt: unknown, commandMode = 'prompt') => ({
     type: 'attachment',

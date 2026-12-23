@@ -121,7 +121,7 @@ public func noteOf(_ info: AgentInfo) -> AgentNote {
     let session = token("isbell_session") ?? herdrSession(info)
     return AgentNote(
         title: titleOf(info),
-        asked: token("isbell_ask"),
+        asked: token("isbell_ask").map(withoutPasteMarks),
         doing: toolUse(token("isbell_tool"), token("isbell_target")),
         asking: toolUse(token("isbell_wait_tool"), token("isbell_wait_target")),
         mode: mode == "default" ? nil : mode,
