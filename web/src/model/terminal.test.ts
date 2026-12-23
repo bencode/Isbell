@@ -369,6 +369,17 @@ test('what is typed while the relay is asked goes over it at once, and is waited
   t.terminal.close()
 })
 
+test('a link that opens again while the relay is asked moves the terminal once', async () => {
+  const t = await movable()
+  t.relaySlows()
+  await t.linkOpens()
+  await t.linkOpens()
+  expect(t.asked).toHaveLength(1)
+  await t.relay('answers')
+  expect(t.ways.direct).toBeDefined()
+  t.terminal.close()
+})
+
 test('a relay that does not answer keeps the terminal, to try again when a link next opens', async () => {
   const t = await movable()
   t.relaySlows()
