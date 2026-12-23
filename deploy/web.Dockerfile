@@ -30,3 +30,5 @@ COPY install.sh install.ps1 /srv/
 # Served at /agent-hook.sh and, Windows', /agent-hook.ps1, so Claude Code, Codex and pi can tell the
 # board what they are doing (docs/setup.md).
 COPY integrations/agent-hook.sh integrations/agent-hook.ps1 /srv/
+# Served at /setup.md, for the agent that sets Isbell up on its user's machine.
+COPY docs/setup.md /srv/

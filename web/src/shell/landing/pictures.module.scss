@@ -1,0 +1,447 @@
+// Where the windows and phones stand in the landing page's pictures. A picture is laid out in units of
+// its own, u(): a pixel of it at its full width, so it grows and shrinks as one.
+
+@function u($n) {
+  @return calc(#{$n} * var(--u));
+}
+
+@mixin wide {
+  @media (width > 700px) {
+    @content;
+  }
+}
+
+// A phone's page: each picture keeps the parts that read at its width, one under the other.
+@mixin narrow {
+  @media (width <= 700px) {
+    @content;
+  }
+}
+
+.hero,
+.frame {
+  container-type: inline-size;
+}
+
+.stage {
+  position: relative;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+.window,
+.phone {
+  position: absolute;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.window {
+  border-radius: u(11);
+  box-shadow:
+    0 0 0 1px light-dark(#2a355326, #4a5975),
+    0 2px 5px light-dark(#23305a24, #0007),
+    0 18px 44px -10px light-dark(#23305a52, #000c);
+}
+
+.phone {
+  border: u(5) solid light-dark(#1b2130, #05070b);
+  border-radius: u(30);
+  box-shadow: 0 0 0 1px light-dark(#0b0f18, #5a6985), 0 24px 50px -12px light-dark(#23305a80, #000);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: u(31);
+  padding: 0 u(17) 0 u(20);
+  font-size: u(12);
+  font-weight: 600;
+
+  svg {
+    width: auto;
+    height: u(9);
+  }
+}
+
+// Wider than the words by a little, which its own margins take up.
+.hero {
+  margin: 0 -20px;
+
+  .stage {
+    --u: calc(100cqw / 1320);
+    height: u(716);
+  }
+
+  .window {
+    inset: 0 0 auto;
+  }
+
+  .phone {
+    top: u(284);
+    right: u(43);
+    width: u(238);
+  }
+
+  @include narrow {
+    margin: 0;
+
+    .stage {
+      --u: calc(100cqw / 330);
+      height: auto;
+    }
+
+    .window {
+      display: none;
+    }
+
+    .phone {
+      position: relative;
+      inset: auto;
+      width: u(310);
+      margin: auto;
+    }
+  }
+}
+
+.plate {
+  --u: calc(100cqw / 624);
+  --ground: light-dark(#d3dcf0, rgb(28 41 64));
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--ground);
+
+  @include narrow {
+    --u: calc(100cqw / 354);
+    display: grid;
+    justify-items: center;
+    gap: u(14);
+    padding: u(16);
+
+    > .window,
+    > .phone {
+      position: relative;
+      inset: auto;
+    }
+
+    > .window {
+      width: 100%;
+    }
+
+    > .phone {
+      width: u(260);
+    }
+  }
+}
+
+.team {
+  height: u(580);
+
+  @include wide {
+    --u: calc(100cqw / 1280);
+
+    .teamAgents {
+      top: u(36);
+      left: u(60);
+      width: u(1160);
+    }
+  }
+
+  .teamTasks {
+    display: none;
+  }
+
+  // One picture, shown through two windows as wide as the columns in it.
+  @include narrow {
+    height: auto;
+
+    .teamAgents {
+      aspect-ratio: 320 / 346;
+
+      img {
+        width: 306.9%;
+        max-width: none;
+      }
+    }
+
+    .teamTasks {
+      display: block;
+      aspect-ratio: 340 / 424;
+
+      img {
+        width: 288.8%;
+        max-width: none;
+        margin-left: -94.1%;
+      }
+    }
+  }
+}
+
+.reading {
+  height: u(544);
+
+  @include wide {
+    --u: calc(100cqw / 1280);
+
+    .doc {
+      top: u(40);
+      left: u(40);
+      width: u(491);
+    }
+
+    .code,
+    .image {
+      left: u(555);
+      width: u(424);
+    }
+
+    .code {
+      top: u(40);
+    }
+
+    .image {
+      top: u(269);
+    }
+
+    .phone {
+      top: u(40);
+      right: u(40);
+      width: u(237);
+    }
+  }
+
+  @include narrow {
+    height: auto;
+
+    .image {
+      display: none;
+    }
+  }
+}
+
+.direct {
+  height: u(560);
+
+  @include wide {
+    .window {
+      top: u(28);
+      left: u(24);
+      width: u(410);
+    }
+
+    .phone {
+      top: u(100);
+      right: u(24);
+      width: u(226);
+    }
+  }
+
+  @include narrow {
+    height: auto;
+
+    .phone {
+      order: 1;
+    }
+  }
+}
+
+.link {
+  position: absolute;
+  top: u(440);
+  left: 0;
+  width: 100%;
+  height: u(110);
+
+  @include narrow {
+    display: none;
+  }
+}
+
+.straightLine {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.relayLine {
+  stroke: var(--faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+}
+
+// The words stand in the middle of their lines.
+.straight,
+.relay {
+  position: absolute;
+  left: u(335);
+  padding: 0 u(10);
+  background: var(--ground);
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.straight {
+  top: u(482);
+  color: var(--accent);
+  font-size: u(15);
+  font-weight: 600;
+
+  @include narrow {
+    position: static;
+    transform: none;
+  }
+}
+
+.relay {
+  top: u(522);
+  color: var(--muted);
+  font-size: u(13);
+
+  @include narrow {
+    display: none;
+  }
+}
+
+.machines {
+  height: u(560);
+
+  @include wide {
+    .rail {
+      top: u(36);
+      left: u(24);
+      width: u(222);
+    }
+
+    .list {
+      top: u(36);
+      right: u(24);
+      width: u(338);
+    }
+  }
+
+  @include narrow {
+    height: auto;
+
+    .rail {
+      display: none;
+    }
+  }
+}
+
+.share {
+  height: u(576);
+
+  @include wide {
+    .window {
+      top: u(28);
+      left: u(24);
+      width: u(300);
+    }
+
+    .phone {
+      top: u(106);
+      right: u(24);
+      width: u(264);
+    }
+  }
+
+  @include narrow {
+    height: auto;
+  }
+}
+
+// Over the phone, as it is someone else's.
+.guest {
+  position: absolute;
+  top: u(56);
+  right: u(24);
+  width: u(264);
+  color: var(--text);
+  font-size: u(15);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+
+  @include narrow {
+    position: static;
+    width: auto;
+  }
+}
+
+.onPhone {
+  height: u(576);
+
+  @include wide {
+    .question,
+    .answered {
+      top: u(70);
+      width: u(280);
+    }
+
+    .question {
+      left: u(24);
+    }
+
+    .answered {
+      right: u(24);
+    }
+  }
+
+  @include narrow {
+    height: auto;
+
+    .question {
+      margin-top: u(26);
+    }
+
+    .answered {
+      display: none;
+    }
+  }
+}
+
+// As iOS draws one, in its own font and colors.
+.push {
+  position: absolute;
+  top: u(24);
+  left: u(15);
+  display: flex;
+  align-items: center;
+  gap: u(10);
+  width: u(298);
+  padding: u(10) u(13) u(10) u(11);
+  border-radius: u(22);
+  background: light-dark(#f6f7faeb, #3a4152e6);
+  box-shadow: 0 0 0 0.5px light-dark(#0002, #fff3), 0 10px 28px light-dark(#23305a4d, #0009);
+  color: light-dark(#000, #fff);
+  font: 400 u(13.5) / 1.3 -apple-system, "PingFang SC", system-ui, sans-serif;
+  backdrop-filter: blur(18px) saturate(1.6);
+
+  img {
+    width: u(36);
+    border-radius: u(8.5);
+  }
+
+  b {
+    display: block;
+    font-weight: 600;
+  }
+
+  time {
+    align-self: start;
+    margin-left: auto;
+    color: light-dark(#0008, #fff9);
+    font-size: u(12);
+  }
+
+  @include narrow {
+    left: u(16);
+    width: u(322);
+  }
+}
