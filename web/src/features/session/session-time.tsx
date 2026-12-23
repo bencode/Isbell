@@ -20,7 +20,7 @@ export function SessionTime({ status, at, now }: Props) {
   const t = useI18n()
   const base = 'flex-none font-mono text-[11.5px] tabular-nums'
   const moment = new Date(at).toLocaleString(t.locale)
-  const d = since(at, now)
+  const d = since(at, now, t.locale)
   if (status === 'blocked')
     return (
       <span title={moment} className={`${base} font-semibold text-warn`}>
@@ -55,7 +55,7 @@ export function StateTime({
   marks?: boolean
 }) {
   const t = useI18n()
-  const d = since(session.statusSince, now)
+  const d = since(session.statusSince, now, t.locale)
   if (!marks) {
     const { status, unread } = session
     const look =

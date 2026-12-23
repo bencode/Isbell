@@ -5,7 +5,7 @@
 // there are no keys; in the input box, ⇧Tab does the same.
 
 import { Repeat2 } from 'lucide-react'
-import { useI18n } from '../../core/i18n'
+import { effortLabel, useI18n } from '../../core/i18n'
 import type { Footer, Mode } from '../../model/agent-footer'
 import { modelName } from '../../model/chat/tools'
 import type { AgentStatus } from '../../model/state'
@@ -55,7 +55,7 @@ export function ComposerStatus({
   const t = useI18n()
   const mode = footer?.mode
   const busy = status === 'working' || status === 'blocked'
-  const effort = footer?.effort
+  const effort = footer?.effort ? effortLabel(t, footer.effort) : undefined
   // pi's, which has no modes.
   const stepsEffort = !mode && !!effort
   const shown = footer?.model ?? (model ? modelName(model) : undefined)

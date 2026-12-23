@@ -20,6 +20,18 @@ export const shownName = (
   paneId: string,
 ) => title ?? herdrName ?? `${kind ?? 'agent'} · ${shortPane(paneId)}`
 
+/** Each agent kind's display name, as it calls itself. */
+export const AGENT_KIND_NAMES: Readonly<Record<string, string>> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  pi: 'pi',
+  agy: 'agy',
+}
+
+/** An agent kind's display name, falling back to the raw kind string. */
+export const agentKindName = (kind: string | undefined) =>
+  kind ? (AGENT_KIND_NAMES[kind] ?? kind) : undefined
+
 /** Whether it goes by its kind and pane: no title, no herdr name. */
 export const isFallback = (s: { title?: string | undefined; herdrName?: string | undefined }) =>
   !s.title && !s.herdrName

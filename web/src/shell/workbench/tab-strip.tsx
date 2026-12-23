@@ -86,7 +86,7 @@ export function TabStrip({ edged }: { edged: boolean }) {
   const { open, shown } = useTabRoute()
   const projects = useProjects()
   const lookup = useRecordLookup()
-  const from = { projects, lookup }
+  const from = { projects, lookup, t }
   return (
     <nav
       aria-label={t('tabs.label')}

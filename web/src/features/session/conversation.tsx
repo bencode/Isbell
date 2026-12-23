@@ -121,7 +121,7 @@ function Turn({
   const said = turn.items.length > 0 || working || asking
   const when = [
     turn.at ? clock(t.locale, turn.at) : '',
-    turn.took ? t('chat.took', { time: duration(turn.took) }) : '',
+    turn.took ? t('chat.took', { time: duration(turn.took, t.locale) }) : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -201,7 +201,7 @@ function Working({ since: from }: { since: number }) {
     <p className="m-0 flex items-center gap-2 text-[12.5px] font-medium text-accent">
       <span className="size-[7px] animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
       {t('chat.working')}
-      <span className="font-mono text-[11.5px] font-normal text-faint">{since(from, now)}</span>
+      <span className="font-mono text-[11.5px] font-normal text-faint">{since(from, now, t.locale)}</span>
     </p>
   )
 }

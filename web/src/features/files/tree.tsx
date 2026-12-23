@@ -142,7 +142,7 @@ function Level({ where, rel, depth, open }: { where: Where; rel: string; depth: 
                   <span
                     className={`flex-none font-mono text-[11.5px] tabular-nums ${now - entry.mtime < HOUR_MS ? 'font-medium text-text' : 'text-faint'}`}
                   >
-                    {since(entry.mtime, now)}
+                    {since(entry.mtime, now, t.locale)}
                   </span>
                 )
               }

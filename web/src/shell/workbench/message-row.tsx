@@ -146,7 +146,7 @@ export function MessageRow(props: Props) {
   const earlier = message.replies.length - 1
   const age = (ms: number) => (
     <span title={new Date(ms).toLocaleString(t.locale)} className="flex-none font-mono text-xs text-faint">
-      {since(ms, now)}
+      {since(ms, now, t.locale)}
     </span>
   )
 

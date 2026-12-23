@@ -8,56 +8,88 @@
 import type { ChatAgent } from '../setup-check'
 import type { SkillEntry } from '../skills'
 
+export type SlashHintKey =
+  | 'slash.claude.clear'
+  | 'slash.claude.compact'
+  | 'slash.claude.model'
+  | 'slash.claude.effort'
+  | 'slash.claude.rename'
+  | 'slash.codex.new'
+  | 'slash.codex.compact'
+  | 'slash.codex.model'
+  | 'slash.codex.rename'
+  | 'slash.pi.new'
+  | 'slash.pi.compact'
+  | 'slash.pi.model'
+  | 'slash.pi.thinking'
+  | 'slash.pi.name'
+  | 'slash.agy.clear'
+  | 'slash.agy.compact'
+  | 'slash.agy.model'
+  | 'slash.agy.plan'
+
+export type SlashArgsKey =
+  | 'slash.args.instructions'
+  | 'slash.args.name'
+  | 'slash.args.codexModel'
+  | 'slash.args.providerModel'
+  | 'slash.args.level'
+  | 'slash.args.task'
+
 export type SlashCommand = {
   name: string
-  hint: string
+  hintKey: SlashHintKey
   /** What is written after it, where it takes words: `<…>` needed, `[…]` not. */
   args?: string
+  /** Localized display placeholder for `args`; `args` itself drives required-argument routing. */
+  argsKey?: SlashArgsKey
   /** Opens the chat's panel of the agent's models: when sent alone, or `always`, its words dropped,
    * which would set the agent's default. */
   models?: 'alone' | 'always'
 }
 
-const send = (name: string, hint: string, args?: string): SlashCommand => ({
+const send = (name: string, hintKey: SlashHintKey, args?: string, argsKey?: SlashArgsKey): SlashCommand => ({
   name,
-  hint,
+  hintKey,
   ...(args ? { args } : {}),
+  ...(argsKey ? { argsKey } : {}),
 })
-const models = (name: string, hint: string, args?: string): SlashCommand => ({
-  ...send(name, hint, args),
+const models = (
+  name: string,
+  hintKey: SlashHintKey,
+  args?: string,
+  argsKey?: SlashArgsKey,
+): SlashCommand => ({
+  ...send(name, hintKey, args, argsKey),
   models: args ? 'alone' : 'always',
 })
 
 export const SLASH: Readonly<Record<ChatAgent, readonly SlashCommand[]>> = {
   claude: [
-    send('/clear', 'Start a new session with empty context'),
-    send('/compact', 'Free up context by summarizing the conversation so far', '[instructions]'),
-    models('/model', 'Switch model, for this session'),
-    models('/effort', "Set the model's effort level, for this session"),
-    send('/rename', 'Rename the current conversation', '<name>'),
+    send('/clear', 'slash.claude.clear'),
+    send('/compact', 'slash.claude.compact', '[instructions]', 'slash.args.instructions'),
+    models('/model', 'slash.claude.model'),
+    models('/effort', 'slash.claude.effort'),
+    send('/rename', 'slash.claude.rename', '<name>', 'slash.args.name'),
   ],
   codex: [
-    send('/new', 'Start a new chat during a conversation'),
-    send('/compact', 'Summarize conversation to prevent hitting the context limit'),
-    models(
-      '/model',
-      'Choose the model and reasoning effort for this session',
-      '[model] [--reasoning=<level>]',
-    ),
-    send('/rename', 'Rename the current thread', '<name>'),
+    send('/new', 'slash.codex.new'),
+    send('/compact', 'slash.codex.compact'),
+    models('/model', 'slash.codex.model', '[model] [--reasoning=<level>]', 'slash.args.codexModel'),
+    send('/rename', 'slash.codex.rename', '<name>', 'slash.args.name'),
   ],
   pi: [
-    send('/new', 'Start a new session'),
-    send('/compact', 'Summarize the conversation to free up context', '[instructions]'),
-    models('/model', 'Select model for this session', '[provider/model]'),
-    send('/thinking', 'Set thinking level', '<level>'),
-    send('/name', 'Name this session', '<name>'),
+    send('/new', 'slash.pi.new'),
+    send('/compact', 'slash.pi.compact', '[instructions]', 'slash.args.instructions'),
+    models('/model', 'slash.pi.model', '[provider/model]', 'slash.args.providerModel'),
+    send('/thinking', 'slash.pi.thinking', '<level>', 'slash.args.level'),
+    send('/name', 'slash.pi.name', '<name>', 'slash.args.name'),
   ],
   agy: [
-    send('/clear', 'Start a new conversation'),
-    send('/compact', 'Summarize the conversation to free up context'),
-    models('/model', 'Set a model; it stays the default'),
-    send('/plan', 'Plan carefully before executing a task', '<task>'),
+    send('/clear', 'slash.agy.clear'),
+    send('/compact', 'slash.agy.compact'),
+    models('/model', 'slash.agy.model'),
+    send('/plan', 'slash.agy.plan', '<task>', 'slash.args.task'),
   ],
 }
 
@@ -74,8 +106,10 @@ const skillWord = (kind: string | undefined, name: string) =>
 export type SlashItem = {
   insert: string
   label: string
-  hint: string
+  hint?: string
+  hintKey?: SlashHintKey
   args?: string
+  argsKey?: SlashArgsKey
   terminal?: true
   skill?: true
 }
@@ -102,8 +136,9 @@ export function slashItems(
   const commands: SlashItem[] = table.map(c => ({
     insert: c.name,
     label: c.name,
-    hint: c.hint,
+    hintKey: c.hintKey,
     ...(c.args ? { args: c.args } : {}),
+    ...(c.argsKey ? { argsKey: c.argsKey } : {}),
   }))
   // A skill named as a command is not offered: the command is what the agent takes.
   const offered: SlashItem[] = skills

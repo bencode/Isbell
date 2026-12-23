@@ -5,23 +5,23 @@
 
 import { Keyboard } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
-import { useI18n } from '../../core/i18n'
+import { type Key as I18nKey, useI18n } from '../../core/i18n'
 import type { BarKey } from '../../model/term-keys'
 import { PickFiles } from './attachments'
 import { VOICE_LABEL, VoiceIcon, type VoiceState } from './voice'
 
-type Key = { key: BarKey; label: ReactNode; aria?: string }
+type Key = { key: BarKey; label: ReactNode; ariaKey?: I18nKey }
 
 const SCROLLED: Key[] = [
   { key: 'esc', label: 'Esc' },
   { key: '1', label: '1' },
   { key: '2', label: '2' },
   { key: '3', label: '3' },
-  { key: 'backTab', label: '⇧Tab', aria: 'Shift-Tab' },
-  { key: 'pageUp', label: 'PgUp', aria: 'Page Up' },
-  { key: 'pageDown', label: 'PgDn', aria: 'Page Down' },
+  { key: 'backTab', label: '⇧Tab', ariaKey: 'terminal.key.backTab' },
+  { key: 'pageUp', label: 'PgUp', ariaKey: 'terminal.key.pageUp' },
+  { key: 'pageDown', label: 'PgDn', ariaKey: 'terminal.key.pageDown' },
   { key: 'tab', label: 'Tab' },
-  { key: 'interrupt', label: '^C', aria: 'Ctrl-C' },
+  { key: 'interrupt', label: '^C', ariaKey: 'terminal.key.interrupt' },
 ]
 const UP_DOWN: Key[] = [
   { key: 'up', label: '↑' },
@@ -61,14 +61,14 @@ export function KeyBar({
   wide?: boolean
 }) {
   const t = useI18n()
-  const button = ({ key, label, aria }: Key, extra = '') => (
+  const button = ({ key, label, ariaKey }: Key, extra = '') => (
     <button
       key={key}
       type="button"
       disabled={!live}
       onMouseDown={keepFocus}
       onClick={() => onKey(key)}
-      aria-label={aria}
+      aria-label={ariaKey ? t(ariaKey) : undefined}
       className={`${KEY} ${extra}`}
     >
       {label}
@@ -105,7 +105,7 @@ export function KeyBar({
           <Keyboard size={18} />
         </button>
         {(wide ? ARROWS : UP_DOWN).map(k => button(k))}
-        {button({ key: 'enter', label: '⏎', aria: 'Enter' }, ENTER)}
+        {button({ key: 'enter', label: '⏎', ariaKey: 'terminal.key.enter' }, ENTER)}
       </div>
     </div>
   )

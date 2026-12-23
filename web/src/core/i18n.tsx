@@ -1,7 +1,7 @@
 // The interface's language: a translator for the strings the app's entry hands in (see
 // locales/). `{name}` placeholders are filled by t().
 
-import { createContext, type ReactNode, useContext, useMemo } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react'
 import type { AssetPreviewLabels } from '../components/asset-preview'
 import type { Key } from '../locales/en'
 import { CallError } from '../model/streams'
@@ -28,6 +28,10 @@ export function I18nProvider({
   messages: Record<Lang, Catalog>
   children: ReactNode
 }) {
+  const lang = resolveLang(useLocal().prefs.lang)
+  useEffect(() => {
+    document.documentElement.lang = LOCALES[lang]
+  }, [lang])
   return <I18nContext.Provider value={messages}>{children}</I18nContext.Provider>
 }
 
@@ -65,6 +69,24 @@ export const previewLabels = (t: T): AssetPreviewLabels => ({
   hint: t('files.zoomHint'),
   loadFailed: t('files.imageFailed'),
 })
+
+const EFFORT_KEYS: Readonly<Record<string, Key>> = {
+  off: 'effort.off',
+  none: 'effort.none',
+  minimal: 'effort.minimal',
+  low: 'effort.low',
+  medium: 'effort.medium',
+  high: 'effort.high',
+  xhigh: 'effort.xhigh',
+  max: 'effort.max',
+}
+
+/** A known thinking-effort name in the current language, falling back to what the agent printed. */
+export function effortLabel(t: T, effort: string): string {
+  const lower = effort.toLowerCase()
+  const key = Object.hasOwn(EFFORT_KEYS, lower) ? EFFORT_KEYS[lower] : undefined
+  return key ? t(key) : effort
+}
 
 /** A call's failure as a sentence; codes without one show the machine's own message. */
 export function errorText(t: T, err: unknown): string {

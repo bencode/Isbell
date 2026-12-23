@@ -11,7 +11,7 @@ import { StatusDot } from '../../components/status-dot'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
 import { useSpaceView } from '../../core/space'
-import { isFallback } from '../../model/agent-name'
+import { agentKindName, isFallback } from '../../model/agent-name'
 import type { Pane } from '../../model/projects'
 import { machineOf } from '../../model/space'
 import { canRetitle } from '../../model/state'
@@ -43,7 +43,10 @@ export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Pro
   // A fallback name says its kind already.
   const about =
     'session' in pane
-      ? [isFallback(pane.session) ? undefined : pane.session.kind, t(`status.${pane.session.status}`)]
+      ? [
+          isFallback(pane.session) ? undefined : agentKindName(pane.session.kind),
+          t(`status.${pane.session.status}`),
+        ]
       : [t('info.terminal'), pane.shell.title]
   return (
     <div className="flex h-[34px] flex-none items-center gap-2.5 border-b border-line px-3 text-xs text-faint">

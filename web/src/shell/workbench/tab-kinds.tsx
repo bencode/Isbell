@@ -6,6 +6,7 @@
 import { FileText, History, type LucideIcon, Sparkles, SquareTerminal, Target } from 'lucide-react'
 import { type ComponentType, lazy } from 'react'
 import { matchPath, type Params, type To } from 'react-router'
+import type { T } from '../../core/i18n'
 import type { Lookup } from '../../core/session-records'
 import { dirOf, isAbsPath, isUnder, nameOf, outsidePath, trimSlash } from '../../model/files/paths'
 import { parseRootKey, projectHolding } from '../../model/files/worktrees'
@@ -14,10 +15,11 @@ import type { AgentStatus } from '../../model/state'
 import { sessionTabId, withTab, withTerminal } from '../../model/tabs'
 import { projectHref } from '../../utils/hrefs'
 
-/** What a tab's label is read from: the projects, and the sessions recorded so far. */
+/** What a tab's label is read from: the projects, the sessions recorded so far, and the translator. */
 export type LabelFrom = {
   projects: Project[]
   lookup: Lookup
+  t: T
 }
 
 type TabKind = {
@@ -52,7 +54,10 @@ const KINDS: TabKind[] = [
     pattern: `/${GOALS_TAB}`,
     Icon: Target,
     Pane: GoalsPane,
-    label: () => ({ name: 'Goals', where: '', full: 'Goals' }),
+    label: (_, { t }) => {
+      const name = t('tasks.goals')
+      return { name, where: '', full: name }
+    },
   },
   {
     pattern: '/file/:key/*',

@@ -10,12 +10,15 @@ export function useNow(everyMs = 30_000) {
   return now
 }
 
-export function since(ms: number, now: number): string {
+const isZh = (locale?: string) => !!locale?.toLowerCase().startsWith('zh')
+
+export function since(ms: number, now: number, locale?: string): string {
   const s = Math.max(0, Math.round((now - ms) / 1000))
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m`
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`
-  return `${Math.floor(s / 86_400)}d`
+  const zh = isZh(locale)
+  if (s < 60) return zh ? `${s}秒` : `${s}s`
+  if (s < 3600) return zh ? `${Math.floor(s / 60)}分` : `${Math.floor(s / 60)}m`
+  if (s < 86_400) return zh ? `${Math.floor(s / 3600)}小时` : `${Math.floor(s / 3600)}h`
+  return zh ? `${Math.floor(s / 86_400)}天` : `${Math.floor(s / 86_400)}d`
 }
 
 /** The time of day `ms` was, as the locale writes it. */
@@ -44,10 +47,13 @@ export function shortDay(locale: string, ms: number, now: number, yesterday: str
   return new Date(ms).toLocaleDateString(locale, { month: 'numeric', day: 'numeric' })
 }
 
-/** How long something took: 48s, 2m 41s, 1h 3m. */
-export function duration(ms: number): string {
+/** How long something took: 48s, 2m 41s, 1h 3m (or Chinese equivalents). */
+export function duration(ms: number, locale?: string): string {
   const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  const zh = isZh(locale)
+  if (s < 60) return zh ? `${s} 秒` : `${s}s`
+  if (s < 3600) return zh ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 60)}m ${s % 60}s`
+  return zh
+    ? `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`
+    : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }

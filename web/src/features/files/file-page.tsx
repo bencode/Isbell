@@ -90,6 +90,7 @@ export function FilePage({
  * loses not a fraction of a pixel until it is gone), then its name; how large and when it changed;
  * on its own, as the clock ticks it. */
 function Crumb({ shell: { name, dir, where, file } }: { shell: FileShell }) {
+  const t = useI18n()
   const now = useNow()
   return (
     <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap" title={where}>
@@ -102,7 +103,7 @@ function Crumb({ shell: { name, dir, where, file } }: { shell: FileShell }) {
       {file ? (
         <span className="flex-none font-mono text-[11px] text-faint">
           {formatSize(file.size)}
-          {file.mtime === undefined ? '' : ` · ${since(file.mtime, now)}`}
+          {file.mtime === undefined ? '' : ` · ${since(file.mtime, now, t.locale)}`}
         </span>
       ) : null}
     </span>

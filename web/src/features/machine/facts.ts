@@ -24,7 +24,10 @@ export function machineFacts(t: T, { state, online }: MachineEntry, sys: System 
       { label: t('facts.os'), value: sys?.os || machine.os },
       !!sys && { label: t('facts.cpu'), value: cpuSpec(t, sys.cpu) },
       // The time from boot (0) to the reading.
-      sys?.uptimeSecs != null && { label: t('facts.uptime'), value: since(0, sys.uptimeSecs * 1000) },
+      sys?.uptimeSecs != null && {
+        label: t('facts.uptime'),
+        value: since(0, sys.uptimeSecs * 1000, t.locale),
+      },
       { label: 'isbell', value: machine.version, mono: true },
       { label: 'herdr', value: herdr.version ?? '—', mono: true },
     ]),

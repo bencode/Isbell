@@ -4,7 +4,7 @@
 // none; only the pane's own directory decides, never the panes around it. A pane outside everything
 // listed stands in a project of its own, not listed.
 
-import { shownName } from './agent-name'
+import { agentKindName, shownName } from './agent-name'
 import { isAbsPath, isUnder, toWire, trimSlash } from './files/paths'
 import type { Shell } from './herdr'
 import type { Roots } from './sessions'
@@ -208,7 +208,7 @@ export const placedKey = ({ session }: Placed) => `${session.mid}/${session.pane
 
 /** Which project, machine and agent a session is, in a line. */
 export const placedWhere = ({ session, project }: Placed) =>
-  [project.configured ? project.name : project.display, project.machine, session.kind]
+  [project.configured ? project.name : project.display, project.machine, agentKindName(session.kind)]
     .filter(Boolean)
     .join(' · ')
 

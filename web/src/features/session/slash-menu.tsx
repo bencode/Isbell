@@ -113,8 +113,14 @@ export function SlashMenu({
           className={`flex min-h-9 w-full cursor-pointer items-baseline gap-2 rounded-md border-0 px-2.5 py-1.5 text-left text-[13px] ${i === at ? 'bg-selected' : 'bg-transparent hover:bg-hover'}`}
         >
           <span className="flex-none font-mono text-text">{item.label}</span>
-          {item.args ? <span className="flex-none font-mono text-[12px] text-faint">{item.args}</span> : null}
-          <span className="min-w-0 flex-1 truncate text-muted">{item.hint}</span>
+          {item.argsKey || item.args ? (
+            <span className="flex-none font-mono text-[12px] text-faint">
+              {item.argsKey ? t(item.argsKey) : item.args}
+            </span>
+          ) : null}
+          <span className="min-w-0 flex-1 truncate text-muted">
+            {item.hintKey ? t(item.hintKey) : item.hint}
+          </span>
           {item.terminal ? (
             <span className="flex flex-none items-center gap-0.5 text-[11.5px] text-faint">
               {t('slash.terminal')}
