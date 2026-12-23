@@ -339,7 +339,6 @@ export const en = {
   'mobile.findProject': 'Find a project',
   'mobile.switchProject': 'Switch project',
   'peek.label': 'Look at a session',
-  'peek.next': 'Next waiting',
   'peek.open': 'Open in workspace',
   'peek.addProject': 'Add as project',
   'peek.close': 'Close',

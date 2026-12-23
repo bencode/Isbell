@@ -26,11 +26,13 @@ export function Chat({
   session,
   ran,
   onDraft,
+  autoFocus = false,
 }: {
   project: Project
   session: Session
   ran: Ran | undefined
   onDraft: () => void
+  autoFocus?: boolean
 }) {
   const { mid, paneId } = session
   const state = useSession(mid, paneId, session, project, ran)
@@ -62,7 +64,7 @@ export function Chat({
       </div>
       <div className="flex-none border-t border-line bg-bg">
         <div className={`${column(width)} py-2.5`}>
-          <SessionDock {...parts} onDraft={onDraft} onSent={follow.onSent} />
+          <SessionDock {...parts} onDraft={onDraft} onSent={follow.onSent} autoFocus={autoFocus} />
         </div>
       </div>
     </div>

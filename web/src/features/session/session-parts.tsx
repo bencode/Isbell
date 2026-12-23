@@ -222,10 +222,21 @@ export function SessionDock({
   state,
   onDraft,
   onSent,
-}: Parts & { onDraft: () => void; onSent: (text: string) => void }) {
+  autoFocus = false,
+}: Parts & { onDraft: () => void; onSent: (text: string) => void; autoFocus?: boolean }) {
   const t = useI18n()
   const { footer, unread, stepping, stuck, step } = state.footer
   const { models } = state
+  // Only focus on open, agent switch, or Terminal -> Chat; do not steal focus if `state.asks` clears
+  // asynchronously while the user is already interacting with this chat.
+  const [prevAutoFocus, setPrevAutoFocus] = useState(autoFocus)
+  const [focusComposer, setFocusComposer] = useState(autoFocus && !state.asks)
+  if (autoFocus !== prevAutoFocus) {
+    setPrevAutoFocus(autoFocus)
+    setFocusComposer(autoFocus && !state.asks)
+  } else if (state.asks && focusComposer) {
+    setFocusComposer(false)
+  }
   if (state.asks)
     return (
       <p className="m-0 text-[12.5px] text-muted">
@@ -249,6 +260,7 @@ export function SessionDock({
         onShiftTab={footer && !models.holds ? step : undefined}
         onModel={models.open}
         held={models.holds}
+        autoFocus={focusComposer}
         controls={
           <ComposerStatus
             status={session.status}

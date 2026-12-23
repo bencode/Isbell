@@ -29,6 +29,8 @@ type Props = {
   found: Found
   /** Whether the place wants the terminal; a shell has nothing else to show. */
   terminal: boolean
+  /** Focus the chat reply box when the chat view opens or becomes visible. */
+  autoFocus?: boolean
   onShow: (view: View) => void
   /** A reply is being written. */
   onDraft: () => void
@@ -42,6 +44,7 @@ export function SessionView({
   paneId,
   found: { project, pane },
   terminal,
+  autoFocus = false,
   onShow,
   onDraft,
   onEnded,
@@ -94,7 +97,13 @@ export function SessionView({
         <div className="relative min-h-0 flex-1">
           {agent ? (
             <div className={`absolute inset-0 ${shown === 'chat' ? '' : 'invisible'}`}>
-              <Chat project={project} session={agent} ran={ran} onDraft={onDraft} />
+              <Chat
+                project={project}
+                session={agent}
+                ran={ran}
+                onDraft={onDraft}
+                autoFocus={autoFocus && shown === 'chat'}
+              />
             </div>
           ) : null}
           {attached ? (
