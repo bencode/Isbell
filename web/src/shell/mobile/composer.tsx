@@ -23,6 +23,8 @@ export function PhoneComposer({
   machine,
   stoppable,
   onSent,
+  onModel,
+  held,
   status,
 }: {
   mid: string
@@ -34,6 +36,8 @@ export function PhoneComposer({
   machine: string
   stoppable: boolean
   onSent: (text: string) => void
+  onModel: () => boolean
+  held: boolean
   status?: ReactNode
 }) {
   const t = useI18n()
@@ -43,6 +47,8 @@ export function PhoneComposer({
     kind,
     onSent,
     machine,
+    onModel,
+    held,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
   const box = useRef<HTMLTextAreaElement>(null)
