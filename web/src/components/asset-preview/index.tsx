@@ -17,6 +17,7 @@ export type AssetPreviewLabels = {
   readonly actual: string
   readonly close: string
   readonly hint: string
+  readonly loadFailed: string
 }
 
 export type ZoomSurface = 'light' | 'canvas'

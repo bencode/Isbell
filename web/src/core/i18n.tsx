@@ -63,6 +63,7 @@ export const previewLabels = (t: T): AssetPreviewLabels => ({
   actual: t('files.actualSize'),
   close: t('close'),
   hint: t('files.zoomHint'),
+  loadFailed: t('files.imageFailed'),
 })
 
 /** A call's failure as a sentence; codes without one show the machine's own message. */

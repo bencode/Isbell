@@ -52,6 +52,14 @@ function show(pz: PanzoomObject, { scale, x, y }: Placement) {
 
 type Measured = { src: string; size: Dimensions } | { src: string; broken: true }
 
+function measure(elem: HTMLImageElement): Dimensions | null {
+  if (elem.naturalWidth > 0 && elem.naturalHeight > 0) {
+    return { width: elem.naturalWidth, height: elem.naturalHeight }
+  }
+  const box = elem.getBoundingClientRect()
+  return box.width > 0 && box.height > 0 ? { width: box.width, height: box.height } : null
+}
+
 export function ZoomCanvas({
   src,
   alt = '',
@@ -150,6 +158,7 @@ export function ZoomCanvas({
         Math.hypot(e.clientX - candidate.x, e.clientY - candidate.y) <= BLANK_CLICK_MAX_PX
       ) {
         candidate = null
+        e.preventDefault()
         closeRef.current?.()
       } else if (candidate?.id === e.pointerId) {
         candidate = null
@@ -159,13 +168,19 @@ export function ZoomCanvas({
       active.delete(e.pointerId)
       candidate = null
     }
+    const onBlur = () => {
+      active.clear()
+      candidate = null
+    }
     parent.addEventListener('pointerdown', onDown, true)
-    parent.addEventListener('pointerup', onUp, true)
-    parent.addEventListener('pointercancel', onCancel, true)
+    window.addEventListener('pointerup', onUp, true)
+    window.addEventListener('pointercancel', onCancel, true)
+    window.addEventListener('blur', onBlur)
     return () => {
       parent.removeEventListener('pointerdown', onDown, true)
-      parent.removeEventListener('pointerup', onUp, true)
-      parent.removeEventListener('pointercancel', onCancel, true)
+      window.removeEventListener('pointerup', onUp, true)
+      window.removeEventListener('pointercancel', onCancel, true)
+      window.removeEventListener('blur', onBlur)
     }
   }, [closable])
 
@@ -219,7 +234,8 @@ export function ZoomCanvas({
     if (!pz || !parent || !width || !height) return
     const fit = placement(parent.getBoundingClientRect(), { width, height }, 'fit', { allowUpscale })
     if (Math.abs(pz.getScale() - fit.scale) < 0.01) {
-      const target = fit.scale < 0.99 ? 1 : 2
+      const target =
+        fit.scale < 0.99 ? 1 : fit.scale < MAX_SCALE - 0.01 ? Math.min(MAX_SCALE, fit.scale * 2) : 1
       pz.zoomToPoint(target, { clientX: e.clientX, clientY: e.clientY })
     } else {
       show(pz, fit)
@@ -231,10 +247,10 @@ export function ZoomCanvas({
 
   return (
     <div className={`relative min-h-0 flex-1 overflow-hidden ${light ? 'bg-white' : 'bg-bg'}`}>
-      <div ref={stage} className="absolute inset-0 cursor-grab active:cursor-grabbing">
+      <div ref={stage} className={`absolute inset-0 ${broken ? '' : 'cursor-grab active:cursor-grabbing'}`}>
         {broken ? (
-          <div className="pointer-events-none flex h-full items-center justify-center p-6 text-sm text-muted">
-            {title || alt || labels.open}
+          <div className="pointer-events-none flex h-full items-center justify-center p-6 text-sm text-danger">
+            {labels.loadFailed}
           </div>
         ) : (
           <img
@@ -243,13 +259,12 @@ export function ZoomCanvas({
             src={src}
             width={width}
             height={height}
+            referrerPolicy="no-referrer"
             draggable={false}
             onLoad={e => {
               if (size) return
-              const { naturalWidth, naturalHeight } = e.currentTarget
-              if (naturalWidth > 0 && naturalHeight > 0) {
-                setMeasured({ src, size: { width: naturalWidth, height: naturalHeight } })
-              }
+              const got = measure(e.currentTarget)
+              setMeasured(got ? { src, size: got } : { src, broken: true })
             }}
             onError={() => {
               if (!size) setMeasured({ src, broken: true })
@@ -259,34 +274,36 @@ export function ZoomCanvas({
           />
         )}
       </div>
-      <div className="absolute top-[calc(env(safe-area-inset-top)+10px)] right-[calc(env(safe-area-inset-right)+10px)] flex items-center gap-0.5 rounded-lg border border-line bg-raised p-[3px] shadow-[0_2px_10px_rgb(0_0_0/0.14)]">
-        {!broken ? (
-          <>
-            <IconButton label={labels.zoomOut} size="small" onClick={() => zoomBy(1 / STEP)}>
-              <Minus {...SMALL_ICON} />
+      {!broken || onClose ? (
+        <div className="absolute top-[calc(env(safe-area-inset-top)+10px)] right-[calc(env(safe-area-inset-right)+10px)] flex items-center gap-0.5 rounded-lg border border-line bg-raised p-[3px] shadow-[0_2px_10px_rgb(0_0_0/0.14)]">
+          {!broken ? (
+            <>
+              <IconButton label={labels.zoomOut} size="small" onClick={() => zoomBy(1 / STEP)}>
+                <Minus {...SMALL_ICON} />
+              </IconButton>
+              <span className="min-w-[46px] text-center font-mono text-xs text-muted">
+                {Math.round(scale * 100)}%
+              </span>
+              <IconButton label={labels.zoomIn} size="small" onClick={() => zoomBy(STEP)}>
+                <Plus {...SMALL_ICON} />
+              </IconButton>
+              {divider}
+              <TextTool tip={labels.fit} onClick={() => resetTo('fit')}>
+                {labels.fit}
+              </TextTool>
+              <TextTool tip={labels.actual} onClick={() => resetTo(1)}>
+                1:1
+              </TextTool>
+              {onClose ? divider : null}
+            </>
+          ) : null}
+          {onClose ? (
+            <IconButton label={labels.close} size="small" onClick={onClose}>
+              <X {...SMALL_ICON} />
             </IconButton>
-            <span className="min-w-[46px] text-center font-mono text-xs text-muted">
-              {Math.round(scale * 100)}%
-            </span>
-            <IconButton label={labels.zoomIn} size="small" onClick={() => zoomBy(STEP)}>
-              <Plus {...SMALL_ICON} />
-            </IconButton>
-            {divider}
-            <TextTool tip={labels.fit} onClick={() => resetTo('fit')}>
-              {labels.fit}
-            </TextTool>
-            <TextTool tip={labels.actual} onClick={() => resetTo(1)}>
-              1:1
-            </TextTool>
-            {onClose ? divider : null}
-          </>
-        ) : null}
-        {onClose ? (
-          <IconButton label={labels.close} size="small" onClick={onClose}>
-            <X {...SMALL_ICON} />
-          </IconButton>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      ) : null}
       {title ? (
         <span className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+10px)] left-3 max-w-[min(60vw,360px)] truncate rounded border border-line bg-raised/90 px-2 py-0.5 font-mono text-xs text-muted">
           {title}
