@@ -21,12 +21,19 @@ export const attachCommand = (project: Project, pane: Pane) =>
 type Fact = InfoGroup['rows'][number]
 
 /** The session, or the plain terminal, then the machine it runs on. */
-export function paneFacts(t: T, now: number, project: Project, pane: Pane): InfoGroup[] {
+export function paneFacts(
+  t: T,
+  now: number,
+  project: Project,
+  pane: Pane,
+  branch?: string | null,
+): InfoGroup[] {
   const own: InfoGroup =
     'session' in pane
       ? {
           title: t('info.session'),
           rows: [
+            ...(pane.session.role ? [{ label: t('facts.role'), value: pane.session.role }] : []),
             { label: t('facts.agent'), value: agentKindName(pane.session.kind) ?? '—' },
             {
               label: t('facts.status'),
@@ -35,6 +42,7 @@ export function paneFacts(t: T, now: number, project: Project, pane: Pane): Info
                 since: since(pane.session.statusSince, now, t.locale),
               }),
             },
+            ...(branch ? [{ label: t('facts.branch'), value: branch, mono: true }] : []),
             { label: t('facts.pane'), value: pane.session.paneId, mono: true },
           ],
         }
@@ -42,6 +50,7 @@ export function paneFacts(t: T, now: number, project: Project, pane: Pane): Info
           title: t('info.terminal'),
           rows: [
             { label: t('facts.title'), value: pane.shell.title ?? '—' },
+            ...(branch ? [{ label: t('facts.branch'), value: branch, mono: true }] : []),
             { label: t('facts.pane'), value: pane.shell.paneId, mono: true },
           ],
         }

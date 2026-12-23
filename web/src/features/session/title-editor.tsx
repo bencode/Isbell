@@ -14,7 +14,7 @@ import { composing } from '../../utils/submit-key'
 /** The longest title given: a tab shows far less. */
 const MAX_TITLE = 200
 
-export function TitleEditor({ session }: { session: Session }) {
+export function TitleEditor({ session, secondary = false }: { session: Session; secondary?: boolean }) {
   const t = useI18n()
   const space = useSpace()
   const { mid, paneId } = session
@@ -45,20 +45,26 @@ export function TitleEditor({ session }: { session: Session }) {
   }
 
   if (draft === null) {
+    const tone = secondary
+      ? 'font-normal text-muted hover:text-text'
+      : `font-semibold ${isFallback(session) ? 'text-muted' : 'text-text'}`
     return (
       <button
         type="button"
         onClick={() => setDraft(session.title ?? '')}
         title={t('title.edit')}
-        className={`group -ml-1 flex min-w-0 cursor-text items-center gap-1.5 rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-[13px] font-semibold hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent ${isFallback(session) ? 'text-muted' : 'text-text'}`}
+        className={`group -ml-1 flex min-w-0 cursor-text items-center gap-1.5 rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-[13px] hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent ${tone}`}
       >
         <span className="min-w-0 truncate">{session.name}</span>
-        <Pencil size={11} className="flex-none text-faint group-hover:text-muted" />
+        <Pencil
+          size={11}
+          className="flex-none text-faint opacity-0 transition-opacity duration-75 group-hover:opacity-100 group-focus-visible:opacity-100"
+        />
       </button>
     )
   }
   return (
-    <span className="relative -ml-1 min-w-0">
+    <span className="relative -ml-1 min-w-0 max-w-72 flex-1">
       <input
         // biome-ignore lint/a11y/noAutofocus: it opens on a click meant to type the title
         autoFocus
@@ -80,7 +86,7 @@ export function TitleEditor({ session }: { session: Session }) {
         placeholder={t('title.placeholder')}
         aria-label={t('title.edit')}
         spellCheck={false}
-        className="h-7 w-72 rounded-md border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
+        className="h-7 w-full rounded-md border border-accent bg-bg px-1.5 text-[13px] text-text outline-none"
       />
       {error ? (
         <span className="absolute top-full left-0 z-10 mt-1 w-max max-w-80 rounded-md border border-line bg-raised-2 px-2 py-1 text-xs text-danger index-card-lifted">

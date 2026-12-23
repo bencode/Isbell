@@ -1,17 +1,17 @@
-// The bar over a session's tab: its title, given in place, where it works and how it stands, which
-// opens its facts; then what can be done: the switch between its chat and its terminal, its tools,
-// ending it, and, set apart, what the place it is in adds.
+// The bar over a session's tab or peek: who is talking (when named as a role), its title edited in
+// place, an info button opening its facts, and the controls to switch view, configure, or end it.
 
 import { Popover } from '@base-ui/react/popover'
 import { Info, Square } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { IconButton, SMALL_ICON } from '../../components/icon-button'
+import { RoleAvatar } from '../../components/role-avatar'
 import { Segmented } from '../../components/segmented'
 import { StatusDot } from '../../components/status-dot'
 import { Tip } from '../../components/tip'
 import { useI18n } from '../../core/i18n'
 import { useSpaceView } from '../../core/space'
-import { agentKindName, isFallback } from '../../model/agent-name'
+import { isFallback } from '../../model/agent-name'
 import type { Pane } from '../../model/projects'
 import { machineOf } from '../../model/space'
 import { canRetitle } from '../../model/state'
@@ -21,8 +21,6 @@ export type View = 'chat' | 'terminal'
 
 type Props = {
   pane: Pane
-  /** The branch of the worktree it works in, once known; null outside any branch. */
-  branch: string | null | undefined
   /** The view shown and how to switch it; absent for a shell, which has only its terminal. */
   view: { shown: View; onShow: (view: View) => void } | undefined
   /** What it has to offer beyond its facts, before them. */
@@ -35,45 +33,59 @@ type Props = {
   actions?: ReactNode
 }
 
-export function Subbar({ pane, branch, view, tools, facts, onEnd, actions }: Props) {
+export function Subbar({ pane, view, tools, facts, onEnd, actions }: Props) {
   const t = useI18n()
   const { machines } = useSpaceView()
   // Titled here where its owner may, and where its gateway lets it (0.17 on).
   const titled = !!onEnd && 'session' in pane && canRetitle(machineOf(machines, pane.session.mid)?.state)
-  // A fallback name says its kind already.
-  const about =
-    'session' in pane
-      ? [
-          isFallback(pane.session) ? undefined : agentKindName(pane.session.kind),
-          t(`status.${pane.session.status}`),
-        ]
-      : [t('info.terminal'), pane.shell.title]
+  const role = 'session' in pane ? pane.session.role : undefined
   return (
-    <div className="flex h-[34px] flex-none items-center gap-2.5 border-b border-line px-3 text-xs text-faint">
+    <div className="flex h-[38px] flex-none items-center gap-2 border-b border-line px-3 text-xs text-faint">
       {'session' in pane ? (
         <>
-          <StatusDot status={pane.session.status} />
+          {role ? (
+            <>
+              <span className="inline-flex flex-none items-center gap-1.5 [--row:var(--bg)]">
+                <RoleAvatar name={role} status={pane.session.status} size="sm" />
+                <span className="max-w-40 truncate text-[13px] font-semibold text-text">{role}</span>
+              </span>
+              <span aria-hidden className="flex-none text-[13px] text-line-strong">
+                /
+              </span>
+            </>
+          ) : (
+            <StatusDot status={pane.session.status} />
+          )}
           {titled ? (
-            <TitleEditor session={pane.session} />
+            <TitleEditor session={pane.session} secondary={!!role} />
           ) : (
             <span
-              className={`min-w-0 truncate text-[13px] ${isFallback(pane.session) ? 'text-muted' : 'text-text'}`}
+              className={`min-w-0 truncate text-[13px] ${role || isFallback(pane.session) ? 'text-muted' : 'font-semibold text-text'}`}
             >
               {pane.session.name}
             </span>
           )}
         </>
       ) : (
-        <span className="font-mono text-[13px] text-text">{pane.shell.paneId}</span>
+        <>
+          <span className="flex-none font-mono text-[13px] text-text">{pane.shell.paneId}</span>
+          {pane.shell.title ? (
+            <>
+              <span aria-hidden className="flex-none text-[13px] text-line-strong">
+                /
+              </span>
+              <span className="min-w-0 truncate text-xs text-muted">{pane.shell.title}</span>
+            </>
+          ) : null}
+        </>
       )}
       <Popover.Root>
         <Tip label={t('session.info')}>
-          <Popover.Trigger className="-mx-1.5 flex h-6 min-w-0 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 text-xs text-faint transition-colors duration-75 hover:bg-hover hover:text-muted focus-visible:outline-2 focus-visible:outline-accent data-[popup-open]:bg-hover">
-            <span className="min-w-0 truncate">
-              {branch ? <span className="font-mono text-muted">{branch} · </span> : null}
-              {about.filter(Boolean).join(' · ')}
-            </span>
-            <Info aria-hidden {...SMALL_ICON} size={12} className="flex-none" />
+          <Popover.Trigger
+            aria-label={t('session.info')}
+            className="grid size-6 flex-none cursor-pointer place-items-center rounded-md border-0 bg-transparent text-faint transition-colors duration-75 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent data-[popup-open]:bg-hover data-[popup-open]:text-text"
+          >
+            <Info aria-hidden {...SMALL_ICON} />
           </Popover.Trigger>
         </Tip>
         <Popover.Portal>

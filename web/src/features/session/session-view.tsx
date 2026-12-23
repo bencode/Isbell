@@ -80,7 +80,6 @@ export function SessionView({
       <div className="flex h-full flex-col">
         <Subbar
           pane={pane}
-          branch={branch}
           view={agent ? { shown, onShow: show } : undefined}
           tools={
             <>
@@ -89,7 +88,13 @@ export function SessionView({
             </>
           }
           facts={
-            <PaneFacts mid={mid} project={project} pane={pane} via={shown === 'terminal' ? via : 'calls'} />
+            <PaneFacts
+              mid={mid}
+              project={project}
+              pane={pane}
+              branch={branch}
+              via={shown === 'terminal' ? via : 'calls'}
+            />
           }
           onEnd={shared ? undefined : () => setEnding(true)}
           actions={actions}
