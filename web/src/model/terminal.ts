@@ -31,8 +31,7 @@ const OPEN_TIMEOUT_MS = 50_000
 const PING_EVERY_MS = 15_000
 /** Every keystroke is a frame, and the relay allows 50 a second; typing is sent in batches. */
 const INPUT_BATCH_MS = 30
-/** It moves only once nothing was typed for this long: what is still on its way over the relay when
- * the direct link takes the pane would be lost. */
+/** It moves only once nothing was typed for this long, so as not to hold keys while they are typed. */
 const QUIET_MS = 1_000
 /** What is typed while it moves waits this long at most. */
 const MOVE_TIMEOUT_MS = 5_000
@@ -64,6 +63,8 @@ export async function openTerminal(
   let lost: Ended | undefined
   let typedAt = Number.NEGATIVE_INFINITY // As performance.now(), which no change of the clock moves.
   let quiet: ReturnType<typeof setTimeout> | undefined
+  /** Waiting to hear that what was typed has arrived, before it moves. */
+  let checking = false
   let over = false
   let timer: ReturnType<typeof setInterval> | undefined
   let stopHearing = () => {}
@@ -131,16 +132,42 @@ export async function openTerminal(
     else put(typed)
   }
 
-  /** Takes the pane over the direct link, once the user pauses. The stream left is dropped before the
-   * new one has credit, so its last output never lands on the new one's first, whole screen. */
-  const move = async () => {
+  /** Whether all sent over the relay so far has arrived: what comes after the direct link has taken the
+   * pane is lost, and a slow relay may take longer than any pause. */
+  const arrived = () =>
+    space
+      .relayCall(
+        mid,
+        'herdr',
+        { method: 'pane.read', params: { pane_id: paneId, source: 'visible', lines: 1 } },
+        OPEN_TIMEOUT_MS,
+      )
+      .then(
+        () => true,
+        (err: unknown) => {
+          console.warn('the terminal stays on the relay, which did not answer', mid, paneId, err)
+          return false
+        },
+      )
+
+  /** Takes the pane over the direct link, once the user pauses and what they typed has arrived. The
+   * stream left is dropped before the new one has credit, so its last output never lands on the new
+   * one's first, whole screen. */
+  const move = async (): Promise<void> => {
     clearTimeout(quiet)
-    if (over || held || current.via !== 'relay') return
+    if (over || checking || held || current.via !== 'relay') return
     const wait = typedAt + QUIET_MS - performance.now()
     if (wait > 0) {
       quiet = setTimeout(move, wait)
       return
     }
+    const last = typedAt
+    checking = true
+    const ready = await arrived()
+    checking = false
+    if (!ready || over) return
+    // Typed meanwhile, which went over the relay too.
+    if (typedAt !== last) return move()
     held = []
     const from = sent
     const next = await attach('direct', MOVE_TIMEOUT_MS).catch((err: unknown) => {

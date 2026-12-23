@@ -230,6 +230,18 @@ test('a call takes the relay and starts a direct link, and the calls after it ta
   expect(direct.tries).toBe(1)
 })
 
+test('a call asked over the relay takes it even when a direct link is open', async () => {
+  const sent: string[] = []
+  direct.open = async () => lanLink(sent)
+  const space = spaceWithMachine()
+  await open(space)
+  await linked(space)
+  relay.calls = []
+
+  await space.relayCall(MID, 'herdr', readVisible, 1_000)
+  expect([relay.calls, sent]).toEqual([['herdr'], []])
+})
+
 test('a link to a gateway without pieces takes streams but no calls', async () => {
   const sent: string[] = []
   direct.open = async () => lanLink(sent, false)

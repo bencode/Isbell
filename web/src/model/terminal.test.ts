@@ -144,8 +144,22 @@ async function movable(state = 'opening') {
       answer = { open: () => resolve(opened), fail: () => reject(new CallError('timeout', 'no answer')) }
     })
   }
+  let relayAnswers = () => {}
+  let relayFails = () => {}
+  let relayHeld = false
+  const asked: unknown[] = []
   const space = {
     openStream,
+    // Over the direct link, an answer would say nothing of what the relay still carries.
+    call: () => Promise.reject(new Error('not over the relay')),
+    relayCall: (_mid: string, _m: string, p: unknown) => {
+      asked.push(p)
+      if (!relayHeld) return Promise.resolve({})
+      return new Promise((resolve, reject) => {
+        relayAnswers = () => resolve({})
+        relayFails = () => reject(new CallError('timeout', 'no answer'))
+      })
+    },
     onDirect: (_mid: string, h: () => void) => {
       heard = h
       return () => {
@@ -171,7 +185,19 @@ async function movable(state = 'opening') {
     terminal,
     seen,
     ways,
-    linkOpens: () => heard?.(),
+    linkOpens: () => {
+      heard?.()
+      return settle()
+    },
+    asked,
+    /** The relay is slow: what it is asked waits, until told. */
+    relaySlows: () => {
+      relayHeld = true
+    },
+    relay: (how: 'answers' | 'fails') => {
+      ;(how === 'answers' ? relayAnswers : relayFails)()
+      return settle()
+    },
     listening: () => heard !== undefined,
     answers: async (how: 'open' | 'fail') => {
       answer?.[how]()
@@ -186,7 +212,7 @@ async function movable(state = 'opening') {
 test('once the direct link opens it moves there, and what the relay still says is not heard', async () => {
   const t = await movable()
   t.screen('auto', 'old')
-  t.linkOpens()
+  await t.linkOpens()
   // The machine lets the relay's stream go as the new one takes the pane, and may say so first.
   t.ways.auto?.events.end()
   await t.answers('open')
@@ -205,7 +231,7 @@ test('once the direct link opens it moves there, and what the relay still says i
 test('it waits for a second without typing before it moves', async () => {
   const t = await movable()
   t.type('a')
-  t.linkOpens()
+  await t.linkOpens()
   await vi.advanceTimersByTimeAsync(900)
   t.type('b')
   await vi.advanceTimersByTimeAsync(900)
@@ -218,7 +244,7 @@ test('it waits for a second without typing before it moves', async () => {
 
 test('what is typed and the size it takes while it moves go to the new stream, in order', async () => {
   const t = await movable()
-  t.linkOpens()
+  await t.linkOpens()
   t.type('ab')
   t.terminal.pointer?.(down)
   t.terminal.resize(100, 30)
@@ -232,7 +258,7 @@ test('what is typed and the size it takes while it moves go to the new stream, i
 
 test('a move that fails leaves it on the relay, to try again when a link next opens', async () => {
   const t = await movable()
-  t.linkOpens()
+  await t.linkOpens()
   t.type('a')
   t.terminal.resize(100, 30)
   await vi.advanceTimersByTimeAsync(30)
@@ -241,7 +267,7 @@ test('a move that fails leaves it on the relay, to try again when a link next op
   expect(t.seen).toEqual([])
 
   await vi.advanceTimersByTimeAsync(1_000)
-  t.linkOpens()
+  await t.linkOpens()
   await t.answers('open')
   expect(t.seen).toEqual(['via lan'])
   t.terminal.close()
@@ -249,7 +275,7 @@ test('a move that fails leaves it on the relay, to try again when a link next op
 
 test('typing and turning the wheel all through a move that fails goes to the relay in a few frames', async () => {
   const t = await movable()
-  t.linkOpens()
+  await t.linkOpens()
   for (let i = 0; i < 80; i++) {
     t.terminal.pointer?.(scroll('up', 1))
     await vi.advanceTimersByTimeAsync(30)
@@ -271,6 +297,7 @@ test('typing and turning the wheel all through a move that fails goes to the rel
 
 test('a link that opened while the relay stream did is moved to at once', async () => {
   const t = await movable('open')
+  await vi.advanceTimersByTimeAsync(0)
   await t.answers('open')
   expect(t.seen).toEqual(['via lan'])
   t.terminal.close()
@@ -278,7 +305,7 @@ test('a link that opened while the relay stream did is moved to at once', async 
 
 test('a move that fails after the relay stream ended says how that one ended', async () => {
   const t = await movable()
-  t.linkOpens()
+  await t.linkOpens()
   t.ways.auto?.events.end({ code: 'disconnected', msg: 'lost' })
   expect(t.seen).toEqual([])
   await t.answers('fail')
@@ -289,18 +316,81 @@ test('a move that fails after the relay stream ended says how that one ended', a
 test('one taken by another screen does not move', async () => {
   const t = await movable()
   t.ways.auto?.events.end()
-  t.linkOpens()
+  await t.linkOpens()
   expect(t.seen).toEqual(['end taken'])
   expect(t.ways.direct).toBeUndefined()
 })
 
 test('closed while it moves, it sends what was typed and lets go of both streams', async () => {
   const t = await movable()
-  t.linkOpens()
+  await t.linkOpens()
   t.type('a')
   t.terminal.close()
   await t.answers('open')
   expect(t.ways.auto?.said).toEqual(['grant', 'close'])
   expect(t.ways.direct?.said).toEqual(['grant', 'input a', 'close'])
   expect(t.seen).toEqual([])
+})
+
+test('it moves only once the relay has carried what was typed, however long that takes', async () => {
+  const t = await movable()
+  t.relaySlows()
+  t.type('abc')
+  await t.linkOpens()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(t.ways.auto?.said).toEqual(['grant', 'input abc'])
+  expect(t.asked).toEqual([
+    { method: 'pane.read', params: { pane_id: 'w1:p1', source: 'visible', lines: 1 } },
+  ])
+  expect(t.ways.direct).toBeUndefined()
+
+  await t.relay('answers')
+  expect(t.ways.direct).toBeDefined()
+  await t.answers('open')
+  expect(t.seen).toEqual(['via lan'])
+  t.terminal.close()
+})
+
+test('what is typed while the relay is asked goes over it at once, and is waited for too', async () => {
+  const t = await movable()
+  t.relaySlows()
+  await t.linkOpens()
+  t.type('a')
+  await vi.advanceTimersByTimeAsync(30)
+  expect(t.ways.auto?.said).toEqual(['grant', 'input a'])
+  await t.relay('answers')
+  expect(t.ways.direct).toBeUndefined()
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(t.asked).toHaveLength(2)
+  expect(t.ways.direct).toBeUndefined()
+  await t.relay('answers')
+  expect(t.ways.direct).toBeDefined()
+  t.terminal.close()
+})
+
+test('a relay that does not answer keeps the terminal, to try again when a link next opens', async () => {
+  const t = await movable()
+  t.relaySlows()
+  await t.linkOpens()
+  await t.relay('fails')
+  expect(t.ways.direct).toBeUndefined()
+  expect(t.seen).toEqual([])
+
+  await t.linkOpens()
+  await t.relay('answers')
+  expect(t.ways.direct).toBeDefined()
+  t.terminal.close()
+})
+
+test('closed or ended while the relay is asked, it does not move', async () => {
+  for (const how of ['closed', 'ended']) {
+    const t = await movable()
+    t.relaySlows()
+    await t.linkOpens()
+    if (how === 'closed') t.terminal.close()
+    else t.ways.auto?.events.end()
+    await t.relay('answers')
+    expect(t.ways.direct).toBeUndefined()
+  }
 })
