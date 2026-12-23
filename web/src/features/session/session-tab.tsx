@@ -5,12 +5,12 @@
 // tab's place, when it is among those recorded.
 
 import { useCallback, useEffect } from 'react'
-import type { Params } from 'react-router'
+import { type Params, useLocation } from 'react-router'
 import { useI18n } from '../../core/i18n'
 import { sessionInPane, useRecordLookup } from '../../core/session-records'
 import { useTabActions, useTabQuery, useTabRoute } from '../../core/tabs'
 import type { Found } from '../../model/projects'
-import { closedTabId, showsTerminal, withTerminal } from '../../model/tabs'
+import { closedTabId, peekOf, showsTerminal, withTerminal } from '../../model/tabs'
 import { SessionView } from './session-view'
 import type { View } from './subbar'
 import { useFoundPane } from './use-found-pane'
@@ -47,6 +47,7 @@ function Opened({ id, mid, paneId, found }: { id: string; mid: string; paneId: s
   const { close, keep, setQuery } = useTabActions()
   const keepTab = useCallback(() => keep(id), [keep, id])
   const shownTab = useTabRoute().shown
+  const { search } = useLocation()
   const query = useTabQuery(id)
   const show = useCallback(
     (next: View) => setQuery(id, withTerminal(query, next === 'terminal')),
@@ -58,6 +59,7 @@ function Opened({ id, mid, paneId, found }: { id: string; mid: string; paneId: s
       paneId={paneId}
       found={found}
       terminal={showsTerminal(query)}
+      inFront={!peekOf(search)}
       onShow={show}
       onDraft={keepTab}
       onEnded={() => close(id, shownTab === id)}

@@ -42,7 +42,8 @@ machines, so keep it to yourself. For another machine, paste the same text to th
 ## What it does
 
 - **Every agent in one place**: across all your machines, the ones asking you marked. Look at one in
-  a drawer without leaving your work; ⌘K finds any.
+  a drawer without leaving your work; ⌘K finds any, and ⌘/ lists
+  the shortcuts.
 - **Answer them**: in a chat read from the agent's own record, or in its real terminal; drop in a
   file, or speak.
 - **Read what they make**: Markdown, code, diagrams, images and HTML pages, on any worktree. Share a

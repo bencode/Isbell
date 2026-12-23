@@ -9,6 +9,7 @@ import { useSpace } from '../../core/space'
 import { isFallback } from '../../model/agent-name'
 import { renamePane } from '../../model/herdr'
 import type { Session } from '../../model/projects'
+import { composing } from '../../model/shortcuts'
 
 /** The longest title given: a tab shows far less. */
 const MAX_TITLE = 200
@@ -66,7 +67,7 @@ export function TitleEditor({ session }: { session: Session }) {
         onFocus={e => e.target.select()}
         onBlur={() => !busy && leave()}
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (composing(e.nativeEvent)) return
           if (e.key === 'Enter') void save()
           if (e.key === 'Escape') {
             // The title's, not the drawer's it may be in.

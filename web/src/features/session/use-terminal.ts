@@ -8,12 +8,13 @@ import { useNavigate } from 'react-router'
 import { useSpace } from '../../core/space'
 import type { Mention, Perhaps } from '../../model/files/mentions'
 import type { Via } from '../../model/space'
-import { type BarKey, barKeyBytes } from '../../model/term-keys'
+import { type BarKey, barKeyBytes, NEW_LINE, terminalKey } from '../../model/term-keys'
 import { type Cell, type FindPaths, lineAround, lineLinks } from '../../model/term-links'
 import { cellAt, isClick, modifiersOf, type Position, turnWheel } from '../../model/term-pointer'
 import { openTerminal, type Terminal } from '../../model/terminal'
 import { type ResolvedTerminalTheme, TERMINAL_FONT_SIZE, terminalLook } from '../../model/terminal-appearance'
 import { COARSE } from '../../utils/phone'
+import { MAC } from '../../utils/shortcuts'
 import { useMentions } from './mention-text'
 
 type TerminalState = {
@@ -137,12 +138,13 @@ function followFinger(el: HTMLElement, drag: (up: number, point: { x: number; y:
   }
 }
 
-/** `takesKeys`: whether it takes the keys as it opens and shows; on a phone that would bring up the
- * keyboard, which waits to be asked for. */
+/** `agent`: whether one runs in the pane, rather than a shell. `takesKeys`: whether it takes the keys
+ * as it opens and shows; on a phone that would bring up the keyboard, which waits to be asked for. */
 export function useTerminal(
   el: RefObject<HTMLDivElement | null>,
   mid: string,
   paneId: string,
+  agent: boolean,
   takesKeys = true,
   appearance: { theme: ResolvedTerminalTheme; fontSize: number } = DEFAULT_APPEARANCE,
 ) {
@@ -154,6 +156,8 @@ export function useTerminal(
   const liveTerm = useRef<Terminal | null>(null)
   const appearanceRef = useRef(appearance)
   appearanceRef.current = appearance
+  const agentRef = useRef(agent)
+  agentRef.current = agent
   const mentioned = useMentions()
   const navigate = useNavigate()
   const links = useRef<Links | null>(null)
@@ -268,6 +272,20 @@ export function useTerminal(
       },
     )
 
+    // Asked at each key down, press and up: one not the terminal's is refused at all three.
+    term.attachCustomKeyEventHandler(event => {
+      const whose = terminalKey(event, { mac: MAC, agent: agentRef.current, selected: term.hasSelection() })
+      if (whose === 'newline' && event.type === 'keydown') {
+        event.preventDefault()
+        live?.input(utf8.encode(NEW_LINE))
+      }
+      return whose === 'terminal'
+    })
+    // Once copied, let go of what was selected, for the next Ctrl+C to interrupt.
+    const copied = () => {
+      if (!MAC) term.clearSelection()
+    }
+    host.addEventListener('copy', copied)
     const typed = term.onData(s => live?.input(utf8.encode(s)))
     const binary = term.onBinary(s => live?.input(Uint8Array.from(s, c => c.charCodeAt(0))))
     // Clicks and the wheel go to herdr, which knows what the program in the pane takes. A gateway
@@ -349,6 +367,7 @@ export function useTerminal(
       clearTimeout(settle)
       observer.disconnect()
       unfollow()
+      host.removeEventListener('copy', copied)
       host.removeEventListener('mousedown', press, true)
       window.removeEventListener('mouseup', release, true)
       typed.dispose()

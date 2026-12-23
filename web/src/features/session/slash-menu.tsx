@@ -13,6 +13,7 @@ import {
   startsWithTyped,
   typingCommand,
 } from '../../model/chat/slash'
+import { composing } from '../../model/shortcuts'
 import { skillsForProject } from '../../model/skills'
 
 /** The list for the words in the reply box, and the keys that move in it and pick from it. */
@@ -41,7 +42,7 @@ export function useSlashMenu(
   /** Takes the keys the list answers to while it is open; whether it took this one. */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const plain = !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
-    if (!open || !plain || e.nativeEvent.isComposing || e.keyCode === 229) return false
+    if (!open || !plain || composing(e.nativeEvent)) return false
     const item = items[at]
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const step = e.key === 'ArrowDown' ? 1 : items.length - 1

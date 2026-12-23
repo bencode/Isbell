@@ -7,6 +7,9 @@ import type { Project } from '../../model/projects'
 /** The project a reply's paths lead into, read from the agent's directory. */
 export const PathRoot = createContext<{ project: Project; cwd: string } | null>(null)
 
+/** Whether its session is the one in front, to take the keys: a tab's is not with the drawer over it. */
+export const InFront = createContext(true)
+
 /** Shows the session's terminal in its tab. */
 export const ShowTerminal = createContext<(() => void) | null>(null)
 

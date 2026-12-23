@@ -13,6 +13,7 @@ import { toolLine } from '../../model/agent-note'
 import { type ClaudeAsk, type ClaudeGoal, claudePrompt, driveClaude } from '../../model/claude-ask'
 import { agentScreenVisible, sendKeys } from '../../model/herdr'
 import { type MenuIo, nextShown, pressEach, stillUp } from '../../model/menu-keys'
+import { composing } from '../../model/shortcuts'
 import {
   answerKeySteps,
   multiSelectKeySteps,
@@ -283,7 +284,7 @@ export function AskingBanner({
           value={words}
           onChange={e => prompt && setWordsByFp({ fp: prompt.fingerprint, text: e.target.value })}
           onKeyDown={e => {
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229 || !words.trim()) return
+            if (e.key !== 'Enter' || composing(e.nativeEvent) || !words.trim()) return
             e.preventDefault()
             submit?.()
           }}

@@ -9,7 +9,7 @@ import { useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
 import { lanes, nextNeeding, type Placed, placedKey } from '../../model/projects'
 import { sessionTabId, tabOf } from '../../model/tabs'
-import { useCommandKey } from '../../utils/command-key'
+import { keysText, useShortcut } from '../../utils/shortcuts'
 import { opensInTerminal, usePeek } from './peek'
 import { isTab } from './tab-kinds'
 
@@ -103,7 +103,9 @@ function Choices({ onClose }: { onClose: () => void }) {
 export function CommandPalette() {
   const t = useI18n()
   const [open, setOpen] = useState(false)
-  useCommandKey(() => setOpen(was => !was))
+  useShortcut('find', () => setOpen(was => !was))
+  // The list of shortcuts opens in its place.
+  useShortcut('list', () => setOpen(false), open)
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
@@ -111,6 +113,10 @@ export function CommandPalette() {
         <Dialog.Popup className="fixed top-[14vh] left-1/2 z-50 flex max-h-[70vh] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line bg-raised shadow-lg outline-none">
           <Dialog.Title className="sr-only">{t('palette.title')}</Dialog.Title>
           <Choices onClose={() => setOpen(false)} />
+          <p className="m-0 flex flex-none justify-between border-t border-line px-4 py-2 text-xs text-faint">
+            {t('keys.open')}
+            <span className="font-mono">{keysText('list')}</span>
+          </p>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

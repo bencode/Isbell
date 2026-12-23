@@ -10,8 +10,8 @@ import type { Attachment } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { typedPath } from '../../model/files/uploads'
 import type { Via } from '../../model/space'
-import { MAC } from '../../utils/command-key'
 import { COARSE } from '../../utils/phone'
+import { keysText } from '../../utils/shortcuts'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { KeyBar } from './key-bar'
 import { useTerminalAppearance } from './terminal-appearance'
@@ -25,19 +25,22 @@ export function Terminal({
   mid,
   paneId,
   machine,
+  agent,
   onVia,
   shown,
 }: {
   mid: string
   paneId: string
   machine: string
+  /** Whether an agent runs in it, rather than a shell. */
+  agent: boolean
   onVia: (via: Via | undefined) => void
   shown: boolean
 }) {
   const t = useI18n()
   const box = useRef<HTMLDivElement>(null)
   const { appearance, resolved, look } = useTerminalAppearance()
-  const { state, reconnect, paste, press, toggleKeyboard } = useTerminal(box, mid, paneId, !COARSE, {
+  const { state, reconnect, paste, press, toggleKeyboard } = useTerminal(box, mid, paneId, agent, !COARSE, {
     theme: resolved,
     fontSize: appearance.fontSize,
   })
@@ -127,7 +130,7 @@ export function Terminal({
               onPick={files.add}
               size={14}
               strokeWidth={1.5}
-              tip={`${t('upload.attach')} (${t(MAC ? 'terminal.sendFiles' : 'terminal.dropFiles')})`}
+              tip={`${t('upload.attach')} (${t('terminal.sendFiles', { key: keysText('paste') })})`}
               tipSide="top"
               className={iconButtonClass('small')}
             />

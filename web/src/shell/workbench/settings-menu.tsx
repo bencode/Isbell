@@ -4,12 +4,13 @@
 import { Popover } from '@base-ui/react/popover'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { CircleHelp, type LucideIcon, Settings, Settings2 } from 'lucide-react'
+import { CircleHelp, Keyboard, type LucideIcon, Settings, Settings2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ICON, IconButton } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { applyTheme, type Prefs, updateLocal, useLocal } from '../../core/prefs'
 import type { Overlay } from '../../features/settings/settings-dialog'
+import { keysText } from '../../utils/shortcuts'
 
 const HELP = 'https://github.com/bencode/Isbell#readme'
 
@@ -113,6 +114,10 @@ export function SettingsMenu({ onOverlay }: { onOverlay: (overlay: Overlay) => v
             <div className="mx-0.5 my-[5px] h-px bg-line" />
             <Item Icon={Settings} onClick={() => show('settings')}>
               {t('settings.open')}
+            </Item>
+            <Item Icon={Keyboard} onClick={() => show('keys')}>
+              {t('keys.open')}
+              <span className="ml-auto font-mono text-xs text-faint">{keysText('list')}</span>
             </Item>
             <a href={HELP} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={ITEM}>
               <CircleHelp {...MARK} />

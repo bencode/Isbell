@@ -1,5 +1,13 @@
 import { Square } from 'lucide-react'
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Button } from '../../components/button'
 import { changeDraft, clearDraft, restoreDraft, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
@@ -7,9 +15,10 @@ import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
 import { paneKey } from '../../model/projects'
+import { keysText, pressed, useShortcut } from '../../utils/shortcuts'
 import { onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
-import { useShowTerminal } from './context'
+import { InFront, useShowTerminal } from './context'
 import { MentionMenu, useMentionMenu } from './mention-menu'
 import { SlashMenu, useSlashMenu } from './slash-menu'
 import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
@@ -95,6 +104,10 @@ export function Composer({
     }
   }, [box])
 
+  useShortcut('stop', stop, useContext(InFront) && stoppable && !stopping)
+
+  // Tab first only says where the next one goes, so that one pressed by mistake loses no words.
+  const [leaving, setLeaving] = useState(false)
   const submit = onSubmitKey(() => void send())
   const field = (
     <textarea
@@ -109,12 +122,18 @@ export function Composer({
       }}
       onSelect={e => mention.follow(e.currentTarget)}
       onKeyDown={e => {
+        setLeaving(false)
         if (slash.onKeyDown(e) || mention.onKeyDown(e)) return
-        if (onShiftTab && e.key === 'Tab' && e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+        if (pressed(e.nativeEvent, 'leave')) {
+          if (leaving) return
+          e.preventDefault()
+          setLeaving(true)
+        } else if (onShiftTab && pressed(e.nativeEvent, 'mode')) {
           e.preventDefault()
           onShiftTab()
         } else submit(e)
       }}
+      onBlur={() => setLeaving(false)}
       onPaste={files.paste}
       aria-label={t('composer.placeholder')}
       placeholder={t('composer.placeholder')}
@@ -156,7 +175,7 @@ export function Composer({
             </Button>
           ) : null}
           {stoppable ? (
-            <Button onClick={stop} disabled={stopping}>
+            <Button onClick={stop} disabled={stopping} title={keysText('stop')}>
               <Square size={11} fill="currentColor" />
               {t('chat.stop')}
             </Button>
@@ -167,6 +186,9 @@ export function Composer({
           </Button>
         </div>
       </div>
+      <p role="status" className="m-0 text-xs text-muted empty:-mt-1.5">
+        {leaving ? t('keys.leaveHint') : null}
+      </p>
       {error ? <p className="m-0 text-[13px] text-danger">{error}</p> : null}
       {files.problem ? <p className="m-0 text-[13px] text-danger">{files.problem}</p> : null}
       {voice.error ? <p className="m-0 text-[13px] text-danger">{voice.error}</p> : null}

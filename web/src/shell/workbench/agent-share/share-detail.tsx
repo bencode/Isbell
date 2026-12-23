@@ -12,6 +12,7 @@ import { STATUS_DOTS } from '../../../features/session/session-row'
 import { type AgentShare, holders, sharesAgents } from '../../../model/agent-share'
 import type { Placed } from '../../../model/projects'
 import { LASTS, type Lasts } from '../../../model/share'
+import { composing } from '../../../model/shortcuts'
 import { useNow } from '../../../utils/time'
 
 /** The shortest of the choices that holds what is left, for the picker to show. */
@@ -75,7 +76,7 @@ export function ShareDetail({ share, justMade }: { share: AgentShare; justMade: 
             onChange={e => setName(e.target.value)}
             onBlur={rename}
             onKeyDown={e => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (composing(e.nativeEvent)) return
               if (e.key === 'Enter') e.currentTarget.blur()
             }}
             maxLength={64}

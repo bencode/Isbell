@@ -4,14 +4,14 @@
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { errorText, useI18n } from '../../core/i18n'
-import { MAC } from '../../utils/command-key'
+import { keysText } from '../../utils/shortcuts'
 
 const VOICE_URL = import.meta.env.VITE_VOICE_URL
 // The service takes five minutes at most.
 const MAX_MS = 5 * 60_000
 
 /** The key a tap of which starts and stops voice input in a terminal. */
-export const VOICE_KEY = MAC ? '⌥' : 'Alt'
+export const VOICE_KEY = keysText('voice')
 
 export type VoiceState = 'idle' | 'recording' | 'working'
 export type Voice = ReturnType<typeof useVoice>
