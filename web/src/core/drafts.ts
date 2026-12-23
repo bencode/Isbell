@@ -86,11 +86,14 @@ export function changeDraft(key: string, change: (d: Draft) => Partial<Draft>) {
   for (const listener of listeners) listener()
 }
 
-/** Takes what was sent off the draft, and leaves what was written or added since. */
-export const dropSent = (key: string, sent: Draft) =>
+/** Clears the draft once a send starts. */
+export const clearDraft = (key: string) => changeDraft(key, () => ({ text: '', files: [] }))
+
+/** Puts a failed send back ahead of anything written or attached since. */
+export const restoreDraft = (key: string, sent: Draft) =>
   changeDraft(key, d => ({
-    text: d.text === sent.text ? '' : d.text,
-    files: d.files.filter(f => !sent.files.some(s => s.id === f.id)),
+    text: !sent.text.trim() ? d.text : !d.text.trim() ? sent.text : `${sent.text.trimEnd()}\n${d.text}`,
+    files: [...sent.files.filter(s => !d.files.some(f => f.id === s.id)), ...d.files],
   }))
 
 /** Drops the drafts left unused for long. */
