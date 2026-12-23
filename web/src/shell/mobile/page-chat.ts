@@ -32,8 +32,9 @@ export function readPlace(storageKey: string, storage?: Pick<Storage, 'getItem'>
       Number.isFinite(v.top)
     )
       return { turn: v.turn, top: v.top }
-  } catch {
-    // Private mode, blocked storage, or corrupt entry: treat as a fresh visit.
+  } catch (err) {
+    // Blocked storage or a corrupt entry: as a fresh visit.
+    console.warn('could not read where the chat was left', err)
   }
   return undefined
 }
@@ -41,8 +42,9 @@ export function readPlace(storageKey: string, storage?: Pick<Storage, 'getItem'>
 export function writePlace(storageKey: string, place: Place, storage?: Pick<Storage, 'setItem'>) {
   try {
     ;(storage ?? sessionStorage).setItem(storageKey, JSON.stringify(place))
-  } catch {
-    // Quota or blocked storage: in-memory place still works.
+  } catch (err) {
+    // Full or blocked storage: the place in memory still works.
+    console.warn('could not keep where the chat is', err)
   }
 }
 
@@ -150,7 +152,7 @@ export function usePageChat(log: ChatLog, asking: boolean) {
   // When hidden by <Activity> (Terminal or Files) and shown again, restore the kept place.
   useLayoutEffect(
     () => () => {
-      if (restored.current) restored.current = false
+      restored.current = false
     },
     [],
   )
