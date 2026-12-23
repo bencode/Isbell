@@ -9,7 +9,7 @@ import { useSpace } from '../../core/space'
 import { isFallback } from '../../model/agent-name'
 import { renamePane } from '../../model/herdr'
 import type { Session } from '../../model/projects'
-import { composing } from '../../model/shortcuts'
+import { composing } from '../../utils/submit-key'
 
 /** The longest title given: a tab shows far less. */
 const MAX_TITLE = 200

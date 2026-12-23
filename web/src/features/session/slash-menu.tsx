@@ -13,8 +13,8 @@ import {
   startsWithTyped,
   typingCommand,
 } from '../../model/chat/slash'
-import { composing } from '../../model/shortcuts'
 import { skillsForProject } from '../../model/skills'
+import { composing } from '../../utils/submit-key'
 
 /** The list for the words in the reply box, and the keys that move in it and pick from it. */
 export function useSlashMenu(

@@ -7,8 +7,7 @@ import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
 import { paneKey } from '../../model/projects'
-import { pressed } from '../../utils/shortcuts'
-import { onSubmitKey } from '../../utils/submit-key'
+import { composing, onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { useShowTerminal } from './context'
 import { MentionMenu, useMentionMenu } from './mention-menu'
@@ -114,11 +113,12 @@ export function Composer({
       onKeyDown={e => {
         if (!e.repeat) setLeaving(false)
         if (slash.onKeyDown(e) || mention.onKeyDown(e)) return
-        if (pressed(e.nativeEvent, 'leave')) {
+        const tab = e.key === 'Tab' && !composing(e.nativeEvent)
+        if (tab && !e.shiftKey && !e.altKey) {
           if (leaving && !e.repeat) return
           e.preventDefault()
           setLeaving(true)
-        } else if (onShiftTab && pressed(e.nativeEvent, 'mode')) {
+        } else if (onShiftTab && tab && e.shiftKey) {
           e.preventDefault()
           onShiftTab()
         } else submit(e)
@@ -177,7 +177,7 @@ export function Composer({
         </div>
       </div>
       <p role="status" className="m-0 text-xs text-muted empty:-mt-1.5">
-        {leaving ? t('keys.leaveHint') : null}
+        {leaving ? t('composer.leave') : null}
       </p>
       {error ? <p className="m-0 text-[13px] text-danger">{error}</p> : null}
       {files.problem ? <p className="m-0 text-[13px] text-danger">{files.problem}</p> : null}

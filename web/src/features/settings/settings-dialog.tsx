@@ -12,7 +12,6 @@ import { applyTheme, clearLocal, type Prefs, updateLocal, useLocal } from '../..
 import { pushMachines, pushSupport, pushTexts, turnOffPush, turnOnPush } from '../../core/push'
 import { useSpace, useSpaceView } from '../../core/space'
 import { PHONE } from '../../utils/phone'
-import { Shortcuts } from './shortcuts-dialog'
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -185,9 +184,9 @@ export function LeaveSpace({ open, onOpenChange }: Props) {
   )
 }
 
-export type Overlay = 'settings' | 'keys' | 'leave'
+export type Overlay = 'settings' | 'leave'
 
-/** Settings, the keyboard shortcuts and leaving the space; one open at a time. */
+/** Settings and leaving the space; one open at a time. */
 export function Overlays({
   overlay,
   setOverlay,
@@ -199,7 +198,6 @@ export function Overlays({
   return (
     <>
       <Settings open={overlay === 'settings'} onOpenChange={close} onLeave={() => setOverlay('leave')} />
-      <Shortcuts open={overlay === 'keys'} onOpenChange={close} />
       <LeaveSpace open={overlay === 'leave'} onOpenChange={close} />
     </>
   )

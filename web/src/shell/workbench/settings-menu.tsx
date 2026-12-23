@@ -4,7 +4,7 @@
 import { Popover } from '@base-ui/react/popover'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { CircleHelp, Keyboard, type LucideIcon, Settings, Settings2 } from 'lucide-react'
+import { CircleHelp, type LucideIcon, Settings, Settings2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ICON, IconButton } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
@@ -113,9 +113,6 @@ export function SettingsMenu({ onOverlay }: { onOverlay: (overlay: Overlay) => v
             <div className="mx-0.5 my-[5px] h-px bg-line" />
             <Item Icon={Settings} onClick={() => show('settings')}>
               {t('settings.open')}
-            </Item>
-            <Item Icon={Keyboard} onClick={() => show('keys')}>
-              {t('keys.open')}
             </Item>
             <a href={HELP} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={ITEM}>
               <CircleHelp {...MARK} />

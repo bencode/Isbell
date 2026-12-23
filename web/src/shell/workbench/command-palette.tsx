@@ -9,7 +9,7 @@ import { useI18n } from '../../core/i18n'
 import { useProjects } from '../../core/space'
 import { lanes, nextNeeding, type Placed, placedKey } from '../../model/projects'
 import { sessionTabId, tabOf } from '../../model/tabs'
-import { useShortcut } from '../../utils/shortcuts'
+import { useCommandKey } from '../../utils/command-key'
 import { opensInTerminal, usePeek } from './peek'
 import { isTab } from './tab-kinds'
 
@@ -103,7 +103,7 @@ function Choices({ onClose }: { onClose: () => void }) {
 export function CommandPalette() {
   const t = useI18n()
   const [open, setOpen] = useState(false)
-  useShortcut('find', () => setOpen(was => !was))
+  useCommandKey(() => setOpen(was => !was))
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>

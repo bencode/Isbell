@@ -12,7 +12,7 @@ import { STATUS_DOTS } from '../../../features/session/session-row'
 import { type AgentShare, holders, sharesAgents } from '../../../model/agent-share'
 import type { Placed } from '../../../model/projects'
 import { LASTS, type Lasts } from '../../../model/share'
-import { composing } from '../../../model/shortcuts'
+import { composing } from '../../../utils/submit-key'
 import { useNow } from '../../../utils/time'
 
 /** The shortest of the choices that holds what is left, for the picker to show. */

@@ -13,7 +13,6 @@ import { toolLine } from '../../model/agent-note'
 import { type ClaudeAsk, type ClaudeGoal, claudePrompt, driveClaude } from '../../model/claude-ask'
 import { agentScreenVisible, sendKeys } from '../../model/herdr'
 import { type MenuIo, nextShown, pressEach, stillUp } from '../../model/menu-keys'
-import { composing } from '../../model/shortcuts'
 import {
   answerKeySteps,
   multiSelectKeySteps,
@@ -22,6 +21,7 @@ import {
   type TerminalPromptOption,
   writeInKeySteps,
 } from '../../model/terminal-prompt'
+import { composing } from '../../utils/submit-key'
 import { TerminalLink, useShowTerminal } from './context'
 import { MenuOption, OptionText } from './menu-options'
 import { useAgentNote } from './use-agent-note'

@@ -33,8 +33,8 @@ import {
 } from '../../model/chat/mention'
 import { type Entry, list, search } from '../../model/files/remote'
 import { projectHolding } from '../../model/files/worktrees'
-import { composing } from '../../model/shortcuts'
 import { machineOf } from '../../model/space'
+import { composing } from '../../utils/submit-key'
 
 const LIST_METHOD = 'isbell.file.list'
 const SEARCH_METHOD = 'isbell.file.search'
