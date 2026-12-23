@@ -1,0 +1,17 @@
+Only showing models from configured providers. Use /login to add providers.
+
+> qwen
+
+→   qwen3.8-max (Qwen3.8 Max · 阿里 Token Plan) [codeplan]
+    qwen3.8-flash (Qwen3.8 Flash · 阿里 Token Plan) [codeplan]
+    qwen3.7-plus (Qwen3.7 Plus · 阿里 Token Plan) [codeplan]
+    qwen3.7-max (Qwen3.7 Max · 阿里 Token Plan) [codeplan]
+
+  Model Name: Qwen3.8 Max · 阿里 Token Plan
+
+  Model catalogs refreshed.
+
+  Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/project (main)
+0.0%/1.0M (auto)                                                                  (codeplan) deepseek-v4.1-flash • high

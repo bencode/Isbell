@@ -21,20 +21,26 @@ final class Attachments {
         let preview: UIImage?
     }
 
-    private(set) var items: [Item] = []
+    private(set) var items: [Item] = [] { didSet { onChange?() } }
+    @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored private let mid: String
     @ObservationIgnored private var lastId = 0
     @ObservationIgnored private let landed: (@MainActor (String) -> Void)?
 
     /// With `landed`, each is handed over as soon as it is on the machine and leaves the list;
-    /// without it, `paths` holds them until they are sent.
-    init(mid: String, landed: (@MainActor (String) -> Void)? = nil) {
+    /// without it, `paths` holds them until they are sent. `saved`: those there already.
+    init(mid: String, saved: [SavedDraft.File] = [], landed: (@MainActor (String) -> Void)? = nil) {
         self.mid = mid
         self.landed = landed
+        items = saved.map { Item(id: nextId(), name: $0.name, size: $0.size, path: $0.path, preview: nil) }
     }
 
     /// Where those landed on the machine, in the order added.
     var paths: [String] { items.compactMap(\.path) }
+    /// Those that landed, to be kept.
+    var toKeep: [SavedDraft.File] {
+        items.compactMap { item in item.path.map { SavedDraft.File(name: item.name, size: item.size, path: $0) } }
+    }
     /// Some are still on their way.
     var uploading: Bool { items.contains { $0.path == nil && $0.error == nil } }
 
@@ -70,8 +76,18 @@ final class Attachments {
         items.removeAll { $0.id == id }
     }
 
-    func clear() {
+    /// Takes all current items off the list so a send starts clean and can put them back if it fails.
+    func clear() -> [Item] {
+        guard !items.isEmpty else { return [] }
+        let taken = items
         items = []
+        return taken
+    }
+
+    /// Puts items from a failed send back ahead of any added since.
+    func restore(_ sent: [Item]) {
+        guard !sent.isEmpty else { return }
+        items = restoredDraftItems(sent: sent, current: items)
     }
 
     private func nextId() -> Int {

@@ -23,6 +23,8 @@ export function PhoneComposer({
   machine,
   stoppable,
   onSent,
+  onModel,
+  held,
   status,
 }: {
   mid: string
@@ -34,20 +36,24 @@ export function PhoneComposer({
   machine: string
   stoppable: boolean
   onSent: (text: string) => void
+  onModel: () => boolean
+  held: boolean
   status?: ReactNode
 }) {
   const t = useI18n()
-  const { text, setText, send, stop, stopping, ready, drafting, error, files, voice } = useComposer({
+  const { text, setText, send, stop, stopping, busy, ready, drafting, error, files, voice } = useComposer({
     mid,
     paneId,
     kind,
     onSent,
     machine,
+    onModel,
+    held,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
   const box = useRef<HTMLTextAreaElement>(null)
   const mention = useMentionMenu({ mid, cwd, self, text, setText, field: box })
-  const stops = stoppable && !drafting
+  const stops = stoppable && !drafting && !busy
   return (
     <div className="flex flex-col gap-1.5">
       <div className="relative flex flex-col gap-1 rounded-[14px] border border-line-strong bg-raised p-[3px] focus-within:border-accent">

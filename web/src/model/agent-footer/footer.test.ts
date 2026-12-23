@@ -58,6 +58,22 @@ describe('readFooter', () => {
     })
   })
 
+  it('reads agy with subagents and tasks in the background', () => {
+    const tasks = ' · 1 task(s) · /tasks'
+    const both = ` · 1 subagent · /agents${tasks}`
+    expect(readFooter('agy', agy(`auto · Gemini Neon · high${tasks}`))).toEqual({
+      mode: 'auto',
+      model: 'Gemini Neon',
+      effort: 'high',
+    })
+    expect(readFooter('agy', agy(`Gemini Neon · high${tasks}`))?.mode).toBe('normal')
+    expect(readFooter('agy', agy(`auto · Gemini Neon · high${both}`))).toEqual({
+      mode: 'auto',
+      model: 'Gemini Neon',
+      effort: 'high',
+    })
+  })
+
   it("reads agy's mode, model and effort, the default mode written as none", () => {
     expect(readFooter('agy', agy('auto · Gemini 4 Neon · high'))).toEqual({
       mode: 'auto',

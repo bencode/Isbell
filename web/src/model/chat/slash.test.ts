@@ -47,29 +47,21 @@ describe('slashItems', () => {
 })
 
 describe('routeSlash', () => {
-  test("sends Claude Code's /model alone, to its own picker in the Terminal, never with a model", () => {
-    expect(routeSlash('claude', '/model glm-5.4')).toEqual({ send: '/model', terminal: true })
-    expect(routeSlash('agy', '/model')).toEqual({ send: '/model', terminal: true })
+  test("shows the agent's models for /model, never sending a model that would become its default", () => {
+    expect(routeSlash('claude', '/model glm-5.4')).toEqual({ send: '', show: 'models' })
+    expect(routeSlash('claude', '/effort high')).toEqual({ send: '', show: 'models' })
+    expect(routeSlash('agy', '/model')).toEqual({ send: '', show: 'models' })
+    expect(routeSlash('codex', '/model ')).toEqual({ send: '', show: 'models' })
+    expect(routeSlash('pi', '/model')).toEqual({ send: '', show: 'models' })
   })
 
   test('shows the Terminal for a command sent without the words it needs, where the agent asks', () => {
-    expect(routeSlash('codex', '/model')).toEqual({ send: '/model', terminal: true })
-    expect(routeSlash('pi', '/thinking')).toEqual({ send: '/thinking', terminal: true })
-    expect(routeSlash('claude', '/compact')).toEqual({ send: '/compact', terminal: false })
+    expect(routeSlash('pi', '/thinking')).toEqual({ send: '/thinking', show: 'terminal' })
+    expect(routeSlash('claude', '/compact')).toEqual({ send: '/compact' })
   })
 
   test("sends Codex's /model as typed, which keeps to this session, and what is not in the table", () => {
-    expect(routeSlash('codex', '/model glm-5.4 --reasoning=high')).toEqual({
-      send: '/model glm-5.4 --reasoning=high',
-      terminal: false,
-    })
-    expect(routeSlash('claude', '/something-new now')).toEqual({
-      send: '/something-new now',
-      terminal: false,
-    })
-    expect(routeSlash('claude', 'what does /model do?')).toEqual({
-      send: 'what does /model do?',
-      terminal: false,
-    })
+    const typed = ['/model glm-5.4 --reasoning=high', '/something-new now', 'what does /model do?']
+    expect(typed.map(text => routeSlash('codex', text))).toEqual(typed.map(send => ({ send })))
   })
 })

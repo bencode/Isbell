@@ -1,0 +1,10 @@
+  Switch model?
+  Your next response will be slower and use more tokens
+
+  This conversation is cached for the current model. Switching to glm-5.4-flash[1m] means the full history gets
+  re-read.
+
+  ❯ 1. Yes, switch to glm-5.4-flash[1m]
+    2. No, go back
+
+  enter to confirm · esc to cancel

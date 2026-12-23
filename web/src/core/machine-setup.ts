@@ -95,7 +95,7 @@ export function useMachineSetup(entry: MachineEntry, enabled: boolean) {
           ? (await readOptional(space.openStream, mid, SKILL_MD_PATH)) !== null
           : false
         if (seqRef.current !== run) return
-        const skill = evaluateSkill(skillVersion, hasSkillMd, version)
+        const skill = evaluateSkill(skillVersion, hasSkillMd, version, windows)
         setState({ mid, boot, setup: { script, agents: results, skill }, checking: false })
       } catch (err) {
         if (seqRef.current !== run) return

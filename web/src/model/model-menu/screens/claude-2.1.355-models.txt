@@ -1,0 +1,14 @@
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+  ❯ 1. Default (recommended) ✔  Use the default model (currently glm-5.4[1m])
+    2. glm-5.4[1m]              Custom Opus model (1M context)
+    3. Fable                    Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+    4. glm-5.4[1m]              Custom Sonnet model (1M context)
+    5. glm-5.4-flash[1m]        Custom Haiku model
+
+  ◉ xHigh effort ←/→ to adjust
+
+  Use /fast to turn on fast mode (Opus).
+
+  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel

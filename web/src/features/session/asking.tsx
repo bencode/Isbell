@@ -12,6 +12,7 @@ import { useSpace } from '../../core/space'
 import { toolLine } from '../../model/agent-note'
 import { type ClaudeAsk, type ClaudeGoal, claudePrompt, driveClaude } from '../../model/claude-ask'
 import { agentScreenVisible, sendKeys } from '../../model/herdr'
+import { type MenuIo, nextShown, pressEach, stillUp } from '../../model/menu-keys'
 import {
   answerKeySteps,
   multiSelectKeySteps,
@@ -21,11 +22,10 @@ import {
   writeInKeySteps,
 } from '../../model/terminal-prompt'
 import { TerminalLink, useShowTerminal } from './context'
+import { MenuOption, OptionText } from './menu-options'
 import { useAgentNote } from './use-agent-note'
 
-const KEY_GAP_MS = 40
-const POST_READ_FIRST_MS = 350
-const POST_READ_RETRY_MS = 700
+const POST_READS_MS = [350, 700]
 const DRIVE_PAUSE_MS = 120
 
 const BANNER_ACTION =
@@ -182,13 +182,20 @@ export function AskingBanner({
     setActionError(undefined)
     setStaleNotice(undefined)
 
+    const live = () => mountedRef.current && startSeq === seqRef.current
+    const io: MenuIo = {
+      read: () => agentScreenVisible(call, mid, paneId),
+      send: keys => sendKeys(call, mid, paneId, keys),
+      pause: sleep,
+      live,
+    }
+
     try {
       try {
         // Pre-send freshness check: never send navigation/enter to a prompt that already changed.
-        const freshText = await agentScreenVisible(call, mid, paneId)
-        if (!mountedRef.current || startSeq !== seqRef.current) return
-        const fresh = parse(freshText)
-        if (!fresh || fresh.fingerprint !== current.fingerprint) {
+        const { same, now: fresh } = await stillUp(io, parse, current)
+        if (!live()) return
+        if (!same || !fresh) {
           setScreen({ status: 'ready', ...(fresh ? { prompt: fresh } : {}) })
           setStaleNotice(t('ask.stale'))
           return
@@ -197,29 +204,14 @@ export function AskingBanner({
         const plan = resolve(fresh)
         if (!plan) return
         if (Array.isArray(plan)) {
-          for (let i = 0; i < plan.length; i += 1) {
-            const key = plan[i]
-            if (!key) continue
-            await sendKeys(call, mid, paneId, [key])
-            if (!mountedRef.current || startSeq !== seqRef.current) return
-            if (i < plan.length - 1) await sleep(KEY_GAP_MS)
-          }
+          if (!(await pressEach(io, plan))) return
         } else {
-          const live = () => mountedRef.current && startSeq === seqRef.current
-          const done = await driveClaude(
-            {
-              read: () => agentScreenVisible(call, mid, paneId),
-              send: keys => sendKeys(call, mid, paneId, keys),
-              pause: () => sleep(DRIVE_PAUSE_MS),
-              live,
-            },
-            plan,
-          )
+          const done = await driveClaude({ ...io, pause: () => sleep(DRIVE_PAUSE_MS) }, plan)
           if (done === 'gone') return
           if (done === 'stuck') setActionError(t('ask.stuck'))
         }
       } catch (err) {
-        if (!mountedRef.current || startSeq !== seqRef.current) return
+        if (!live()) return
         setActionError(errorText(t, err))
         return
       }
@@ -227,22 +219,10 @@ export function AskingBanner({
       // Post-send re-read is isolated from sendKeys errors so a transient read error after
       // successful dispatch never misleads the user into re-submitting.
       try {
-        await sleep(POST_READ_FIRST_MS)
-        if (!mountedRef.current || startSeq !== seqRef.current) return
-        const afterFirst = parse(await agentScreenVisible(call, mid, paneId))
-        if (!mountedRef.current || startSeq !== seqRef.current) return
-        if (afterFirst && afterFirst.fingerprint !== current.fingerprint) {
-          setScreen({ status: 'ready', prompt: afterFirst })
-          return
-        }
-
-        await sleep(POST_READ_RETRY_MS)
-        if (!mountedRef.current || startSeq !== seqRef.current) return
-        const afterSecond = parse(await agentScreenVisible(call, mid, paneId))
-        if (!mountedRef.current || startSeq !== seqRef.current) return
-        setScreen({ status: 'ready', ...(afterSecond ? { prompt: afterSecond } : {}) })
+        const after = await nextShown(io, parse, current, POST_READS_MS)
+        if (after.live) setScreen({ status: 'ready', ...(after.now ? { prompt: after.now } : {}) })
       } catch (err) {
-        if (!mountedRef.current || startSeq !== seqRef.current) return
+        if (!live()) return
         setScreen(prev => ({
           status: 'error',
           ...(prev.prompt ? { prompt: prev.prompt } : {}),
@@ -293,13 +273,6 @@ export function AskingBanner({
           ? toolLine(waits)
           : ''
   const errText = actionError ?? screen.error
-
-  const optionText = (label: string, description: string | undefined) => (
-    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-      {label}
-      {description ? <span className="mt-0.5 block text-xs text-muted">{description}</span> : null}
-    </span>
-  )
 
   // A row taking words: typed here for Claude Code's question and a menu's free-text row, in the
   // terminal otherwise.
@@ -462,10 +435,14 @@ export function AskingBanner({
             const keyId = `opt:${option.number}`
             const isSendingThis = sendingKey === keyId
             return (
-              <button
+              <MenuOption
                 key={option.number}
-                type="button"
+                number={option.number}
+                label={isSendingThis ? t('ask.sending') : option.label}
+                description={option.description}
+                selected={option.selected}
                 disabled={sending}
+                large={isDock}
                 onClick={() =>
                   void dispatchKeys(keyId, fresh =>
                     fresh.kind !== 'menu'
@@ -475,25 +452,7 @@ export function AskingBanner({
                         : answerKeySteps(fresh.selectedIndex, idx),
                   )
                 }
-                className={`flex w-full cursor-pointer items-start gap-2.5 rounded-lg border text-left text-text transition-colors duration-75 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 ${
-                  isDock
-                    ? 'min-h-11 px-3 py-2.5 text-[13.5px] leading-snug active:bg-press'
-                    : 'px-3 py-2 text-[13px] leading-snug hover:bg-hover active:bg-press'
-                } ${
-                  option.selected
-                    ? 'border-accent/55 bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.04)]'
-                    : 'border-line bg-raised/85 hover:border-line-strong'
-                }`}
-              >
-                <span
-                  className={`mt-0.5 grid size-5 flex-none place-items-center rounded font-mono text-[11px] font-semibold ${
-                    option.selected ? 'bg-accent text-accent-ink' : 'bg-raised-2 text-muted'
-                  }`}
-                >
-                  {option.number}
-                </span>
-                {optionText(isSendingThis ? t('ask.sending') : option.label, option.description)}
-              </button>
+              />
             )
           })}
         </div>
@@ -532,7 +491,7 @@ export function AskingBanner({
                   >
                     <Check size={11} strokeWidth={2.6} />
                   </span>
-                  {optionText(option.label, option.description)}
+                  <OptionText label={option.label} description={option.description} />
                 </button>
               )
             })}

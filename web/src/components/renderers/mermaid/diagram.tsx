@@ -2,12 +2,11 @@
 // source stays in view while it draws and when it cannot be drawn. In a document it fits the column,
 // or shows at its own size; opened, it fills the window to zoom and move around.
 
-import { Dialog } from '@base-ui/react/dialog'
 import { Expand } from 'lucide-react'
 import mermaid from 'mermaid'
 import { type ReactNode, useEffect, useState } from 'react'
+import { AssetPreview, type AssetPreviewLabels, TextTool } from '../../asset-preview'
 import { IconButton, SMALL_ICON } from '../../icon-button'
-import { TextTool, ZoomCanvas } from './zoom-canvas'
 
 mermaid.initialize({
   startOnLoad: false,
@@ -18,16 +17,9 @@ mermaid.initialize({
   fontFamily: 'system-ui, sans-serif',
 })
 
-export type DiagramLabels = {
+export type DiagramLabels = AssetPreviewLabels & {
   drawing: string
   failed: string
-  open: string
-  zoomIn: string
-  zoomOut: string
-  fit: string
-  actual: string
-  close: string
-  hint: string
 }
 
 /** A diagram drawn: an image of it, at the size it was drawn. */
@@ -114,17 +106,22 @@ export function MermaidDiagram({
             <Expand {...SMALL_ICON} />
           </IconButton>
         </div>
-        <Dialog.Root open={open} onOpenChange={setOpen}>
-          <Dialog.Portal>
-            <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
-            <Dialog.Popup
-              aria-label={labels.open}
-              className="fixed inset-3 z-50 flex overflow-hidden rounded-xl border border-line-strong shadow-[0_16px_48px_rgb(0_0_0/0.3)] outline-none"
-            >
-              <ZoomCanvas drawing={drawn} labels={labels} onClose={() => setOpen(false)} />
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
+        <AssetPreview
+          open={open}
+          onOpenChange={setOpen}
+          labels={labels}
+          asset={
+            open
+              ? {
+                  kind: 'image',
+                  src: drawn.src,
+                  size: { width: drawn.width, height: drawn.height },
+                  surface: 'light',
+                  allowUpscale: true,
+                }
+              : null
+          }
+        />
       </figure>
     )
   return (

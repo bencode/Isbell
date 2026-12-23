@@ -1,7 +1,7 @@
 // What this iPhone remembers between launches: when sessions were looked at, the projects each
-// machine last listed, what was last started where, the folders left open in each tree of files, and
-// how the screens were left. In UserDefaults;
-// what cannot be read back starts over.
+// machine last listed, what was last started where, the folders left open in each tree of files, the
+// replies not sent, and how the screens were left. In UserDefaults; what cannot be read back starts
+// over.
 
 import Foundation
 import IsbellKit
@@ -50,10 +50,14 @@ final class Prefs {
     /// The machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away on the Agents tab.
     var agentFolds: [String] { didSet { defaults.set(agentFolds, forKey: Key.agentFolds) } }
 
+    /// The replies written and not sent, by `Session.id`; the space's `draft` is what a page shows.
+    @ObservationIgnored private(set) var drafts: [String: SavedDraft]
+
     @ObservationIgnored private let defaults: UserDefaults
 
     private enum Key {
         static let seen = "seen"
+        static let drafts = "drafts"
         static let keptPaths = "keptPaths"
         static let agentFolds = "agentFolds"
         static let theme = "theme"
@@ -70,6 +74,7 @@ final class Prefs {
         self.defaults = defaults
         seen = Self.decoded(defaults, Key.seen) ?? [:]
         keptPaths = Self.decoded(defaults, Key.keptPaths) ?? [:]
+        drafts = withoutOld(Self.decoded(defaults, Key.drafts) ?? [:], now: .now)
         agentFolds = defaults.stringArray(forKey: Key.agentFolds) ?? []
         theme = defaults.string(forKey: Key.theme).flatMap(Theme.init) ?? .system
         recentProjects = defaults.stringArray(forKey: Key.recentProjects) ?? []
@@ -86,6 +91,13 @@ final class Prefs {
         guard seen[id] != since else { return }
         seen[id] = since
         save(seen, Key.seen)
+    }
+
+    func keepDraft(_ id: String, _ draft: SavedDraft?) {
+        // Its files on their way change nothing of what is kept.
+        guard draft?.text != drafts[id]?.text || draft?.files != drafts[id]?.files else { return }
+        drafts[id] = draft
+        save(drafts, Key.drafts)
     }
 
     func keep(_ listed: [String: [String]]) {
@@ -126,6 +138,7 @@ final class Prefs {
     /// Forgets what belonged to the space left; how the screens look, and the agent liked, stay.
     func clearSpace() {
         seen = [:]
+        drafts = [:]
         keptPaths = [:]
         recentProjects = []
         openDirs = [:]
@@ -134,6 +147,7 @@ final class Prefs {
         agentFolds = []
         defaults.removeObject(forKey: Key.openDirs)
         defaults.removeObject(forKey: Key.seen)
+        defaults.removeObject(forKey: Key.drafts)
         defaults.removeObject(forKey: Key.keptPaths)
         defaults.removeObject(forKey: Key.recentProjects)
     }

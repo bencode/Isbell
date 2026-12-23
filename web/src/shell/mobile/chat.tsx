@@ -5,6 +5,7 @@ import type { Ran } from '../../core/session-records'
 import { AskingBanner } from '../../features/session/asking'
 import { ToEndButton } from '../../features/session/chat'
 import { ComposerStatus, ContextUse } from '../../features/session/composer-status'
+import { ModelPanel } from '../../features/session/model-panel'
 import { SessionBody, useSession } from '../../features/session/session-parts'
 import type { Project, Session } from '../../model/projects'
 import { PhoneComposer } from './composer'
@@ -21,7 +22,7 @@ export function PhoneChat({
 }) {
   const { mid, paneId } = session
   const state = useSession(mid, paneId, session, project, ran)
-  const { log } = state
+  const { log, models } = state
   const asking = state.asks
   const { follow, earlier } = usePageChat(log, asking)
   const { footer, unread, stepping, stuck, step } = state.footer
@@ -55,7 +56,8 @@ export function PhoneChat({
           />
         ) : null}
         {/* Hidden, not gone, so that a reply half written is still there once the agent is answered. */}
-        <div className={asking ? 'hidden' : ''}>
+        <div className={asking ? 'hidden' : 'relative'}>
+          <ModelPanel kind={session.kind} state={models} large />
           <PhoneComposer
             mid={mid}
             paneId={paneId}
@@ -66,6 +68,8 @@ export function PhoneChat({
             machine={project.machine}
             stoppable={session.status === 'working'}
             onSent={follow.onSent}
+            onModel={models.open}
+            held={models.holds}
             status={
               footer || unread || model ? (
                 <>
@@ -75,8 +79,10 @@ export function PhoneChat({
                     unread={unread}
                     model={model}
                     stepping={stepping}
+                    held={models.holds}
                     stuck={stuck}
                     onStep={step}
+                    onModel={models.can ? models.open : undefined}
                   />
                   <span className="flex-1" />
                   {footer?.context ? <ContextUse {...footer.context} /> : null}

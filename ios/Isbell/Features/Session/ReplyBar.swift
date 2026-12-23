@@ -9,21 +9,17 @@ import SwiftUI
 struct ReplyBar: View {
     @Environment(SpaceStore.self) private var store
     let session: Session
-    /// The page's: what is written stays while the agent asks and the bar is away.
-    @Binding var draft: String
-    /// The page's, as the draft is.
-    let attachments: Attachments
-    /// The page's, as the draft is: what is said still lands while the agent asks.
+    /// What is written stays while the agent asks and the bar is away, and after the page is left.
+    @Bindable var draft: Draft
+    /// The page's: what is said still lands while the agent asks.
     let voice: VoiceInput
     let onSent: (String) -> Void
-    @State private var sending = false
     @State private var stopping = false
     @State private var error: CallError?
 
     var body: some View {
-        let message = ([draft.trimmingCharacters(in: .whitespacesAndNewlines)] + attachments.paths)
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
+        let attachments = draft.attachments
+        let text = message
         VStack(alignment: .leading, spacing: 6) {
             if let error {
                 Text(verbatim: error.msg).font(.footnote).foregroundStyle(.red).padding(.horizontal, 8)
@@ -47,12 +43,12 @@ struct ReplyBar: View {
                         .disabled(voice.state == .working)
                     }
                     if voice.state == .working { transcribing } else { field }
-                    if message.isEmpty && !attachments.uploading && session.status == .working && voice.state == .idle {
+                    if text.isEmpty && !draft.sending && !attachments.uploading && session.status == .working && voice.state == .idle {
                         button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }
                     } else {
                         button("Send", systemImage: "arrow.up",
-                               disabled: message.isEmpty || sending || attachments.uploading || voice.state != .idle) {
-                            await send(message)
+                               disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle) {
+                            await send()
                         }
                     }
                 }
@@ -62,9 +58,15 @@ struct ReplyBar: View {
         .padding(.vertical, 8)
     }
 
+    private var message: String {
+        ([draft.text.trimmingCharacters(in: .whitespacesAndNewlines)] + draft.attachments.paths)
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
     private var field: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            TextField("Reply…", text: $draft, axis: .vertical)
+            TextField("Reply…", text: $draft.text, axis: .vertical)
                 .lineLimit(1...6)
                 .padding(.leading, 18)
                 .padding(.vertical, 13)
@@ -112,9 +114,9 @@ struct ReplyBar: View {
 
     /// What is said goes under what is written, on a line of its own.
     private func heard(_ said: String) {
-        draft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        draft.text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? said
-            : draft.replacing(/\s+$/, with: "") + "\n" + said
+            : draft.text.replacing(/\s+$/, with: "") + "\n" + said
     }
 
     /// The gateway of the agent's machine takes files.
@@ -137,18 +139,19 @@ struct ReplyBar: View {
         .disabled(disabled)
     }
 
-    private func send(_ text: String) async {
-        // A second tap can come before the button shows it is disabled.
-        guard !sending else { return }
-        sending = true
-        defer { sending = false }
+    private func send() async {
+        // Re-read live draft state: a second tap or mutation can arrive before the button rebuilds.
+        let text = message
+        guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle else { return }
+        draft.sending = true
+        defer { draft.sending = false }
+        let sent = draft.clear()
+        error = nil
         do throws(CallError) {
             try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: text)
-            draft = ""
-            attachments.clear()
-            error = nil
             onSent(text)
         } catch {
+            draft.restore(sent.text, files: sent.files)
             self.error = error
         }
     }
