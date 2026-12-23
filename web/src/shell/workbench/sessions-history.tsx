@@ -1,6 +1,6 @@
-// The sessions of a project that ran, under the period they were last active in, a line each: the
-// role it took and what it was about (its terminal's title, else what it was first asked), and when
-// within the period; a search shows under it what it was found by. Those hidden are left out, shown
+// The sessions of a project that ran, under the period they were last active in: what each was about
+// (its terminal's title, else what it was first asked), when within the period, the role it took and
+// the branch it ran on; a search shows after them what it was found by. Those hidden are left out, shown
 // faded as asked, and found by a search all the same.
 
 import { type ReactNode, useState } from 'react'
@@ -13,7 +13,6 @@ import { SessionRow } from '../../features/session/session-row'
 import { roleOf } from '../../model/roles'
 import {
   byPeriod,
-  excerpt,
   lineTime,
   type Period,
   periodClock,
@@ -22,15 +21,13 @@ import {
   sessionName,
 } from '../../model/sessions'
 import { closedTabId } from '../../model/tabs'
+import { GroupHeading } from './column'
 
 /** A heading of the list, the rows under it. */
 export function Group({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
-    <section className="mb-1">
-      <h3 className="sticky top-0 z-1 m-0 bg-side px-2 pt-2.5 pb-1 text-[11.5px] font-semibold text-faint">
-        {title}
-        {count === undefined ? null : <span className="ml-1 font-mono font-medium">{count}</span>}
-      </h3>
+    <section className="border-t border-line pb-1.5 first-of-type:border-t-0">
+      <GroupHeading label={title} {...(count === undefined ? {} : { count })} sticky />
       {children}
     </section>
   )
@@ -61,8 +58,7 @@ function periodTitle(t: T, p: Period, now: number) {
 function foundBy(s: SessionLine, name: string, needle: string) {
   const has = (text: string) => text.toLowerCase().includes(needle)
   if (!needle || has(name)) return undefined
-  const said = [s.first, s.last ?? ''].find(has)
-  return excerpt(said ?? s.cwd, needle)
+  return [s.first, s.last ?? ''].find(has) ?? s.cwd
 }
 
 export function SessionsHistory({ mid, history, needle, now, branchOf, row }: Props) {
@@ -97,6 +93,7 @@ export function SessionsHistory({ mid, history, needle, now, branchOf, row }: Pr
                 name={name}
                 role={roles ? roleOf(roles, s)?.name : undefined}
                 detail={foundBy(s, name, needle)}
+                branch={branchOf(s.cwd)}
                 time={
                   <span
                     title={new Date(at).toLocaleString(t.locale)}
@@ -105,7 +102,7 @@ export function SessionsHistory({ mid, history, needle, now, branchOf, row }: Pr
                     {periodClock(at, period, t.locale)}
                   </span>
                 }
-                hint={[s.first, branchOf(s.cwd)].filter(Boolean).join(' · ')}
+                hint={s.first}
                 faded={isHidden}
                 past
                 menuLabel={t('sessions.menu')}
@@ -126,7 +123,7 @@ export function SessionsHistory({ mid, history, needle, now, branchOf, row }: Pr
           })}
         </Group>
       ))}
-      {failed ? <p className="m-0 px-2 py-1 text-[12.5px] text-danger">{failed}</p> : null}
+      {failed ? <p className="m-0 px-3.5 py-1 text-[12.5px] text-danger">{failed}</p> : null}
       {hiddenCount && !needle ? (
         <button
           type="button"

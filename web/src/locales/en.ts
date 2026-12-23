@@ -835,6 +835,7 @@ export const en = {
   'sessions.clear': 'Clear search',
   'sessions.image': 'image',
   'sessions.agentMessage': 'agent message',
+  'sessions.from': 'Message from {name}',
   'sessions.voiceEnded': 'voice call ended',
   'sessions.open': 'Open',
   'sessions.shells': 'Shells',

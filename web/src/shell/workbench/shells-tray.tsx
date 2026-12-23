@@ -298,7 +298,7 @@ export function ShellsTray({
   const hidden = displays.length === 0 || (!!needle && matched.length === 0)
   if (hidden) {
     return notice ? (
-      <div className="flex-none border-t border-line bg-raised px-3 py-1.5 text-[11.5px] text-muted">
+      <div className="flex-none border-t border-line bg-bg px-3 py-1.5 text-[11.5px] text-muted">
         {notice}
       </div>
     ) : null
@@ -330,7 +330,7 @@ export function ShellsTray({
   )
 
   return (
-    <section className="flex max-h-[48%] min-h-0 flex-none flex-col border-t border-line bg-raised">
+    <section className="flex max-h-[48%] min-h-0 flex-none flex-col border-t border-line bg-bg">
       <div className="flex h-9 flex-none items-center gap-1.5 pr-2 pl-2.5 select-none">
         <button
           type="button"
@@ -404,7 +404,7 @@ export function ShellsTray({
       {notice && !error ? <p className="m-0 px-3 pb-1.5 text-[11.5px] text-muted">{notice}</p> : null}
 
       {isOpen ? (
-        <div className="min-h-0 flex-1 overflow-auto border-t border-line bg-side px-1.5 pt-0.5 pb-1.5">
+        <div className="min-h-0 flex-1 overflow-auto border-t border-line bg-bg px-1.5 pt-0.5 pb-1.5">
           {matchedRunning.length > 0 ? (
             <div>
               <div className="flex items-center justify-between px-2 pt-1.5 pb-0.5 text-[10.5px] font-semibold tracking-[0.02em] text-faint">

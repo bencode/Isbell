@@ -10,9 +10,9 @@ import {
   parseMonth,
   parseRecent,
   parseRoots,
-  promptParts,
   recordSources,
   resumeArgs,
+  saidOf,
   sessionName,
   within,
 } from './sessions'
@@ -50,53 +50,61 @@ test("a session is named by its terminal's title where that names a task, and fo
   expect(matches(command, 'daemon')).toBe(false)
 })
 
-test("what was asked reads without an agent's markup, a sender in a tag and paths by their file", () => {
-  expect(promptParts('fix the login')).toEqual([{ text: 'fix the login' }])
-  expect(promptParts('[voice call ended] Back to text: reply as usual.')).toEqual([{ mark: 'voiceEnded' }])
-  expect(promptParts('<agent-message from="ab03"> [Subagent handoff] done</agent-message>')).toEqual([
-    { mark: 'agentMessage' },
-    { text: '[Subagent handoff] done' },
-  ])
-  expect(promptParts('[达芬奇派活] 部署 Isbell Web')).toEqual([
-    { tag: '达芬奇派活' },
-    { text: '部署 Isbell Web' },
-  ])
-  expect(promptParts('[Image #1]再启动一个')).toEqual([{ mark: 'image' }, { text: '再启动一个' }])
-  expect(promptParts('对了, /var/folders/6b/T/isbell-uploads/image.png 这个按钮')).toEqual([
-    { text: '对了, ' },
-    { tag: 'image.png' },
-    { text: ' 这个按钮' },
-  ])
-  expect(promptParts('read ~/.isbell/hooks/agent-hook.sh.')).toEqual([
-    { text: 'read ' },
-    { tag: 'agent-hook.sh' },
-    { text: '.' },
-  ])
+test("what was asked reads without an agent's markup, and paths by their file", () => {
+  expect(saidOf('fix the login')).toEqual({ text: 'fix the login' })
+  expect(saidOf('[voice call ended] Back to text: reply as usual.')).toEqual({ text: '', mark: 'voiceEnded' })
+  expect(saidOf('<agent-message from="ab03"> [Subagent handoff] done</agent-message>')).toEqual({
+    mark: 'agentMessage',
+    text: '[Subagent handoff] done',
+  })
+  expect(saidOf('[Image #1]再启动一个')).toEqual({ text: '再启动一个' })
+  expect(saidOf('[Image #1] [Image #2]')).toEqual({ text: '', mark: 'image' })
   for (const file of ['截屏 2026 (1).png', 'a.png'])
     for (const dir of [
       '/tmp/isbell-uploads/0f1e2d3c',
       'C:/Users/me/AppData/Local/Temp/isbell-uploads/0f1e2d3c',
     ])
-      expect(promptParts(`看看 ${typedPath(`${dir}/${file}`)} 这个`)).toEqual([
-        { text: '看看 ' },
-        { tag: file },
-        { text: ' 这个' },
-      ])
-  expect(promptParts('/Users/me/work/文档/计划.md，看下')).toEqual([{ tag: '计划.md' }, { text: '，看下' }])
-  expect(promptParts('C:\\Users\\me\\Desktop\\shot.png 看看')).toEqual([
-    { tag: 'shot.png' },
-    { text: ' 看看' },
+      expect(saidOf(`看看 ${typedPath(`${dir}/${file}`)} 这个`)).toEqual({ text: `看看 ${file} 这个` })
+  for (const [text, said] of [
+    ['对了, /var/folders/6b/T/isbell-uploads/image.png 这个按钮', '对了, image.png 这个按钮'],
+    ['read ~/.isbell/hooks/agent-hook.sh.', 'read agent-hook.sh.'],
+    ['/Users/me/work/文档/计划.md，看下', '计划.md，看下'],
+    ['C:\\Users\\me\\Desktop\\shot.png 看看', 'shot.png 看看'],
+    ['see C:/work/Isbell/web/app.ts', 'see app.ts'],
   ])
-  expect(promptParts('see C:/work/Isbell/web/app.ts')).toEqual([{ text: 'see ' }, { tag: 'app.ts' }])
+    expect(saidOf(text as string)).toEqual({ text: said })
   for (const plain of [
     'see https://github.com/bencode/Isbell/pull/12',
     'edit web/src/model/sessions.ts',
     'edit web\\src\\model\\sessions.ts',
     'see src/model and /tmp/x',
+    '[达芬奇派活] 部署 Isbell Web',
     '[x] done',
     '[1] as noted',
   ])
-    expect(promptParts(plain)).toEqual([{ text: plain }])
+    expect(saidOf(plain)).toEqual({ text: plain })
+})
+
+test("another agent's message is told by who sent it and what it says, even cut short", () => {
+  const head = '[agent-talk] From: 沈括 · To: Ada (that is you)'
+  const sent = 'Sent through herdr by another agent on this machine.'
+  const from = '沈括'
+  expect(saidOf(`${head}\n${sent}\n\n核对四个停靠点\n\nNo reply is asked for.`)).toEqual({
+    from,
+    text: '核对四个停靠点',
+  })
+  // As the hook records it, on one line.
+  expect(saidOf(`${head} ${sent} check /srv/a/docs/plan.md No reply is asked for.`)).toEqual({
+    from,
+    text: 'check plan.md',
+  })
+  for (const cut of ['', ' Sent thr', ` ${sent}`]) expect(saidOf(head + cut)).toEqual({ from, text: '' })
+  expect(saidOf('[agent-talk] From: wF:p1 · To: two words (that is you) hi')).toEqual({
+    from: 'wF:p1',
+    text: 'hi',
+  })
+  for (const plain of ['Is a skill named agent-talk there?', '[agent-talk] is what?', 'From: a · To: b'])
+    expect(saidOf(plain)).toEqual({ text: plain })
 })
 
 test('what was asked is read without the marks around pasted text, even with the last cut short', () => {

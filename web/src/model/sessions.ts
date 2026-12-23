@@ -290,14 +290,23 @@ export function periodClock(at: number, period: Period, locale: string): string 
   return d.toLocaleDateString(locale, { month: 'numeric', day: 'numeric' })
 }
 
-/** A piece of what a session was asked, as a list shows it: words; a name in a tag (whoever a
- * message is from, or a file a path leads to); or what an agent's own markup stands for. */
-export type TextPart = { text: string } | { tag: string } | { mark: 'image' | 'agentMessage' | 'voiceEnded' }
+/** What a session was asked, as a list says it. */
+export type Said = {
+  /** Its words, each path as the file it leads to; empty where there are none. */
+  text: string
+  /** The agent that sent it, by the name it gave (agent-send). */
+  from?: string
+  /** What the agent's own markup stands for: around the words, or in place of them. */
+  mark?: 'image' | 'agentMessage' | 'voiceEnded'
+}
 
 const VOICE_ENDED = /^\s*\[voice call ended\]/
 const AGENT_MESSAGE = /^\s*<agent-message\b[^>]*>\s*/
-/** Who a message is from, in brackets before it; not a checkbox's `[x]` or a note's `[1]`. */
-const SENDER = /^\s*\[(?!\d+\])([^\]\s#]{2,24})\]\s*/
+/** The line agent-send (integrations/isbell-tools) opens a message with, and the one it says next. */
+const TALK = /^\s*\[agent-talk\] From: (.+?) · To: .+? \(that is you\)\s*/
+const TALK_SENT = 'Sent through herdr by another agent on this machine.'
+/** The line it ends with where no answer is wanted; the others are longer than the hook keeps whole. */
+const TALK_END = /\s*No reply is asked for\.\s*$/
 /** A character of a path as a shell takes it (`typedPath` in files/uploads.ts): an escaped one
  * (`\ `, `\(`), or any but a space, a separator, a quote and a sentence's punctuation in Chinese. */
 const ESCAPED = String.raw`\\[^\p{L}\p{N}]`
@@ -310,8 +319,9 @@ const PART = String.raw`[/\\](?:${ESCAPED}|${IN_PART})*(?:${ESCAPED}|${PART_END}
 const PATH = String.raw`(?<![\p{L}\p{N}_:/\\.~-])(?:~|[A-Za-z]:)?(?:${PART}){3,}`
 /** A Windows path with a space in it, which `typedPath` quotes. */
 const QUOTED = String.raw`"(?:[A-Za-z]:)?(?:[/\\][^"/\\]+){3,}"`
-/** An image pasted into Claude Code, or a path; kept by `split`. */
-const INLINE = new RegExp(String.raw`(\[Image #\d+\]|${QUOTED}|${PATH})`, 'u')
+const PATHS = new RegExp(`${QUOTED}|${PATH}`, 'gu')
+/** An image pasted into Claude Code. */
+const IMAGE = /\[Image #\d+\]/g
 
 /** The file a path leads to, unquoted and unescaped: a `\` before a letter or digit parts a Windows
  * path, before anything else it escapes it. */
@@ -321,23 +331,25 @@ const fileOf = (path: string) => {
   return last.replace(/\\([^\p{L}\p{N}])/gu, '$1')
 }
 
-/** A piece of `split(INLINE)`: words at even places, what INLINE found at odd ones. */
-const inlinePart = (piece: string, at: number): TextPart[] => {
-  if (!piece) return []
-  if (at % 2 === 0) return [{ text: piece }]
-  return piece.startsWith('[') ? [{ mark: 'image' }] : [{ tag: fileOf(piece) }]
-}
+const plain = (text: string) => text.replace(IMAGE, ' ').replace(PATHS, fileOf).replace(/\s+/g, ' ').trim()
 
-/** What was said, in parts: its markup and paths each standing for what it means. */
-export function promptParts(text: string): TextPart[] {
-  if (VOICE_ENDED.test(text)) return [{ mark: 'voiceEnded' }]
+/** What was said, without what is around it: an agent's markup, a message's header and its last line.
+ * The hook keeps the first 200 characters, which can cut a message short within its header. */
+export function saidOf(text: string): Said {
+  if (VOICE_ENDED.test(text)) return { text: '', mark: 'voiceEnded' }
+  const talk = text.match(TALK)
+  if (talk?.[1]) {
+    const rest = text.slice(talk[0].length)
+    const cut = TALK_SENT.startsWith(rest.trim())
+    const body = rest.startsWith(TALK_SENT) ? rest.slice(TALK_SENT.length) : rest
+    return { from: talk[1], text: cut ? '' : plain(body.replace(TALK_END, '')) }
+  }
   const message = text.match(AGENT_MESSAGE)
-  const rest = message ? text.slice(message[0].length).replace(/<\/agent-message>/g, '') : text
-  const sender = rest.match(SENDER)
-  const body = sender ? rest.slice(sender[0].length) : rest
-  return [
-    ...(message ? [{ mark: 'agentMessage' } as const] : []),
-    ...(sender?.[1] ? [{ tag: sender[1] }] : []),
-    ...body.split(INLINE).flatMap(inlinePart),
-  ]
+  if (message)
+    return {
+      mark: 'agentMessage',
+      text: plain(text.slice(message[0].length).replace(/<\/agent-message>/g, '')),
+    }
+  const words = plain(text)
+  return words || !text.match(IMAGE) ? { text: words } : { text: '', mark: 'image' }
 }
