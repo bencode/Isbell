@@ -10,6 +10,7 @@ import type { Attachment } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { typedPath } from '../../model/files/uploads'
 import type { Via } from '../../model/space'
+import { MAC } from '../../utils/command-key'
 import { COARSE } from '../../utils/phone'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { KeyBar } from './key-bar'
@@ -126,7 +127,7 @@ export function Terminal({
               onPick={files.add}
               size={14}
               strokeWidth={1.5}
-              tip={`${t('upload.attach')} (${t('terminal.sendFiles')})`}
+              tip={`${t('upload.attach')} (${t(MAC ? 'terminal.sendFiles' : 'terminal.dropFiles')})`}
               tipSide="top"
               className={iconButtonClass('small')}
             />

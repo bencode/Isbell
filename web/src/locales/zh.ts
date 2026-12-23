@@ -731,6 +731,7 @@ export const zh: Record<Key, string> = {
   'terminal.keys': '按键',
   'terminal.keyboard': '键盘',
   'terminal.sendFiles': '⌘V 或拖入发送图片',
+  'terminal.dropFiles': '拖入发送图片',
   'via.relay': '中转',
   'via.lan': '直连 · 局域网',
   'via.vpn': '直连 · VPN',

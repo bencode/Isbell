@@ -1,5 +1,5 @@
 import { Square } from 'lucide-react'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
 import { changeDraft, clearDraft, restoreDraft, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
@@ -38,6 +38,7 @@ export function Composer({
   onShiftTab,
   onModel,
   held,
+  field: box,
   autoFocus = false,
 }: {
   mid: string
@@ -56,6 +57,7 @@ export function Composer({
   onShiftTab?: (() => void) | undefined
   onModel: () => boolean
   held: boolean
+  field: RefObject<HTMLTextAreaElement | null>
   /** Focus the reply box on mount or when toggled true, placing the cursor at the end of any draft. */
   autoFocus?: boolean
 }) {
@@ -71,7 +73,6 @@ export function Composer({
     held,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
-  const box = useRef<HTMLTextAreaElement>(null)
   const heldRef = useRef(held)
   heldRef.current = held
   const mention = useMentionMenu({ mid, cwd, self, text, setText, field: box })
@@ -82,7 +83,7 @@ export function Composer({
     el.focus({ preventScroll: true })
     const end = el.value.length
     el.setSelectionRange(end, end)
-  }, [autoFocus])
+  }, [autoFocus, box])
   // If the composer unmounts while focused (e.g. an agent ask arrives asynchronously inside peek),
   // hand focus back to the dialog container instead of dropping it to document.body.
   useLayoutEffect(() => {
@@ -92,7 +93,7 @@ export function Composer({
         el.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true })
       }
     }
-  }, [])
+  }, [box])
 
   const submit = onSubmitKey(() => void send())
   const field = (
