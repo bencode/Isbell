@@ -68,7 +68,11 @@ export function TitleEditor({ session }: { session: Session }) {
         onKeyDown={e => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'Enter') void save()
-          if (e.key === 'Escape') leave()
+          if (e.key === 'Escape') {
+            // The title's, not the drawer's it may be in.
+            e.stopPropagation()
+            leave()
+          }
         }}
         disabled={busy}
         maxLength={MAX_TITLE}

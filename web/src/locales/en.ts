@@ -741,6 +741,7 @@ export const en = {
   'terminal.keys': 'Keys',
   'terminal.keyboard': 'Keyboard',
   'terminal.sendFiles': '⌘V or drop to send an image',
+  'terminal.dropFiles': 'Drop to send an image',
   'via.relay': 'Relay',
   'via.lan': 'Direct · LAN',
   'via.vpn': 'Direct · VPN',

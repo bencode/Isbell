@@ -75,6 +75,7 @@ export function ShareDetail({ share, justMade }: { share: AgentShare; justMade: 
             onChange={e => setName(e.target.value)}
             onBlur={rename}
             onKeyDown={e => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
               if (e.key === 'Enter') e.currentTarget.blur()
             }}
             maxLength={64}

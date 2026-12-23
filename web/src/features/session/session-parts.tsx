@@ -1,7 +1,7 @@
 // The parts of a session's chat: its conversation as the agent records it, the dock that adds to
 // it, and the facts needed to reach it by hand. What the agent's screen shows is in its terminal.
 
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Command } from '../../components/command'
 import { InfoFacts } from '../../components/info-panel'
 import { useChatLog } from '../../core/chat-log'
@@ -15,6 +15,7 @@ import { readsRecord } from '../../model/chat/turns'
 import { type Pane, type Project, paneKey, type Session } from '../../model/projects'
 import { AGENT_LABEL } from '../../model/setup-check'
 import { machineOf, type Via } from '../../model/space'
+import { COARSE } from '../../utils/phone'
 import { useNow } from '../../utils/time'
 import { AskingBanner } from './asking'
 import { Composer } from './composer'
@@ -227,6 +228,7 @@ export function SessionDock({
   const t = useI18n()
   const { footer, unread, stepping, stuck, step } = state.footer
   const { models } = state
+  const field = useRef<HTMLTextAreaElement>(null)
   // Only focus on open, agent switch, or Terminal -> Chat; do not steal focus if `state.asks` clears
   // asynchronously while the user is already interacting with this chat.
   const [prevAutoFocus, setPrevAutoFocus] = useState(autoFocus)
@@ -245,8 +247,10 @@ export function SessionDock({
     )
   return (
     <div className="relative">
-      <ModelPanel kind={session.kind} state={models} />
+      {/* On a tablet the box would bring up the keyboard. */}
+      <ModelPanel kind={session.kind} state={models} field={COARSE ? undefined : field} />
       <Composer
+        field={field}
         mid={mid}
         paneId={paneId}
         kind={session.kind}

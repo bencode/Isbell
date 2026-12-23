@@ -2,7 +2,7 @@
 // tap pressing the agent's own keys.
 
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
 import { useI18n } from '../../core/i18n'
 import { tapOf } from '../../model/model-menu'
@@ -21,21 +21,28 @@ export function ModelPanel({
   kind,
   state,
   large = false,
+  field,
 }: {
   kind: string | undefined
   state: ModelMenuState
   /** For a finger. */
   large?: boolean
+  /** The reply box, which takes the keys back once the panel closes. */
+  field?: RefObject<HTMLTextAreaElement | null> | undefined
 }) {
   const t = useI18n()
   const { shown, busy } = state
   const menu = shown?.menu
   const box = useRef<HTMLElement>(null)
   const open = !!shown
-  // Esc is the panel's while it is open.
+  // Esc is the panel's while it is open. Closed with the keys still in it, it leaves them nowhere.
   useEffect(() => {
-    if (open) box.current?.focus({ preventScroll: true })
-  }, [open])
+    if (!open) return
+    box.current?.focus({ preventScroll: true })
+    return () => {
+      if (document.activeElement === document.body) field?.current?.focus({ preventScroll: true })
+    }
+  }, [open, field])
   if (!shown) return null
 
   const { problem } = shown
