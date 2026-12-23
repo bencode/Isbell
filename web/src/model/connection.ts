@@ -3,6 +3,7 @@
 
 import { decode, encode, type Frame } from './frame'
 import { type Identity, originOf, signAuth } from './identity'
+import { createPacer } from './pace'
 import { CallError, createRouter, type Router } from './streams'
 
 /** Close code the relay uses when the key does not verify. */
@@ -47,12 +48,17 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
   // Calls waiting for the connection, let go once the snapshot arrives.
   const waiters = new Set<() => void>()
 
-  const send = (frame: Frame) => socket?.send(encode(frame))
-  const router = createRouter(send, true)
+  const pacer = createPacer(
+    frame => socket?.send(encode(frame)),
+    id => router.waits(id),
+  )
+  const { send } = pacer
+  const router: Router = createRouter(send, true)
 
   const dial = () => {
     retry = undefined
     ready = false
+    pacer.reset()
     on.status(attempt === 0 ? 'connecting' : 'reconnecting')
     const ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
@@ -152,6 +158,7 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
     reconnectNow,
     close: () => {
       closed = true
+      pacer.reset()
       clearTimeout(retry)
       retry = undefined
       socket?.close()

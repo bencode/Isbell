@@ -247,6 +247,9 @@ export function useTerminal(
         end: error => {
           if (!gone) setState(s => ({ ...s, phase: 'ended', error }))
         },
+        via: via => {
+          if (!gone) setState(s => ({ ...s, via }))
+        },
       },
     ).then(
       t => {

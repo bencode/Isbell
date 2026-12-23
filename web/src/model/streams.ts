@@ -71,6 +71,8 @@ export type Router = {
   open: (mid: string, m: string, p: unknown, timeoutMs: number, events: StreamEvents) => Promise<Opened>
   /** Hands a res, data or end frame to its call or stream; anything else is ignored. */
   handle: (frame: Frame) => void
+  /** Whether a call still waits for its result. */
+  waits: (id: number) => boolean
   /** Fails the pending calls and ends the open streams whose machine matches. */
   fail: (match: (mid: string) => boolean, code: string, msg: string) => void
 }
@@ -163,6 +165,7 @@ export function createRouter(send: (frame: Frame) => void, routed: boolean): Rou
         s?.events.end(h.e)
       }
     },
+    waits: id => pending.has(id),
     fail: (match, code, msg) => {
       for (const [id, p] of pending) {
         if (!match(p.mid)) continue

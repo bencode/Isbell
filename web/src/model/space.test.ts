@@ -68,7 +68,6 @@ vi.mock('./direct', async importOriginal => ({
 
 const MID = '0123456789abcdef'
 const RETRY_MS = 5 * 60_000
-const WAIT_MS = 4_000
 
 const machineState = (boot: number) => ({
   machine: { id: MID, name: 'mac-mini', hostname: 'mac-mini.local', os: 'macos', version: '0.1.0' },
@@ -85,6 +84,8 @@ function spaceWithMachine(): Space {
   relay.on?.snapshot([{ online: true, state: machineState(1) }])
   return space
 }
+
+const linked = (space: Space) => vi.waitFor(() => expect(space.directStatus(MID).state).toBe('open'))
 
 const open = (space: Space) =>
   space.openStream(MID, 'isbell.terminal', {}, 1_000, { data: () => {}, end: () => {} })
@@ -132,27 +133,54 @@ const lanLink = (calls: string[] = [], pieces = true): DirectLink => ({
   closed: new Promise(() => {}),
 })
 
-test('a stream takes the relay while a slow direct link opens, and the streams after it take the link', async () => {
-  vi.useFakeTimers()
+test('streams take the relay at once while a direct link opens, and the streams after it take the link', async () => {
   const link = lanLink()
   let opened: (link: DirectLink) => void = () => {}
   direct.open = () => new Promise(resolve => (opened = resolve))
   const space = spaceWithMachine()
 
-  const first = open(space)
-  await vi.advanceTimersByTimeAsync(WAIT_MS)
-  expect((await first).via).toBe('relay')
+  for (let i = 0; i < 5; i++) expect((await open(space)).via).toBe('relay')
   expect(space.directStatus(MID)).toEqual({ state: 'opening' })
 
   opened(link)
+  await linked(space)
   expect((await open(space)).via).toBe('lan')
   expect(direct.tries).toBe(1)
+})
+
+test('a stream asked over the direct link alone fails while none is open', async () => {
+  direct.open = () => new Promise(() => {})
+  const space = spaceWithMachine()
+  const events = { data: () => {}, end: () => {} }
+  await expect(space.openStream(MID, 'isbell.terminal', {}, 1_000, events, 'direct')).rejects.toMatchObject({
+    code: 'direct_failed',
+  })
+})
+
+test('a direct link that opens is told once, to those still listening for its machine', async () => {
+  let opened: (link: DirectLink) => void = () => {}
+  direct.open = () => new Promise(resolve => (opened = resolve))
+  const space = spaceWithMachine()
+  const [heard, stopped, other] = [vi.fn(), vi.fn(), vi.fn()]
+  // What is heard finds the link open.
+  space.onDirect(MID, () => heard(space.directStatus(MID).state))
+  space.onDirect(MID, stopped)()
+  space.onDirect('fedcba9876543210', other)
+
+  await open(space)
+  expect(heard).not.toHaveBeenCalled()
+  opened(lanLink())
+  await linked(space)
+  expect(heard.mock.calls).toEqual([['open']])
+  expect([stopped.mock.calls.length, other.mock.calls.length]).toEqual([0, 0])
 })
 
 test('streams take an open direct link, and it closes when the machine goes offline', async () => {
   const link = lanLink()
   direct.open = async () => link
   const space = spaceWithMachine()
+  await open(space)
+  await linked(space)
 
   expect((await open(space)).via).toBe('lan')
   expect(space.directStatus(MID)).toEqual({ state: 'open', link })
@@ -174,6 +202,9 @@ test('a stream waiting for room takes the relay when the link it tried is lost',
   }
   direct.open = async () => link
   const space = spaceWithMachine()
+  await open(space)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(space.directStatus(MID).state).toBe('open')
 
   const opening = open(space)
   await vi.advanceTimersByTimeAsync(0)
@@ -203,6 +234,8 @@ test('a link to a gateway without pieces takes streams but no calls', async () =
   const sent: string[] = []
   direct.open = async () => lanLink(sent, false)
   const space = spaceWithMachine()
+  await open(space)
+  await linked(space)
 
   expect((await open(space)).via).toBe('lan')
   relay.calls = []
@@ -217,6 +250,8 @@ test('a machine that restarts has its shells pulled over the relay, not over the
   const link = lanLink(sent)
   direct.open = async () => link
   const space = spaceWithMachine()
+  await open(space)
+  await linked(space)
 
   expect((await open(space)).via).toBe('lan')
   relay.calls = []
@@ -412,7 +447,7 @@ test("a Windows machine's paths reach the web as C:/…; another machine's as th
   expect(space.getSnapshot().machines[0]?.state.agents[0]?.cwd).toBe('C:/Users/me/b')
   relay.opened = { path: 'C:\\Temp\\up\\a.png' }
   const events = { data: () => {}, end: () => {} }
-  const { result } = await space.openStream(MID, 'isbell.file.write', {}, 1_000, events, 'relay')
+  const { result } = await space.openStream(MID, 'isbell.file.write', {}, 1_000, events)
   expect(result).toEqual({ path: 'C:/Temp/up/a.png' })
   relay.opened = undefined
   space.close()

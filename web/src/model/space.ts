@@ -29,20 +29,8 @@ export type Via = 'relay' | Path
 /** After a direct link fails, streams and calls to that machine use the relay this long before trying
  * again. */
 const DIRECT_RETRY_MS = 5 * 60_000
-/** How long a stream waits for a direct link being set up before it takes the relay; the link
- * keeps opening, for the streams after it. */
-const DIRECT_WAIT_MS = 4_000
 /** Far above what years of projects take. */
 const ROOTS_MAX = 1 << 20
-
-/** `link`, or undefined once `ms` pass first. */
-const within = <T>(link: Promise<T | undefined>, ms: number): Promise<T | undefined> => {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<undefined>(resolve => {
-    timer = setTimeout(() => resolve(undefined), ms)
-  })
-  return Promise.race([link, late]).finally(() => clearTimeout(timer))
-}
 
 /** Where this client stands with a machine's direct link. */
 export type DirectStatus =
@@ -95,17 +83,20 @@ export type Space = {
   /** Calls machine `mid` over its direct link when one is open and takes pieces, else over the relay. */
   call: Caller
   openThenEnd: Caller
-  /** Opens a stream on machine `mid`, over its direct link when one is open or can be opened. */
+  /** Opens a stream on machine `mid`: over its direct link when one is open, else over the relay at
+   * once, starting a link for the streams after it. `direct` takes an open link or fails. */
   openStream: (
     mid: string,
     m: string,
     p: unknown,
     timeoutMs: number,
     events: StreamEvents,
-    transport?: 'auto' | 'relay',
+    transport?: 'auto' | 'direct',
   ) => Promise<Opened & { via: Via }>
   /** Read on demand; it is not part of the view, so it notifies no one. */
   directStatus: (mid: string) => DirectStatus
+  /** Tells `heard` each time a direct link to machine `mid` opens; returns how to stop. */
+  onDirect: (mid: string, heard: () => void) => () => void
   /** Where a call to machine `mid` goes now; read on demand, like `directStatus`. */
   callVia: (mid: string) => Via
   /** Pulls the shells of one machine, or of every online machine; true once each has listed them. */
@@ -156,6 +147,7 @@ export function createSpace(url: string, id: Identity): Space {
   const links = new Map<string, Promise<DirectLink | undefined>>()
   const direct = new Map<string, DirectLink>()
   const failures = new Map<string, { at: number; error: unknown }>()
+  const directHeard = new Set<{ mid: string; heard: () => void }>()
   let status: ConnStatus = 'connecting'
   let loaded = false
   let view = build()
@@ -215,6 +207,7 @@ export function createSpace(url: string, id: Identity): Space {
           direct.delete(mid)
           links.delete(mid)
         })
+        for (const h of [...directHeard]) if (h.mid === mid) h.heard()
         return opened
       },
       err => {
@@ -241,7 +234,7 @@ export function createSpace(url: string, id: Identity): Space {
   const call: Caller = async (mid, m, p, timeoutMs) => {
     const link = callLink(mid)
     if (link) return heard(mid, await link.call(m, p, timeoutMs))
-    // Not waited for, unlike a stream: it serves the calls after this one.
+    // Not waited for: it serves the calls after this one.
     void directTo(mid)
     return heard(mid, await conn.call(mid, m, p, timeoutMs))
   }
@@ -249,15 +242,22 @@ export function createSpace(url: string, id: Identity): Space {
   const openThenEnd: Caller = async (mid, m, p, timeoutMs) =>
     heard(mid, await conn.openThenEnd(mid, m, p, timeoutMs))
 
-  const openStream: Space['openStream'] = (mid, m, p, timeoutMs, events, transport = 'auto') =>
+  const openStream: Space['openStream'] = (mid, m, p, timeoutMs, events, transport = 'auto') => {
     // The link is picked at each try: the one before may be lost by then, and would never answer.
-    withRoom(async () => {
-      const link = transport === 'auto' ? await within(directTo(mid), DIRECT_WAIT_MS) : undefined
+    const opening = async () => {
+      const link = direct.get(mid)
+      if (!link && transport === 'direct') throw new CallError('direct_failed', 'no direct link is open')
+      // Not waited for: it serves the streams after this one.
+      if (!link) void directTo(mid)
       const opened = link
         ? await link.open(m, p, timeoutMs, events)
         : await conn.open(mid, m, p, timeoutMs, events)
-      return { ...opened, result: heard(mid, opened.result), via: link ? link.path : 'relay' }
-    })
+      const via: Via = link ? link.path : 'relay'
+      return { ...opened, result: heard(mid, opened.result), via }
+    }
+    // One asked over the link alone has another way to fall back on: it does not wait for room.
+    return transport === 'direct' ? opening() : withRoom(opening)
+  }
 
   const directStatus = (mid: string): DirectStatus => {
     const open = direct.get(mid)
@@ -456,6 +456,11 @@ export function createSpace(url: string, id: Identity): Space {
     openThenEnd,
     openStream,
     directStatus,
+    onDirect: (mid, heard) => {
+      const entry = { mid, heard }
+      directHeard.add(entry)
+      return () => directHeard.delete(entry)
+    },
     refreshShells,
     refreshUnreadLists: () => {
       for (const mid of machines.keys())
