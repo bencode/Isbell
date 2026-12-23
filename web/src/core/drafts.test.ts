@@ -63,21 +63,58 @@ describe('drafts', () => {
     expect((await openPage()).draftOf('m/w1:p1')).toEqual({ text: 'see', files: [] })
   })
 
-  test('once sent, nothing is left of it', async () => {
+  test('once cleared for send, nothing is left of it and new writing starts clean', async () => {
     const page = await openPage()
-    page.changeDraft('m/w1:p1', () => ({ text: 'x', files: [file] }))
-    page.dropSent('m/w1:p1', page.draftOf('m/w1:p1'))
+    page.changeDraft('m/w1:p1', () => ({ text: 'first', files: [file] }))
+    page.clearDraft('m/w1:p1')
     expect(kept).toEqual({})
+    expect(page.draftOf('m/w1:p1')).toEqual({ text: '', files: [] })
+
+    const later = { ...file, id: 2, name: 'b.png' }
+    page.changeDraft('m/w1:p1', d => ({ text: `${d.text}second`, files: [...d.files, later] }))
+    expect(page.draftOf('m/w1:p1')).toEqual({ text: 'second', files: [later] })
   })
 
-  test('what is written while a send is on its way is not lost with it', async () => {
+  test('a failed send puts its words and files back when nothing new was written', async () => {
     const page = await openPage()
     page.changeDraft('m/w1:p1', () => ({ text: 'first', files: [file] }))
     const sent = page.draftOf('m/w1:p1')
+    page.clearDraft('m/w1:p1')
+    page.restoreDraft('m/w1:p1', sent)
+    expect(page.draftOf('m/w1:p1')).toEqual({ text: 'first', files: [file] })
+    expect((await openPage()).draftOf('m/w1:p1')).toMatchObject({
+      text: 'first',
+      files: [{ name: 'a.png', path: '/tmp/a.png' }],
+    })
+  })
+
+  test('a failed send puts its words and files back without overwriting what was written since', async () => {
+    const page = await openPage()
+    page.changeDraft('m/w1:p1', () => ({ text: 'first', files: [file] }))
+    const sent = page.draftOf('m/w1:p1')
+    page.clearDraft('m/w1:p1')
     const later = { ...file, id: 2, name: 'b.png' }
-    page.changeDraft('m/w1:p1', d => ({ text: 'second', files: [...d.files, later] }))
-    page.dropSent('m/w1:p1', sent)
-    expect(page.draftOf('m/w1:p1')).toEqual({ text: 'second', files: [later] })
+    page.changeDraft('m/w1:p1', () => ({ text: 'second', files: [later] }))
+    page.restoreDraft('m/w1:p1', sent)
+    expect(page.draftOf('m/w1:p1')).toEqual({ text: 'first\nsecond', files: [file, later] })
+  })
+
+  test('restoring a file-only or text-only failed send does not add stray blank lines', async () => {
+    const page = await openPage()
+    page.changeDraft('m/w1:p1', () => ({ text: '', files: [file] }))
+    const sentFilesOnly = page.draftOf('m/w1:p1')
+    page.clearDraft('m/w1:p1')
+    page.changeDraft('m/w1:p1', () => ({ text: 'typed while sending' }))
+    page.restoreDraft('m/w1:p1', sentFilesOnly)
+    expect(page.draftOf('m/w1:p1')).toEqual({ text: 'typed while sending', files: [file] })
+
+    const later = { ...file, id: 2, name: 'b.png' }
+    page.changeDraft('m/w2:p1', () => ({ text: 'sent text', files: [] }))
+    const sentTextOnly = page.draftOf('m/w2:p1')
+    page.clearDraft('m/w2:p1')
+    page.changeDraft('m/w2:p1', () => ({ text: '', files: [later] }))
+    page.restoreDraft('m/w2:p1', sentTextOnly)
+    expect(page.draftOf('m/w2:p1')).toEqual({ text: 'sent text', files: [later] })
   })
 
   test('one broken, or unused for a month, goes', async () => {

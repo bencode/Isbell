@@ -1,7 +1,7 @@
 import { Square } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
-import { changeDraft, dropSent, useDraft } from '../../core/drafts'
+import { changeDraft, clearDraft, restoreDraft, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
@@ -180,8 +180,13 @@ export function useComposer({
   const draft = useDraft(key)
   const { text } = draft
   const setText = (next: string) => changeDraft(key, () => ({ text: next }))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const currentKey = useRef(key)
+  currentKey.current = key
+  const sending = useRef(new Set<string>())
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const busy = busyKeys.has(key)
+  const [errorState, setErrorState] = useState<{ key: string; text: string }>()
+  const error = errorState?.key === key ? errorState.text : undefined
   const files = useAttachments(mid, machine, [
     draft.files,
     change => changeDraft(key, d => ({ files: change(d.files) })),
@@ -202,26 +207,36 @@ export function useComposer({
   }, [drafting, onDraft])
 
   const send = async () => {
-    if (!message || busy || held || files.uploading) return
+    if (!message || busy || held || sending.current.has(key) || files.uploading) return
     const route = files.paths.length ? { send: message } : routeSlash(kind, message)
     if (route.show === 'models') {
       const shown = onModel()
-      if (shown) dropSent(key, draft)
-      setError(shown ? undefined : t('model.busy'))
+      if (shown) clearDraft(key)
+      setErrorState(cur => (shown ? (cur?.key === key ? undefined : cur) : { key, text: t('model.busy') }))
       return
     }
-    setBusy(true)
+    const sent = draft
+    sending.current.add(key)
+    setBusyKeys(prev => new Set(prev).add(key))
+    clearDraft(key)
+    files.clearProblem()
+    setErrorState(cur => (cur?.key === key ? undefined : cur))
     try {
       await prompt(space.call, mid, paneId, route.send)
-      dropSent(key, draft)
-      files.clearProblem()
-      setError(undefined)
+      if (currentKey.current !== key) return
       if (route.show) showTerminal()
       else onSent(message)
     } catch (err) {
-      setError(errorText(t, err))
+      restoreDraft(key, sent)
+      if (currentKey.current === key) setErrorState({ key, text: errorText(t, err) })
     } finally {
-      setBusy(false)
+      sending.current.delete(key)
+      setBusyKeys(prev => {
+        if (!prev.has(key)) return prev
+        const next = new Set(prev)
+        next.delete(key)
+        return next
+      })
     }
   }
 
@@ -230,12 +245,14 @@ export function useComposer({
     setStopping(true)
     sendKeys(space.call, mid, paneId, ['esc'])
       .then(
-        () => setError(undefined),
-        (err: unknown) => setError(errorText(t, err)),
+        () => setErrorState(cur => (cur?.key === key ? undefined : cur)),
+        (err: unknown) => {
+          if (currentKey.current === key) setErrorState({ key, text: errorText(t, err) })
+        },
       )
       .finally(() => setStopping(false))
   }
 
   const ready = !!message && !busy && !held && !files.uploading
-  return { text, setText, send, stop, stopping, ready, drafting, error, files, voice }
+  return { text, setText, send, stop, stopping, busy, ready, drafting, error, files, voice }
 }
