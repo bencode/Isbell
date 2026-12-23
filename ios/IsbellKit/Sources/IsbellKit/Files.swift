@@ -136,7 +136,8 @@ private final class Reading {
         if bytes.count >= stopAt || bytes.count > limit {
             stream?.close()
             finish(nil)
-        } else {
+        } else if stopAt > streamWindow {
+            // All of a range within one window is granted at first: more would have the machine send past it.
             stream?.consumed(chunk.count)
         }
     }
