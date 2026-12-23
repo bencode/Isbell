@@ -490,8 +490,7 @@ export const en = {
   'landing.enter': 'Enter',
   'landing.open': 'Open Isbell',
   'landing.openText': 'This browser has your key already.',
-  'landing.then':
-    'From then on, run {herdr} in a terminal and start your agents inside it: they show up in Isbell.',
+  'landing.then': 'Once inside, add a project and start agents in it; carry on from your phone.',
   'landing.iphone': 'On an iPhone, add the page to your Home Screen for now; the app is on its way.',
   'landing.features': 'Features',
   'landing.team': 'Teamwork',

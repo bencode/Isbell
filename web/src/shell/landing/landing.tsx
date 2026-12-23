@@ -76,7 +76,6 @@ export function Landing({ about = false }: { about?: boolean }) {
   // Someone already in a space, who has nothing to join.
   const member = about && key !== null
   const labels = uiLabels(t)
-  const [before, after] = t('landing.then').split('{herdr}')
   return (
     <div className={styles.page} lang={t.locale}>
       <div className={styles.wrap}>
@@ -159,11 +158,7 @@ export function Landing({ about = false }: { about?: boolean }) {
                 </li>
               )}
             </ol>
-            <p className={styles.then}>
-              {before}
-              <code>herdr</code>
-              {after}
-            </p>
+            <p className={styles.then}>{t('landing.then')}</p>
             <p className={styles.then}>{t('landing.iphone')}</p>
           </section>
 

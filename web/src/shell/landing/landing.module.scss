@@ -291,11 +291,6 @@
   color: var(--muted);
   font-size: 14px;
 
-  code {
-    color: var(--text);
-    font: 13px var(--font-mono);
-  }
-
   .steps + & {
     margin-top: 14px;
   }
