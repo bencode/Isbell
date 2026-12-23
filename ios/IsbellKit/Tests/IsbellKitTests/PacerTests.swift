@@ -10,12 +10,13 @@ private func call(_ id: UInt64, _ m: String = "isbell.file.read") -> Frame {
 @MainActor
 private final class Sent {
     var ids: [UInt64] = []
-    lazy var pacer = Pacer { [unowned self] frame in
+    var failed: Set<UInt64> = []
+    lazy var pacer = Pacer({ [unowned self] frame in
         switch frame.header {
         case .call(let id, _, _, _), .data(let id, _, _, _, _, _): ids.append(id)
         default: Issue.record("an unexpected frame")
         }
-    }
+    }, wanted: { [unowned self] in !failed.contains($0) })
 }
 
 @MainActor
@@ -39,4 +40,25 @@ private final class Sent {
     sent.pacer.send(call(200))
     _ = await pause(.milliseconds(300))
     #expect(sent.ids == Array(0..<80) + [200])
+}
+
+@MainActor
+@Test func aCallThatFailedWhileItWaitedIsNeverSent() async {
+    let sent = Sent()
+    for id in 0..<90 { sent.pacer.send(call(UInt64(id))) }
+    sent.failed = Set(0..<89)
+    _ = await pause(.milliseconds(300))
+    #expect(sent.ids == Array(0..<80) + [89])
+}
+
+@MainActor
+@Test func aCallWaitsUntilItIsAnsweredOrFails() async {
+    let router = Router(routed: true) { _ in }
+    let calls = ["a", "b"].map { mid in Task { try await router.call(mid, "x", .null, timeout: .seconds(5)) } }
+    _ = await pause(.milliseconds(50))
+    #expect(router.waits(1) && router.waits(2))
+    router.handle(Frame(header: .res(id: 1, ok: true, r: .null, e: nil, route: Route())))
+    router.fail(code: "machine_offline", msg: "gone") { _ in true }
+    #expect(!router.waits(1) && !router.waits(2))
+    for call in calls { _ = await call.result }
 }

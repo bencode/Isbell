@@ -122,6 +122,8 @@ private final class Machine: DirectChannel {
     private(set) var asked = false
     private(set) var inputs: [Data] = []
     private(set) var kinds: [DataKind] = []
+    /// The credit it was given, each with how many frames of data came before it.
+    private(set) var credits: [(n: Int, after: Int)] = []
     private(set) var ended = false
     private var id: UInt64?
     private var message: (@MainActor (Message) -> Void)?
@@ -173,6 +175,7 @@ private final class Machine: DirectChannel {
         case .data(_, let k, _, _, _, _):
             kinds.append(k)
             if k == .input { inputs.append(frame.body ?? Data()) }
+        case .credit(_, let n, _): credits.append((Int(n), kinds.count))
         case .end: ended = true
         default: break
         }
@@ -201,6 +204,9 @@ private final class Machine: DirectChannel {
     #expect(m.seen.output == Data("old new".utf8))
     #expect(m.seen.ends.isEmpty)
     #expect(m.kinds == [.resize, .input])
+    // The machine sends no screen until it has credit.
+    #expect(m.credits.map(\.n) == [streamWindow])
+    #expect(m.credits.first?.after == 0)
     #expect(m.inputs == [Data("ab".utf8)])
     #expect(!m.listening)
     terminal.close()
@@ -241,6 +247,19 @@ private final class Machine: DirectChannel {
     #expect(lost.seen.ends.isEmpty)
     await lost.answers(ok: false)
     #expect(lost.seen.ends == [CallError(code: "disconnected", msg: "lost")])
+}
+
+@MainActor
+@Test func aRelayStreamThatEndsBeforeTheMoveIsDoneIsNotToldAsTheEnd() async throws {
+    let m = Machine()
+    let terminal = try await m.terminal()
+    await m.linkOpens()
+    m.relay.end(nil)
+    await m.answers(ok: true)
+    m.screen("new")
+    #expect(m.seen.ends.isEmpty)
+    #expect(m.seen.output == Data("new".utf8))
+    terminal.close()
 }
 
 @MainActor

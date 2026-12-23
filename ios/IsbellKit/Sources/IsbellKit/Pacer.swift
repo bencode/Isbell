@@ -14,19 +14,23 @@ private let atOnce: Set<String> = ["isbell.terminal", "isbell.rtc.offer"]
 @MainActor
 final class Pacer {
     private let out: @MainActor (Frame) -> Void
+    private let wanted: @MainActor (UInt64) -> Bool
     private var room = burst
     private var at = ContinuousClock.now
-    private var waiting: [Frame] = []
+    private var waiting: [(id: UInt64, frame: Frame)] = []
     private var timer: Task<Void, Never>?
 
-    init(_ out: @escaping @MainActor (Frame) -> Void) {
+    /// `wanted`: whether a call that waited is still to be sent. One that timed out, or whose machine
+    /// went offline, was told as failed, and must not be done after that.
+    init(_ out: @escaping @MainActor (Frame) -> Void, wanted: @escaping @MainActor (UInt64) -> Bool) {
         self.out = out
+        self.wanted = wanted
     }
 
     /// Sends a call in its turn, once there is room, and anything else, as a terminal's keys, at once.
     func send(_ frame: Frame) {
-        if case .call(_, let m, _, _) = frame.header, !atOnce.contains(m) {
-            waiting.append(frame)
+        if case .call(let id, let m, _, _) = frame.header, !atOnce.contains(m) {
+            waiting.append((id, frame))
             if timer == nil { flush() }
             return
         }
@@ -58,9 +62,10 @@ final class Pacer {
     private func flush() {
         timer = nil
         refill()
+        waiting.removeAll { !wanted($0.id) }
         let ready = waiting.prefix(max(0, Int(room)))
         waiting.removeFirst(ready.count)
-        ready.forEach(sendNow)
+        ready.forEach { sendNow($0.frame) }
         guard !waiting.isEmpty else { return }
         let wait = Duration.seconds((1 - room) / perSecond)
         timer = Task { [weak self] in

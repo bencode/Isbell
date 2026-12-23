@@ -67,6 +67,9 @@ public final class Router {
         }
     }
 
+    /// Whether a call still waits for its result.
+    func waits(_ id: UInt64) -> Bool { pending[id] != nil }
+
     /// Fails the pending calls and ends the open streams whose machine matches.
     func fail(code: String, msg: String, where match: (String) -> Bool) {
         let ids = pending.filter { match($0.value.mid) }.map(\.key)
