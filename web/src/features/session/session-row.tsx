@@ -1,18 +1,19 @@
-// A session in a project's list: how it stands, the role it took, what it is about and when, and
-// under that what you last asked it, any worktree's branch and the agent it runs under. A click
-// shows it in the preview tab, a double click keeps it; a menu beside it does what else there is to
-// do with it.
+// A session in a project's list, two lines each: what it is about and when; then the role it took, the
+// agent it runs under, any worktree's branch and what you last asked it. Before them the agent's mark,
+// with how it stands at its corner. A click shows it in the preview tab, a double click keeps it; a
+// menu beside it does what else there is to do with it.
 
-import { Clock, MoreHorizontal } from 'lucide-react'
+import { Bot, Clock, MoreHorizontal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, type To } from 'react-router'
 import { DropdownMenu, type MenuItem } from '../../components/menu'
-import { useI18n } from '../../core/i18n'
-import { promptParts, type TextPart } from '../../model/sessions'
+import { StatusDot } from '../../components/status-dot'
+import { type T, useI18n } from '../../core/i18n'
+import { excerpt, type Said, saidOf } from '../../model/sessions'
 import type { AgentStatus } from '../../model/state'
 
-/** A shell, or the agent of a session, with its status while it runs. */
-type Mark = 'shell' | { agent: string; status?: AgentStatus | undefined }
+/** The agent of a session, with its status while it runs. */
+type Mark = { agent: string; status?: AgentStatus | undefined }
 
 type Props = {
   mark: Mark
@@ -46,8 +47,8 @@ export const AGENT_NAMES: Readonly<Record<string, string>> = {
   pi: 'pi',
   agy: 'agy',
 }
-/** The dot before a session, for statuses worth one: one standing by needs nothing said. A working
- * agent's ring starts a little out from its dot, to read at its size. */
+/** A session's dot, for statuses worth one: one standing by needs nothing said. A working agent's ring
+ * starts a little out from its dot, to read at its size. */
 export const STATUS_DOTS: Partial<Readonly<Record<AgentStatus, string>>> = {
   blocked: 'bg-warn',
   done: 'bg-ok',
@@ -55,21 +56,34 @@ export const STATUS_DOTS: Partial<Readonly<Record<AgentStatus, string>>> = {
     "bg-accent after:absolute after:-inset-px after:rounded-full after:bg-accent after:content-[''] after:animate-ring motion-reduce:after:hidden",
 }
 
-/** How far a row's second line sits in, under its title: the status slot, then the gap after it. */
-const UNDER_SLOT = 'pl-[14px]'
+/** The agents' own marks, as the landing page has them. */
+const LOGOS: Readonly<Record<string, string>> = {
+  claude: '/landing/logos/claude.svg',
+  codex: '/landing/logos/codex.svg',
+  agy: '/landing/logos/agy.svg',
+}
+/** pi's is one shape in black: drawn in the text's colour, to be seen by night too. */
+const PI = "bg-text [mask:url('/landing/logos/pi.svg')_center/contain_no-repeat]"
 
-/** The status dot in a slot of its own, kept for every row so the titles line up; a shell's square. */
-function StatusSlot({ mark }: { mark: Mark }) {
-  if (mark === 'shell')
-    return <span aria-hidden className="size-1.5 flex-none rounded-[1px] bg-line-strong" />
-  const dot = mark.status ? STATUS_DOTS[mark.status] : undefined
-  return <span aria-hidden className={`relative size-1.5 flex-none rounded-full ${dot ?? ''}`} />
+function AgentLogo({ agent }: { agent: string }) {
+  const src = LOGOS[agent]
+  if (src) return <img src={src} alt="" className="size-4" />
+  if (agent === 'pi') return <span className={`size-4 ${PI}`} />
+  return <Bot size={16} className="text-faint" />
 }
 
-function AgentKind({ agent }: { agent: string }) {
+/** The agent's mark, how it stands at its corner; its name is in words beside it. */
+function MarkSlot({ mark: { agent, status }, past }: { mark: Mark; past: boolean | undefined }) {
   return (
-    <span className="flex-none text-[10.5px] tracking-[0.02em] text-faint">
-      {AGENT_NAMES[agent] ?? agent}
+    <span aria-hidden className="relative grid size-[18px] flex-none place-items-center">
+      <span className={`grid ${past ? 'opacity-55' : ''}`}>
+        <AgentLogo agent={agent} />
+      </span>
+      {status && STATUS_DOTS[status] ? (
+        <span className="absolute -right-1 -bottom-[3px] grid place-items-center rounded-full bg-(--row) p-[1.5px]">
+          <StatusDot status={status} />
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -87,39 +101,37 @@ export function Marked({ text, needle }: { text: string; needle: string }) {
   )
 }
 
-/** A name, or what markup stands for, small among the words: the role a session took stands out. A
- * long one is cut, so the words after it still show, and said whole on pointing. */
-function Tag({ text, accent }: { text: string; accent?: boolean }) {
-  return (
-    <span
-      title={text}
-      className={`mr-1 inline-block max-w-32 truncate rounded px-1 align-[-3px] text-[10.5px] leading-[15px] ${accent ? 'bg-accent-soft font-semibold text-accent' : 'bg-hover text-muted'}`}
-    >
-      {text}
-    </span>
-  )
+const MARK_KEYS = {
+  image: 'sessions.image',
+  agentMessage: 'sessions.agentMessage',
+  voiceEnded: 'sessions.voiceEnded',
+} as const
+
+/** Who sent it, where an agent did, or what its markup stands for. */
+const sentBy = (t: T, { from, mark }: Said) =>
+  from ? t('sessions.from', { name: from }) : mark ? t(MARK_KEYS[mark]) : undefined
+
+const has = (text: string | undefined, needle: string) => !!text?.toLowerCase().includes(needle)
+
+type FoundProps = { shown?: string | undefined; texts: (string | undefined)[]; needle: string }
+
+/** `shown`, else the first of `texts`; but where what is searched for is only in one of `texts`, that,
+ * from just before the match. */
+function Found({ shown, texts, needle }: FoundProps) {
+  const found = needle && !has(shown, needle) ? texts.find(text => has(text, needle)) : undefined
+  return <Marked text={found ? excerpt(found, needle) : (shown ?? texts[0] ?? '')} needle={needle} />
 }
 
-const MARK_KEYS = { image: 'sessions.image', agentMessage: 'sessions.agentMessage' } as const
-
-/** A piece of what was said: words, a name, or what markup stands for. */
-function Part({ part }: { part: TextPart }) {
-  const t = useI18n()
-  if ('text' in part) return part.text
-  if ('tag' in part) return <Tag text={part.tag} />
-  if (part.mark === 'voiceEnded') return <span className="italic">{t('sessions.voiceEnded')}</span>
-  return <Tag text={t(MARK_KEYS[part.mark])} />
+// The ground of a row, which its dot's ring takes on too; on any but the plain one what is faint is a
+// step darker, to stay readable. As the right column's agents have it.
+const GROUNDS = {
+  plain: '[--row:var(--bg)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]',
+  shown: '[--row:var(--row-selected)] [--faint:var(--muted)]',
+  asking: '[--row:var(--ask)] hover:[--row:var(--ask-hover)] [--faint:var(--muted)]',
 }
-
-/** What was said, its markup and paths each told by what they mean; as it is, where it holds what
- * is searched for, which a tag could hide. */
-function Readable({ text, needle }: { text: string; needle: string }) {
-  if (needle && text.toLowerCase().includes(needle)) return <Marked text={text} needle={needle} />
-  return promptParts(text).map((part, i) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: the parts come from the text alone, in its order.
-    <Part key={i} part={part} />
-  ))
-}
+/** The bar of the one shown: it keeps it while it asks. */
+const BAR =
+  "before:absolute before:inset-y-[7px] before:left-0 before:w-0.5 before:bg-accent before:content-['']"
 
 export function SessionRow({
   mark,
@@ -139,44 +151,62 @@ export function SessionRow({
   to,
   onKeep,
 }: Props) {
-  const under = detail || branch
-  const agent = mark === 'shell' ? undefined : mark.agent
+  const t = useI18n()
+  const { agent, status } = mark
+  const asking = status === 'blocked'
+  const about = saidOf(name)
+  const title = about.text || sentBy(t, about) || name
+  const last = detail ? saidOf(detail) : undefined
+  // An agent's message is told by its sender: what it says is not what you asked.
+  const note = last ? sentBy(t, last) : about.text ? sentBy(t, about) : undefined
+  // A sender found by its name shows under the title, which then need not be the message whole.
+  const underHas = has(note, needle)
   // Hovering, or with its menu open, the row shows the menu's button where its time is.
   const behindMenu = menu
     ? 'group-hover:invisible group-has-[[data-popup-open]]:invisible group-has-[button:focus-visible]:invisible'
     : ''
   return (
-    <div className={`group relative mb-px ${faded ? 'opacity-60' : ''}`}>
+    <div className={`group relative ${faded ? 'opacity-60' : ''}`}>
       <Link
         to={to}
         title={hint}
         onDoubleClick={onKeep}
         aria-current={shown ? 'page' : undefined}
-        className={`block rounded-[7px] px-2 text-inherit no-underline transition-colors duration-75 hover:bg-hover active:bg-press focus-visible:outline-2 focus-visible:outline-accent ${under ? 'pt-[5px] pb-1.5' : 'py-1'} ${shown ? 'bg-selected' : ''}`}
+        className={`relative flex h-[46px] items-center gap-2.5 bg-(--row) px-3.5 text-inherit no-underline transition-colors duration-75 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${GROUNDS[asking ? 'asking' : shown ? 'shown' : 'plain']} ${shown ? BAR : ''}`}
       >
-        <span className="flex min-w-0 items-center gap-2 text-[13.5px] leading-5">
-          <StatusSlot mark={mark} />
-          <span className={`min-w-0 flex-1 truncate ${past && !shown ? 'text-muted' : ''}`}>
-            {role ? <Tag text={role} accent /> : null}
-            <Readable text={name} needle={needle} />
-          </span>
-          {looping ? <Clock size={11} className="flex-none text-faint" /> : null}
-          {agent && !under ? <AgentKind agent={agent} /> : null}
-          {time ? <span className={`flex flex-none ${behindMenu}`}>{time}</span> : null}
-        </span>
-        {under ? (
-          <span
-            className={`mt-[3px] flex min-w-0 items-baseline gap-1.5 ${UNDER_SLOT} text-xs leading-4 ${shown ? 'text-muted' : 'text-faint'}`}
-          >
-            <span className="min-w-0 flex-1 truncate">
-              {detail ? <Readable text={detail} needle={needle} /> : null}
+        <MarkSlot mark={mark} past={past} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-2 text-[13.5px] leading-5">
+            <span className={`min-w-0 flex-1 truncate ${past ? '' : 'font-medium'}`}>
+              <Found shown={title} texts={underHas ? [] : [name]} needle={needle} />
             </span>
-            {branch ? (
-              <span className="max-w-24 flex-none truncate font-mono text-[11px] text-muted">{branch}</span>
-            ) : null}
-            {agent ? <AgentKind agent={agent} /> : null}
+            {looping ? <Clock size={11} className="flex-none text-faint" /> : null}
+            {time ? <span className={`flex flex-none ${behindMenu}`}>{time}</span> : null}
           </span>
-        ) : null}
+          <span className="flex min-w-0 items-baseline gap-[7px] overflow-hidden whitespace-nowrap text-xs leading-[17px] text-faint">
+            {asking ? <span className="flex-none font-medium text-warn">{t('active.waiting')}</span> : null}
+            {role ? (
+              <span title={role} className="max-w-32 min-w-0 truncate font-medium text-muted">
+                {role}
+              </span>
+            ) : null}
+            <span className="flex-none">{AGENT_NAMES[agent] ?? agent}</span>
+            {/* Gives way before the role does. */}
+            {branch ? (
+              <span
+                title={branch}
+                className="max-w-32 min-w-0 shrink-[999] truncate font-mono text-[11px] text-muted"
+              >
+                {branch}
+              </span>
+            ) : null}
+            {detail || note ? (
+              <span className="min-w-[52px] flex-1 truncate">
+                <Found shown={note} texts={[last?.text, detail]} needle={needle} />
+              </span>
+            ) : null}
+          </span>
+        </span>
       </Link>
       {menu?.length ? (
         <DropdownMenu
@@ -186,7 +216,7 @@ export function SessionRow({
               type="button"
               aria-label={menuLabel}
               title={menuLabel}
-              className="absolute top-[3px] right-1.5 grid size-5 cursor-pointer place-items-center rounded border-0 bg-transparent p-0 text-muted opacity-0 hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent group-hover:opacity-100 data-[popup-open]:opacity-100"
+              className="absolute top-[5px] right-3 grid size-5 cursor-pointer place-items-center rounded border-0 bg-transparent p-0 text-muted opacity-0 hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent group-hover:opacity-100 data-[popup-open]:opacity-100"
             >
               <MoreHorizontal size={14} />
             </button>

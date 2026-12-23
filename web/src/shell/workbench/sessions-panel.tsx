@@ -1,4 +1,4 @@
-// A project's sessions in the second column: those open, set apart, in herdr's order reversed (the
+// A project's sessions in the second column: those open first, in herdr's order reversed (the
 // last opened first, as each opens in a workspace of its own), kept in place as they work or wait;
 // under them those that ran, by when they were last active, the months before as asked for. Plain
 // shells live in a collapsible sticky tray at the bottom so the list stays focused on agents. Found
@@ -105,7 +105,7 @@ function AwayLoop({ mid, loop }: { mid: string; loop: Loop }) {
   }
   return (
     <div>
-      <div className="flex min-w-0 items-center gap-2 px-2 py-[3px] text-[13.5px] leading-5 text-faint">
+      <div className="flex min-w-0 items-center gap-2 px-3.5 py-[3px] text-[13.5px] leading-5 text-faint">
         <Clock size={12} className="flex-none" />
         <span className="min-w-0 flex-1 truncate" title={loop.message}>
           {loop.message}
@@ -119,7 +119,7 @@ function AwayLoop({ mid, loop }: { mid: string; loop: Loop }) {
           <Trash2 size={12} />
         </IconButton>
       </div>
-      {failed ? <p className="m-0 px-2 pb-1 text-[12.5px] text-danger">{failed}</p> : null}
+      {failed ? <p className="m-0 px-3.5 pb-1 text-[12.5px] text-danger">{failed}</p> : null}
     </div>
   )
 }
@@ -148,7 +148,12 @@ function PaneRow({ r, roots, now, looping, needle, link, onTerminal, onEnd }: Pa
       role={r.role}
       detail={r.said}
       branch={branchOf(roots, r.cwd)}
-      time={r.at === undefined ? undefined : <SessionTime status={r.status} at={r.at} now={now} />}
+      // One that asks says so in words, under its name.
+      time={
+        r.at === undefined ? undefined : (
+          <SessionTime status={r.status === 'blocked' ? undefined : r.status} at={r.at} now={now} />
+        )
+      }
       looping={looping}
       hint={r.herdrName}
       menu={menu}
@@ -255,7 +260,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
     />
   )
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col bg-bg">
       <div className="flex-none px-2.5 pt-2.5 pb-1.5">
         <label className="flex h-[30px] items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-accent">
           <Search size={13} className="flex-none text-faint" />
@@ -286,7 +291,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
           <p className="m-0 px-1 pt-1 text-[11.5px] text-faint">{t('sessions.found', { n: count })}</p>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
+      <div className="min-h-0 flex-1 overflow-auto pb-2">
         {records.error ? (
           <p className="m-2 text-[12.5px] text-danger">
             {t('sessions.failed', { msg: errorText(t, records.error) })}
@@ -294,7 +299,7 @@ export function SessionsPanel({ projectKey }: { projectKey: string }) {
         ) : null}
         {open.length ? (
           <Group title={t('sessions.open')} count={open.length}>
-            <div className="rounded-[9px] border border-line bg-raised p-[3px]">{open.map(paneRow)}</div>
+            {open.map(paneRow)}
           </Group>
         ) : null}
         {away.length ? (

@@ -824,6 +824,7 @@ export const zh: Record<Key, string> = {
   'sessions.clear': '清除搜索',
   'sessions.image': '图片',
   'sessions.agentMessage': 'agent 消息',
+  'sessions.from': '{name} 发来消息',
   'sessions.voiceEnded': '语音通话结束',
   'sessions.open': '开着',
   'sessions.shells': 'Shell',
