@@ -321,6 +321,19 @@ private final class Machine: DirectChannel {
 }
 
 @MainActor
+@Test func aLinkThatOpensAgainWhileTheRelayIsAskedMovesTheTerminalOnce() async throws {
+    let m = Machine()
+    m.relaySlow = true
+    let terminal = try await m.terminal()
+    await m.linkOpens()
+    await m.linkOpens()
+    #expect(m.relayAsked.count == 1)
+    await m.relayAnswers(ok: true)
+    #expect(m.asked)
+    terminal.close()
+}
+
+@MainActor
 @Test func aTerminalStaysOnARelayThatDoesNotAnswerAndDoesNotMoveOnceClosed() async throws {
     let m = Machine()
     m.relaySlow = true

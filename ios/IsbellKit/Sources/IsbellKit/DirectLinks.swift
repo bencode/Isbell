@@ -60,6 +60,12 @@ final class DirectLinks {
         return { [weak self] in self?.listeners[id] = nil }
     }
 
+    /// Machine `mid`'s link, for a terminal to move to, and calls that take the relay even then.
+    func way(_ mid: String) -> DirectWay {
+        DirectWay(link: { [weak self] in self?.openLink(mid) },
+                  onOpen: { [weak self] heard in self?.onOpen(mid, heard) ?? {} }, relayCall: relay)
+    }
+
     /// Machine `mid`'s direct link, open or being opened, else a new attempt at one; nil when there
     /// is none to have, or the relay cannot carry an offer now: one sent on a socket iOS cut would
     /// fail and keep the machine on the relay for a while.

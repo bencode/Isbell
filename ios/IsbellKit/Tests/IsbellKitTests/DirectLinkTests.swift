@@ -137,6 +137,20 @@ private final class FakeChannel: DirectChannel {
 }
 
 @MainActor
+@Test func aTerminalsCallsTakeTheRelayEvenWhenTheLinkIsOpen() async throws {
+    let channel = FakeChannel()
+    channel.answer = .string("link")
+    let link = DirectLink(channel: channel, path: .lan, pieces: true)
+    let links = DirectLinks(open: { _, _ async throws(CallError) in link },
+                            relay: { _, _, _, _ async throws(CallError) in .string("relay") }, signals: { true },
+                            directable: { _ in true })
+    _ = await links.to("m")?.value
+    let way = links.way("m")
+    #expect(way.link() === link)
+    #expect(try await way.relayCall("m", "herdr", .null, .seconds(1)) == .string("relay"))
+}
+
+@MainActor
 private final class Gate {
     private var waiter: CheckedContinuation<Void, Never>?
     private var isOpen = false
