@@ -2,6 +2,7 @@
 // locales/). `{name}` placeholders are filled by t().
 
 import { createContext, type ReactNode, useContext, useMemo } from 'react'
+import type { AssetPreviewLabels } from '../components/asset-preview'
 import type { Key } from '../locales/en'
 import { CallError } from '../model/streams'
 import { useLocal } from './prefs'
@@ -52,6 +53,18 @@ export function useI18n(): T {
 
 /** Labels the pure UI components take: close, and copy for commands. */
 export const uiLabels = (t: T) => ({ close: t('close'), copy: t('copy'), copied: t('copied') })
+
+/** Labels for the shared asset preview dialog and zoom canvas. */
+export const previewLabels = (t: T): AssetPreviewLabels => ({
+  open: t('files.diagramOpen'),
+  zoomIn: t('files.zoomIn'),
+  zoomOut: t('files.zoomOut'),
+  fit: t('files.fit'),
+  actual: t('files.actualSize'),
+  close: t('close'),
+  hint: t('files.zoomHint'),
+  loadFailed: t('files.imageFailed'),
+})
 
 /** A call's failure as a sentence; codes without one show the machine's own message. */
 export function errorText(t: T, err: unknown): string {

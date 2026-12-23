@@ -15,7 +15,7 @@ import { clock, dayTitle, duration, since, useNow } from '../../utils/time'
 import { Items } from './chat-items'
 import { PathRoot } from './context'
 import { MentionText } from './mention-text'
-import { PromptImages } from './prompt-images'
+import { ChatImageThumb, PromptImages } from './prompt-images'
 import { AGENT_NAMES } from './session-row'
 
 /** A line across the chat with words or a button on it, such as where the turns shown begin. */
@@ -163,12 +163,7 @@ function You({ asked, at }: { asked: Asked; at: number }) {
       {asked.data.length ? (
         <div className="flex flex-wrap justify-end gap-2">
           {asked.data.map(src => (
-            <img
-              key={src.slice(-48)}
-              src={src}
-              alt=""
-              className="max-h-28 max-w-40 rounded-lg border border-line object-cover"
-            />
+            <ChatImageThumb key={src.slice(-48)} src={src} />
           ))}
         </div>
       ) : null}

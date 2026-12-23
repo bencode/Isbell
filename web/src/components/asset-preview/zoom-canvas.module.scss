@@ -1,0 +1,12 @@
+// Checkerboard ground behind transparent raster images, matching components/renderers/image.
+
+.checker {
+  background-color: var(--raised);
+  background-image: conic-gradient(
+    var(--raised-2) 25%,
+    transparent 0 50%,
+    var(--raised-2) 0 75%,
+    transparent 0
+  );
+  background-size: 16px 16px;
+}
