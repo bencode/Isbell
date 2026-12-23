@@ -28,6 +28,9 @@ final class ChatModel {
     private(set) var end = 0
     private(set) var atStart = false
     private(set) var paging = false
+    /// Its reader scrolled: what comes in above then moves what they look at, even back at the end, so
+    /// earlier turns are read only as asked.
+    @ObservationIgnored var scrolled = false
     /// The last read failed; what was read before stays.
     private(set) var error: CallError?
     /// What was sent from this page, kept until the record has it.
@@ -114,7 +117,8 @@ final class ChatModel {
 
     /// After a reply went out: it shows at once, until the record has it.
     func didSend(_ text: String) {
-        let after: SentAfter = turns.map { $0.last.map { .turn($0.id) } ?? .start } ?? .notRead
+        // A turn whose question is not read yet goes by another id once it is.
+        let after: SentAfter = turns.map { $0.last.map { $0.you == nil ? .notRead : .turn($0.id) } ?? .start } ?? .notRead
         sent = pending + [Sent(text: text, at: Int64(Date.now.timeIntervalSince1970 * 1000), after: after)]
     }
 
@@ -150,21 +154,31 @@ final class ChatModel {
             turns = nil
             end = 0
             atStart = false
+            scrolled = false
         }
         await readOn(space, kind: kind)
     }
 
-    /// What the record has after what is read, or its end when nothing is read yet.
+    /// What the record has after what is read, or its end, shown as it comes in, when nothing is read yet.
     private func readOn(_ space: Space, kind: String) async {
         guard case .found(let path) = record else { return }
         do throws(CallError) {
             if let part, let next = try await readAfter(space.open, mid: mid, path: path, part) {
                 if next.end != part.end { took(next, kind: kind) }
-            } else if let last = try await readLast(space.open, mid: mid, path: path, kind: kind) {
-                took(last, kind: kind)
             } else {
-                record = .unreadable
-                return
+                defer { paging = false }
+                var shown = false
+                let read = try await readLast(space.open, mid: mid, path: path, kind: kind) { last, more in
+                    if shown && scrolled { return false }
+                    shown = true
+                    took(last, kind: kind)
+                    paging = more
+                    return true
+                }
+                guard read else {
+                    record = .unreadable
+                    return
+                }
             }
             error = nil
         } catch where error.code == "not_found" {

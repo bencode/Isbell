@@ -56,6 +56,9 @@ struct ChatList: View {
             atEnd = end
             if end { more = false }
         }
+        .onScrollPhaseChange { _, phase in
+            if phase != .idle { model.scrolled = true }
+        }
         .onChange(of: model.end) { was, _ in
             // The first read opens at the end by itself.
             guard was > 0 else { return }
