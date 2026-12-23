@@ -81,7 +81,8 @@ final class TerminalModel {
         })
         Task {
             do throws(CallError) {
-                let opened = try await openTerminal(space.open, mid: mid, paneId: paneId, size: size, events: events)
+                let opened = try await openTerminal(space.open, direct: space.directWay(mid), mid: mid,
+                                                    paneId: paneId, size: size, events: events)
                 guard current == attempt else { return opened.close() }
                 terminal = opened
                 phase = .open

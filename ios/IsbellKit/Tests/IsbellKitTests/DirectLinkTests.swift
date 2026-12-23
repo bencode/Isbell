@@ -108,6 +108,65 @@ private final class FakeChannel: DirectChannel {
     #expect(opened == 1)
 }
 
+@MainActor
+@Test func streamsDoNotWaitForALinkBeingOpenedAndThoseAfterItTakeIt() async {
+    let link = DirectLink(channel: FakeChannel(), path: .lan, pieces: true)
+    let gate = Gate()
+    var tries = 0
+    let links = DirectLinks(open: { _, _ async throws(CallError) in
+        tries += 1
+        await gate.wait()
+        return link
+    }, relay: { _, _, _, _ async throws(CallError) in .null }, signals: { true }, directable: { _ in true })
+    var heard: [DirectStatus] = []
+    var others = 0
+    _ = links.onOpen("m") { heard.append(links.status("m")) }
+    links.onOpen("m") { others += 1 }()
+    _ = links.onOpen("other") { others += 1 }
+
+    for _ in 0..<5 { #expect(links.openLink("m") == nil) }
+    #expect(links.status("m") == .opening)
+    let opening = links.to("m")
+    gate.open()
+    _ = await opening?.value
+    #expect(links.openLink("m") === link)
+    #expect(tries == 1)
+    // What is heard finds the link open.
+    #expect(heard == [.open(.lan)])
+    #expect(others == 0)
+}
+
+@MainActor
+@Test func aTerminalsCallsTakeTheRelayEvenWhenTheLinkIsOpen() async throws {
+    let channel = FakeChannel()
+    channel.answer = .string("link")
+    let link = DirectLink(channel: channel, path: .lan, pieces: true)
+    let links = DirectLinks(open: { _, _ async throws(CallError) in link },
+                            relay: { _, _, _, _ async throws(CallError) in .string("relay") }, signals: { true },
+                            directable: { _ in true })
+    _ = await links.to("m")?.value
+    let way = links.way("m")
+    #expect(way.link() === link)
+    #expect(try await way.relayCall("m", "herdr", .null, .seconds(1)) == .string("relay"))
+}
+
+@MainActor
+private final class Gate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var isOpen = false
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiter = $0 }
+    }
+
+    func open() {
+        isOpen = true
+        waiter?.resume()
+        waiter = nil
+    }
+}
+
 private func failed(_ status: DirectStatus, within limit: Duration = .seconds(5 * 60)) -> Bool {
     if case .failed(let retryIn) = status { retryIn <= limit } else { false }
 }
