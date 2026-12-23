@@ -19,6 +19,10 @@ export type Voice = ReturnType<typeof useVoice>
 type Reply = { raw: string; polished: string } | { error: string }
 type Taking = { recorder: MediaRecorder; audio: AudioContext; timer: number }
 
+/** Whether there is voice input here. */
+export const canRecord = () =>
+  !!VOICE_URL && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+
 /** Records on the first `toggle`, and on the second sends the recording, which comes back to
  * `onText`; five minutes' recording stops by itself. `heard`: the voice as it is being recorded. */
 export function useVoice(onText: (text: string) => void) {
@@ -31,8 +35,7 @@ export function useVoice(onText: (text: string) => void) {
   const opening = useRef(false)
   // Gone while the browser asked: the microphone it gives is let go at once.
   const gone = useRef(false)
-  const available =
-    !!VOICE_URL && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+  const available = canRecord()
 
   // Leaving while recording drops the recording and lets go of the microphone.
   useEffect(() => {
