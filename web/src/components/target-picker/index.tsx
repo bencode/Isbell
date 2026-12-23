@@ -49,8 +49,14 @@ type NavRow =
 
 type DisplayRow = { kind: 'divider'; id: string } | NavRow
 
-const defaultExpanded = (groups: TargetGroups): Set<string> =>
-  new Set(groups.teams.filter(t => t.isCurrentProject).map(t => t.id))
+const defaultExpanded = (groups: TargetGroups, selectedKey: string): Set<string> =>
+  new Set(
+    groups.teams
+      .filter(
+        t => t.isCurrentProject || t.lead.key === selectedKey || t.members.some(m => m.key === selectedKey),
+      )
+      .map(t => t.id),
+  )
 
 function buildGroupedRows(groups: TargetGroups, expanded: ReadonlySet<string>) {
   const displayRows: DisplayRow[] = []
@@ -133,8 +139,14 @@ export function TargetPicker({
   useEffect(() => {
     if (!open || scrollSeq === lastScrollSeq.current) return
     lastScrollSeq.current = scrollSeq
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-nav="${resolvedIdx}"]`)
-    el?.scrollIntoView({ block: 'nearest' })
+    const scroll = () =>
+      listRef.current?.querySelector<HTMLElement>(`[data-nav="${resolvedIdx}"]`)?.scrollIntoView({
+        block: 'nearest',
+      })
+    scroll()
+    // Base UI Popover computes `--available-height` after the first paint; re-check on the next frame.
+    const raf = requestAnimationFrame(scroll)
+    return () => cancelAnimationFrame(raf)
   }, [open, resolvedIdx, scrollSeq])
 
   if (!target) return null
@@ -143,7 +155,7 @@ export function TargetPicker({
     setOpen(next)
     setQuery('')
     if (next) {
-      const nextExpanded = defaultExpanded(groups)
+      const nextExpanded = defaultExpanded(groups, target.key)
       setExpanded(nextExpanded)
       const initialNav = buildGroupedRows(groups, nextExpanded).navRows
       const found = initialNav.find(r => r.candidate.key === target.key)
