@@ -5,15 +5,20 @@
 // line saying how many machines are online and how many agents ask. The page itself scrolls.
 
 import { Plus } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { toggleAgentFold } from '../../core/prefs'
-import { useSpaceView } from '../../core/space'
+import { useRecordLookup } from '../../core/session-records'
+import { useProjects, useSpaceView } from '../../core/space'
 import { MachineHeading } from '../../features/machine/machine-heading'
 import type { Team } from '../../features/session/agent-line'
 import { useAgentList } from '../../features/session/agent-list'
-import type { ListedBlock } from '../../model/agent-listing'
-import { useNow } from '../../utils/time'
+import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
+import { agentKindName } from '../../model/agent-name'
+import { endedHref } from '../../utils/hrefs'
+import { since, useNow } from '../../utils/time'
 import { PhoneAgentRow } from './agent-row'
 import { PhoneBar, TAP } from './bar'
 import { MoreMenu } from './more-menu'
@@ -27,10 +32,21 @@ export function Home() {
   const t = useI18n()
   const now = useNow()
   const { loaded, machines: entries } = useSpaceView()
+  const projects = useProjects()
+  const lookup = useRecordLookup()
   const list = useAgentList({ all: true })
-  const { named, machines, roles, placedBy, doingOf, asks } = list
+  const { named, machines, roles, placedBy, doingOf, asks, away } = list
+  const [offlineOpen, setOfflineOpen] = useState(false)
 
-  const online = entries.filter(m => m.online).length
+  const onlineMachines = useMemo(
+    () => entries.filter(m => m.online).map(m => ({ mid: m.state.machine.id, name: m.state.machine.name })),
+    [entries],
+  )
+  const offline = useMemo(
+    () => offlineRoles(away, projects, onlineMachines, lookup),
+    [away, projects, onlineMachines, lookup],
+  )
+  const online = onlineMachines.length
   const asking = machines.flatMap(m => m.keys).filter(asks).length
 
   // Each row after a card's first draws the line above it; one led is set in under its lead's face.
@@ -102,7 +118,59 @@ export function Home() {
             )}
           </section>
         ))}
-        {loaded && !machines.length ? <p className="m-0 px-2 py-2 text-muted">{t('active.none')}</p> : null}
+        {loaded && !machines.length && !offline.length ? (
+          <p className="m-0 px-2 py-2 text-muted">{t('active.none')}</p>
+        ) : null}
+        {offline.length ? (
+          <section className="flex flex-col gap-1">
+            <MachineHeading
+              name={t('active.offline')}
+              count={offline.length}
+              asking={0}
+              open={offlineOpen}
+              onToggle={() => setOfflineOpen(v => !v)}
+            />
+            {offlineOpen ? (
+              <div className="flex flex-col overflow-hidden rounded-[14px] bg-raised">
+                {offline.map((item, i) => {
+                  const kind = agentKindName(item.last.agent) ?? item.last.agent
+                  const to = endedHref(item.project.key, item.last.agent, item.last.id)
+                  const sub = [item.project.name, kind, online > 1 ? item.machine : undefined]
+                    .filter(Boolean)
+                    .join(' · ')
+                  return (
+                    <div
+                      key={item.key}
+                      className="relative flex min-h-14 items-center gap-2.5 py-2 pr-3 pl-3 active:bg-press"
+                    >
+                      {i > 0 ? (
+                        <span
+                          aria-hidden
+                          className="absolute top-0 right-0 left-[52px] border-t border-line"
+                        />
+                      ) : null}
+                      <span className="opacity-60 saturate-50">
+                        <RoleAvatar name={item.role.name} />
+                      </span>
+                      <div className="flex min-w-0 flex-1 flex-col gap-px">
+                        <Link
+                          to={to}
+                          className="min-w-0 truncate text-[15px] leading-[21px] font-medium text-muted no-underline after:absolute after:inset-0 after:content-['']"
+                        >
+                          {item.role.name}
+                        </Link>
+                        <span className="truncate text-[12px] leading-[17px] text-faint">{sub}</span>
+                      </div>
+                      <span className="flex-none font-mono text-[11.5px] text-faint tabular-nums">
+                        {since(item.at, now, t.locale)}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
       </main>
       <TabBar />
     </div>

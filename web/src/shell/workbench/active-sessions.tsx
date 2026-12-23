@@ -1,18 +1,20 @@
 // The right column's Agents: the agents running on the machines online, a role once, under their
 // machine, named once there is more than one. Each machine's agents keep their places, the
 // last opened first, whatever each does, which its row shows; a role with the one it reports to on that
-// machine, as a team, its members on a line down from the lead. A role no agent runs is not listed: it
-// is memory, which an agent brings back. A machine or a team folds away, and stays so. Those that ask
+// machine, as a team, its members on a line down from the lead. Named roles that are not running
+// appear in a collapsed Offline section at the bottom under the All filter. A machine or a team folds
+// away, and stays so. Those that ask
 // out of sight are said at the foot. Opening one looks at it over the workspace, unless it is the tab
 // on screen.
 
-import { Fragment, useRef } from 'react'
+import { Fragment, useMemo, useRef } from 'react'
 import { useI18n } from '../../core/i18n'
 import { markAllSeen, toggleAgentFold, useLocal } from '../../core/prefs'
-import { useProjects } from '../../core/space'
+import { useRecordLookup } from '../../core/session-records'
+import { useProjects, useSpaceView } from '../../core/space'
 import type { Team } from '../../features/session/agent-line'
 import { FILTER_OF, useAgentList } from '../../features/session/agent-list'
-import type { ListedBlock } from '../../model/agent-listing'
+import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
 import { lanes, placedKey } from '../../model/projects'
 import { sessionTabId, tabOf } from '../../model/tabs'
 import { useNow } from '../../utils/time'
@@ -21,6 +23,7 @@ import { AgentRow } from './agent-row'
 import { SharePanel, ShareToggle } from './agent-share/share-panel'
 import { AskingStrip } from './asking-strip'
 import { GroupHeading, HEADING } from './column'
+import { OfflineAgents } from './offline-agents'
 import { usePeek } from './peek'
 import { SharedWithMe } from './shared-with-me'
 import { isTab } from './tab-kinds'
@@ -38,8 +41,22 @@ export function ActiveSessions() {
   const onScreen = tabOf(search, isTab)
   // One looked at in a share is shown with the share's agents.
   const peek = peeked?.space ? null : peeked
+  const projects = useProjects()
+  const { machines: machineEntries } = useSpaceView()
+  const lookup = useRecordLookup()
   const list = useAgentList()
-  const { filter, all, named, machines: listed, roles, placedBy, doingOf, asks } = list
+  const { filter, all, named, machines: listed, roles, placedBy, doingOf, asks, away } = list
+  const onlineMachines = useMemo(
+    () =>
+      machineEntries
+        .filter(m => m.online)
+        .map(m => ({ mid: m.state.machine.id, name: m.state.machine.name })),
+    [machineEntries],
+  )
+  const offline = useMemo(
+    () => offlineRoles(away, projects, onlineMachines, lookup),
+    [away, projects, onlineMachines, lookup],
+  )
   const listRef = useRef<HTMLDivElement>(null)
 
   const row = (key: string, { team, led }: RowOf = {}) => {
@@ -106,6 +123,14 @@ export function ActiveSessions() {
           <p className="m-0 px-3.5 py-2.5 text-[13px] text-muted">{t('active.none')}</p>
         )}
         <SharedWithMe shows={lane => all || FILTER_OF[lane] === filter} now={now} />
+        {all ? (
+          <OfflineAgents
+            items={offline}
+            named={onlineMachines.length > 1}
+            now={now}
+            shown={peeked ? null : onScreen}
+          />
+        ) : null}
       </div>
       <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={listRef} covered={named ? HEADING : 0} />
       {agentSharesOpen ? <SharePanel /> : null}

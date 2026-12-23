@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { agentListing, asksIn, rosterOf, sightOf } from './agent-listing'
+import { agentListing, asksIn, offlineRoles, rosterOf, sightOf } from './agent-listing'
 import type { Placed, Project, Session } from './projects'
-import { LANES, type Lane, type RoleOf } from './roles'
+import { type Away, LANES, type Lane, type RoleOf } from './roles'
+import type { SessionLine } from './sessions'
 import type { AgentStatus } from './state'
 
 const ROLES: Readonly<Record<string, RoleOf>> = {
@@ -220,4 +221,96 @@ test('a row is in sight, past an end of its list, or folded away', () => {
   expect(sightOf({ top: 460, bottom: 504 }, list)).toBe('shown')
   expect(sightOf({ top: 461, bottom: 505 }, list)).toBe('below')
   expect(sightOf(undefined, list)).toBe('folded')
+})
+
+describe('offlineRoles', () => {
+  const projects: Project[] = [
+    { ...project('mac', '/Users/u/work/Isbell', [], {}), name: 'Isbell' },
+    { ...project('mini', '/Users/u/work/brain2', [], {}), name: 'brain2' },
+  ]
+  const machines = [
+    { mid: 'mac', name: 'Mac', online: true },
+    { mid: 'mini', name: 'Mini', online: true },
+  ]
+  const away: Away[] = [
+    {
+      key: 'away\nmac\nempty',
+      machine: 'mac',
+      role: { name: 'Empty' },
+    },
+    {
+      key: 'away\nmac\nvermeer',
+      machine: 'mac',
+      role: { name: '维米尔', lead: '莫奈' },
+      last: { role: 1, agent: 'claude', id: 's1', dir: '/Users/u/work/Isbell', at: 1000 },
+    },
+    {
+      key: 'away\nmac\ndavinci',
+      machine: 'mac',
+      role: { name: '达芬奇', lead: '莫奈' },
+      last: { role: 2, agent: 'claude', id: 's2', dir: '/Users/u/work/Isbell.worktrees/feat', at: 2000 },
+    },
+    {
+      key: 'away\nmini\ngauss',
+      machine: 'mini',
+      role: { name: 'Gauss' },
+      last: { role: 3, agent: 'pi', id: 's3', dir: '/Users/u/work/brain2', at: 1500 },
+    },
+  ]
+
+  test('filters out roles without a session or project, sorts newest first, and prefers lookup updated time', () => {
+    const line: SessionLine = {
+      agent: 'claude',
+      id: 's1',
+      cwd: '/Users/u/work/Isbell',
+      first: 'hi',
+      started: 1000,
+      updated: 3000,
+    }
+    const list = offlineRoles(away, projects, machines, (mid, agent, id) =>
+      mid === 'mac' && agent === 'claude' && id === 's1' ? line : undefined,
+    )
+    expect(list.map(r => [r.role.name, r.project.name, r.machine, r.at])).toEqual([
+      ['维米尔', 'Isbell', 'Mac', 3000],
+      ['Gauss', 'brain2', 'Mini', 1500],
+    ])
+    expect(list[0]?.project.key).toBe('mac/Users/u/work/Isbell')
+  })
+
+  test('normalizes Windows paths and trailing slashes, and never moves MonthLine time backwards', () => {
+    const winProject: Project = {
+      ...project('mac', 'C:/Users/me/work/Isbell', [], {}),
+      name: 'Isbell',
+    }
+    const monthLine: SessionLine = {
+      agent: 'claude',
+      id: 's-win',
+      cwd: 'C:/Users/me/work/Isbell',
+      first: 'hi',
+      started: 500,
+    }
+    const winAway: Away[] = [
+      {
+        key: 'away\nmac\nwin',
+        machine: 'mac',
+        role: { name: 'WinRole' },
+        last: { role: 1, agent: 'claude', id: 's-win', dir: 'c:\\Users\\me\\work\\Isbell\\', at: 2000 },
+      },
+      {
+        key: 'away\nmac\ntrail',
+        machine: 'mac',
+        role: { name: 'TrailRole' },
+        last: { role: 2, agent: 'pi', id: 's-tr', dir: '/Users/u/work/other/', at: 1500 },
+      },
+    ]
+    const list = offlineRoles(winAway, [winProject], machines, (mid, agent, id) =>
+      mid === 'mac' && agent === 'claude' && id === 's-win' ? monthLine : undefined,
+    )
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({
+      at: 2000,
+      last: { dir: 'C:/Users/me/work/Isbell' },
+      project: { name: 'Isbell', path: 'C:/Users/me/work/Isbell' },
+    })
+  })
 })
