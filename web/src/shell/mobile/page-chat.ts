@@ -75,6 +75,11 @@ export function capturePlace(
   return undefined
 }
 
+/** Whether the place is the end, or a turn already read. `start` names whichever turn is cut where the
+ * reading begins, so it is not told until that is over. */
+export const holdsPlace = (turns: readonly { id: string }[], place: Place | undefined) =>
+  !place || 'bottom' in place || (place.turn !== 'start' && turns.some(turn => turn.id === place.turn))
+
 export function restorePlace(page: PageBox, turns: Iterable<TurnNode>, place: Place | undefined) {
   if (!place || 'bottom' in place) {
     page.scrollTop = page.scrollHeight
@@ -122,7 +127,6 @@ export function usePageChat(log: ChatLog, asking: boolean) {
   const entryRef = useRef<HistoryEntry | undefined>(undefined)
   const place = useRef<Place | undefined>(undefined)
   const restored = useRef(false)
-  const ready = log.turns !== undefined
 
   useLayoutEffect(() => {
     const next: HistoryEntry = { storageKey, pathname, idx: historyIdx() }
@@ -141,13 +145,15 @@ export function usePageChat(log: ChatLog, asking: boolean) {
   // overrides its initial jump to the end and `onScrolled` unpins it).
   useLayoutEffect(() => {
     const page = PAGE.current
-    if (!page || !ready || restored.current) return
+    if (!page || !log.turns || restored.current) return
+    // More is to be read, which may hold the turn left at.
+    if ((log.paging || log.error) && !holdsPlace(log.turns, place.current)) return
     restored.current = true
     restorePlace(page, turnNodes(), place.current)
     onScrolled()
     place.current = capturePlace(page, turnNodes(), headerBottom()) ?? place.current ?? { bottom: true }
     writePlace(storageKey, place.current)
-  }, [ready, storageKey, onScrolled])
+  }, [log.turns, log.paging, log.error, storageKey, onScrolled])
 
   // When hidden by <Activity> (Terminal or Files) and shown again, restore the kept place.
   useLayoutEffect(
@@ -168,22 +174,19 @@ export function usePageChat(log: ChatLog, asking: boolean) {
       place.current = current
       writePlace(storageKey, current)
     }
+    // Touched while the turn left at is still to be read: the page is not taken back there any more.
+    const touched = () => {
+      if (turnNodes().length) restored.current = true
+    }
     window.addEventListener('scroll', scrolled, { passive: true })
-    return () => window.removeEventListener('scroll', scrolled)
+    window.addEventListener('touchstart', touched, { passive: true })
+    window.addEventListener('wheel', touched, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', scrolled)
+      window.removeEventListener('touchstart', touched)
+      window.removeEventListener('wheel', touched)
+    }
   }, [onScrolled, storageKey])
 
-  // Safari does not hold the page still when turns come in above what is read, so the distance from
-  // the end is held here.
-  const fromEnd = useRef<number>(undefined)
-  const earlier = () => {
-    if (PAGE.current) fromEnd.current = PAGE.current.scrollHeight - PAGE.current.scrollTop
-    log.earlier()
-  }
-  useLayoutEffect(() => {
-    if (fromEnd.current === undefined || log.paging || !PAGE.current) return
-    PAGE.current.scrollTop = PAGE.current.scrollHeight - fromEnd.current
-    fromEnd.current = undefined
-  }, [log.paging])
-
-  return { follow, earlier }
+  return { follow, earlier: log.earlier }
 }

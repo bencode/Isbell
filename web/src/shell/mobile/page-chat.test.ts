@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   capturePlace,
+  holdsPlace,
   isInPlaceReplace,
   type PageBox,
   placeKey,
@@ -167,6 +168,15 @@ describe('mobile page-chat place persistence', () => {
     restorePlace(after.page, after.nodes, saved)
     expect(after.page.scrollTop).toBe(940)
     expect(after.nodes[1]?.getBoundingClientRect().top).toBe(-180)
+  })
+
+  it('waits for the turn left at while the turns read do not hold it yet', () => {
+    const place = { turn: 't1', top: -180 }
+    expect(holdsPlace([{ id: 't2' }], place)).toBe(false)
+    expect(holdsPlace([{ id: 't1' }, { id: 't2' }], place)).toBe(true)
+    expect(holdsPlace([{ id: 't2' }], { bottom: true })).toBe(true)
+    // Whichever turn is cut where the reading begins.
+    expect(holdsPlace([{ id: 'start' }], { turn: 'start', top: -180 })).toBe(false)
   })
 
   it('handles clamped near-bottom turn anchors and missing earlier turns', () => {

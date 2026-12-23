@@ -26,10 +26,26 @@ export function useChatFollow(scroller: RefObject<HTMLElement | null>, log: Chat
     else if (was.end !== log.end || was.waits !== waits || was.asking !== asking) setUnseen(true)
   }, [scroller, log.end, waits, asking])
 
+  // Turns read above what shows leave it as far from the end: the browser does not always hold it.
+  // Measured as they come in, before they show, for what was folded or came in below since the last
+  // scroll; while hidden there is only the last scroll to go by.
+  const fromEnd = useRef(0)
+  const read = useRef({ end: log.end, turns: log.turns })
+  if (scroller.current && read.current.turns !== log.turns)
+    fromEnd.current = scroller.current.scrollHeight - scroller.current.scrollTop
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const was = read.current
+    read.current = { end: log.end, turns: log.turns }
+    if (el && was.turns && was.turns !== log.turns && was.end === log.end)
+      el.scrollTop = el.scrollHeight - fromEnd.current
+  }, [scroller, log.end, log.turns])
+
   const onScrolled = useCallback(() => {
     const el = scroller.current
     if (!el) return
-    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    fromEnd.current = el.scrollHeight - el.scrollTop
+    pinned.current = fromEnd.current - el.clientHeight < 24
     if (pinned.current) setUnseen(false)
   }, [scroller])
 
@@ -41,7 +57,9 @@ export function useChatFollow(scroller: RefObject<HTMLElement | null>, log: Chat
   const onSent = (text: string) => {
     // Sent ends at the bottom, to see it go in.
     pinned.current = true
-    const after = log.turns ? (log.turns.at(-1)?.id ?? null) : undefined
+    const last = log.turns?.at(-1)
+    // A turn whose question is not read yet is named anew once it is: none to tell by.
+    const after = !log.turns || (last && !last.you) ? undefined : (last?.id ?? null)
     setSent([...pending, { text, at: Date.now(), after }])
   }
 

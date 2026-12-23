@@ -85,7 +85,8 @@ export async function read(
       if (received >= stopAt || received > limit) {
         stream.close()
         settle()
-      } else stream.consumed(body.length)
+        // All of a range within one window is granted at first: more would have the machine send past it.
+      } else if (stopAt > WINDOW) stream.consumed(body.length)
     },
     end: settle,
   })
