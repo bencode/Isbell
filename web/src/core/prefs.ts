@@ -87,6 +87,8 @@ export type Local = {
   lastAgent: string | null
   /** What each machine last listed as its projects, by machine id, for while it is offline. */
   projectPaths: Record<string, string[]>
+  /** The agents shown in a tab or the peek, by pane key, the latest first. */
+  agentsShown: string[]
   /** The keys of the agent shares joined here, whose agents the right column's Agents shows. */
   sharesJoined: string[]
 }
@@ -120,6 +122,7 @@ const DEFAULTS: Local = {
   lastProject: null,
   lastAgent: null,
   projectPaths: {},
+  agentsShown: [],
   sharesJoined: [],
 }
 
@@ -305,6 +308,15 @@ export function markAllSeen(entries: readonly { key: string; since: number }[]) 
   const later = entries.filter(({ key, since }) => (current.seen[key] ?? 0) < since)
   if (!later.length) return
   updateLocal(l => ({ seen: { ...l.seen, ...Object.fromEntries(later.map(e => [e.key, e.since])) } }))
+}
+
+/** More than are ever listed: some of them end, or go offline. */
+const SHOWN_KEPT = 30
+
+/** Notes the agent on screen, by its pane key, as the one shown last. */
+export function rememberAgentShown(key: string) {
+  if (current.agentsShown[0] === key) return
+  updateLocal(l => ({ agentsShown: [key, ...l.agentsShown.filter(k => k !== key)].slice(0, SHOWN_KEPT) }))
 }
 
 /** Whether the session was last viewed in its terminal. */

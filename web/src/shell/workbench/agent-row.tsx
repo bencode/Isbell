@@ -13,6 +13,7 @@ import { AgentMeta, AgentTask, type Team, TeamToggle, useAgentLine } from '../..
 import { StateTime } from '../../features/session/session-time'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
+import { commandHeld } from '../../utils/command-key'
 
 type Props = {
   placed: Placed
@@ -38,8 +39,8 @@ type Props = {
   peeking: boolean
   /** It is the tab on screen. */
   current?: boolean
-  /** Opens it in its terminal, or else as it was last viewed. */
-  onOpen: (terminal?: boolean) => void
+  /** Opens it in its terminal, or else as it was last viewed; in a tab, with ⌘ held (Ctrl elsewhere). */
+  onOpen: (terminal: boolean | undefined, tab: boolean) => void
 }
 
 // The ground of a row, which its dot's ring takes on too. On any but the plain one, what is faint is
@@ -94,7 +95,7 @@ export function AgentRow({
           <button
             type="button"
             title={where.title}
-            onClick={() => onOpen()}
+            onClick={e => onOpen(undefined, commandHeld(e))}
             className={`${blocked || doing ? 'max-w-[60%]' : ''} min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-text outline-none after:absolute after:inset-0 focus-visible:after:z-[1] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent ${role ? 'font-semibold' : 'font-medium'}`}
           >
             {name}
@@ -117,7 +118,7 @@ export function AgentRow({
             type="button"
             aria-label={t('active.answer')}
             title={t('active.answer')}
-            onClick={() => onOpen(true)}
+            onClick={e => onOpen(true, commandHeld(e))}
             className="relative z-[1] inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[5px] border border-ask-line bg-raised px-2 text-[11.5px] text-text hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
           >
             <SquareTerminal size={11} />
