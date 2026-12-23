@@ -7,7 +7,7 @@ import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
 import { paneKey } from '../../model/projects'
-import { onSubmitKey } from '../../utils/submit-key'
+import { composing, onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { useShowTerminal } from './context'
 import { MentionMenu, useMentionMenu } from './mention-menu'
@@ -95,6 +95,8 @@ export function Composer({
     }
   }, [box])
 
+  // Tab first only says where the next one goes, so that one pressed by mistake loses no words.
+  const [leaving, setLeaving] = useState(false)
   const submit = onSubmitKey(() => void send())
   const field = (
     <textarea
@@ -109,12 +111,19 @@ export function Composer({
       }}
       onSelect={e => mention.follow(e.currentTarget)}
       onKeyDown={e => {
+        if (!e.repeat) setLeaving(false)
         if (slash.onKeyDown(e) || mention.onKeyDown(e)) return
-        if (onShiftTab && e.key === 'Tab' && e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+        const tab = e.key === 'Tab' && !composing(e.nativeEvent)
+        if (tab && !e.shiftKey && !e.altKey) {
+          if (leaving && !e.repeat) return
+          e.preventDefault()
+          setLeaving(true)
+        } else if (onShiftTab && tab && e.shiftKey) {
           e.preventDefault()
           onShiftTab()
         } else submit(e)
       }}
+      onBlur={() => setLeaving(false)}
       onPaste={files.paste}
       aria-label={t('composer.placeholder')}
       placeholder={t('composer.placeholder')}
@@ -167,6 +176,9 @@ export function Composer({
           </Button>
         </div>
       </div>
+      <p role="status" className="m-0 text-xs text-muted empty:-mt-1.5">
+        {leaving ? t('composer.leave') : null}
+      </p>
       {error ? <p className="m-0 text-[13px] text-danger">{error}</p> : null}
       {files.problem ? <p className="m-0 text-[13px] text-danger">{files.problem}</p> : null}
       {voice.error ? <p className="m-0 text-[13px] text-danger">{voice.error}</p> : null}

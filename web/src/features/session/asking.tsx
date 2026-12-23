@@ -21,6 +21,7 @@ import {
   type TerminalPromptOption,
   writeInKeySteps,
 } from '../../model/terminal-prompt'
+import { composing } from '../../utils/submit-key'
 import { TerminalLink, useShowTerminal } from './context'
 import { MenuOption, OptionText } from './menu-options'
 import { useAgentNote } from './use-agent-note'
@@ -283,7 +284,7 @@ export function AskingBanner({
           value={words}
           onChange={e => prompt && setWordsByFp({ fp: prompt.fingerprint, text: e.target.value })}
           onKeyDown={e => {
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229 || !words.trim()) return
+            if (e.key !== 'Enter' || composing(e.nativeEvent) || !words.trim()) return
             e.preventDefault()
             submit?.()
           }}

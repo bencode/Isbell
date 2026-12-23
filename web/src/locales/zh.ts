@@ -827,6 +827,7 @@ export const zh: Record<Key, string> = {
   'chat.failed': '出错了',
   'chat.compacted': '上下文已压缩',
   'composer.placeholder': '回复，或补充它需要知道的……',
+  'composer.leave': '再按一次 Tab，去下面的按钮',
   'composer.send': '发送',
   'voice.start': '语音输入',
   'voice.stop': '结束录音',

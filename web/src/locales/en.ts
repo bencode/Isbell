@@ -837,6 +837,7 @@ export const en = {
   'chat.failed': 'Something went wrong',
   'chat.compacted': 'Context compacted',
   'composer.placeholder': 'Reply, or add something it should know…',
+  'composer.leave': 'Press Tab again for the buttons below',
   'composer.send': 'Send',
   'voice.start': 'Voice input',
   'voice.stop': 'Stop recording',

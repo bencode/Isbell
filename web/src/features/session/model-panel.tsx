@@ -6,6 +6,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
 import { effortLabel, useI18n } from '../../core/i18n'
 import { tapOf } from '../../model/model-menu'
+import { composing } from '../../utils/submit-key'
 import { TerminalLink } from './context'
 import { MenuOption } from './menu-options'
 import type { ModelMenuState } from './use-model-menu'
@@ -40,7 +41,9 @@ export function ModelPanel({
     if (!open) return
     box.current?.focus({ preventScroll: true })
     return () => {
-      if (document.activeElement === document.body) field?.current?.focus({ preventScroll: true })
+      // Words selected meanwhile, as to copy them, stay so.
+      if (document.activeElement !== document.body || document.getSelection()?.isCollapsed === false) return
+      field?.current?.focus({ preventScroll: true })
     }
   }, [open, field])
   if (!shown) return null
@@ -53,7 +56,7 @@ export function ModelPanel({
       tabIndex={-1}
       aria-label={t('model.title')}
       onKeyDown={e => {
-        if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+        if (e.key !== 'Escape' || composing(e.nativeEvent)) return
         e.preventDefault()
         // The panel, not the drawer or dialog the chat is in.
         e.stopPropagation()
