@@ -107,10 +107,11 @@ class Case(unittest.TestCase):
         os.makedirs(path, exist_ok=True)
         return path
 
-    def run_hook(self, hook, args, event=None, env=None):
+    def run_hook(self, hook, args, event=None, env=None, under=()):
+        """Runs the hook, under the command `under` when given."""
         home = self.home(hook)
         raw = event if isinstance(event, str) else json.dumps(event)
-        return subprocess.run(hook + args, input=raw.encode(), capture_output=True, timeout=60,
+        return subprocess.run([*under, *hook, *args], input=raw.encode(), capture_output=True, timeout=60,
                               env={**os.environ, "HOME": home, "USERPROFILE": home, **(env or {})})
 
     def report(self, hook, agent, event, env=None):
@@ -338,6 +339,56 @@ class Parity(Case):
 
 
 @unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
+class Nested(Case):
+    """An agent another agent runs as a command has that agent's pane in its env, but speaks for
+    neither the pane nor the user's sessions. (Windows' own processes: WindowsPowerShell.)"""
+
+    def speaks(self, processes):
+        """Whether the hook, run by the last of `processes` (each run by the one before it), tells
+        herdr of its session, and whether it records it."""
+        names = [line.split() for line in processes]
+        agent = names[-1][0]
+        bin = tempfile.mkdtemp(dir=self.tmp)
+        command = SH + ["report", agent]
+        # Each is bash by another name, running a script by the name of its first argument. herdr's
+        # server is above them all, so what runs the tests is not looked at.
+        for name, script in reversed([("herdr", "server"), *((n[0], n[1] if len(n) > 1 else "run") for n in names)]):
+            with open(os.path.join(bin, script), "w") as f:
+                f.write('"$@"; exit $?\n')
+            command = ["bash", "-c", 'exec -a "$0" bash "$@"', name, script, *command]
+        herdr = Herdr(os.path.join(bin, "s"))
+        self.addCleanup(herdr.server.close)
+        event = {"hook_event_name": "UserPromptSubmit", "session_id": "s", "cwd": bin, "prompt": "hi",
+                 "hookEventName": "PreInvocation", "conversationId": "s", "lastUserInput": "hi"}
+        ran = subprocess.run(command, input=json.dumps(event).encode(), capture_output=True, timeout=60, cwd=bin,
+                             env={**os.environ, "HOME": bin, "HERDR_ENV": "1", "HERDR_PANE_ID": "w1:p2",
+                                  "HERDR_SOCKET_PATH": os.path.join(bin, "s")})
+        self.assertEqual((ran.returncode, ran.stderr), (0, b""))
+        self.assertEqual(ran.stdout.decode().strip(), "{}" if agent == "agy" else "")
+        return bool(herdr.reports), bool(store_of(bin))
+
+    def test_who_speaks(self):
+        agents = ("claude", "codex", "pi", "agy")
+        cases = {
+            **{("zsh", a): (True, True) for a in agents},
+            # What starts an agent is not another: a wrapper of the user's, its own launcher.
+            ("zsh", "reclaude", "claude"): (True, True),
+            ("zsh", "codex", "codex"): (True, True),
+            # The agent that herdr's server was started from is not one of its panes'.
+            ("claude", "zsh", "herdr server", "zsh", "claude"): (True, True),
+            **{("zsh", a, "zsh", b): (False, False) for a in agents for b in agents},
+            ("zsh", "claude", "codex"): (False, False),
+            # Codex's shared daemon serves the user's sessions, in panes other than its env's.
+            ("codex app-server",): (False, True),
+            # It stays under the codex that first started it, another agent's too.
+            ("zsh", "claude", "zsh", "codex", "codex app-server"): (False, True),
+        }
+        for processes, spoke in cases.items():
+            with self.subTest(" > ".join(processes)):
+                self.assertEqual(self.speaks(processes), spoke)
+
+
+@unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
 class PiExtension(Case):
     """What pi's extension tells the hook, run by node with pi's own events."""
 
@@ -386,6 +437,21 @@ class WindowsPowerShell(Case):
                                                          "rootConversationId": "h", "cwd": project,
                                                          "lastUserInput": "<USER_REQUEST>\nfrom agy sub\n</USER_REQUEST>"}), "{}")
         self.assertEqual(self.report(WINDOWS_PS, "agy", "not json"), "{}")
+        # An agent another runs as a command is not recorded; one its own launcher runs is. Each is
+        # cmd.exe by the agent's name.
+        cmd = os.environ["COMSPEC"]
+        claude, codex = (os.path.join(self.tmp, name + ".exe") for name in ("claude", "codex"))
+        shutil.copy(cmd, claude)
+        shutil.copy(cmd, codex)
+        run = ["/d", "/c"]
+        # Codex's shared daemon serves the user's sessions, whichever agent's codex started it.
+        for agent, session, above in (("claude", "n1", [claude, *run, cmd, *run, claude, *run]),
+                                      ("claude", "n2", [codex, *run, claude, *run]),
+                                      ("claude", "b", [claude, *run, claude, *run]),
+                                      ("codex", "d", [claude, *run, codex, *run, codex, "app-server", *run])):
+            ran = self.run_hook(WINDOWS_PS, ["report", agent], {"hook_event_name": "UserPromptSubmit", "session_id": session,
+                                                                   "cwd": project, "prompt": session}, under=above)
+            self.assertEqual((ran.returncode, ran.stderr), (0, b""))
 
         root = project.replace("\\", "/")
         root = root[0].upper() + root[1:]
@@ -395,7 +461,9 @@ class WindowsPowerShell(Case):
         session = {"agent": "claude", "id": "a", "cwd": root + "/src", "first": asked, "last": asked}
         self.assertEqual(store[key + "/sessions/claude-a.json"], session)
         agy = {"agent": "agy", "id": "h", "cwd": root, "first": "from agy", "last": "from agy"}
-        self.assertEqual(store[key + "/recent.json"], [agy, session])
+        launched = {"agent": "claude", "id": "b", "cwd": root, "first": "b", "last": "b"}
+        served = {"agent": "codex", "id": "d", "cwd": root, "first": "d", "last": "d"}
+        self.assertEqual(store[key + "/recent.json"], [served, launched, agy, session])
 
     def test_install(self):
         # What pwsh, which runs it in the Linux tests, cannot read, but Windows PowerShell's reader can:
