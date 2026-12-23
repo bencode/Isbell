@@ -33,9 +33,6 @@ export const OURS = {
   mode: { group: 'chat', label: 'keys.mode', keys: [{ key: 'Tab', shift: true }] },
   leave: { group: 'chat', label: 'keys.leave', note: 'keys.leaveNote', keys: [{ key: 'Tab' }] },
   openTab: { group: 'drawer', label: 'keys.openTab', keys: [{ key: 'Enter', mod: true, shift: true }] },
-  newline: { group: 'terminal', label: 'keys.newline', keys: [{ key: 'Enter', shift: true }] },
-  copy: { group: 'terminal', label: 'keys.copy', keys: [{ key: 'c', code: 'KeyC', mod: true }] },
-  paste: { group: 'terminal', label: 'keys.paste', keys: [{ key: 'v', code: 'KeyV', mod: true }] },
   // Taken by useVoiceKey: a tap is a press and a release.
   voice: { group: 'terminal', label: 'keys.voice', note: 'keys.voiceNote', keys: [{ key: 'Alt' }] },
 } as const satisfies Record<string, Shortcut>

@@ -138,7 +138,6 @@ export function SessionView({
                       mid={mid}
                       paneId={paneId}
                       machine={project.machine}
-                      agent={isAgent}
                       onVia={setVia}
                       shown={shown === 'terminal'}
                     />
