@@ -22,10 +22,17 @@ final class Draft {
         attachments.onChange = { [weak self] in self?.save() }
     }
 
-    /// Takes off what was sent, and leaves what was written or added since.
-    func dropSent(_ sent: String, files: [Attachments.Item]) {
-        if text == sent { text = "" }
-        for file in files { attachments.remove(file.id) }
+    /// Clears the draft once a send starts, returning what was taken so a failed send can put it back.
+    func clear() -> (text: String, files: [Attachments.Item]) {
+        let taken = (text, attachments.clear())
+        text = ""
+        return taken
+    }
+
+    /// Puts a failed send back ahead of anything written or attached since.
+    func restore(_ sent: String, files: [Attachments.Item]) {
+        text = restoredDraftText(sent: sent, current: text)
+        attachments.restore(files)
     }
 
     private func save() {
