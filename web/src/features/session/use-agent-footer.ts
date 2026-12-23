@@ -74,7 +74,8 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
       stuck?: boolean
       missed?: true
       menu?: true
-      models?: ModelMenu
+      /** Given by every reading of the screen, undefined where it shows none. */
+      models?: ModelMenu | undefined
     }) =>
       setKnown(was => {
         const same = was?.paneId === paneId && was.kind === kind
@@ -90,7 +91,7 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
         // Until a reading finds something else.
         const found = next.footer || next.missed || next.menu || next.models
         const menu = found ? next.menu : same ? was.menu : undefined
-        const models = found ? next.models : same ? was.models : undefined
+        const models = 'models' in next ? next.models : same ? was.models : undefined
         return {
           paneId,
           kind,
@@ -137,10 +138,9 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
           const seen = {
             ...(footer ? { footer } : {}),
             ...(menu ? { menu: true as const } : {}),
-            ...(models ? { models } : {}),
             ...(footer || menu || models ? {} : { missed: true as const }),
           }
-          learn({ ...(footer || models || settled(status) ? seen : {}), reported })
+          learn({ ...(footer || models || settled(status) ? seen : {}), models, reported })
         }
       } catch (err) {
         console.warn('could not read the footer of', paneId, err)
