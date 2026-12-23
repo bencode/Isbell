@@ -105,3 +105,18 @@ test('a stream the machine had no room for is tried again, and any other failure
   await expect(withRoom(async () => Promise.reject(missing), [10], wait)).rejects.toBe(missing)
   expect(waited).toEqual([])
 })
+
+test('a call waits until it is answered, fails or times out', async () => {
+  const { router, frame } = setup()
+  const calls = [
+    router.call('m1', 'a', {}, 1000),
+    router.call('m2', 'b', {}, 1000),
+    router.call('m1', 'c', {}, 5),
+  ]
+  const settled = Promise.allSettled(calls)
+  expect([1, 2, 3].map(router.waits)).toEqual([true, true, true])
+  router.handle(frame({ t: 'res', id: 1, ok: true, r: null }))
+  router.fail(mid => mid === 'm2', 'machine_offline', 'gone')
+  await settled
+  expect([1, 2, 3].map(router.waits)).toEqual([false, false, false])
+})

@@ -112,7 +112,7 @@ type Side = { events: StreamEvents; said: string[]; size: unknown }
 
 /** A terminal opened over the relay on a machine whose direct link opens when told, with what each
  * way was sent and what the screen was told. */
-async function movable() {
+async function movable(state = 'opening') {
   vi.useFakeTimers()
   const ways: Partial<Record<'auto' | 'direct', Side>> = {}
   let answer: { open: () => void; fail: () => void } | undefined
@@ -152,7 +152,7 @@ async function movable() {
         heard = undefined
       }
     },
-    directStatus: () => ({ state: 'opening' }),
+    directStatus: () => ({ state }),
   } as unknown as Space
   const terminal = await openTerminal(
     space,
@@ -242,6 +242,35 @@ test('a move that fails leaves it on the relay, to try again when a link next op
 
   await vi.advanceTimersByTimeAsync(1_000)
   t.linkOpens()
+  await t.answers('open')
+  expect(t.seen).toEqual(['via lan'])
+  t.terminal.close()
+})
+
+test('typing and turning the wheel all through a move that fails goes to the relay in a few frames', async () => {
+  const t = await movable()
+  t.linkOpens()
+  for (let i = 0; i < 80; i++) {
+    t.terminal.pointer?.(scroll('up', 1))
+    await vi.advanceTimersByTimeAsync(30)
+  }
+  t.terminal.pointer?.(scroll('down', 1))
+  for (let i = 0; i < 80; i++) {
+    t.type('a')
+    await vi.advanceTimersByTimeAsync(30)
+  }
+  await t.answers('fail')
+  expect(t.ways.auto?.said).toEqual([
+    'grant',
+    sent(scroll('up', 80)),
+    sent(scroll('down', 1)),
+    `input ${'a'.repeat(80)}`,
+  ])
+  t.terminal.close()
+})
+
+test('a link that opened while the relay stream did is moved to at once', async () => {
+  const t = await movable('open')
   await t.answers('open')
   expect(t.seen).toEqual(['via lan'])
   t.terminal.close()

@@ -42,6 +42,7 @@ const utf8 = new TextEncoder()
 type Attached = Opened & { via: Via; dropped: boolean; ended?: Ended }
 /** How a stream ended. */
 type Ended = { error: CallError | undefined }
+type Typed = { k: 'input'; body: Uint8Array } | { k: 'pointer'; pointer: Pointer }
 
 export async function openTerminal(
   space: Space,
@@ -58,10 +59,10 @@ export async function openTerminal(
   let turned: Extract<Pointer, { type: 'scroll' }> | undefined
   let turnedFlush: ReturnType<typeof setTimeout> | undefined
   /** While it moves: what was typed since, in order, for the stream it ends up on. */
-  let held: ['input' | 'pointer', Uint8Array][] | undefined
+  let held: Typed[] | undefined
   /** The stream in use ended while it was moving to another. */
   let lost: Ended | undefined
-  let typedAt = Number.NEGATIVE_INFINITY
+  let typedAt = Number.NEGATIVE_INFINITY // As performance.now(), which no change of the clock moves.
   let quiet: ReturnType<typeof setTimeout> | undefined
   let over = false
   let timer: ReturnType<typeof setInterval> | undefined
@@ -119,9 +120,15 @@ export async function openTerminal(
   current.stream.grant(WINDOW)
   timer = setInterval(() => current.stream.send('ping'), PING_EVERY_MS)
 
-  const out = (k: 'input' | 'pointer', body: Uint8Array) => {
-    if (held) held.push([k, body])
-    else current.stream.send(k, undefined, body)
+  const put = (typed: Typed) =>
+    current.stream.send(
+      typed.k,
+      undefined,
+      typed.k === 'input' ? typed.body : utf8.encode(JSON.stringify(typed.pointer)),
+    )
+  const out = (typed: Typed) => {
+    if (held) held = hold(held, typed)
+    else put(typed)
   }
 
   /** Takes the pane over the direct link, once the user pauses. The stream left is dropped before the
@@ -129,7 +136,7 @@ export async function openTerminal(
   const move = async () => {
     clearTimeout(quiet)
     if (over || held || current.via !== 'relay') return
-    const wait = typedAt + QUIET_MS - Date.now()
+    const wait = typedAt + QUIET_MS - performance.now()
     if (wait > 0) {
       quiet = setTimeout(move, wait)
       return
@@ -151,7 +158,7 @@ export async function openTerminal(
     if (sent !== from) current.stream.send('resize', sent)
     const typed = held
     held = undefined
-    for (const [k, body] of typed) current.stream.send(k, undefined, body)
+    typed.forEach(put)
     if (over) current.stream.close()
     else if (lost) finish(lost)
     else if (moved) {
@@ -166,7 +173,7 @@ export async function openTerminal(
     if (space.directStatus(mid).state === 'open') void move()
   }
 
-  const sendPointer = (pointer: Pointer) => out('pointer', utf8.encode(JSON.stringify(pointer)))
+  const sendPointer = (pointer: Pointer) => out({ k: 'pointer', pointer })
   const sendTurned = () => {
     clearTimeout(turnedFlush)
     turnedFlush = undefined
@@ -179,12 +186,12 @@ export async function openTerminal(
     if (!batch.length) return
     const bytes = concat(batch)
     batch = []
-    out('input', bytes)
+    out({ k: 'input', body: bytes })
   }
   /** What waits for its batch goes first, in the order it came: keys and the wheel never meet in a
    * batch, as each sends the other's first. */
   const pointer = (p: Pointer) => {
-    typedAt = Date.now()
+    typedAt = performance.now()
     send()
     if (p.type === 'mouse' || current.via !== 'relay') {
       sendTurned()
@@ -198,7 +205,7 @@ export async function openTerminal(
   return {
     via,
     input: bytes => {
-      typedAt = Date.now()
+      typedAt = performance.now()
       sendTurned()
       batch.push(bytes)
       if (current.via !== 'relay') send()
@@ -223,6 +230,20 @@ export async function openTerminal(
 /** A gateway that takes clicks and the wheel says so; one before it would drop its link at one. */
 const takesPointer = (result: unknown) =>
   typeof result === 'object' && result !== null && (result as { pointer?: unknown }).pointer === true
+
+/** Adds to what is held, as one frame with the last where they go together: all of it goes out at
+ * once, and the relay ends a stream that sends it too many. */
+const hold = (held: Typed[], next: Typed): Typed[] => {
+  const last = held.at(-1)
+  if (last?.k === 'input' && next.k === 'input')
+    return [...held.slice(0, -1), { k: 'input', body: concat([last.body, next.body]) }]
+  if (last?.k === 'pointer' && next.k === 'pointer') {
+    const [a, b] = [last.pointer, next.pointer]
+    if (a.type === 'scroll' && b.type === 'scroll' && a.direction === b.direction)
+      return [...held.slice(0, -1), { k: 'pointer', pointer: { ...b, lines: a.lines + b.lines } }]
+  }
+  return [...held, next]
+}
 
 const concat = (parts: Uint8Array[]) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))

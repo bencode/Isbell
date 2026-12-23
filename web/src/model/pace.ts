@@ -19,10 +19,12 @@ export type Pacer = {
   reset: () => void
 }
 
-export function createPacer(send: (frame: Frame) => void): Pacer {
+/** `wanted`: whether a call that waited is still to be sent. One that timed out, or whose machine went
+ * offline, was told as failed, and must not be done after that. */
+export function createPacer(send: (frame: Frame) => void, wanted: (id: number) => boolean): Pacer {
   let room = BURST
-  let at = Date.now()
-  let waiting: Frame[] = []
+  let at = performance.now()
+  let waiting: { id: number; frame: Frame }[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
 
   /** Takes room for one message; less than none when it could not wait. */
@@ -31,17 +33,18 @@ export function createPacer(send: (frame: Frame) => void): Pacer {
     send(frame)
   }
   const refill = () => {
-    const now = Date.now()
+    const now = performance.now()
     room = Math.min(BURST, room + ((now - at) / 1000) * PER_SECOND)
     at = now
   }
   const flush = () => {
     timer = undefined
     refill()
+    waiting = waiting.filter(({ id }) => wanted(id))
     while (room >= 1) {
       const next = waiting.shift()
       if (!next) return
-      sendNow(next)
+      sendNow(next.frame)
     }
     if (waiting.length) timer = setTimeout(flush, Math.ceil(((1 - room) / PER_SECOND) * 1000))
   }
@@ -50,7 +53,7 @@ export function createPacer(send: (frame: Frame) => void): Pacer {
     send: frame => {
       const h = frame.header
       if (h.t === 'call' && !AT_ONCE.has(h.m)) {
-        waiting.push(frame)
+        waiting.push({ id: h.id, frame })
         if (timer === undefined) flush()
         return
       }
@@ -62,7 +65,7 @@ export function createPacer(send: (frame: Frame) => void): Pacer {
       timer = undefined
       waiting = []
       room = BURST
-      at = Date.now()
+      at = performance.now()
     },
   }
 }

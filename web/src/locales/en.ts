@@ -727,7 +727,7 @@ export const en = {
   'conn.direct.none': 'Not tried yet',
   'conn.direct.unsupported': 'Not available for this machine',
   'conn.direct.opening': 'Opening…',
-  'conn.direct.open': 'Open; used once you pause typing',
+  'conn.direct.open': 'Open',
   'conn.direct.failed': '{reason} Retries in {min} min.',
   'terminal.endTitle': 'End this terminal?',
   'terminal.endBody': 'This closes pane {pane} on {machine} and whatever runs in it.',

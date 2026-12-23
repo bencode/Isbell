@@ -716,7 +716,7 @@ export const zh: Record<Key, string> = {
   'conn.direct.none': '尚未尝试',
   'conn.direct.unsupported': '这台机器不支持',
   'conn.direct.opening': '正在建立…',
-  'conn.direct.open': '已建立，停手后自动切换',
+  'conn.direct.open': '已建立',
   'conn.direct.failed': '{reason} {min} 分钟后重试。',
   'terminal.endTitle': '结束这个终端？',
   'terminal.endBody': '会关闭 {machine} 上的 pane {pane}，以及其中正在运行的一切。',

@@ -48,9 +48,12 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
   // Calls waiting for the connection, let go once the snapshot arrives.
   const waiters = new Set<() => void>()
 
-  const pacer = createPacer(frame => socket?.send(encode(frame)))
+  const pacer = createPacer(
+    frame => socket?.send(encode(frame)),
+    id => router.waits(id),
+  )
   const { send } = pacer
-  const router = createRouter(send, true)
+  const router: Router = createRouter(send, true)
 
   const dial = () => {
     retry = undefined
