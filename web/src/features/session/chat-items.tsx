@@ -65,7 +65,7 @@ function Thinking({ text, ms }: { text: string; ms: number | undefined }) {
     <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} className={FOLD}>
         <Chevron open={open} />
-        {ms === undefined ? t('chat.thought') : t('chat.thoughtFor', { time: duration(ms) })}
+        {ms === undefined ? t('chat.thought') : t('chat.thoughtFor', { time: duration(ms, t.locale) })}
       </button>
       {open ? (
         <p className="m-0 border-l-2 border-line py-0.5 pl-3 text-[13px] leading-[1.65] wrap-anywhere whitespace-pre-wrap text-muted italic">

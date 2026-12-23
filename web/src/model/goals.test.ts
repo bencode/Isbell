@@ -17,6 +17,7 @@ import {
   ownerLabel,
   parseGoals,
   parseTaskDetail,
+  periodLabel,
   pickedTree,
   progressOf,
   type Task,
@@ -424,4 +425,10 @@ describe('goalChain', () => {
 test('isTaskState', () => {
   expect(['backlog', 'review', 'dropped'].every(isTaskState)).toBe(true)
   expect([undefined, 'open', 3].some(isTaskState)).toBe(false)
+})
+
+test('periodLabel formats ISO weeks for zh and en locales', () => {
+  expect(periodLabel('en', '2026-W48')).toBe('W48')
+  expect(periodLabel('zh-CN', '2026-W48')).toBe('第 48 周')
+  expect(periodLabel('zh-CN', '2026-W03')).toBe('第 3 周')
 })

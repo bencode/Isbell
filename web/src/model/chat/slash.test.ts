@@ -43,6 +43,9 @@ describe('slashItems', () => {
     const [rename] = slashItems('codex', [], '/rename')
     const [fix] = slashItems('codex', SKILLS, '/defect')
     expect([compact, rename, fix].map(i => i && chosen(i))).toEqual(['/compact', '/rename ', '$defect-fix '])
+    expect(compact?.hintKey).toBe('slash.codex.compact')
+    expect(rename?.argsKey).toBe('slash.args.name')
+    expect(fix?.hintKey).toBeUndefined()
   })
 })
 

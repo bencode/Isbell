@@ -2,6 +2,7 @@
 
 import type { InfoGroup } from '../../components/info-panel'
 import { errorText, type T } from '../../core/i18n'
+import { agentKindName } from '../../model/agent-name'
 import type { ConnStatus } from '../../model/connection'
 import type { LinkStats } from '../../model/direct'
 import type { Endpoint } from '../../model/path'
@@ -26,12 +27,12 @@ export function paneFacts(t: T, now: number, project: Project, pane: Pane): Info
       ? {
           title: t('info.session'),
           rows: [
-            { label: t('facts.agent'), value: pane.session.kind ?? '—' },
+            { label: t('facts.agent'), value: agentKindName(pane.session.kind) ?? '—' },
             {
               label: t('facts.status'),
               value: t('facts.statusFor', {
                 status: t(`status.${pane.session.status}`),
-                since: since(pane.session.statusSince, now),
+                since: since(pane.session.statusSince, now, t.locale),
               }),
             },
             { label: t('facts.pane'), value: pane.session.paneId, mono: true },

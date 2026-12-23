@@ -4,7 +4,7 @@
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
-import { useI18n } from '../../core/i18n'
+import { effortLabel, useI18n } from '../../core/i18n'
 import { tapOf } from '../../model/model-menu'
 import { TerminalLink } from './context'
 import { MenuOption } from './menu-options'
@@ -131,7 +131,7 @@ export function ModelPanel({
                 <ChevronLeft size={14} />
               </button>
               <span className="min-w-16 text-center text-[13px]">
-                {t('model.effort', { effort: menu.effort })}
+                {t('model.effort', { effort: effortLabel(t, menu.effort) })}
               </span>
               <button
                 type="button"

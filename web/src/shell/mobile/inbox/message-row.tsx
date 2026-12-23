@@ -220,7 +220,7 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               T{message.task}
             </Link>
           )}
-          <span className="flex-none">{since(lastActive(message), now)}</span>
+          <span className="flex-none">{since(lastActive(message), now, t.locale)}</span>
           {named ? <span className="min-w-0 truncate">· {name}</span> : null}
         </div>
       </div>

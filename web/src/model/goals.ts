@@ -460,8 +460,8 @@ export function periodLabel(locale: string, value: string) {
   const month = /^(\d{4})-(\d{2})$/.exec(value)
   if (month)
     return new Date(Number(month[1]), Number(month[2]) - 1).toLocaleDateString(locale, { month: 'short' })
-  const week = /^\d{4}-(W\d{2})$/.exec(value)
-  if (week) return week[1]
+  const week = /^\d{4}-W(\d{2})$/.exec(value)
+  if (week) return locale.toLowerCase().startsWith('zh') ? `第 ${Number(week[1])} 周` : `W${week[1]}`
   const day = /^\d{4}-(\d{2})-(\d{2})$/.exec(value)
   return day ? `${Number(day[1])}/${Number(day[2])}` : value
 }
