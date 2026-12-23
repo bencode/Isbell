@@ -380,6 +380,8 @@ class Nested(Case):
             ("zsh", "claude", "codex"): (False, False),
             # Codex's shared daemon serves the user's sessions, in panes other than its env's.
             ("codex app-server",): (False, True),
+            # It stays under the codex that first started it, another agent's too.
+            ("zsh", "claude", "zsh", "codex", "codex app-server"): (False, True),
         }
         for processes, spoke in cases.items():
             with self.subTest(" > ".join(processes)):
@@ -442,9 +444,12 @@ class WindowsPowerShell(Case):
         shutil.copy(cmd, claude)
         shutil.copy(cmd, codex)
         run = ["/d", "/c"]
-        for session, above in (("n1", [claude, *run, cmd, *run, claude, *run]), ("n2", [codex, *run, claude, *run]),
-                               ("b", [claude, *run, claude, *run])):
-            ran = self.run_hook(WINDOWS_PS, ["report", "claude"], {"hook_event_name": "UserPromptSubmit", "session_id": session,
+        # Codex's shared daemon serves the user's sessions, whichever agent's codex started it.
+        for agent, session, above in (("claude", "n1", [claude, *run, cmd, *run, claude, *run]),
+                                      ("claude", "n2", [codex, *run, claude, *run]),
+                                      ("claude", "b", [claude, *run, claude, *run]),
+                                      ("codex", "d", [claude, *run, codex, *run, codex, "app-server", *run])):
+            ran = self.run_hook(WINDOWS_PS, ["report", agent], {"hook_event_name": "UserPromptSubmit", "session_id": session,
                                                                    "cwd": project, "prompt": session}, under=above)
             self.assertEqual((ran.returncode, ran.stderr), (0, b""))
 
@@ -457,7 +462,8 @@ class WindowsPowerShell(Case):
         self.assertEqual(store[key + "/sessions/claude-a.json"], session)
         agy = {"agent": "agy", "id": "h", "cwd": root, "first": "from agy", "last": "from agy"}
         launched = {"agent": "claude", "id": "b", "cwd": root, "first": "b", "last": "b"}
-        self.assertEqual(store[key + "/recent.json"], [launched, agy, session])
+        served = {"agent": "codex", "id": "d", "cwd": root, "first": "d", "last": "d"}
+        self.assertEqual(store[key + "/recent.json"], [served, launched, agy, session])
 
     def test_install(self):
         # What pwsh, which runs it in the Linux tests, cannot read, but Windows PowerShell's reader can:

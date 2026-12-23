@@ -402,8 +402,10 @@ function Get-AgentOf($p) {
 
 # Whether another agent runs this one, as a command of its own (`claude -p`, `codex exec`): it has
 # that agent's pane in its env, but is not the session the pane shows. An agent started by a process
-# of its own name, right above it, is one agent.
+# of its own name, right above it, is one agent; Codex's shared daemon is no one's, though it stays
+# under the codex that first started it.
 function Test-Nested {
+    if ($Agent -ceq 'codex' -and (Test-InCodexDaemon)) { return $false }
     $runs = 0
     $last = $null
     foreach ($p in (Get-Above)) {

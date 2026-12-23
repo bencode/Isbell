@@ -96,7 +96,10 @@ def above():
 def nested():
     """Whether another agent runs this one, as a command of its own (`claude -p`, `codex exec`): it
     has that agent's pane in its env, but is not the session the pane shows. An agent started by a
-    process of its own name, right above it, is one agent."""
+    process of its own name, right above it, is one agent; Codex's shared daemon is no one's, though
+    it stays under the codex that first started it."""
+    if AGENT == "codex" and in_codex_daemon():
+        return False
     runs = [name for name, _ in itertools.groupby(os.path.basename(argv[0]) for argv in above())]
     return len([name for name in runs if name in SESSION_VAR]) > 1
 
