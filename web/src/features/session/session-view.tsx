@@ -2,7 +2,7 @@
 // chat and its terminal. The place says which of the two is wanted, and what writing to it and ending
 // it mean there. The terminal attaches once first shown and stays while the chat is.
 
-import { lazy, type ReactNode, Suspense, useCallback, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react'
 import { rememberView } from '../../core/prefs'
 import { usePaneSession } from '../../core/session-records'
 import { useSpaceView } from '../../core/space'
@@ -71,8 +71,12 @@ export function SessionView({
   )
   // The key moves the keys to the view it shows, as the terminal takes them itself; the mouse does not.
   const [byKey, setByKey] = useState(false)
+  // Once: a tab hidden and shown again takes no keys for it.
+  useEffect(() => {
+    if (byKey && shown === 'chat') setByKey(false)
+  }, [byKey, shown])
   const switchView = (view: View, key: boolean) => {
-    setByKey(key)
+    setByKey(key && view === 'chat')
     show(view)
   }
   useShortcut(

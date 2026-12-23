@@ -367,7 +367,7 @@ export const zh: Record<Key, string> = {
   'keys.copy': '复制选中的字',
   'keys.paste': '粘贴文字或图片',
   'keys.voice': '开始或结束语音',
-  'keys.voiceNote': '单独按一下',
+  'keys.voiceNote': '单独按一下；有语音输入时可用',
   'keys.link': '按住再点，打开链接或文件',
   'keys.search': '在文件里查找',
   'keys.searchNote': '先点进代码里',

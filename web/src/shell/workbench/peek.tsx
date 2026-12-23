@@ -19,6 +19,7 @@ import { keysText, useShortcut } from '../../utils/shortcuts'
 import { isTab, sessionTabHref } from './tab-kinds'
 
 const SMALL = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true }
+
 /** One that asks opens where it is answered; the rest as they were last viewed. */
 export const opensInTerminal = ({ mid, paneId, status }: Session) =>
   status === 'blocked' || lastInTerminal(paneKey(mid, paneId))

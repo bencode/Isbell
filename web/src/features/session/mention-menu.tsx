@@ -33,6 +33,7 @@ import {
 } from '../../model/chat/mention'
 import { type Entry, list, search } from '../../model/files/remote'
 import { projectHolding } from '../../model/files/worktrees'
+import { composing } from '../../model/shortcuts'
 import { machineOf } from '../../model/space'
 
 const LIST_METHOD = 'isbell.file.list'
@@ -243,7 +244,7 @@ export function useMentionMenu({
   /** Takes the keys the list answers to while it is open; whether it took this one. */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const plain = !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
-    if (!open || !plain || e.nativeEvent.isComposing || e.keyCode === 229) return false
+    if (!open || !plain || composing(e.nativeEvent)) return false
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && query === '') {
       setScope(stepScope(view.effectiveScope, e.key === 'ArrowRight' ? 1 : -1))
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

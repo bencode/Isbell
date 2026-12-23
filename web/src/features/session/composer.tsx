@@ -122,10 +122,10 @@ export function Composer({
       }}
       onSelect={e => mention.follow(e.currentTarget)}
       onKeyDown={e => {
-        setLeaving(false)
+        if (!e.repeat) setLeaving(false)
         if (slash.onKeyDown(e) || mention.onKeyDown(e)) return
         if (pressed(e.nativeEvent, 'leave')) {
-          if (leaving) return
+          if (leaving && !e.repeat) return
           e.preventDefault()
           setLeaving(true)
         } else if (onShiftTab && pressed(e.nativeEvent, 'mode')) {

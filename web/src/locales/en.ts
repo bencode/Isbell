@@ -366,7 +366,7 @@ export const en = {
   'keys.copy': 'Copy what is selected',
   'keys.paste': 'Paste text or an image',
   'keys.voice': 'Start or finish voice input',
-  'keys.voiceNote': 'Tap it alone',
+  'keys.voiceNote': 'Tap it alone, where there is voice input',
   'keys.link': 'Hold and click to open a link or a file',
   'keys.search': 'Find in the file',
   'keys.searchNote': 'Click into the code first',

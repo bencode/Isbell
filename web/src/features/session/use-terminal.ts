@@ -272,12 +272,16 @@ export function useTerminal(
       },
     )
 
+    let heldFor: ReturnType<typeof terminalKey> = 'terminal'
     // Asked at each key down, press and up: one not the terminal's is refused at all three.
     term.attachCustomKeyEventHandler(event => {
-      const whose = terminalKey(event, { mac: MAC, agent: agentRef.current, selected: term.hasSelection() })
+      const at = { mac: MAC, agent: agentRef.current, selected: term.hasSelection() }
+      // Held, it stays what it was: a Ctrl+C that copied would else interrupt, with nothing selected now.
+      const whose = event.repeat ? heldFor : terminalKey(event, at)
+      if (event.type === 'keydown') heldFor = whose
       if (whose === 'newline' && event.type === 'keydown') {
         event.preventDefault()
-        live?.input(utf8.encode(NEW_LINE))
+        term.input(NEW_LINE)
       }
       return whose === 'terminal'
     })
