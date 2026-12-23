@@ -107,10 +107,15 @@ public final class Space {
         }
     }
 
-    /// Machine `mid`'s direct link, for a terminal to move to once it opens.
+    /// Machine `mid`'s direct link, for a terminal to move to once it opens, and calls over the relay
+    /// even then.
     public func directWay(_ mid: String) -> DirectWay {
         DirectWay(link: { [weak self] in self?.links.openLink(mid) },
-                  onOpen: { [weak self] heard in self?.links.onOpen(mid, heard) ?? {} })
+                  onOpen: { [weak self] heard in self?.links.onOpen(mid, heard) ?? {} },
+                  relayCall: { [weak self] mid, m, p, timeout async throws(CallError) -> JSON in
+                      guard let self else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
+                      return try await relayCall(mid, m, p, timeout: timeout)
+                  })
     }
 
     /// Where machine `mid`'s direct link stands.

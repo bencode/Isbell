@@ -120,6 +120,10 @@ private final class Machine: DirectChannel {
     let relay = Gateway()
     let seen = Seen()
     private(set) var asked = false
+    /// What was asked over the relay, and whether it waits to be told to answer.
+    private(set) var relayAsked: [JSON] = []
+    var relaySlow = false
+    private var relayWaits: CheckedContinuation<Bool, Never>?
     private(set) var inputs: [Data] = []
     private(set) var kinds: [DataKind] = []
     /// The credit it was given, each with how many frames of data came before it.
@@ -136,6 +140,12 @@ private final class Machine: DirectChannel {
         let way = DirectWay(link: { self.link }, onOpen: { heard in
             self.heard = heard
             return { self.heard = nil }
+        }, relayCall: { _, _, p, _ async throws(CallError) -> JSON in
+            self.relayAsked.append(p)
+            if self.relaySlow, await !withCheckedContinuation({ self.relayWaits = $0 }) {
+                throw CallError(code: "timeout", msg: "no answer")
+            }
+            return .null
         })
         return try await openTerminal(relay.open, direct: way, mid: "m", paneId: "p",
                                       size: TermSize(cols: 80, rows: 24), events: seen.events)
@@ -145,6 +155,12 @@ private final class Machine: DirectChannel {
     func linkOpens() async {
         link = DirectLink(channel: self, path: .lan, pieces: true)
         heard?()
+        _ = await pause(.milliseconds(20))
+    }
+
+    func relayAnswers(ok: Bool) async {
+        relayWaits?.resume(returning: ok)
+        relayWaits = nil
         _ = await pause(.milliseconds(20))
     }
 
@@ -169,7 +185,8 @@ private final class Machine: DirectChannel {
     func send(_ sent: Message) -> Bool {
         guard let frame = try? assembler.take(sent) else { return true }
         switch frame.header {
-        case .call(let id, _, _, _):
+        case .call(let id, let m, _, _):
+            #expect(m == "isbell.terminal", "only the relay can say what it carried has arrived")
             self.id = id
             asked = true
         case .data(_, let k, _, _, _, _):
@@ -277,4 +294,46 @@ private final class Machine: DirectChannel {
         return
     }
     #expect(m.seen.ends.isEmpty)
+}
+
+@MainActor
+@Test func aTerminalMovesOnlyOnceTheRelayHasCarriedWhatWasTyped() async throws {
+    let m = Machine()
+    m.relaySlow = true
+    let terminal = try await m.terminal()
+    await m.linkOpens()
+    #expect(m.relayAsked == [.object([
+        "method": .string("pane.read"),
+        "params": .object(["pane_id": .string("p"), "source": .string("visible"), "lines": .int(1)]),
+    ])])
+    // Typed while the relay is asked: it goes at once, and is waited for too.
+    terminal.input(Data("abc".utf8))
+    _ = await pause(.milliseconds(80))
+    #expect(m.relay.inputs == [Data("abc".utf8)])
+    await m.relayAnswers(ok: true)
+    #expect(!m.asked)
+    _ = await pause(.milliseconds(1_100))
+    #expect(m.relayAsked.count == 2)
+    #expect(!m.asked)
+    await m.relayAnswers(ok: true)
+    #expect(m.asked)
+    terminal.close()
+}
+
+@MainActor
+@Test func aTerminalStaysOnARelayThatDoesNotAnswerAndDoesNotMoveOnceClosed() async throws {
+    let m = Machine()
+    m.relaySlow = true
+    let terminal = try await m.terminal()
+    await m.linkOpens()
+    await m.relayAnswers(ok: false)
+    #expect(!m.asked)
+    #expect(m.seen.ends.isEmpty)
+    #expect(m.listening)
+
+    await m.linkOpens()
+    #expect(m.relayAsked.count == 2)
+    terminal.close()
+    await m.relayAnswers(ok: true)
+    #expect(!m.asked)
 }

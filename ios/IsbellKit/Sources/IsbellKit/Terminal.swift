@@ -38,8 +38,7 @@ private let pingEvery: Duration = .seconds(15)
 /// Every keystroke would be a frame, and the relay allows 50 a second: typing goes in batches. On a
 /// direct link the web sends each at once; 30 ms is not felt there.
 private let inputBatch: Duration = .milliseconds(30)
-/// It moves only once nothing was typed for this long: what is still on its way over the relay when
-/// the direct link takes the pane would be lost.
+/// It moves only once nothing was typed for this long, so as not to hold keys while they are typed.
 private let quietFor: Duration = .seconds(1)
 /// What is typed while it moves waits this long at most.
 private let moveTimeout: Duration = .seconds(5)
@@ -50,11 +49,16 @@ public struct DirectWay {
     public var link: @MainActor () -> DirectLink?
     /// Tells its argument each time one opens; returns how to stop.
     public var onOpen: @MainActor (@escaping @MainActor () -> Void) -> @MainActor () -> Void
+    /// Calls the machine over the relay, even when the link is open. A machine takes what comes over
+    /// the relay in order, so its answer says all sent that way before has arrived.
+    public var relayCall: Caller
 
     public init(link: @escaping @MainActor () -> DirectLink?,
-                onOpen: @escaping @MainActor (@escaping @MainActor () -> Void) -> @MainActor () -> Void) {
+                onOpen: @escaping @MainActor (@escaping @MainActor () -> Void) -> @MainActor () -> Void,
+                relayCall: @escaping Caller) {
         self.link = link
         self.onOpen = onOpen
+        self.relayCall = relayCall
     }
 }
 
@@ -86,6 +90,8 @@ public final class Terminal {
     private var typedAt: ContinuousClock.Instant?
     private var quiet: Task<Void, Never>?
     private var stopHearing: (@MainActor () -> Void)?
+    /// Waiting to hear that what was typed has arrived, before it moves.
+    private var checking = false
     private var over = false
 
     fileprivate init(paneId: String, size: TermSize, events: TerminalEvents) {
@@ -157,11 +163,11 @@ public final class Terminal {
 
     // MARK: - Moving
 
-    /// Takes the pane over the direct link, once the user pauses.
+    /// Takes the pane over the direct link, once the user pauses and what they typed has arrived.
     private func move(_ direct: DirectWay, mid: String) {
         quiet?.cancel()
         quiet = nil
-        guard !over, held == nil else { return }
+        guard !over, !checking, held == nil else { return }
         if let typedAt, .now < typedAt + quietFor {
             let left = typedAt + quietFor - .now
             quiet = Task { [weak self] in
@@ -169,11 +175,19 @@ public final class Terminal {
             }
             return
         }
-        guard let link = direct.link() else { return }
-        held = Data()
-        let from = sent
+        guard direct.link() != nil else { return }
+        let last = typedAt
+        checking = true
         // Holds the terminal until it is done, to close what it opened.
         Task {
+            let ready = await arrived(direct, mid: mid)
+            checking = false
+            guard ready, !over else { return }
+            // Typed meanwhile, which went over the relay too.
+            if typedAt != last { return move(direct, mid: mid) }
+            guard let link = direct.link() else { return }
+            held = Data()
+            let from = sent
             var next: Attached?
             do throws(CallError) {
                 next = try await attach(link.open(on:_:_:_:_:), mid: mid, timeout: moveTimeout)
@@ -181,6 +195,22 @@ public final class Terminal {
                 logger.warning("the terminal of \(self.paneId) stays on the relay: \(error.msg)")
             }
             moved(to: next?.ended == nil ? next : nil, from: from)
+        }
+    }
+
+    /// Whether all sent over the relay so far has arrived: what comes after the direct link has taken the
+    /// pane is lost, and a slow relay may take longer than any pause.
+    private func arrived(_ direct: DirectWay, mid: String) async -> Bool {
+        let params: JSON = .object([
+            "method": .string("pane.read"),
+            "params": .object(["pane_id": .string(paneId), "source": .string("visible"), "lines": .int(1)]),
+        ])
+        do throws(CallError) {
+            _ = try await direct.relayCall(mid, "herdr", params, openTimeout)
+            return true
+        } catch {
+            logger.warning("the terminal of \(self.paneId) stays on the relay, which did not answer: \(error.msg)")
+            return false
         }
     }
 
