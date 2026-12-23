@@ -97,45 +97,94 @@ private func placed(_ members: [Member]) -> [String: Placing] {
     #expect(p["a1"]?.lane == .running)
 }
 
-@Test func theLeadComesFirstWhereverItsTeamWasEachOneAfterTheOneItReportsTo() {
-    let p = placed([
-        member("x", .asking),
-        member("c", .asking, "Cy", lead: "Bob"),
-        member("d", .asking, "Di", lead: "Ada"),
-        member("b", .running, "Bob", lead: "Ada"),
-        member("a", .standing, "Ada"),
+@Test func teamsGoWhereTheirLeadIsHoweverTheyStand() {
+    let keys = ["x", "c", "d", "b", "a"]
+    for turn in Lane.allCases.indices {
+        let lane = { (i: Int) in Lane.allCases[(i + turn) % Lane.allCases.count] }
+        let p = placed([
+            member("x", lane(0)),
+            member("c", lane(1), "Cy", lead: "Bob"),
+            member("d", lane(2), "Di", lead: "Ada"),
+            member("b", lane(3), "Bob", lead: "Ada"),
+            member("a", lane(4), "Ada"),
+        ])
+        #expect(listOrder(keys, p) == ["x", "a", "d", "b", "c"])
+    }
+}
+
+@Test func oneMemberForEachRoleTheFirstAsTheMostUrgentThoseWithNoRoleAllStay() {
+    let kept = oneEach([
+        member("a", .asking, "Ada"),
+        member("x", .running),
+        member("b", .standing, "ada"),
+        member("y", .standing),
+        member("c", .standing, "Ada", machine: "mini"),
     ])
-    #expect(clustered(["x", "c", "d", "b", "a"], p) == ["x", "a", "d", "b", "c"])
+    #expect(kept.map(\.key) == ["a", "x", "y", "c"])
 }
 
-private func agent(_ paneId: String, _ status: AgentStatus, since: UInt64 = 0, unread: Bool = false) -> Placed {
-    let project = Project(mid: "mac", machine: "mac", online: true, path: "/w", display: "/w", name: "w",
-                          configured: true, sessions: [], shells: [])
-    return Placed(session: Session(mid: "mac", paneId: paneId, name: paneId, status: status, statusSince: since,
-                                   unread: unread),
-                  project: project)
+private func agent(_ paneId: String, _ status: AgentStatus, on mid: String = "mac", since: UInt64 = 0,
+                   unread: Bool = false, nth: Int = 0) -> Session {
+    Session(mid: mid, paneId: paneId, name: paneId, status: status, statusSince: since, unread: unread, nth: nth)
 }
 
-@Test func theBoardListsEachTeamInOneLaneAndPutsAsideThoseStillForADay() {
-    let lead = agent("lead", .idle, since: 5)
-    let asks = agent("asks", .blocked, since: 9)
-    let done = [agent("done1", .done, since: 1, unread: true), agent("done2", .done, since: 2, unread: true)]
-    let old = agent("old", .idle, since: 0)
+private func project(_ mid: String, _ sessions: [Session]) -> Project {
+    Project(mid: mid, machine: mid, online: true, path: "/w", display: "/w", name: "w", configured: true,
+            sessions: sessions, shells: [])
+}
+
+@Test func aRoleTwoAgentsRunKeepsItsPlaceWhicheverOfThemIsTheMostUrgent() {
+    for (first, second) in [(AgentStatus.working, AgentStatus.idle), (.idle, .blocked)] {
+        let listing = agentListing(
+            lanes([project("mac", [agent("p1", first, nth: 0), agent("x", .working, nth: 1), agent("p9", second, nth: 2)])]),
+            online: [(id: "mac", name: "Mac")],
+            roleFor: { $0.session.paneId == "x" ? nil : RoleOf(name: "Ada") }, folds: [])
+        #expect(listing.machines[0].keys == [first == .working ? "mac/p1" : "mac/p9", "mac/x"])
+    }
+}
+
+@Test func theListPutsEachMachinesAgentsUnderItTheLastOpenedFirstTeamsTogetherWhereTheirLeadGoes() {
+    let roles = ["lead": RoleOf(name: "Ada"), "asks": RoleOf(name: "Bob", lead: "Ada"),
+                 "cy": RoleOf(name: "Cy", lead: "Bob")]
+    let listing = agentListing(
+        lanes([
+            project("mac", [agent("asks", .blocked, since: 9, nth: 0), agent("done1", .done, since: 1, unread: true, nth: 1),
+                            agent("lead", .idle, since: 5, nth: 2), agent("cy", .working, nth: 3),
+                            agent("done2", .done, since: 2, unread: true, nth: 4)]),
+            project("mini", [agent("m1", .idle, on: "mini")]),
+        ]),
+        online: [(id: "mini", name: "Mini"), (id: "mac", name: "Mac")],
+        roleFor: { roles[$0.session.paneId] }, folds: [])
+
+    #expect(listing.named, "agents on two machines")
+    #expect(listing.machines.map(\.name) == ["Mini", "Mac"], "in the order of the machines online")
+    let mac = listing.machines[1]
+    #expect(mac.keys.map { $0.split(separator: "/").last.map(String.init) } == ["done2", "lead", "asks", "cy", "done1"],
+            "the last opened first, the team where its lead goes")
+    #expect(mac.blocks.map(\.lead?.role) == [nil, "Ada", nil])
+    #expect(mac.blocks[1].members.map(\.role) == ["Bob", "Cy"])
+    #expect(mac.blocks[1].foldKey == "team:mac:ada")
+    #expect(mac.asking == 1)
+    #expect(listing.asking == 1)
+    #expect(listing.reportsTo == ["mac/cy": "Bob"], "Cy reports to Bob, not to the lead")
+}
+
+@Test func foldsShutAMachineWhileNamedAndATeamToItsLead() {
     let roles = ["lead": RoleOf(name: "Ada"), "asks": RoleOf(name: "Bob", lead: "Ada")]
-    let now = staleAfter + 3
-    let board = agentBoard(
-        lanes([Project(mid: "mac", machine: "mac", online: true, path: "/w", display: "/w", name: "w",
-                       configured: true, sessions: [lead, asks, old].map(\.session) + done.map(\.session),
-                       shells: [])]),
-        roleFor: { roles[$0.session.paneId] }, now: now)
+    let both = lanes([project("mac", [agent("lead", .idle), agent("asks", .blocked)]),
+                      project("mini", [agent("m1", .idle, on: "mini")])])
+    let folds: Set = ["team:mac:ada", "machine:mini"]
+    let listing = agentListing(both, online: [(id: "mac", name: "Mac"), (id: "mini", name: "Mini")],
+                               roleFor: { roles[$0.session.paneId] }, folds: folds)
+    #expect(listing.machines.map(\.shut) == [false, true])
+    #expect(listing.machines[0].blocks[0].shut)
 
-    #expect(board.sections.map(\.lane) == [.asking, .finished], "the lead stands with the one asking")
-    #expect(board.sections[0].blocks.map(\.lead?.role) == ["Ada"])
-    #expect(board.sections[0].blocks[0].members.map(\.role) == ["Bob"])
-    #expect(board.sections[0].count == 2)
-    #expect(board.sections[1].blocks.map(\.lead?.placed.session.paneId) == ["done2", "done1"], "the latest first")
-    #expect(board.recent.isEmpty)
-    #expect(board.stale.map(\.placed.session.paneId) == ["old"])
+    let one = agentListing(lanes([project("mini", [agent("m1", .idle, on: "mini")])]),
+                           online: [(id: "mini", name: "Mini"), (id: "mac", name: "Mac")],
+                           roleFor: { _ in nil }, folds: folds)
+    #expect(!one.named, "one machine: no name, no fold")
+    #expect(one.machines.map(\.mid) == ["mini"], "a machine with no agents is left out")
+    #expect(one.machines[0].shut == false)
 }
 
 @Test func newTaskIncludesOptionalSkillDirective() {

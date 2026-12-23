@@ -8,6 +8,7 @@ import { useI18n } from '../../core/i18n'
 import { useSpace, useSpaceView } from '../../core/space'
 import { useRootOf } from '../../core/worktrees'
 import { assetReader } from '../../model/files/assets'
+import { PART_MAX, partReader } from '../../model/files/parts'
 import { join, nameOf } from '../../model/files/paths'
 import { PREVIEW_MAX, read } from '../../model/files/remote'
 import { machineOf } from '../../model/space'
@@ -26,6 +27,13 @@ export function PageView() {
     () => (root ? assetReader(under => read(openStream, mid, join(root, under), PREVIEW_MAX)) : undefined),
     [openStream, mid, root],
   )
+  const part = useMemo(
+    () =>
+      root
+        ? partReader((under, range) => read(openStream, mid, join(root, under), PART_MAX, range))
+        : undefined,
+    [openStream, mid, root],
+  )
 
   useEffect(() => {
     document.title = nameOf(rel)
@@ -40,7 +48,7 @@ export function PageView() {
   if (note || !asset) return <p className="m-6 text-muted">{note}</p>
   return (
     <div className="flex h-screen flex-col">
-      <HtmlRenderer entry={rel} title={nameOf(rel)} read={asset} />
+      <HtmlRenderer entry={rel} title={nameOf(rel)} read={asset} readPart={part} />
     </div>
   )
 }

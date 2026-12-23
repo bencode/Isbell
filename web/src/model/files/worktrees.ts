@@ -2,7 +2,7 @@
 // repository that have a branch checked out, each addressed by a key of its own.
 
 import { homeOf, type Project, tildify } from '../projects'
-import { relative } from './paths'
+import { dirOf, nameOf, relative, trimSlash } from './paths'
 
 /** A worktree as the machine's gateway reports it; `here` is the directory asked about. */
 export type Worktree = { path: string; branch: string | null; here: boolean }
@@ -50,6 +50,13 @@ export function rootsOf(
     )
     .sort((a, b) => (a.branch < b.branch ? -1 : a.branch > b.branch ? 1 : 0))
   return [own, ...others]
+}
+
+/** The directory a file outside every root is in, as the root it is read under, and its name there. */
+export function outsideRoot(path: string): { root: FilesRoot; rel: string } {
+  const dir = trimSlash(dirOf(path))
+  const display = dir.replace(/\/$/, '')
+  return { root: { key: `outside:${dir}`, path: dir, display, branch: null, own: true }, rel: nameOf(path) }
 }
 
 /** The roots whose branch or directory holds `query`, ignoring case, in their order. */

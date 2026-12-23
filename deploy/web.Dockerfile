@@ -15,6 +15,10 @@ COPY Cargo.toml /Cargo.toml
 COPY integrations/agent-hook.sh integrations/agent-hook.ps1 /integrations/
 # The speech service voice input goes to, if any (compose.yml).
 ARG VITE_VOICE_URL
+# The preview origin, where one other than the site's own is (compose.next.yml).
+ARG VITE_PREVIEW_ORIGIN
+# The site's ICP filing number, if any (compose.yml).
+ARG VITE_ICP_NUMBER
 RUN pnpm build
 
 FROM caddy:2-alpine

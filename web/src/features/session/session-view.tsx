@@ -82,7 +82,7 @@ export function SessionView({
           tools={
             <>
               {shown === 'chat' ? <ChatAppearanceControl /> : <TerminalAppearanceControl />}
-              {agent ? <LoopButton mid={mid} paneId={paneId} project={project.path} /> : null}
+              {agent ? <LoopButton mid={mid} agent={agent} project={project.path} /> : null}
             </>
           }
           facts={

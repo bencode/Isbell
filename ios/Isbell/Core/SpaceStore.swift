@@ -48,9 +48,9 @@ private struct SkillCacheEntry {
 
 @Observable
 final class SpaceStore {
-    static let relayURL = URL(string: "wss://isbell.fmap.dev/v1/ws")!
+    static let relayURL = URL(string: "wss://isbell.fmap.cn/v1/ws")!
     /// Where the web app is served, which opens the links of shares.
-    static let webURL = URL(string: "https://isbell.fmap.dev")!
+    static let webURL = URL(string: "https://isbell.fmap.cn")!
     private static let refreshEvery: Duration = .seconds(15)
     private static let skillsTTL: TimeInterval = 60
 
@@ -58,6 +58,8 @@ final class SpaceStore {
     let prefs: Prefs
     let identity: Identity
 
+    /// The replies written and not sent, by `Session.id`; one read by a page is held from then on.
+    @ObservationIgnored private var drafts: [String: Draft] = [:]
     private var pickedChoices: [String: PickedChoice] = [:]
     private var skillsCache: [String: SkillCacheEntry] = [:]
 
@@ -108,6 +110,19 @@ final class SpaceStore {
 
     func targetCandidates(mid: String) -> [TargetCandidate] {
         targetCandidates.filter { $0.placed.session.mid == mid }
+    }
+
+    /// What is being written to `session`.
+    func draft(_ session: Session) -> Draft {
+        let id = session.id
+        if let held = drafts[id] { return held }
+        let draft = Draft(mid: session.mid, saved: prefs.drafts[id]) { [weak self] saved in
+            // An upload cut off by leaving the space ends after its drafts are forgotten.
+            guard let self, !closed else { return }
+            prefs.keepDraft(id, saved)
+        }
+        drafts[id] = draft
+        return draft
     }
 
     func pickedChoice(scopeKey: String?, fingerprint: String) -> PickedChoice? {

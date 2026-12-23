@@ -70,7 +70,8 @@ function codex(screen: string): Footer | undefined {
 }
 
 // "? for shortcuts      auto · Gemini 4 Neon · high"; in the default mode without the mode.
-const AGY = /^\? for shortcuts\s{2,}(.+)$/
+// What runs in the background follows, each with its command: " · 1 subagent · /agents · 1 task(s) · /tasks".
+const AGY = /^\? for shortcuts\s{2,}(.+?)(?: · \d+ [^·]+ · \/\S+)*$/
 const AGY_MODES: Record<string, Mode> = { auto: 'auto', plan: 'plan', 'accept-edits': 'edits' }
 
 function agy(screen: string): Footer | undefined {

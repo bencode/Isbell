@@ -51,7 +51,7 @@ it('runs a web address on past the indent an agent wraps it with, but not a path
   const screen = [row('看 https://a.co/', 16), row('  x?q=1. 改 a.ts', 16), row('  b.ts', 16)]
   const { rows, firstY } = lineAround(y => screen[y - 1], 2)
   const found = lineLinks(rows, firstY, paths).map(({ target, start, end }) => [
-    target.kind === 'url' ? target.url : target.mention.rel,
+    target.kind === 'url' ? target.url : target.text,
     start,
     end,
   ])

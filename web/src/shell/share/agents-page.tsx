@@ -12,7 +12,7 @@ import { joinShare, useLocal } from '../../core/prefs'
 import { ProvideSpace, useProjects, useSpaceView } from '../../core/space'
 import { SessionView } from '../../features/session/session-view'
 import { keyOfAgentsHash } from '../../model/agent-share'
-import { lanes, locate, type Placed, type Project, paneKey } from '../../model/projects'
+import { lanes, locate, openedOrder, type Placed, type Project, paneKey } from '../../model/projects'
 import { LANES } from '../../model/roles'
 import { PHONE } from '../../utils/phone'
 import { useNow } from '../../utils/time'
@@ -55,8 +55,7 @@ function Shared({ shareKey }: { shareKey: string }) {
   const t = useI18n()
   const view = useSpaceView()
   const projects = useProjects()
-  const live = lanes(projects)
-  const agents = LANES.flatMap(lane => live[lane])
+  const agents = openedOrder(projects)
   const { key, sharesJoined } = useLocal()
   const joining = key
     ? { joined: sharesJoined.includes(shareKey), join: () => joinShare(shareKey) }
@@ -72,10 +71,11 @@ function Desk({ agents, projects, joining }: Shown) {
   const t = useI18n()
   const now = useNow()
   const [looked, setLooked] = useState<Looked>()
-  // One taken back, or none looked at yet: the first of them, which then stays as the list's order
-  // changes with how they stand.
+  // One taken back, or none looked at yet: the most urgent of them, which then stays,
+  // however they stand.
   const kept = agents.find(p => p.session.mid === looked?.mid && p.session.paneId === looked.paneId)
-  const { mid = '', paneId = '' } = (kept ?? agents[0])?.session ?? {}
+  const live = lanes(projects)
+  const { mid = '', paneId = '' } = (kept ?? LANES.flatMap(lane => live[lane])[0])?.session ?? {}
   if (!kept && agents.length) setLooked({ mid, paneId, terminal: false })
   const found = locate(projects, mid, paneId)
   if (!found) return null
@@ -99,7 +99,7 @@ function Desk({ agents, projects, joining }: Shown) {
     <div className="flex min-h-0 flex-1">
       <nav
         aria-label={t('sharedAgents.list')}
-        className="flex w-60 flex-none flex-col gap-1.5 overflow-auto border-r border-line bg-side px-1.5 py-2"
+        className="@container flex w-60 flex-none flex-col overflow-auto border-r border-line"
       >
         {agents.map(placed => {
           const { session: s } = placed

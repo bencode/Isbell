@@ -1,14 +1,17 @@
 // The small pieces a task is drawn with wherever it shows: its state as a ring, its due day against
-// today, who handles it, and one thing that happened to it.
+// today, who handles it, one thing that happened to it, and the head of its page.
 
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import {
   type Activity,
   dueState,
+  ended,
   isTaskState,
+  localDay,
   ownerLabel,
   periodLabel,
+  type Task,
   type TaskState,
   USER,
 } from '../../model/goals'
@@ -68,8 +71,16 @@ export function StateRing({ state, size = 13 }: { state: TaskState; size?: numbe
   )
 }
 
-/** A due day: red once past, amber within three days, faint after. */
-export function DueTag({ due, today }: { due: string; today: string }) {
+/** A due day: red once past, amber within three days, faint after; `look`, its type. */
+export function DueTag({
+  due,
+  today,
+  look = 'font-mono text-[10.5px]',
+}: {
+  due: string
+  today: string
+  look?: string
+}) {
   const t = useI18n()
   const { kind, days } = dueState(due, today)
   const [text, tone] =
@@ -79,23 +90,33 @@ export function DueTag({ due, today }: { due: string; today: string }) {
         ? [days === 0 ? t('tasks.today') : periodLabel(t.locale, due), 'font-semibold text-warn']
         : [periodLabel(t.locale, due), 'text-faint']
   return (
-    <span title={`${t('tasks.due')} ${due}`} className={`flex-none font-mono text-[10.5px] ${tone}`}>
+    <span title={`${t('tasks.due')} ${due}`} className={`flex-none ${look} ${tone}`}>
       {text}
     </span>
   )
 }
 
 /** Who handles a task: the user as an amber "me", a role as its face with the dot of its agent. */
-export function OwnerFace({ owner, agent }: { owner?: string | undefined; agent?: Placed | undefined }) {
+export function OwnerFace({
+  owner,
+  agent,
+  size = 'sm',
+}: {
+  owner?: string | undefined
+  agent?: Placed | undefined
+  size?: 'sm' | 'xs'
+}) {
   const t = useI18n()
   if (!owner) return null
   if (owner === USER)
     return (
-      <span className="inline-flex h-[18px] flex-none items-center rounded bg-ask px-1.5 text-[11px] font-semibold text-warn ring-1 ring-ask-line ring-inset">
+      <span
+        className={`inline-flex h-[18px] flex-none items-center rounded bg-ask font-semibold text-warn ring-1 ring-ask-line ring-inset ${size === 'xs' ? 'px-[3px] text-xs' : 'px-1.5 text-[11px]'}`}
+      >
         {t('tasks.me')}
       </span>
     )
-  return <RoleAvatar name={owner} size="sm" {...(agent ? { status: agent.session.status } : {})} />
+  return <RoleAvatar name={owner} size={size} {...(agent ? { status: agent.session.status } : {})} />
 }
 
 /** One thing that happened to a task, on a line: when, by whom, what. */
@@ -127,12 +148,57 @@ export function ActivityLine({ a, now }: { a: Activity; now: number }) {
     }
   }
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] leading-5">
-      <span className="flex-none font-mono text-[10.5px] text-faint">
+    <div className="flex min-w-0 items-center gap-1.5 text-xs leading-5">
+      <span className="flex-none font-mono text-faint">
         {shortDay(t.locale, a.at, now, t('sessions.yesterday'))}
       </span>
       <span className="flex-none text-muted">{who(a.by)}</span>
       <span className="min-w-0 truncate text-text">{what()}</span>
+    </div>
+  )
+}
+
+const BADGE = 'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12.5px]'
+const STATE_BADGE: Readonly<Record<TaskState, string>> = {
+  backlog: 'bg-raised-2 text-muted',
+  todo: 'bg-raised-2 text-muted',
+  doing: 'bg-accent-soft font-semibold text-accent',
+  review: 'bg-ask font-semibold text-warn ring-1 ring-ask-line ring-inset',
+  done: 'bg-ok/15 font-semibold text-ok',
+  dropped: 'bg-raised-2 text-faint',
+}
+
+/** A task's head: its state (waiting on you when in review and yours), its due day unless ended,
+ * its priority. */
+export function TaskBadges({ task, now }: { task: Task; now: number }) {
+  const t = useI18n()
+  const dueDay = ended(task.state) ? undefined : task.due
+  const due = dueDay ? dueState(dueDay, localDay(now)) : undefined
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className={`${BADGE} ${STATE_BADGE[task.state]}`}>
+        <StateRing state={task.state} size={12} />
+        {task.state === 'review' && task.owner === USER ? t('task.waitingYou') : t(`goals.${task.state}`)}
+      </span>
+      {dueDay && due ? (
+        <span
+          title={dueDay}
+          className={`${BADGE} ${due.kind === 'over' ? 'bg-danger/15 font-semibold text-danger' : due.kind === 'soon' ? 'bg-ask font-semibold text-warn' : 'bg-raised-2 text-muted'}`}
+        >
+          {due.kind === 'over'
+            ? t('tasks.overdue', { n: -due.days })
+            : due.days === 0
+              ? t('task.dueToday')
+              : t('task.dueIn', { d: periodLabel(t.locale, dueDay) ?? dueDay, n: due.days })}
+        </span>
+      ) : null}
+      {task.priority ? (
+        <span
+          className={`${BADGE} font-mono font-semibold ring-1 ring-inset ${task.priority === 'P0' ? 'text-danger ring-danger' : 'text-warn ring-warn'}`}
+        >
+          {task.priority}
+        </span>
+      ) : null}
     </div>
   )
 }

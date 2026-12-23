@@ -166,8 +166,9 @@ pub fn parse_line(line: &str) -> Result<Event, String> {
     }
 }
 
-/// Coalesces frames for up to 50ms or 32KiB and outputs them in chunks of at most 64KiB, while the
-/// client has credit; without it, output waits, up to `BACKLOG`.
+/// Outputs a frame at once after a quiet spell, as a key's echo is, then coalesces what follows for
+/// up to 50ms or 32KiB; in chunks of at most 64KiB, while the client has credit; without it, output
+/// waits, up to `BACKLOG`.
 #[derive(Default)]
 pub struct Coalescer {
     bytes: Vec<u8>,
@@ -175,6 +176,8 @@ pub struct Coalescer {
     size: (u16, u16),
     /// The size last sent to the client.
     sent_size: Option<(u16, u16)>,
+    /// When output last went to the client.
+    sent_at: Option<Instant>,
     deadline: Option<Instant>,
     credit: Credit,
 }
@@ -185,13 +188,14 @@ impl Coalescer {
     pub fn push(self, event: Event, now: Instant) -> (Self, Vec<Output>, bool) {
         match event {
             Event::Frame { bytes, full, cols, rows } => {
+                let due = self.sent_at.map_or(now, |at| now.max(at + COALESCE_FOR));
                 let mut pending = self.bytes;
                 pending.extend(bytes);
                 let next = Coalescer {
                     bytes: pending,
                     full: self.full || full,
                     size: (cols, rows),
-                    deadline: self.deadline.or(Some(now + COALESCE_FOR)),
+                    deadline: self.deadline.or(Some(due)),
                     ..self
                 };
                 let waiting = next.credit.available() == 0;
@@ -202,11 +206,11 @@ impl Coalescer {
                 if waiting || next.bytes.len() < COALESCE_BYTES {
                     return (next, Vec::new(), false);
                 }
-                let (next, output) = next.flush();
+                let (next, output) = next.flush(now);
                 (next, output, false)
             }
             Event::Closed(_) => {
-                let (next, mut output) = self.flush();
+                let (next, mut output) = self.flush(now);
                 output.push(Output::End(None));
                 (next, output, true)
             }
@@ -219,7 +223,7 @@ impl Coalescer {
 
     /// Pending output, whatever the credit (it spends what there is); a repaint or resize goes out
     /// even with no bytes.
-    pub fn flush(self) -> (Self, Vec<Output>) {
+    pub fn flush(self, now: Instant) -> (Self, Vec<Output>) {
         let (cols, rows) = self.size;
         let changed = !self.bytes.is_empty() || self.full || self.sent_size != Some(self.size);
         let chunks: Vec<&[u8]> = match (changed, self.bytes.is_empty()) {
@@ -227,7 +231,7 @@ impl Coalescer {
             (true, true) => vec![&[]],
             (true, false) => self.bytes.chunks(MAX_CHUNK).collect(),
         };
-        let output = chunks
+        let output: Vec<Output> = chunks
             .into_iter()
             .enumerate()
             .map(|(i, chunk)| Output::Frame {
@@ -240,6 +244,7 @@ impl Coalescer {
         let next = Coalescer {
             size: self.size,
             sent_size: Some(self.size),
+            sent_at: if output.is_empty() { self.sent_at } else { Some(now) },
             credit: self.credit.spent(self.bytes.len() as u64),
             ..Coalescer::default()
         };
@@ -291,17 +296,28 @@ mod tests {
     }
 
     #[test]
-    fn small_frames_wait_for_the_deadline() {
+    fn a_frame_after_a_quiet_spell_goes_at_once_and_those_behind_it_together() {
         let now = Instant::now();
-        let (out, output, closed) = credited().push(frame(vec![1; 10], false, 80), now);
-        assert!(output.is_empty() && !closed);
-        assert_eq!(out.deadline(), Some(now + COALESCE_FOR));
-        let (out, output, _) = out.push(frame(vec![2; 10], false, 80), now + COALESCE_FOR / 2);
-        assert!(output.is_empty());
-        assert_eq!(out.deadline(), Some(now + COALESCE_FOR), "the first frame sets the deadline");
-        let (out, output) = out.flush();
-        assert_eq!(shapes(&output), [(20, false, 80)]);
+        let small = || frame(vec![1; 10], false, 80);
+        let (out, _, _) = credited().push(small(), now);
+        assert_eq!(out.deadline(), Some(now), "nothing was sent just before it");
+        let (out, output) = out.flush(now);
+        assert_eq!(shapes(&output), [(10, false, 80)]);
         assert_eq!(out.deadline(), None);
+
+        let next = now + COALESCE_FOR;
+        let (out, output, _) = out.push(small(), now + COALESCE_FOR / 4);
+        assert!(output.is_empty());
+        assert_eq!(out.deadline(), Some(next));
+        let (out, output, _) = out.push(small(), now + COALESCE_FOR / 2);
+        assert!(output.is_empty());
+        assert_eq!(out.deadline(), Some(next), "a later frame does not put it off");
+        let (out, output) = out.flush(next);
+        assert_eq!(shapes(&output), [(20, false, 80)]);
+
+        let later = next + COALESCE_FOR * 2;
+        let (out, _, _) = out.push(small(), later);
+        assert_eq!(out.deadline(), Some(later), "quiet again");
     }
 
     #[test]
@@ -309,7 +325,7 @@ mod tests {
         let now = Instant::now();
         let step = |out: Coalescer, full, cols| {
             let (pushed, _, _) = out.push(frame(Vec::new(), full, cols), now);
-            pushed.flush()
+            pushed.flush(now)
         };
         let (out, first_size) = step(credited(), false, 80);
         let (out, nothing_new) = step(out, false, 80);
@@ -355,8 +371,8 @@ mod tests {
         assert!(output.is_empty(), "no credit, nothing sent");
         assert_eq!(out.deadline(), None, "nothing to wake up for");
         let out = out.grant(100);
-        assert_eq!(out.deadline(), Some(now + COALESCE_FOR));
-        let (out, output) = out.flush();
+        assert_eq!(out.deadline(), Some(now));
+        let (out, output) = out.flush(now);
         let sent: usize = shapes(&output).iter().map(|(len, ..)| len).sum();
         assert_eq!(sent, COALESCE_BYTES * 2, "all of it, even past the credit");
         let (out, output, _) = out.push(frame(vec![2; 10], false, 80), now);

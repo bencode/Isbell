@@ -14,7 +14,8 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use self::schedule::{
-    Loop, Outcome, Run, Runs, after, clear_command, clears, fires, ms, next_after, planned,
+    Loop, Outcome, Run, Runs, after, agent_of, clear_command, clears, fires, ms, next_after,
+    planned,
 };
 use super::herdr::{Herdr, HerdrError, REQUEST_TIMEOUT};
 use super::{HerdrSlot, workspace};
@@ -94,30 +95,30 @@ async fn fire_if_due(
     agents: &[Agent],
     now: &DateTime<Local>,
 ) -> Option<Run> {
-    let agent = agents.iter().find(|a| a.pane_id == l.pane_id)?;
+    let agent = agent_of(l, agents)?;
     let kind = agent.kind.as_deref()?;
     let at = ms(now);
     if !fires(&run, agent, at) {
         return None;
     }
     let clear = clears(l, &run);
-    let outcome = fire(herdr, l, kind, clear).await;
+    let outcome = fire(herdr, l, &agent.pane_id, kind, clear).await;
     Some(after(run, outcome, clear, at, next_after(&l.schedule, now)))
 }
 
 /// Clears the context if asked, and only once that is done sends the message.
-async fn fire(herdr: &Herdr, l: &Loop, kind: &str, clear: bool) -> Outcome {
+async fn fire(herdr: &Herdr, l: &Loop, pane_id: &str, kind: &str, clear: bool) -> Outcome {
     if clear {
         let Some(command) = clear_command(kind) else {
             tracing::error!(loop_id = %l.id, kind, "no way to clear this agent's context");
             return Outcome::ClearFailed;
         };
-        if let Err(err) = clear_context(herdr, &l.pane_id, command).await {
+        if let Err(err) = clear_context(herdr, pane_id, command).await {
             tracing::error!(loop_id = %l.id, %err, "could not clear the context");
             return Outcome::ClearFailed;
         }
     }
-    match prompt(herdr, &l.pane_id, &l.message).await {
+    match prompt(herdr, pane_id, &l.message).await {
         Ok(()) => Outcome::Sent,
         Err(err) => {
             tracing::error!(loop_id = %l.id, %err, "could not send a loop's message");

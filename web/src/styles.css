@@ -87,6 +87,13 @@
   --hover: light-dark(rgb(28 35 51 / 0.06), rgb(233 229 217 / 0.07));
   --press: light-dark(rgb(28 35 51 / 0.1), rgb(233 229 217 / 0.11));
   --selected: light-dark(rgb(28 35 51 / 0.1), rgb(233 229 217 / 0.12));
+  /* The same over a list's row, solid, for what lies on the row to take its ground. */
+  --row-hover: color-mix(in srgb, var(--text) 6%, var(--bg));
+  --row-selected: color-mix(in srgb, var(--text) 10%, var(--bg));
+  --ask-hover: color-mix(in srgb, var(--text) 4%, var(--ask));
+  /* The face of an agent with no role, on a list's row. */
+  --face-plain: light-dark(#e2dccd, #262f41);
+  --face-hover: color-mix(in srgb, var(--text) 8%, var(--face-plain));
   --hue-0: light-dark(#e3e9fb, #1d2a4d);
   --hue-0-ink: light-dark(#2449b8, #9db8ff);
   --hue-1: light-dark(#f6e6d2, #3a2a17);

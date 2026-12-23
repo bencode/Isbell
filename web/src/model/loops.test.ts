@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { endedLoops, type Loop, parseLoops, scheduleText, serializeLoops } from './loops'
+import { awayLoops, type Loop, loopOf, parseLoops, scheduleText, serializeLoops, withLoop } from './loops'
 
 const loop = (id: string, paneId: string, project = '/w/a'): Loop => ({
   id,
@@ -12,7 +12,7 @@ const loop = (id: string, paneId: string, project = '/w/a'): Loop => ({
 
 describe('parseLoops', () => {
   test('reads back what is written', () => {
-    const loops = [loop('a', 'w1:p1'), { ...loop('b', 'w1:p2'), clearEvery: 3 }]
+    const loops = [loop('a', 'w1:p1'), { ...loop('b', 'w1:p2'), role: 'Hertz', clearEvery: 3 }]
     expect(parseLoops(serializeLoops(loops))).toEqual(loops)
   })
 
@@ -26,10 +26,29 @@ describe('parseLoops', () => {
   })
 })
 
-describe('endedLoops', () => {
-  test('are those of the project whose agent is gone', () => {
-    const loops = [loop('live', 'w1:p1'), loop('gone', 'w1:p2'), loop('other', 'w1:p3', '/w/b')]
-    expect(endedLoops(loops, '/w/a', new Set(['w1:p1'])).map(l => l.id)).toEqual(['gone'])
+describe('whose a loop is', () => {
+  const hertz = { ...loop('hertz', 'w1:p1'), role: 'Hertz' }
+  const bare = loop('bare', 'w1:p2')
+
+  test('it follows its agent’s name from pane to pane', () => {
+    expect(loopOf([bare, hertz], { paneId: 'w5:p1', role: 'hertz' })).toBe(hertz)
+    expect(loopOf([hertz], { paneId: 'w1:p1', role: 'Euler' })).toBeUndefined()
+    expect(loopOf([hertz], { paneId: 'w1:p1' })).toBeUndefined()
+  })
+
+  test('set with no name, it is for the agent in its pane, named since or not', () => {
+    expect(loopOf([bare], { paneId: 'w1:p2', role: 'Euler' })).toBe(bare)
+    expect(withLoop([bare, hertz], { paneId: 'w1:p2', role: 'Euler' }, { ...bare, role: 'Euler' })).toEqual([
+      hertz,
+      { ...bare, role: 'Euler' },
+    ])
+  })
+
+  test('those of the project whose agent does not run are away', () => {
+    const other = loop('other', 'w1:p3', '/w/b')
+    const running = [{ paneId: 'w1:p1', role: 'Euler' }]
+    expect(awayLoops([hertz, bare, other], '/w/a', running).map(l => l.id)).toEqual(['hertz', 'bare'])
+    expect(awayLoops([hertz], '/w/a', [{ paneId: 'w9:p1', role: 'Hertz' }])).toEqual([])
   })
 })
 

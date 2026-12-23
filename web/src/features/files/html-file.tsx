@@ -14,7 +14,7 @@ import { FilePage, type FileViewProps } from './file-page'
 
 type Mode = 'preview' | 'source'
 
-export function HtmlFile({ shell, text, rel, asset, apartHref }: FileViewProps) {
+export function HtmlFile({ shell, text, rel, asset, part, apartHref }: FileViewProps) {
   const t = useI18n()
   const [mode, setMode] = useState<Mode>('preview')
   const source = useRef<CodeRendererHandle>(null)
@@ -66,7 +66,7 @@ export function HtmlFile({ shell, text, rel, asset, apartHref }: FileViewProps) 
         <SourceView ref={source} text={text} name={shell.name} />
       ) : (
         // Run again when the page has changed.
-        <HtmlRenderer key={shell.file?.mtime} entry={rel} title={shell.name} read={asset} />
+        <HtmlRenderer key={shell.file?.mtime} entry={rel} title={shell.name} read={asset} readPart={part} />
       )}
     </FilePage>
   )

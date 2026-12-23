@@ -1,7 +1,7 @@
 # Install by hand
 
 ```bash
-curl -fsSL https://isbell.fmap.dev/install.sh | sh
+curl -fsSL https://isbell.fmap.cn/install.sh | sh
 ```
 
 This installs the latest release to `~/.local/bin/isbell` after checking its checksum, and offers
@@ -9,7 +9,7 @@ herdr's own installer when herdr is missing. Then:
 
 1. On your first machine: `isbell space init`, which creates your space and prints its key.
 2. `isbell gateway install`, which keeps the gateway running on this machine.
-3. Open <https://isbell.fmap.dev> and paste the key.
+3. Open <https://isbell.fmap.cn> and paste the key.
 4. On each other machine: `isbell space join <key>`, then `isbell gateway install`.
 
 - `isbell space show` prints the key again on any machine in the space.
@@ -27,7 +27,7 @@ herdr's own installer when herdr is missing. Then:
 In PowerShell:
 
 ```powershell
-irm https://isbell.fmap.dev/install.ps1 | iex
+irm https://isbell.fmap.cn/install.ps1 | iex
 ```
 
 - Installs the latest release to `%LOCALAPPDATA%\isbell\bin\isbell.exe` after checking its
@@ -38,8 +38,14 @@ irm https://isbell.fmap.dev/install.ps1 | iex
 - No `isbell gateway install` here: once the machine is in a space (`isbell space init` or
   `isbell space join <key>`), run the install command again. It registers and starts the scheduled
   task `isbell-gateway`: started at login with no window, it runs the gateway again 10 s after a
-  failure, logging to `%LOCALAPPDATA%\isbell\logs\gateway.log`.
-- Check: `(Get-ScheduledTask isbell-gateway).State` is `Running`, and `isbell machine list`.
+  failure, logging to `%LOCALAPPDATA%\isbell\logs\gateway.log` (`gateway.2.log` while a herdr
+  server an older gateway started holds that; none if both are held). It fails if the gateway
+  does not come up.
+- An existing task keeps who it runs as and when. To run it at boot with no one logged on, as an
+  administrator: `Set-ScheduledTask isbell-gateway -Principal (New-ScheduledTaskPrincipal -UserId
+  $env:USERNAME -LogonType S4U) -Trigger (New-ScheduledTaskTrigger -AtStartup)`.
+- Check: `isbell machine list`. After an upgrade from a page the gateway runs outside its task until
+  the next login or boot, so the task may say `Ready`.
 - Not yet on Windows: `isbell terminal attach` (the web app's terminal works) and the isbell-tools
   skill.
 

@@ -44,7 +44,7 @@ cargo run -p isbell -- terminal attach <machine>/<pane-or-agent> --control
 
 | Variable | Purpose |
 |---|---|
-| `ISBELL_RELAY` | Relay URL (default `wss://isbell.fmap.dev/v1/ws`) |
+| `ISBELL_RELAY` | Relay URL (default `wss://isbell.fmap.cn/v1/ws`) |
 | `ISBELL_KEY` | Space key, instead of this machine's key file |
 | `ISBELL_CONFIG_DIR` | Config directory (default `~/.config/isbell`); a second directory simulates a second machine |
 | `ISBELL_HERDR_SOCKET` | Use this herdr socket instead of discovering it with `herdr status` |
@@ -95,11 +95,13 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   change to the skill reaches users with the next release: their agents' `update.sh` fetches the
   skill of the isbell installed. A skill linked from a checkout, as on a development Mac, has no
   `VERSION` and follows the checkout instead.
-- Mirror the release to the server, which serves `/root/isbell-releases` at
-  `isbell.fmap.dev/releases`: `install.sh` and `install.ps1`, and so `isbell upgrade` and the web
-  app's update, download from there, as many networks reach GitHub's downloads too slowly. Leave
-  `latest` where it is until the release is tried. Machine i fetches it from GitHub itself, in
-  seconds, where a download to a Mac and a copy up can take most of an hour:
+- Isbell runs on machine y at isbell.fmap.cn; isbell.fmap.dev, on machine i, passes everything on
+  to it, voice too. isbell-next.fmap.dev is on machine i, with a voice service of its own.
+- Mirror the release to machine y, which serves `/root/isbell-releases` at `/releases` of both
+  sites: `install.sh` and `install.ps1`, and so `isbell upgrade` and the web app's update, download
+  from there, as many networks reach GitHub's downloads too slowly. Leave `latest` where it is until
+  the release is tried. Machine i fetches it from GitHub, in seconds, and serves it at
+  isbell-next.fmap.dev/releases, where machine y, which GitHub is too slow for, fetches it:
 
   ```sh
   v=v<version>; ssh i "set -e; d=/root/isbell-releases/$v; mkdir -p \$d; cd \$d
@@ -110,15 +112,24 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
       done
     done
     sha256sum -c ./*.sha256"
+  ssh y "set -e; d=/root/isbell-releases/$v; mkdir -p \$d; cd \$d
+    for f in isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-unknown-linux-musl.tar.gz \
+      isbell-x86_64-unknown-linux-musl.tar.gz isbell-x86_64-pc-windows-msvc.zip isbell-tools.tar.gz; do
+      for x in '' .sha256; do
+        curl -sSfL --retry 3 -o \$f\$x https://isbell-next.fmap.dev/releases/$v/\$f\$x
+      done
+    done
+    sha256sum -c ./*.sha256"
   ```
 
-- Try it at isbell-next.fmap.dev first; everyone else stays on isbell.fmap.dev:
+- Try it at isbell-next.fmap.dev first; everyone else stays on isbell.fmap.cn and isbell.fmap.dev:
   - Deploy the tag's web app there: `/root/repos/Isbell-next`, checked out at the tag, runs
-    `deploy/compose.next.yml`. Set up once: clone the repository there, copy `/root/repos/Isbell`'s
-    `deploy/.env` (`VITE_VOICE_URL` relative, `/voice`), point isbell-next.fmap.dev at machine i, and
-    pull skylab there (`/root/skylab`) and restart its Caddy (`docker compose restart caddy` in
-    `machines/i`): the Caddyfile is mounted as a file, which a pull replaces, so a reload would read
-    the old one.
+    `deploy/compose.next.yml`. Set up once: clone the repository there, write its
+    `deploy/.env` (`VITE_VOICE_URL=/voice`), point isbell-next.fmap.dev and
+    isbell-preview-next.fmap.dev (its own preview origin, so a change to `web/preview` is tried
+    there too) at machine i, and pull skylab there (`/root/skylab`) and restart its Caddy
+    (`docker compose restart caddy` in `machines/i`): the Caddyfile is mounted as a file, which a
+    pull replaces, so a reload would read the old one.
   - Each tester upgrades to it, macOS and Linux: `ISBELL_VERSION=v<version> isbell upgrade`.
     Windows, from isbell-next, whose install.ps1 isbell.fmap.dev may not have yet:
     `$env:ISBELL_VERSION='v<version>'; irm https://isbell-next.fmap.dev/install.ps1 | iex`, then
@@ -130,8 +141,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   - Try the new features, and a machine still on the last release through the new page.
   - Meanwhile, the update the page offers a machine on the last release installs `latest`: that
     release again.
-- Then move everyone: point `latest` at the release (`ssh i "ln -sfn $v /root/isbell-releases/latest"`),
-  and deploy the tag's web app at isbell.fmap.dev (`/root/repos/Isbell`, on main;
+- Then move everyone: point `latest` at the release (`ssh y "ln -sfn $v /root/isbell-releases/latest"`),
+  and deploy the tag's web app on machine y (`/root/repos/Isbell`, on main;
   `docker compose -f deploy/compose.yml up -d --build web`, the relay left running unless it changed). The app is
   built with the version in `Cargo.toml` and tells every machine on an older one to upgrade, so it
   goes after `latest`.

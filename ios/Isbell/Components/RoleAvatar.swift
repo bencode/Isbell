@@ -10,14 +10,16 @@ struct RoleAvatar: View {
     var size: CGFloat = 30
     /// What it sits on, which rings its status off the face.
     var ground: Color = Palette.raised
+    /// An agent with no role: a plain face, not one of the hues.
+    var muted = false
 
     var body: some View {
         let hue = Palette.hues[hueOf(name)]
         Text(verbatim: initial(name))
             .font(.system(size: size * 0.43, weight: .bold))
-            .foregroundStyle(hue.letter)
+            .foregroundStyle(muted ? AnyShapeStyle(.secondary) : AnyShapeStyle(hue.letter))
             .frame(width: size, height: size)
-            .background(hue.ground, in: .circle)
+            .background(muted ? Palette.raised2 : hue.ground, in: .circle)
             .overlay(alignment: .bottomTrailing) {
                 // As drawn at 30 pt, and scaled with the face, so a small one stays readable.
                 StatusDot(status: status)

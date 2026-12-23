@@ -6,6 +6,7 @@ import { Check } from 'lucide-react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useRoleOf, useRunningRoles } from '../../core/books'
 import { useI18n } from '../../core/i18n'
+import { LeadBadge } from '../../features/session/agent-line'
 import type { Placed } from '../../model/projects'
 import { roleKey } from '../../model/roles'
 
@@ -89,11 +90,7 @@ export function RolePicker({
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex min-w-0 items-center gap-1.5">
                 <b className="truncate text-[15px] font-medium">{choice.name}</b>
-                {choice.members ? (
-                  <span className="flex-none rounded-[5px] bg-accent-soft px-[5px] text-[10px] leading-4 font-semibold tracking-wide text-accent uppercase">
-                    {t('mobile.lead')}
-                  </span>
-                ) : null}
+                {choice.members ? <LeadBadge /> : null}
               </span>
               <span className="truncate text-[11.5px] text-faint">
                 {[

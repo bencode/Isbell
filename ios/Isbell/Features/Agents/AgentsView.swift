@@ -1,6 +1,8 @@
-// The first tab: the agents of every machine online, called by the roles they took, each team
-// together under the most urgent lane of any in it, and a new one started from it. Reconnecting, the
-// list stays as it was. As the Agents tab of web/src/shell/mobile/home.tsx.
+// The first tab: the agents running on every machine online, under their machine, each called by
+// the role it took, each keeping its place whatever it does, each team together, and a new one
+// started from it.
+// Reconnecting, the list stays as it was. As a computer's right column and the Agents tab of
+// web/src/shell/mobile/home.tsx: the same list, in a phone's cards.
 
 import IsbellKit
 import SwiftUI
@@ -12,30 +14,19 @@ struct AgentsView: View {
 
     var body: some View {
         let space = store.space
-        let board = agentBoard(store.lanes, roleFor: { space.roleOf($0) }, now: UInt64(Date.now.timeIntervalSince1970 * 1000))
+        let online = space.machines.filter(\.online).map { (id: $0.id, name: $0.state.machine.name) }
+        let listing = agentListing(store.lanes, online: online, roleFor: { space.roleOf($0) },
+                                   folds: Set(store.prefs.agentFolds))
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     // In the page, not the subtitle, which drops its colors.
-                    statusLine.font(.footnote).foregroundStyle(.secondary)
-                    ForEach(board.sections) { section in
-                        LaneHeader(title: title(section.lane), count: section.count,
-                                   color: section.lane == .asking ? Palette.warn : nil)
-                        ForEach(section.blocks) { block in
-                            // A team keeps to one lane, so its lead is here; were it not, each of the
-                            // others stands alone.
-                            if let lead = block.lead {
-                                SessionCard(placed: lead.placed, place: placedWhere(lead.placed), role: lead.role,
-                                            members: block.members)
-                            } else {
-                                ForEach(block.members) {
-                                    SessionCard(placed: $0.placed, place: placedWhere($0.placed), role: $0.role)
-                                }
-                            }
+                    statusLine(online: online.count, asking: listing.asking).font(.footnote).foregroundStyle(.secondary)
+                    ForEach(listing.machines) { machine in
+                        if listing.named { MachineHeading(machine: machine) }
+                        if !machine.shut {
+                            MachineCard(machine: machine, reportsTo: listing.reportsTo)
                         }
-                    }
-                    if !board.recent.isEmpty || !board.stale.isEmpty {
-                        StandingLane(recent: board.recent, stale: board.stale)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -43,7 +34,7 @@ struct AgentsView: View {
             }
             .background(Palette.bg)
             .sessionActions()
-            .overlay { placeholder(board) }
+            .overlay { placeholder(listing) }
             .navigationTitle("Agents")
             .toolbarTitleDisplayMode(.inlineLarge)
             .sessionDestinations(path: $path)
@@ -57,32 +48,27 @@ struct AgentsView: View {
         }
     }
 
-    private func title(_ lane: Lane) -> LocalizedStringKey {
-        switch lane {
-        case .asking: "Asking you"
-        case .running: "Working"
-        case .finished: "Just finished"
-        case .standing: "Standing by"
-        }
-    }
-
-    @ViewBuilder private func placeholder(_ board: AgentBoard) -> some View {
+    @ViewBuilder private func placeholder(_ listing: AgentListing) -> some View {
         if !store.space.loaded {
             ProgressView("Connecting…")
         } else if store.space.machines.isEmpty {
             ContentUnavailableView(
                 "No machines in this space yet", systemImage: "desktopcomputer",
                 description: Text("Run `isbell gateway` on a machine to bring it here."))
-        } else if board.sections.isEmpty && board.recent.isEmpty && board.stale.isEmpty {
+        } else if listing.machines.isEmpty {
             ContentUnavailableView(
                 "No sessions running", systemImage: "moon.zzz",
                 description: Text("The sessions your agents run on your machines show up here."))
         }
     }
 
-    private var statusLine: Text {
-        linkLine(store.space.status)
-            ?? Text("\(Text(verbatim: "● ").foregroundStyle(Palette.ok))\(Text("\(store.space.machines.filter(\.online).count) machines online"))")
+    /// The link while it is down, else how many machines are online and how many agents ask.
+    private func statusLine(online: Int, asking: Int) -> Text {
+        if let line = linkLine(store.space.status) { return line }
+        let dot = Text(verbatim: "● ").foregroundStyle(online > 0 ? Palette.ok : Palette.lineStrong)
+        let machines = Text("Machines online · \(online)")
+        guard asking > 0 else { return Text("\(dot)\(machines)") }
+        return Text("\(dot)\(machines)\(Text(verbatim: " · "))\(Text("\(asking) asking you").foregroundStyle(Palette.warn))")
     }
 }
 
@@ -95,52 +81,69 @@ func linkLine(_ status: ConnStatus) -> Text? {
     }
 }
 
-struct LaneHeader: View {
-    let title: LocalizedStringKey
-    let count: Int
-    var color: Color? = nil
+/// A machine's name over its card, folding it away, saying while it is how many of it ask.
+private struct MachineHeading: View {
+    @Environment(SpaceStore.self) private var store
+    let machine: ListedMachine
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Text(verbatim: "· \(count)").fontWeight(.regular)
+        Button {
+            withAnimation { store.prefs.toggleAgentFold("machine:\(machine.mid)") }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: machine.shut ? "chevron.right" : "chevron.down").font(.system(size: 11, weight: .semibold))
+                Text(verbatim: machine.name).lineLimit(1)
+                Text(verbatim: "· \(machine.keys.count)").fontWeight(.medium).monospaced()
+                if machine.shut && machine.asking > 0 {
+                    Text("\(machine.asking) asking").foregroundStyle(Palette.warn)
+                }
+            }
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .frame(minHeight: 32)
+            .contentShape(.rect)
         }
-        .foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
-        .font(.subheadline.weight(.semibold))
-        .padding(.top, 12)
+        .buttonStyle(.plain)
+        .padding(.top, 4)
     }
 }
 
-/// The agents standing by, folded into a line until opened: those still for a day put after the rest.
-private struct StandingLane: View {
+/// A machine's agents in a card, team by team: a lead, then those it leads unless folded away.
+private struct MachineCard: View {
     @Environment(SpaceStore.self) private var store
-    let recent: [Named]
-    let stale: [Named]
+    let machine: ListedMachine
+    let reportsTo: [String: String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation { store.prefs.idleOpen.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    if !recent.isEmpty { LaneHeader(title: "Standing by", count: recent.count) }
-                    if !recent.isEmpty && !stale.isEmpty {
-                        Text(verbatim: "·").font(.subheadline).foregroundStyle(.tertiary).padding(.top, 12)
-                    }
-                    if !stale.isEmpty { LaneHeader(title: "Inactive", count: stale.count) }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(store.prefs.idleOpen ? 90 : 0))
-                        .padding(.top, 12)
+        VStack(spacing: 0) {
+            ForEach(Array(machine.blocks.enumerated()), id: \.element.id) { i, block in
+                if let lead = block.lead {
+                    row(lead, team: fold(block), lead: !block.members.isEmpty, rule: i > 0)
                 }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            if store.prefs.idleOpen {
-                ForEach(recent + stale) { StandingRow(placed: $0.placed, role: $0.role) }
+                if !block.shut {
+                    ForEach(Array(block.members.enumerated()), id: \.element.id) { j, member in
+                        row(member, led: block.lead != nil, rule: block.lead != nil || i > 0 || j > 0)
+                    }
+                }
             }
         }
+        .background(Palette.raised, in: .rect(cornerRadius: 14))
+        .clipShape(.rect(cornerRadius: 14))
+    }
+
+    private func row(_ named: Named, team: TeamFold? = nil, lead: Bool = false, led: Bool = false,
+                     rule: Bool) -> some View {
+        AgentRow(placed: named.placed, role: named.role,
+                 doing: named.role.flatMap { doingFor(store.space.goals[machine.mid], role: $0) },
+                 reportsTo: reportsTo[named.id], team: team, lead: lead, led: led, rule: rule)
+    }
+
+    /// A team's fold, on its lead, while it leads others and has a role to keep the fold by.
+    private func fold(_ block: ListedBlock) -> TeamFold? {
+        guard let key = block.foldKey, !block.members.isEmpty else { return nil }
+        return TeamFold(count: block.members.count, open: !block.shut,
+                        asking: block.shut && block.members.contains { $0.placed.session.status == .blocked },
+                        toggle: { store.prefs.toggleAgentFold(key) })
     }
 }

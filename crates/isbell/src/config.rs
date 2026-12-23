@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Private, env_path};
 
-const DEFAULT_RELAY: &str = "wss://isbell.fmap.dev/v1/ws";
+const DEFAULT_RELAY: &str = "wss://isbell.fmap.cn/v1/ws";
 /// Public STUN servers: they tell each end of a direct link its public address.
 const DEFAULT_STUN: [&str; 2] = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"];
 

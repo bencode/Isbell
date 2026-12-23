@@ -42,13 +42,9 @@ type LineOf = {
   placed: Placed
   /** The role it took. */
   role?: string | undefined
-  /** What the role does, by the tasks it follows. */
-  doing?: Doing | undefined
   /** The notes of the shares it is in. */
   sharedTo?: string[] | undefined
   now: number
-  /** In one line, where a task takes the tool's place. */
-  compact?: boolean
   /** How often what it works with is read again while it works and shows; when not given, only as
    * its status changes. */
   toolsEvery?: number | undefined
@@ -61,16 +57,15 @@ function whereOf({ project, session }: Placed): Where {
   return { name: project.name, agent, text, title: [text, project.machine].filter(Boolean).join(' · ') }
 }
 
-export function useAgentLine({ placed, role, doing, sharedTo, now, compact = false, toolsEvery }: LineOf) {
+export function useAgentLine({ placed, role, sharedTo, now, toolsEvery }: LineOf) {
   const t = useI18n()
   const { session } = placed
-  // The tool shows while it works, in one line only where no task takes its place.
-  const toolShown = session.status === 'working' && (!compact || !doing)
+  const toolShown = session.status === 'working'
   // One read of its note: for its title when it has no name, and for the tool it runs.
   const untitled = !role && !session.title
   const note = useAgentNote(session, untitled || toolShown, toolShown ? toolsEvery : undefined)
   const { loops, runs } = useLoops(session.mid)
-  const loop = loopOf(loops, session.paneId)
+  const loop = loopOf(loops, session)
   // Its next run, while to come; a daily one's schedule says when already.
   const next = loop?.enabled && 'everyMinutes' in loop.schedule ? runs[loop.id]?.nextRunAt : undefined
   const schedule =
@@ -91,16 +86,33 @@ export function useAgentLine({ placed, role, doing, sharedTo, now, compact = fal
   return line
 }
 
-/** What it does beside its name: that it waits for you, else its task. */
+/** That a role leads others: beside its name on a phone, and where a role is picked. */
+export function LeadBadge() {
+  const t = useI18n()
+  return (
+    <span className="flex-none self-center rounded-[5px] bg-accent-soft px-[5px] text-[10px] leading-4 font-semibold tracking-wide text-accent uppercase">
+      {t('mobile.lead')}
+    </span>
+  )
+}
+
+/** What it does beside its name: that it waits for you, in fewer words in a narrow list, else its
+ * task. */
 export function AgentTask({ blocked, doing }: { blocked: boolean; doing?: Doing | undefined }) {
   const t = useI18n()
-  if (blocked) return <span className="font-medium text-warn">{t('active.waits')}</span>
+  if (blocked)
+    return (
+      <span className="font-medium text-warn">
+        <span className="@max-[340px]:hidden">{t('active.waits')}</span>
+        <span className="hidden @max-[340px]:inline">{t('active.waiting')}</span>
+      </span>
+    )
   return doing ? <TaskText doing={doing} /> : null
 }
 
-/** A row's second line: where it runs, who it reports to, its tool, its schedule and its shares, the
- * last two named in full on pointing; on a phone, which cannot point, they stay out of the way of the
- * row's tap. */
+/** A row's second line, after where it runs, which each list says its own way: who it reports to, its
+ * tool, its schedule and its shares, the last two named in full on pointing; on a phone, which cannot
+ * point, they stay out of the way of the row's tap. */
 export function AgentMeta({
   line,
   reportsTo,
@@ -113,7 +125,7 @@ export function AgentMeta({
   tips?: boolean
 }) {
   const t = useI18n()
-  const { where, tool, loop, schedule, scheduleTip, shared } = line
+  const { tool, loop, schedule, scheduleTip, shared } = line
   const tipped = (label: string, mark: ReactElement) =>
     tips ? (
       <Tip label={label} side="top">
@@ -124,9 +136,13 @@ export function AgentMeta({
     )
   return (
     <>
-      <span className="flex-none">{where.text}</span>
       {reportsTo ? <span className="flex-none">↳ {reportsTo}</span> : null}
-      {tool ? <span className="min-w-0 truncate font-mono text-[0.92em]">{tool}</span> : null}
+      {/* It takes only the room the rest leave. */}
+      {tool ? (
+        <span className={`max-w-max min-w-0 flex-1 truncate font-mono ${tips ? '' : 'text-[0.92em]'}`}>
+          {tool}
+        </span>
+      ) : null}
       {loop && schedule
         ? tipped(
             scheduleTip ?? '',
@@ -173,7 +189,7 @@ export function TeamToggle({ team, touch = false }: { team: Team; touch?: boolea
       aria-label={t('active.team', { n: team.count })}
       title={t('active.team', { n: team.count })}
       onClick={team.onToggle}
-      className={`relative z-[1] inline-flex cursor-pointer items-center gap-px border-0 bg-transparent font-mono hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${touch ? 'h-8 rounded-md px-1.5 text-[12.5px] active:bg-press' : 'h-[18px] rounded-[5px] px-1 text-[11px]'} ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
+      className={`relative z-[1] inline-flex cursor-pointer items-center gap-px border-0 bg-transparent font-mono hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${touch ? 'h-8 rounded-md px-1.5 text-[12.5px] active:bg-press' : 'h-7 min-w-6 justify-center rounded-[5px] px-1 text-xs'} ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
     >
       {team.open ? <ChevronDown size={touch ? 13 : 11} /> : <ChevronRight size={touch ? 13 : 11} />}
       {team.count}

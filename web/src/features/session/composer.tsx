@@ -1,10 +1,12 @@
 import { Square } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
+import { changeDraft, clearDraft, restoreDraft, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
+import { paneKey } from '../../model/projects'
 import { onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
 import { useShowTerminal } from './context'
@@ -19,7 +21,7 @@ import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
  * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back.
  * `kind` and `project`: the agent's slash commands and skills, offered as a command is typed.
  * `cwd` and `self`: where the agent works and the role it took, for what `@` offers: the files
- * there and the other roles. */
+ * there and the other roles. `onModel` and `held`: as `useComposer`. */
 export function Composer({
   mid,
   paneId,
@@ -34,6 +36,8 @@ export function Composer({
   controls,
   aside,
   onShiftTab,
+  onModel,
+  held,
 }: {
   mid: string
   paneId: string
@@ -42,13 +46,15 @@ export function Composer({
   cwd: string
   self: string | undefined
   onSent: (text: string) => void
-  /** Something is written or attached, so the reply must not be lost with its tab. */
+  /** Something is being written or attached, which keeps its tab. */
   onDraft: () => void
   machine: string
   stoppable: boolean
   controls?: ReactNode
   aside?: ReactNode
   onShiftTab?: (() => void) | undefined
+  onModel: () => boolean
+  held: boolean
 }) {
   const t = useI18n()
   const { text, setText, send, stop, stopping, ready, error, files, voice } = useComposer({
@@ -58,6 +64,8 @@ export function Composer({
     onSent,
     onDraft,
     machine,
+    onModel,
+    held,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -143,8 +151,9 @@ export function Composer({
 }
 
 /** A reply being written, whatever it is laid out as: its words and files, sending it, and stopping
- * the agent. A slash command that opens the agent's own interface goes alone, and shows the
- * Terminal, where that interface is answered. */
+ * the agent. A slash command the agent asks more about shows the Terminal, where that is answered.
+ * `onModel` shows the agent's models, for one that opens them; false where it cannot now. `held`:
+ * nothing can be sent, that menu being up. */
 export function useComposer({
   mid,
   paneId,
@@ -152,6 +161,8 @@ export function useComposer({
   onSent,
   onDraft,
   machine,
+  onModel,
+  held,
 }: {
   mid: string
   paneId: string
@@ -159,39 +170,73 @@ export function useComposer({
   onSent: (text: string) => void
   onDraft?: () => void
   machine: string
+  onModel: () => boolean
+  held: boolean
 }) {
   const t = useI18n()
   const space = useSpace()
   const showTerminal = useShowTerminal()
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  const files = useAttachments(mid, machine)
+  const key = paneKey(mid, paneId)
+  const draft = useDraft(key)
+  const { text } = draft
+  const setText = (next: string) => changeDraft(key, () => ({ text: next }))
+  const currentKey = useRef(key)
+  currentKey.current = key
+  const sending = useRef(new Set<string>())
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const busy = busyKeys.has(key)
+  const [errorState, setErrorState] = useState<{ key: string; text: string }>()
+  const error = errorState?.key === key ? errorState.text : undefined
+  const files = useAttachments(mid, machine, [
+    draft.files,
+    change => changeDraft(key, d => ({ files: change(d.files) })),
+  ])
   // What is said goes after what is written, on a line of its own.
   const voice = useVoice(said =>
-    setText(written => (written.trim() ? `${written.trimEnd()}\n${said}` : said)),
+    changeDraft(key, ({ text: written }) => ({
+      text: written.trim() ? `${written.trimEnd()}\n${said}` : said,
+    })),
   )
   const message = [text.trim(), ...files.paths].filter(Boolean).join('\n')
   const drafting = text.trim() !== '' || files.items.length > 0
+  // One found written, as the box is shown again, is not being written.
+  const found = useRef(drafting)
   useEffect(() => {
-    if (drafting) onDraft?.()
+    if (!drafting) found.current = false
+    else if (!found.current) onDraft?.()
   }, [drafting, onDraft])
 
   const send = async () => {
-    if (!message || busy || files.uploading) return
-    const route = files.paths.length ? { send: message, terminal: false } : routeSlash(kind, message)
-    setBusy(true)
+    if (!message || busy || held || sending.current.has(key) || files.uploading) return
+    const route = files.paths.length ? { send: message } : routeSlash(kind, message)
+    if (route.show === 'models') {
+      const shown = onModel()
+      if (shown) clearDraft(key)
+      setErrorState(cur => (shown ? (cur?.key === key ? undefined : cur) : { key, text: t('model.busy') }))
+      return
+    }
+    const sent = draft
+    sending.current.add(key)
+    setBusyKeys(prev => new Set(prev).add(key))
+    clearDraft(key)
+    files.clearProblem()
+    setErrorState(cur => (cur?.key === key ? undefined : cur))
     try {
       await prompt(space.call, mid, paneId, route.send)
-      setText('')
-      files.clear()
-      setError(undefined)
-      if (route.terminal) showTerminal()
+      if (currentKey.current !== key) return
+      if (route.show) showTerminal()
       else onSent(message)
     } catch (err) {
-      setError(errorText(t, err))
+      restoreDraft(key, sent)
+      if (currentKey.current === key) setErrorState({ key, text: errorText(t, err) })
     } finally {
-      setBusy(false)
+      sending.current.delete(key)
+      setBusyKeys(prev => {
+        if (!prev.has(key)) return prev
+        const next = new Set(prev)
+        next.delete(key)
+        return next
+      })
     }
   }
 
@@ -200,12 +245,14 @@ export function useComposer({
     setStopping(true)
     sendKeys(space.call, mid, paneId, ['esc'])
       .then(
-        () => setError(undefined),
-        (err: unknown) => setError(errorText(t, err)),
+        () => setErrorState(cur => (cur?.key === key ? undefined : cur)),
+        (err: unknown) => {
+          if (currentKey.current === key) setErrorState({ key, text: errorText(t, err) })
+        },
       )
       .finally(() => setStopping(false))
   }
 
-  const ready = !!message && !busy && !files.uploading
-  return { text, setText, send, stop, stopping, ready, drafting, error, files, voice }
+  const ready = !!message && !busy && !held && !files.uploading
+  return { text, setText, send, stop, stopping, busy, ready, drafting, error, files, voice }
 }

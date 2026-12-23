@@ -2,11 +2,12 @@ import { describe, expect, test } from 'vitest'
 import {
   awayRoles,
   bookRoles,
-  clustered,
+  LANES,
   listOrder,
   type Member,
   newTask,
   oneEach,
+  openedKeys,
   type Placing,
   parseRoles,
   type Roles,
@@ -77,6 +78,18 @@ test('one member for each role, the first, as the most urgent; those with no rol
   expect(kept.map(m => m.key)).toEqual(['a', 'x', 'y', 'c'])
 })
 
+test('a role two agents run keeps its place, whichever of them is the most urgent', () => {
+  const at = (key: string, lane: Member['lane'], name?: string): Member => ({
+    key,
+    machine: 'mac',
+    lane,
+    ...(name ? { role: { name } } : {}),
+  })
+  const opened = [at('p9', 'standing', 'Ada'), at('x', 'running'), at('p1', 'running', 'ada')]
+  expect(openedKeys(opened, [at('p1', 'running', 'ada'), at('x', 'running')])).toEqual(['p1', 'x'])
+  expect(openedKeys(opened, [at('p9', 'asking', 'Ada'), at('x', 'running')])).toEqual(['p9', 'x'])
+})
+
 test('a session has the role it took, with its lead by name', () => {
   expect(roleOf(book, { agent: 'pi', id: 'c' })).toEqual({ name: '麦克斯韦', lead: '达芬奇' })
   expect(roleOf(book, { agent: 'claude', id: 'a' })).toEqual({ name: '达芬奇' })
@@ -92,17 +105,17 @@ describe('teams', () => {
   })
   const byKey = (members: Member[]) => Object.fromEntries(teams(members).map(p => [p.key, p]))
 
-  test('a lead and those reporting to it go under the most urgent lane of them, the lead on top', () => {
+  test('a lead and those reporting to it make a team, the lead on top', () => {
     const placed = byKey([
       m('lead', 'standing', 'Ada'),
       m('asks', 'asking', 'Bob', 'Ada'),
       m('works', 'running', 'Cy', 'Ada'),
       m('alone', 'running'),
     ])
-    expect(placed.lead).toEqual({ key: 'lead', lane: 'asking', team: 'lead', depth: 0 })
-    expect(placed.asks).toEqual({ key: 'asks', lane: 'asking', team: 'lead', depth: 1, under: 'lead' })
-    expect(placed.works).toEqual({ key: 'works', lane: 'asking', team: 'lead', depth: 1, under: 'lead' })
-    expect(placed.alone).toEqual({ key: 'alone', lane: 'running', team: 'alone', depth: 0 })
+    expect(placed.lead).toEqual({ key: 'lead', team: 'lead', depth: 0 })
+    expect(placed.asks).toEqual({ key: 'asks', team: 'lead', depth: 1, under: 'lead' })
+    expect(placed.works).toEqual({ key: 'works', team: 'lead', depth: 1, under: 'lead' })
+    expect(placed.alone).toEqual({ key: 'alone', team: 'alone', depth: 0 })
   })
 
   test('one level is set in: one led by a member comes in the team, after its own lead', () => {
@@ -111,14 +124,13 @@ describe('teams', () => {
       m('b', 'running', 'Bob', 'ada'),
       m('c', 'asking', 'Cy', 'Bob'),
     ])
-    expect(placed.c).toEqual({ key: 'c', lane: 'asking', team: 'a', depth: 1, under: 'b' })
-    expect(placed.b).toEqual({ key: 'b', lane: 'asking', team: 'a', depth: 1, under: 'a' })
+    expect(placed.c).toEqual({ key: 'c', team: 'a', depth: 1, under: 'b' })
+    expect(placed.b).toEqual({ key: 'b', team: 'a', depth: 1, under: 'a' })
   })
 
   test('one whose lead is not listed comes alone', () => {
     expect(byKey([m('b', 'running', 'Bob', 'Ada')]).b).toEqual({
       key: 'b',
-      lane: 'running',
       team: 'b',
       depth: 0,
     })
@@ -130,30 +142,16 @@ describe('teams', () => {
       m('b1', 'running', 'Bob', 'Ada', 'mini'),
       m('b2', 'asking', 'Bob', 'Ada', 'pro'),
     ])
-    expect(placed.b1).toEqual({ key: 'b1', lane: 'running', team: 'a1', depth: 1, under: 'a1' })
-    expect(placed.b2).toEqual({ key: 'b2', lane: 'asking', team: 'b2', depth: 0 })
-    expect(placed.a1?.lane).toBe('running')
-  })
-
-  test('the lead comes first wherever its team was, each one after the one it reports to', () => {
-    const placings = new Map<string, Placing>(
-      teams([
-        m('x', 'asking'),
-        m('c', 'asking', 'Cy', 'Bob'),
-        m('d', 'asking', 'Di', 'Ada'),
-        m('b', 'running', 'Bob', 'Ada'),
-        m('a', 'standing', 'Ada'),
-      ]).map(p => [p.key, p]),
-    )
-    expect(clustered(['x', 'c', 'd', 'b', 'a'], placings)).toEqual(['x', 'a', 'd', 'b', 'c'])
+    expect(placed.b1).toEqual({ key: 'b1', team: 'a1', depth: 1, under: 'a1' })
+    expect(placed.b2).toEqual({ key: 'b2', team: 'b2', depth: 0 })
   })
 })
 
 test('a list is cut where its teams change, each with its lead and the others in it', () => {
   const placings = new Map<string, Placing>([
-    ['a', { key: 'a', lane: 'running', team: 'a', depth: 0 }],
-    ['b', { key: 'b', lane: 'running', team: 'a', depth: 1, under: 'a' }],
-    ['c', { key: 'c', lane: 'running', team: 'c', depth: 0 }],
+    ['a', { key: 'a', team: 'a', depth: 0 }],
+    ['b', { key: 'b', team: 'a', depth: 1, under: 'a' }],
+    ['c', { key: 'c', team: 'c', depth: 0 }],
   ])
   expect(teamBlocks(['a', 'b', 'c'], k => k, placings)).toEqual([
     { team: 'a', lead: 'a', members: ['b'] },
@@ -169,30 +167,47 @@ describe('listOrder', () => {
     ...(name ? { role: lead ? { name, lead } : { name } } : {}),
   })
 
-  test('teams go where their most urgent goes, each lead first, each one after its own lead', () => {
-    // Ada leads Bob, who leads Cy; Cy asks, so the team comes first. Dan works alone; Eve and an
-    // agent with no role stand by; Fay finished, and her lead Gil stands by.
-    const members = [
-      m('cy', 'asking', 'Cy', 'Bob'),
-      m('dan', 'running', 'Dan'),
-      m('fay', 'finished', 'Fay', 'Gil'),
-      m('ada', 'standing', 'Ada'),
-      m('bob', 'standing', 'Bob', 'Ada'),
-      m('eve', 'standing', 'Eve'),
-      m('x', 'standing'),
-      m('gil', 'standing', 'Gil'),
-    ]
-    const placings = new Map(teams(members).map(p => [p.key, p]))
-    expect(listOrder(members, placings)).toEqual(['ada', 'bob', 'cy', 'dan', 'gil', 'fay', 'eve', 'x'])
-    expect(teamBlocks(listOrder(members, placings), k => k, placings)).toEqual([
-      { team: 'ada', lead: 'ada', members: ['bob', 'cy'] },
+  const placingsOf = (members: Member[]) => new Map(teams(members).map(p => [p.key, p]))
+  // Ada leads Bob, who leads Cy; Gil leads Fay; Dan and an agent with no role are alone.
+  const keys = ['cy', 'dan', 'fay', 'ada', 'x', 'bob', 'gil']
+  const listed = (laneAt: (i: number) => Member['lane']) => [
+    m('cy', laneAt(0), 'Cy', 'Bob'),
+    m('dan', laneAt(1), 'Dan'),
+    m('fay', laneAt(2), 'Fay', 'Gil'),
+    m('ada', laneAt(3), 'Ada'),
+    m('x', laneAt(4)),
+    m('bob', laneAt(5), 'Bob', 'Ada'),
+    m('gil', laneAt(6), 'Gil'),
+  ]
+
+  test('teams go where their lead is, each one after its own lead', () => {
+    const placings = placingsOf(listed(() => 'standing'))
+    expect(listOrder(keys, placings)).toEqual(['dan', 'ada', 'bob', 'cy', 'x', 'gil', 'fay'])
+    expect(teamBlocks(listOrder(keys, placings), k => k, placings)).toEqual([
       { team: 'dan', lead: 'dan', members: [] },
-      { team: 'gil', lead: 'gil', members: ['fay'] },
-      { team: 'eve', lead: 'eve', members: [] },
+      { team: 'ada', lead: 'ada', members: ['bob', 'cy'] },
       { team: 'x', lead: 'x', members: [] },
+      { team: 'gil', lead: 'gil', members: ['fay'] },
     ])
     // Cy reports to Bob, not to the team's lead: its row says so.
     expect(placings.get('cy')).toMatchObject({ team: 'ada', under: 'bob' })
+  })
+
+  test('how they stand moves none of them', () => {
+    const still = listOrder(keys, placingsOf(listed(() => 'standing')))
+    for (const turn of LANES.keys()) {
+      const members = listed(i => LANES[(i + turn) % LANES.length] ?? 'standing')
+      expect(listOrder(keys, placingsOf(members))).toEqual(still)
+    }
+  })
+
+  test('leads that go round are listed still, each once', () => {
+    const placings = placingsOf([
+      m('a', 'running', 'Ada', 'Bob'),
+      m('b', 'running', 'Bob', 'Ada'),
+      m('c', 'asking'),
+    ])
+    expect(listOrder(['a', 'b', 'c'], placings).sort()).toEqual(['a', 'b', 'c'])
   })
 })
 

@@ -1,9 +1,11 @@
 # Self-hosting
 
-`deploy/compose.yml` runs the relay with its own Redis, and the web app as static files. It is set up
-for `isbell.fmap.dev`, so point it at your own domain:
+`deploy/compose.yml` runs the relay with its own Redis, and the web app as static files. Point it
+at your own domain:
 
-1. In `deploy/compose.yml`, set `PUBLIC_ORIGIN` to `wss://your.domain` and adjust the published ports.
+1. Create `deploy/.env` with `PUBLIC_ORIGIN=wss://your.domain`, exactly as machines will reach it: they
+   refuse a relay that announces another. Adjust the published ports in `deploy/compose.yml`. A site
+   served from mainland China sets `VITE_ICP_NUMBER` too, for the landing page to show.
 2. Create `web/.env.production`:
 
    ```bash

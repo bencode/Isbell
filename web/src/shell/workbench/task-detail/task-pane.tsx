@@ -9,14 +9,14 @@ import { useMessageFeed, useRunningRoles } from '../../../core/books'
 import { useI18n } from '../../../core/i18n'
 import { useProjects } from '../../../core/space'
 import { useTaskDetail } from '../../../core/task-detail'
+import { NextStep } from '../../../features/task/next-step'
+import { OwnerFace, TaskBadges } from '../../../features/task/task-bits'
+import { Timeline } from '../../../features/task/timeline'
 import {
-  dueState,
   ended,
   type Goal,
   goalChain,
-  localDay,
   ownerLabel,
-  periodLabel,
   type Task,
   type TaskDetail,
   USER,
@@ -27,12 +27,9 @@ import { roleKey } from '../../../model/roles'
 import { handedBy, outputs, took } from '../../../model/task-pane'
 import { shortDay, useNow } from '../../../utils/time'
 import { usePeek } from '../peek'
-import { OwnerFace, StateRing } from '../task-bits'
 import { LinkValue } from './link-value'
-import { NextStep } from './next-step'
 import { Section } from './section'
-import { SessionList } from './sessions'
-import { Timeline } from './timeline'
+import { SessionList, useSessionLink } from './sessions'
 
 /** A project by the name it shows, else the last part of its path. */
 export function projectName(projects: Project[], mid: string, path: string) {
@@ -40,15 +37,6 @@ export function projectName(projects: Project[], mid: string, path: string) {
   return project ? (project.configured ? project.name : project.display) : (path.split('/').pop() ?? path)
 }
 
-const BADGE = 'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12.5px]'
-const STATE_BADGE: Record<Task['state'], string> = {
-  backlog: 'bg-raised-2 text-muted',
-  todo: 'bg-raised-2 text-muted',
-  doing: 'bg-accent-soft font-semibold text-accent',
-  review: 'bg-ask font-semibold text-warn ring-1 ring-ask-line ring-inset',
-  done: 'bg-ok/15 font-semibold text-ok',
-  dropped: 'bg-raised-2 text-faint',
-}
 const KIND_MARK: Record<MessageKind, [string, string]> = {
   ask: ['?', 'bg-ask text-warn'],
   warn: ['!', 'bg-danger/15 text-danger'],
@@ -87,6 +75,7 @@ export function TaskPane({
   const agents = useRunningRoles()
   const projects = useProjects()
   const { open: peekAt } = usePeek()
+  const linkOf = useSessionLink()
   const [textOpen, setTextOpen] = useState(false)
 
   const chain = goalChain(goals, task.goal)
@@ -103,22 +92,6 @@ export function TaskPane({
   const agent =
     !archived && task.owner && task.owner !== USER ? agents.get(roleKey(mid, task.owner)) : undefined
   const mine = task.owner === USER
-
-  const dueDay = ended(task.state) ? undefined : task.due
-  const due = dueDay ? dueState(dueDay, localDay(now)) : undefined
-  const dueBadge =
-    dueDay && due ? (
-      <span
-        title={dueDay}
-        className={`${BADGE} ${due.kind === 'over' ? 'bg-danger/15 font-semibold text-danger' : due.kind === 'soon' ? 'bg-ask font-semibold text-warn' : 'bg-raised-2 text-muted'}`}
-      >
-        {due.kind === 'over'
-          ? t('tasks.overdue', { n: -due.days })
-          : due.days === 0
-            ? t('task.dueToday')
-            : t('task.dueIn', { d: periodLabel(t.locale, dueDay) ?? dueDay, n: due.days })}
-      </span>
-    ) : null
 
   const spent = took(task, now)
   const times = [
@@ -214,19 +187,8 @@ export function TaskPane({
           <span className="mr-1.5 font-mono text-[14px] font-normal text-faint">T{task.id}</span>
           {task.title}
         </h2>
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <span className={`${BADGE} ${STATE_BADGE[task.state]}`}>
-            <StateRing state={task.state} size={12} />
-            {task.state === 'review' && mine ? t('task.waitingYou') : t(`goals.${task.state}`)}
-          </span>
-          {dueBadge}
-          {task.priority ? (
-            <span
-              className={`${BADGE} font-mono font-semibold ring-1 ring-inset ${task.priority === 'P0' ? 'text-danger ring-danger' : 'text-warn ring-warn'}`}
-            >
-              {task.priority}
-            </span>
-          ) : null}
+        <div className="mt-2.5">
+          <TaskBadges task={task} now={now} />
         </div>
         {archived ? (
           <p
@@ -297,7 +259,16 @@ export function TaskPane({
         </Section>
       ) : null}
 
-      <Timeline mid={mid} detail={detail} now={now} />
+      <Timeline
+        detail={detail}
+        now={now}
+        sessionAction={s => {
+          const link = linkOf(mid, s)
+          const live = link.live
+          return live ? { onClick: () => peekAt(live) } : link.to ? { to: link.to } : undefined
+        }}
+        Frame={Section}
+      />
 
       {messages.length ? (
         <Section title={t('task.messages')} n={messages.length}>

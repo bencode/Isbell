@@ -10,7 +10,7 @@ import { useI18n } from '../../core/i18n'
 import type { ChatItem, ToolItem } from '../../model/chat/types'
 import { keyed } from '../../utils/keyed'
 import { duration } from '../../utils/time'
-import { MentionText, useMentions } from './mention-text'
+import { MentionText, useFound, useMentions } from './mention-text'
 
 type Run = ChatItem | ToolItem[]
 
@@ -170,8 +170,9 @@ function ToolRow({ tool, running }: { tool: ToolItem; running: boolean }) {
   const output = tool.output !== undefined && tool.output.length > 0
   // A call on one file, such as an edit or a read, opens it.
   const mentions = useMentions()
-  const [file] = mentions?.find(tool.target) ?? []
-  const opens = typeof file === 'object' && file.text === tool.target && !file.dir ? file : null
+  const [file] = useFound(tool.target)
+  const opens =
+    typeof file === 'object' && file.text === tool.target && !('dir' in file && file.dir) ? file : null
   return (
     <div className="border-line not-first:border-t">
       <div className="flex items-center">

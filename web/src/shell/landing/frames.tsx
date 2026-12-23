@@ -36,7 +36,7 @@ export function FileFrame() {
       </div>
       <div className={styles.sharepop}>
         <div className={styles.shareLink}>
-          <span>isbell.fmap.dev/share#isbk1-…/docs/checkout.md</span>
+          <span>isbell.fmap.cn/share#isbk1-…/docs/checkout.md</span>
           <b>Copy</b>
         </div>
         <div className={styles.lasts}>

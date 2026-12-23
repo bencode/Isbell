@@ -7,7 +7,9 @@ import {
   hookScriptOf,
   parseHookScript,
   SKILL_INSTALL_COMMAND,
+  SKILL_INSTALL_COMMAND_WINDOWS,
   SKILL_UPDATE_COMMAND,
+  SKILL_UPDATE_COMMAND_WINDOWS,
 } from './setup-check'
 
 const SH = hookScriptOf(false)
@@ -58,7 +60,7 @@ test('claude and codex hook detection checks all events and avoids curl when scr
   // Missing script + missing config fetches hook first.
   const missingBoth = evaluateAgentHook('codex', { state: 'missing' }, null, false, SH, SPEC)
   expect(missingBoth.hook).toEqual({ state: 'missing' })
-  expect(missingBoth.command).toContain('curl -fsSL https://isbell.fmap.dev/agent-hook.sh')
+  expect(missingBoth.command).toContain('curl -fsSL https://isbell.fmap.cn/agent-hook.sh')
   expect(missingBoth.command).toContain('install codex')
 
   // Partial event registration marks outdated with missingEvents.
@@ -78,7 +80,7 @@ test('claude and codex hook detection checks all events and avoids curl when scr
     SPEC,
   )
   expect(missingScript.hook).toEqual({ state: 'outdated', scriptOutdated: true, missingEvents: [] })
-  expect(missingScript.command).toContain('curl -fsSL https://isbell.fmap.dev/agent-hook.sh')
+  expect(missingScript.command).toContain('curl -fsSL https://isbell.fmap.cn/agent-hook.sh')
 
   // Malformed JSON reports unreadable without suggesting an overwrite command.
   expect(evaluateAgentHook('claude', currentScript, '{bad', false, SH, SPEC)).toEqual({
@@ -136,7 +138,7 @@ test('pi hook detection checks extension file existence, script version, and her
     hook: { state: 'outdated', scriptOutdated: true, missingEvents: [] },
     herdrMissing: false,
     command:
-      'curl -fsSL https://isbell.fmap.dev/agent-hook.sh -o /tmp/agent-hook.sh && sh /tmp/agent-hook.sh install pi',
+      'curl -fsSL https://isbell.fmap.cn/agent-hook.sh -o /tmp/agent-hook.sh && sh /tmp/agent-hook.sh install pi',
   })
   expect(evaluateAgentHook('pi', currentScript, null, false, SH, SPEC)).toEqual({
     agent: 'pi',
@@ -194,9 +196,44 @@ test('a Windows machine is checked for agent-hook.ps1, and told PowerShell comma
 
   const missing = evaluateAgentHook('agy', { state: 'missing' }, null, false, ps, SPEC)
   expect(missing.command).toBe(
-    'irm https://isbell.fmap.dev/agent-hook.ps1 -OutFile $env:TEMP\\agent-hook.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\\agent-hook.ps1 install agy; herdr integration install antigravity-cli',
+    'irm https://isbell.fmap.cn/agent-hook.ps1 -OutFile $env:TEMP\\agent-hook.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\\agent-hook.ps1 install agy; herdr integration install antigravity-cli',
   )
   expect(evaluateAgentHook('codex', current, null, false, ps, SPEC).command).toBe(
     'powershell -ExecutionPolicy Bypass -File $HOME\\.isbell\\hooks\\agent-hook.ps1 install codex',
   )
+})
+
+test('evaluateSkill returns PowerShell commands for Windows and keeps sh commands for Unix', () => {
+  const missingWin = evaluateSkill(null, false, '0.20.1', true)
+  expect(missingWin).toEqual({ state: 'missing', command: SKILL_INSTALL_COMMAND_WINDOWS })
+  if (missingWin.state === 'missing') {
+    expect(missingWin.command).not.toContain('&&')
+    expect(missingWin.command).not.toMatch(/\b(awk|mktemp|ln)\b/)
+    expect(missingWin.command).toContain('New-Item -ItemType Junction')
+    expect(missingWin.command).toContain('System32\\tar.exe')
+  }
+
+  const outdatedWin = evaluateSkill('0.19.2\n', true, '0.20.1', true)
+  expect(outdatedWin).toEqual({
+    state: 'outdated',
+    version: '0.19.2',
+    latest: '0.20.1',
+    command: SKILL_UPDATE_COMMAND_WINDOWS,
+  })
+  if (outdatedWin.state === 'outdated') {
+    expect(outdatedWin.command).not.toContain('&&')
+    expect(outdatedWin.command).not.toContain('update.sh')
+    expect(outdatedWin.command).toContain('System32\\tar.exe')
+  }
+
+  expect(evaluateSkill(null, false, '0.20.1', false)).toEqual({
+    state: 'missing',
+    command: SKILL_INSTALL_COMMAND,
+  })
+  expect(evaluateSkill('0.19.2\n', true, '0.20.1', false)).toEqual({
+    state: 'outdated',
+    version: '0.19.2',
+    latest: '0.20.1',
+    command: SKILL_UPDATE_COMMAND,
+  })
 })

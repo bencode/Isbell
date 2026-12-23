@@ -3,9 +3,10 @@
 // up only when asked for, and the page kept to what the keyboard leaves of it.
 
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
 import { IconButton, iconButtonClass } from '../../components/icon-button'
+import type { Attachment } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
 import { typedPath } from '../../model/files/uploads'
 import type { Via } from '../../model/space'
@@ -41,7 +42,7 @@ export function Terminal({
   })
   const area = useVisibleArea()
   useAboveKeyboard(COARSE && shown && area?.keyboard ? area : undefined)
-  const files = useAttachments(mid, machine, path => paste(`${typedPath(path)} `))
+  const files = useAttachments(mid, machine, useState<Attachment[]>([]), path => paste(`${typedPath(path)} `))
   // What is said is pasted at the cursor, as a paste of text is: nothing is sent until Enter.
   const voice = useVoice(paste)
   // Stopping is always open; starting, only into a terminal that would take the words.

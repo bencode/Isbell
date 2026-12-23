@@ -93,7 +93,7 @@ public func newTask(_ text: String, skills: [String] = []) -> String {
     .joined(separator: "\n\n")
 }
 
-/// Where an agent stands, the most urgent first.
+/// How an agent stands, the most urgent first.
 public enum Lane: Sendable, CaseIterable {
     case asking, running, finished, standing
 }
@@ -152,10 +152,9 @@ func teams(_ members: [Member]) -> [Placing] {
     }
 }
 
-/// `keys`, in their order, with each team brought together where its first one is: its lead, then
-/// each one after the one it reports to.
-func clustered(_ keys: [String], _ placings: [String: Placing]) -> [String] {
-    let teamOf = { (key: String) in placings[key]?.team ?? key }
+/// `keys`, in their order, with each team together where its lead is: the lead, then each one after
+/// the one it reports to. As web/src/model/roles.ts `listOrder`.
+func listOrder(_ keys: [String], _ placings: [String: Placing]) -> [String] {
     let reports = keys.reduce(into: [String: [String]]()) { reports, key in
         if let under = placings[key]?.under { reports[under, default: []].append(key) }
     }
@@ -165,9 +164,8 @@ func clustered(_ keys: [String], _ placings: [String: Placing]) -> [String] {
         guard placed.insert(key).inserted else { return [] }
         return [key] + (reports[key] ?? []).flatMap(below)
     }
-    var teamsSeen = Set<String>()
-    let order = keys.map(teamOf).filter { teamsSeen.insert($0).inserted }.flatMap(below)
-    return order.filter(keys.contains) + keys.filter { !placed.contains($0) }
+    let order = keys.filter { (placings[$0]?.depth ?? 0) == 0 }.flatMap(below)
+    return order + keys.filter { !placed.contains($0) }
 }
 
 /// The agents of each lane, in the lanes' order, with the roles they took: what `teams` places.
@@ -189,20 +187,67 @@ public struct Named: Sendable, Equatable, Identifiable {
     public var id: String { placed.id }
 }
 
-/// A team as listed: its lead, unless that stays elsewhere for now, and the others in it.
-public struct AgentBlock: Sendable, Equatable, Identifiable {
+/// The members with one for each role: the first, which in the lanes' order is the most urgent.
+/// As web/src/model/roles.ts `oneEach`.
+func oneEach(_ members: [Member]) -> [Member] {
+    var seen = Set<String>()
+    return members.filter { m in
+        guard let role = m.role else { return true }
+        return seen.insert(roleKey(m.machine, role.name)).inserted
+    }
+}
+
+/// The keys of `kept` in the order of `opened`. A role run by more than one agent goes where the first
+/// of them is, whichever of them `kept` has, so that how they stand does not move it.
+/// As web/src/model/roles.ts `openedKeys`.
+func openedKeys(_ opened: [Member], _ kept: [Member]) -> [String] {
+    let nameOf = { (m: Member) in m.role.map { roleKey(m.machine, $0.name) } }
+    let keptAs = Dictionary(kept.compactMap { m in nameOf(m).map { ($0, m.key) } }) { first, _ in first }
+    return oneEach(opened).map { m in nameOf(m).flatMap { keptAs[$0] } ?? m.key }
+}
+
+/// A team as listed: its lead, unless its leads go round, and the others in it; and its fold,
+/// while its lead has a role, and whether it is folded away to its lead.
+public struct ListedBlock: Sendable, Equatable, Identifiable {
     public var team: String
     public var lead: Named?
     public var members: [Named]
+    public var foldKey: String? = nil
+    public var shut = false
     public var id: String { team }
 }
 
+/// A machine's agents as listed: their keys in order, how many of them ask, its teams, and whether it
+/// is folded away.
+public struct ListedMachine: Sendable, Equatable, Identifiable {
+    public var mid: String
+    public var name: String
+    public var keys: [String]
+    public var asking: Int
+    public var blocks: [ListedBlock]
+    public var shut: Bool
+    public var id: String { mid }
+}
+
+/// The Agents list, as a computer's right column has it: the agents running on the machines online, a
+/// role once, under their machine, each machine's the last opened first, however they stand, each team
+/// together where its lead goes. As web/src/features/session/agent-list.ts, with every agent shown.
+public struct AgentListing: Sendable, Equatable {
+    /// Agents run on more than one machine, so each machine's name is shown, with its fold.
+    public var named: Bool
+    public var machines: [ListedMachine]
+    /// How many agents ask, on every machine.
+    public var asking: Int
+    /// The role each agent reports to, by its key, where that is not its team's lead.
+    public var reportsTo: [String: String]
+}
+
 /// `list` cut where its teams change.
-func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [AgentBlock] {
-    list.reduce(into: [AgentBlock]()) { cut, named in
+func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [ListedBlock] {
+    list.reduce(into: [ListedBlock]()) { cut, named in
         let placing = placings[named.id]
         let team = placing?.team ?? named.id
-        if cut.last?.team != team { cut.append(AgentBlock(team: team, lead: nil, members: [])) }
+        if cut.last?.team != team { cut.append(ListedBlock(team: team, lead: nil, members: [])) }
         if (placing?.depth ?? 0) > 0 {
             cut[cut.count - 1].members.append(named)
         } else {
@@ -211,27 +256,10 @@ func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [AgentBlock] 
     }
 }
 
-/// How long an agent standing by stays still before it is put aside, in milliseconds.
-public let staleAfter: UInt64 = 24 * 60 * 60 * 1000
-
-public struct AgentSection: Sendable, Equatable, Identifiable {
-    public var lane: Lane
-    public var blocks: [AgentBlock]
-    public var count: Int { blocks.reduce(0) { $0 + ($1.lead == nil ? 0 : 1) + $1.members.count } }
-    public var id: Lane { lane }
-}
-
-/// What the Agents tab lists: the lanes that are not empty, each with its agents in teams, and those
-/// standing by, the ones still for `staleAfter` apart.
-public struct AgentBoard: Sendable, Equatable {
-    public var sections: [AgentSection]
-    public var recent: [Named]
-    public var stale: [Named]
-}
-
-/// The agents of `lanes`, placed by the roles `roleFor` finds them in; `now` on the gateway's clock.
-/// A team stands in the most urgent lane of any in it.
-public func agentBoard(_ lanes: Lanes, roleFor: (Placed) -> RoleOf?, now: UInt64) -> AgentBoard {
+/// The agents of `lanes` on the machines `online`, the last opened first, placed by the roles
+/// `roleFor` finds them in; `folds` the machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away.
+public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], roleFor: (Placed) -> RoleOf?,
+                         folds: Set<String>) -> AgentListing {
     let byLane: [Lane: [Placed]] = [
         .asking: lanes.asking,
         .running: lanes.running,
@@ -239,21 +267,34 @@ public func agentBoard(_ lanes: Lanes, roleFor: (Placed) -> RoleOf?, now: UInt64
         .finished: lanes.finished.reversed(),
         .standing: lanes.standing,
     ]
-    let members = membersOf(byLane, roleFor)
+    let running = membersOf(byLane, roleFor)
+    let members = oneEach(running)
     let placings = Dictionary(teams(members).map { ($0.key, $0) }) { first, _ in first }
     let placed = Dictionary(byLane.values.flatMap { $0 }.map { ($0.id, $0) }) { first, _ in first }
     let roles = Dictionary(members.compactMap { m in m.role.map { (m.key, $0.name) } }) { first, _ in first }
-    let inLane = { (lane: Lane) -> [Named] in
-        clustered(members.filter { (placings[$0.key]?.lane ?? $0.lane) == lane }.map(\.key), placings)
-            .compactMap { key in placed[key].map { Named(placed: $0, role: roles[key]) } }
+    let asks = { (key: String) in placed[key]?.session.status == .blocked }
+    // With agents on one machine only, as most have, its name says nothing: it is left out, with its fold.
+    let named = Set(members.map(\.machine)).count > 1
+    let nthOf = { (m: Member) in placed[m.key]?.session.nth ?? 0 }
+    let opened = openedKeys(running.sorted { nthOf($0) > nthOf($1) }, members)
+    let machines = online.compactMap { machine -> ListedMachine? in
+        let keys = listOrder(opened.filter { placed[$0]?.session.mid == machine.id }, placings)
+        guard !keys.isEmpty else { return nil }
+        let list = keys.compactMap { key in placed[key].map { Named(placed: $0, role: roles[key]) } }
+        let blocks = teamBlocks(list, placings).map { block -> ListedBlock in
+            var block = block
+            block.foldKey = block.lead.flatMap(\.role).map { "team:\(machine.id):\($0.lowercased())" }
+            block.shut = block.foldKey.map(folds.contains) ?? false
+            return block
+        }
+        return ListedMachine(mid: machine.id, name: machine.name, keys: keys, asking: keys.filter(asks).count,
+                             blocks: blocks, shut: named && folds.contains("machine:\(machine.id)"))
     }
-    let standing = inLane(.standing)
-    let still = { (n: Named) in now >= n.placed.session.statusSince && now - n.placed.session.statusSince >= staleAfter }
-    return AgentBoard(
-        sections: [Lane.asking, .running, .finished].compactMap { lane in
-            let list = inLane(lane)
-            return list.isEmpty ? nil : AgentSection(lane: lane, blocks: teamBlocks(list, placings))
-        },
-        recent: standing.filter { !still($0) },
-        stale: standing.filter(still))
+    let reportsTo = Dictionary(members.compactMap { m -> (String, String)? in
+        guard let placing = placings[m.key], let under = placing.under, under != placing.team,
+              let role = roles[under] else { return nil }
+        return (m.key, role)
+    }) { first, _ in first }
+    return AgentListing(named: named, machines: machines, asking: machines.reduce(0) { $0 + $1.asking },
+                        reportsTo: reportsTo)
 }

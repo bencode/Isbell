@@ -6,8 +6,8 @@ use std::process::Command;
 use super::output::CliError;
 
 const INSTALL_SCRIPT: &str = match cfg!(windows) {
-    true => "https://isbell.fmap.dev/install.ps1",
-    false => "https://isbell.fmap.dev/install.sh",
+    true => "https://isbell.fmap.cn/install.ps1",
+    false => "https://isbell.fmap.cn/install.sh",
 };
 
 /// Downloads the script whole before running it, and runs it only if it is one: a failed download

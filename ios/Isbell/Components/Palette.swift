@@ -13,6 +13,8 @@ enum Palette {
     /// What sits a step below a card: a tool's output, a label.
     static let raised2 = adaptive(0xece7db, 0x1f2737)
     static let line = adaptive(0xdcd5c4, 0x283143)
+    /// A line that has to stand out: the one down a team.
+    static let lineStrong = adaptive(0xc2b9a4, 0x39445a)
     /// Links, buttons, and an agent at work.
     static let accent = adaptive(0x1f4fd1, 0x8fb0ff)
     /// Under a path in the chat.

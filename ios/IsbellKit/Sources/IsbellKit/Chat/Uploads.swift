@@ -16,6 +16,12 @@ private let images = [
     "svg": "image/svg+xml",
 ]
 
+/// A path as a shell reads it: all but letters, digits and `_-./+@%:,=` escaped with a backslash.
+/// As the web's typedPath.
+public func typedPath(_ path: String) -> String {
+    path.replacing(/[^\p{L}\p{N}_\-.\/+@%:,=]/) { "\\" + $0.output }
+}
+
 /// Where the gateway puts each upload: `<uploads>/<8 hex digits>/<name>` (gateway/file/write.rs).
 private var uploaded: Regex<Substring> { /^\/.*\/isbell-uploads\/[0-9a-f]{8}\/[^\/]+$/ }
 

@@ -22,8 +22,10 @@ import { ComposerStatus, ContextUse } from './composer-status'
 import { PathRoot, TerminalLink } from './context'
 import { Conversation, EarlierButton, Marker, type Pending } from './conversation'
 import { attachCommand, connectionFacts, paneFacts } from './facts'
+import { ModelPanel } from './model-panel'
 import { useAgentFooter } from './use-agent-footer'
 import { useLink } from './use-link'
+import { useModelMenu } from './use-model-menu'
 
 /** A session as its chat shows it: its conversation as recorded, and what can be done with it. */
 type SessionState = ReturnType<typeof useSession>
@@ -47,6 +49,15 @@ export function useSession(
     : own && (recent?.find(r => r.agent === own.agent && r.id === own.id)?.transcript ?? own.file)
   const log = useChatLog(mid, session.kind, transcript, session.status)
   const footer = useAgentFooter(mid, paneId, session.kind, session.status)
+  const models = useModelMenu({
+    mid,
+    paneId,
+    kind: session.kind,
+    status: session.status,
+    up: footer.models,
+    onDone: footer.reread,
+  })
+  const choosing = footer.models !== undefined || models.shown !== undefined
 
   // Looking at a finished session marks it read.
   useEffect(() => {
@@ -60,10 +71,12 @@ export function useSession(
     read: shared ? lent !== undefined : recent !== undefined,
     // The agent waits on an answer: herdr sees it ask, or Claude Code's record has a question open,
     // which herdr misses while a multiple choice is up, or it has stopped with a menu up, as Codex
-    // asks whether to carry out its plan.
-    asks: session.status === 'blocked' || log.ask !== undefined || footer.menu,
+    // asks whether to carry out its plan. Its models are no question: they have their own panel.
+    asks: log.ask !== undefined || (!choosing && (session.status === 'blocked' || footer.menu)),
     /** What it shows under its input box, and its own ⇧Tab. */
     footer,
+    /** Its models, to choose from. */
+    models,
   }
 }
 
@@ -212,6 +225,7 @@ export function SessionDock({
 }: Parts & { onDraft: () => void; onSent: (text: string) => void }) {
   const t = useI18n()
   const { footer, unread, stepping, stuck, step } = state.footer
+  const { models } = state
   if (state.asks)
     return (
       <p className="m-0 text-[12.5px] text-muted">
@@ -219,31 +233,38 @@ export function SessionDock({
       </p>
     )
   return (
-    <Composer
-      mid={mid}
-      paneId={paneId}
-      kind={session.kind}
-      project={project.path}
-      cwd={session.cwd ?? project.path}
-      self={session.role}
-      onSent={onSent}
-      onDraft={onDraft}
-      machine={project.machine}
-      stoppable={session.status === 'working'}
-      onShiftTab={footer ? step : undefined}
-      controls={
-        <ComposerStatus
-          status={session.status}
-          footer={footer}
-          unread={unread}
-          model={state.log.turns?.at(-1)?.model}
-          stepping={stepping}
-          stuck={stuck}
-          onStep={step}
-        />
-      }
-      aside={footer?.context ? <ContextUse {...footer.context} /> : undefined}
-    />
+    <div className="relative">
+      <ModelPanel kind={session.kind} state={models} />
+      <Composer
+        mid={mid}
+        paneId={paneId}
+        kind={session.kind}
+        project={project.path}
+        cwd={session.cwd ?? project.path}
+        self={session.role}
+        onSent={onSent}
+        onDraft={onDraft}
+        machine={project.machine}
+        stoppable={session.status === 'working'}
+        onShiftTab={footer && !models.holds ? step : undefined}
+        onModel={models.open}
+        held={models.holds}
+        controls={
+          <ComposerStatus
+            status={session.status}
+            footer={footer}
+            unread={unread}
+            model={state.log.turns?.at(-1)?.model}
+            stepping={stepping}
+            held={models.holds}
+            stuck={stuck}
+            onStep={step}
+            onModel={models.can ? models.open : undefined}
+          />
+        }
+        aside={footer?.context ? <ContextUse {...footer.context} /> : undefined}
+      />
+    </div>
   )
 }
 
