@@ -20,6 +20,7 @@ export function useShortcut(id: ShortcutId, act: () => void, on = true) {
     const onKey = (e: KeyboardEvent) => {
       if (!pressed(e, id)) return
       e.preventDefault()
+      // Not stopImmediatePropagation: one press may be for two, as ⌘/ closes the palette and opens the list.
       e.stopPropagation()
       if (!e.repeat) latest.current()
     }
