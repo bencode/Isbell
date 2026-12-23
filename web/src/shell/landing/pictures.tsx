@@ -171,9 +171,13 @@ const Machines = () => (
   </>
 )
 
+/** Each at its own work, told apart by its maker's logo (from @lobehub/icons-static-svg, MIT). */
 const Agents = () =>
   AGENTS.map(agent => (
     <Window key={agent}>
+      <span className={styles.logo}>
+        <img src={`/landing/logos/${agent}.svg`} alt="" />
+      </span>
       <Picture of={agent} className={styles.wide} />
       <Picture of={`${agent}-slim`} className={styles.slim} />
     </Window>

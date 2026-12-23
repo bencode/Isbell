@@ -354,6 +354,18 @@
     }
   }
 
+  // In the room left of what the user said. Their colors are made for white.
+  .logo {
+    position: absolute;
+    top: u(48);
+    left: u(22);
+    width: u(46);
+    padding: u(8);
+    border-radius: u(11);
+    background: #fff;
+    box-shadow: 0 0 0 1px light-dark(#2a35531f, #fff3);
+  }
+
   .slim {
     display: none;
   }
@@ -374,6 +386,14 @@
 
     .window {
       border-radius: u(9);
+    }
+
+    .logo {
+      top: u(35);
+      left: u(9);
+      width: u(27);
+      padding: u(4);
+      border-radius: u(7);
     }
   }
 }
