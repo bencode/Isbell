@@ -13,10 +13,14 @@ import type { Space } from '../model/space'
 import { type AgentStatus, settled } from '../model/state'
 import { useSpace } from './space'
 
-/** How much is read at a time: the end of the file, or the part before what is read. */
+/** The most read at a time of the part before what is read. */
 const PART = 1 << 20
-/** What is read first, back from the end, until it holds this many turns or this much. */
+/** The end of the file, read first and shown at once, as a slow line takes long over more. */
+const FIRST_PART = 128 << 10
+/** Then more before it, until it holds this many turns or this much. */
 const FIRST_TURNS = 3
+const FILL_MAX = 1 << 20
+/** How far back it is read while there is nothing to show yet, as in the midst of a picture. */
 const FIRST_MAX = 8 << 20
 /** A gateway too old to read part of a file reads it whole, up to this. */
 const WHOLE_MAX = 4 << 20
@@ -77,30 +81,34 @@ const join = (a: Uint8Array, b: Uint8Array | undefined) => {
 
 type Reader = { space: Space; id: string; mid: string; path: string; kind: string }
 
-/** The turns read whole: those whose question is read. */
-const turnCount = (kind: string, log: Log) =>
-  turnsOf(entriesOf(kind, log.lines)).filter(turn => turn.you).length
-
-/** The part before what is read, its cut line joined to the part read before. */
-async function before({ space, mid, path }: Reader, log: Log): Promise<Log> {
-  const offset = Math.max(0, log.start - PART)
-  const got = await read(space.openStream, mid, path, PART, { offset, want: log.start - offset })
+/** The part before what is read, `size` of it, its cut line joined to the part read before. */
+async function before({ space, mid, path }: Reader, log: Log, size = PART): Promise<Log> {
+  const offset = Math.max(0, log.start - size)
+  const got = await read(space.openStream, mid, path, size, { offset, want: log.start - offset })
   if (!got.bytes) return log
-  const { lines, head } = splitLines(join(got.bytes, log.head), offset === 0)
+  const bytes = join(got.bytes, log.head)
+  const { lines, head } = splitLines(bytes, offset === 0)
   const { head: _joined, ...rest } = log
-  return { ...rest, lines: [...lines, ...log.lines], start: offset, ...(head ? { head } : {}) }
+  return {
+    ...rest,
+    lines: [...lines, ...log.lines],
+    start: offset,
+    // No line ended in what was read: where the last one does is known only now.
+    end: log.end > log.start ? log.end : endOf(bytes, offset),
+    ...(head ? { head } : {}),
+  }
 }
 
-/** The end of the file, and more before it until it holds a few turns. */
+/** The end of the file, and what `fill` reads before it. */
 async function first(r: Reader) {
-  const got = await read(r.space.openStream, r.mid, r.path, WHOLE_MAX, { tail: PART })
+  const got = await read(r.space.openStream, r.mid, r.path, WHOLE_MAX, { tail: FIRST_PART })
   if (!got.bytes) {
     put(r.id, UNREAD)
     return
   }
   const start = got.offset ?? 0
   const { lines, head } = splitLines(got.bytes, start === 0)
-  let log: Log = {
+  await fill(r, {
     lines,
     start,
     end: endOf(got.bytes, start),
@@ -108,13 +116,31 @@ async function first(r: Reader) {
     whole: got.offset === undefined,
     paging: false,
     unread: false,
+  })
+}
+
+/** More before what is read, shown as it comes, until it holds a few turns. */
+async function fill(r: Reader, from: Log) {
+  let log = from
+  for (;;) {
+    const turns = turnsOf(entriesOf(r.kind, log.lines))
+    // Read whole: those whose question is read.
+    const whole = turns.filter(turn => turn.you).length
+    // Where no line ended yet, all of it is the cut line.
+    const had = Math.max(log.end - log.start, log.head?.length ?? 0)
+    // Each part is as long as what is read: past half of `FILL_MAX`, one more would go over it.
+    const more =
+      log.start > 0 && (turns.length ? whole < FIRST_TURNS && had <= FILL_MAX / 2 : had < FIRST_MAX)
+    if (!more && known.get(r.id) === log) return
+    if (turns.length || !more) put(r.id, { ...log, paging: more, error: undefined })
+    if (!more) return
+    const next = await before(r, log, Math.min(Math.max(had, FIRST_PART), PART))
+    if (next.start === log.start) {
+      put(r.id, { ...log, paging: false })
+      return
+    }
+    log = next
   }
-  while (log.start > 0 && log.end - log.start < FIRST_MAX && turnCount(r.kind, log) < FIRST_TURNS) {
-    const was = log.start
-    log = await before(r, log)
-    if (log.start === was) break
-  }
-  put(r.id, log)
 }
 
 /** What was added since the last read; all of it again when the file was written anew. */
@@ -126,13 +152,16 @@ async function follow(r: Reader, log: Log) {
   const end = endOf(got.bytes, log.end)
   if (end === log.end) return
   const { lines } = splitLines(got.bytes.subarray(0, end - log.end), true)
-  put(r.id, { ...log, lines: [...log.lines, ...lines], end, error: undefined })
+  put(r.id, { ...log, lines: [...log.lines, ...lines], end })
 }
 
 async function refresh(r: Reader) {
   const log = known.get(r.id)
   try {
     await (log && !log.unread ? follow(r, log) : first(r))
+    // Filled further where an error cut it short.
+    const read = known.get(r.id)
+    if (read && !read.unread) await fill(r, read)
     // A read that went through, even with nothing new: an error before it is over.
     const now = known.get(r.id)
     if (now?.error) put(r.id, { ...now, error: undefined })

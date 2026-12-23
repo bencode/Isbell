@@ -90,6 +90,16 @@ test('a range starts where the gateway says, and stops at what is wanted', async
   })
 })
 
+test('a range within one window is asked for once, so that nothing past it is sent', async () => {
+  const { open, seen } = serving({ size: 3 << 20, offset: 0 }, [
+    Array(600 << 10).fill(1),
+    Array(424 << 10).fill(1),
+  ])
+  const got = await read(open, 'm', '/log', 1 << 20, { offset: 0, want: 1 << 20 })
+  expect(got.bytes).toHaveLength(1 << 20)
+  expect(seen).toEqual({ granted: 1 << 20, consumed: 0, closed: true })
+})
+
 test('a read the machine ends with an error fails with it', async () => {
   const { open } = serving({ size: 1 }, [], { code: 'io_error', msg: 'disk' })
   await expect(read(open, 'm', '/a.md', 100)).rejects.toMatchObject({ code: 'io_error' })
