@@ -496,16 +496,17 @@ export const zh: Record<Key, string> = {
     'agent 写的文档、画的图，在 Isbell 里排好版直接看。支持 Markdown、流程图、代码、图片和网页，也能发限时链接给别人。',
   'landing.direct': '数据直连',
   'landing.directText':
-    '终端和文件在你的设备之间直接传，速度快，也不经过服务器；连不上直连时才由服务器转发。服务器不保存你的数据。',
+    '终端和文件在你的设备之间直接传，速度快，也不经过服务器；无法直连时才由服务器转发。服务器不保存你的数据。',
   'landing.straight': '直连',
-  'landing.relay': '连不上直连时，由服务器转发',
+  'landing.relay': '无法直连时，由服务器转发',
   'landing.machines': '多机器、多项目',
   'landing.machinesText': 'Mac、Linux、Windows 上的项目和 agent 都在一处，不用来回切换。谁在等你，会标出来。',
   'landing.agents': '主流 agent',
   'landing.agentsText':
     '支持 Claude Code、Codex、pi 和 Antigravity（agy），可以混着用，也能放在同一个团队里。',
   'landing.onPhone': '手机支持',
-  'landing.onPhoneText': 'agent 有问题要问你、活干完了，手机会收到推送，点开就能回。',
+  'landing.onPhoneText':
+    '打开推送后，agent 有问题要问你，或者跑得久的活干完了，iPhone 都会收到推送，点开就能回。',
   'landing.push': '路线走哪一侧？',
   'landing.pushTime': '现在',
   'landing.how': '工作原理',

@@ -514,7 +514,7 @@ export const en = {
     'Works with Claude Code, Codex, pi and Antigravity (agy). Mix them as you like, even in the same team.',
   'landing.onPhone': 'On your phone',
   'landing.onPhoneText':
-    'When an agent has a question or finishes its work, your phone gets a push. Open it and reply.',
+    'Turn push on, and your iPhone tells you when an agent has a question or finishes a long run. Open it and reply.',
   'landing.push': 'Which side of the lake?',
   'landing.pushTime': 'now',
   'landing.how': 'How it works',
