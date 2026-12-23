@@ -58,6 +58,16 @@ describe('readFooter', () => {
     })
   })
 
+  it('reads agy with tasks in the background', () => {
+    const tasks = ' · 1 task(s) · /tasks'
+    expect(readFooter('agy', agy(`auto · Gemini Neon · high${tasks}`))).toEqual({
+      mode: 'auto',
+      model: 'Gemini Neon',
+      effort: 'high',
+    })
+    expect(readFooter('agy', agy(`Gemini Neon · high${tasks}`))?.mode).toBe('normal')
+  })
+
   it("reads agy's mode, model and effort, the default mode written as none", () => {
     expect(readFooter('agy', agy('auto · Gemini 4 Neon · high'))).toEqual({
       mode: 'auto',
