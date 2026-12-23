@@ -1,13 +1,5 @@
 import { Square } from 'lucide-react'
-import {
-  type ReactNode,
-  type RefObject,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../components/button'
 import { changeDraft, clearDraft, restoreDraft, useDraft } from '../../core/drafts'
 import { errorText, useI18n } from '../../core/i18n'
@@ -15,10 +7,10 @@ import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
 import { paneKey } from '../../model/projects'
-import { keysText, pressed, useShortcut } from '../../utils/shortcuts'
+import { pressed } from '../../utils/shortcuts'
 import { onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
-import { InFront, useShowTerminal } from './context'
+import { useShowTerminal } from './context'
 import { MentionMenu, useMentionMenu } from './mention-menu'
 import { SlashMenu, useSlashMenu } from './slash-menu'
 import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
@@ -104,8 +96,6 @@ export function Composer({
     }
   }, [box])
 
-  useShortcut('stop', stop, useContext(InFront) && stoppable && !stopping)
-
   // Tab first only says where the next one goes, so that one pressed by mistake loses no words.
   const [leaving, setLeaving] = useState(false)
   const submit = onSubmitKey(() => void send())
@@ -175,7 +165,7 @@ export function Composer({
             </Button>
           ) : null}
           {stoppable ? (
-            <Button onClick={stop} disabled={stopping} title={keysText('stop')}>
+            <Button onClick={stop} disabled={stopping}>
               <Square size={11} fill="currentColor" />
               {t('chat.stop')}
             </Button>

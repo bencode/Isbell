@@ -29,7 +29,6 @@ import {
 } from '../../core/prefs'
 import { SharedSpacesProvider } from '../../core/shared-spaces'
 import { type Overlay, Overlays } from '../../features/settings/settings-dialog'
-import { useShortcut } from '../../utils/shortcuts'
 import { ReconnectBanner } from '../reconnect-banner'
 import { ActiveSessions, AgentsTools } from './active-sessions'
 import { BAR } from './bar'
@@ -166,9 +165,6 @@ function Projects({ onOverlay }: { onOverlay: (overlay: Overlay) => void }) {
 export function Frame({ inProject }: { inProject: boolean }) {
   const t = useI18n()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
-  useShortcut('list', () => setOverlay(was => (was === 'keys' ? null : (was ?? 'keys'))))
-  // The palette opens in place of the list.
-  useShortcut('find', () => setOverlay(null), overlay === 'keys')
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
   const list = useFold(268)
   const group = useGroupRef()

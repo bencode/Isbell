@@ -6,26 +6,22 @@ import { Button } from '../button'
 
 const BACKDROP = 'fixed inset-0 z-40 bg-scrim'
 const POPUP =
-  'fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-auto rounded-lg border border-line bg-raised p-6 index-card-lifted outline-none'
-const NARROW = 'w-[min(560px,calc(100vw-32px))]'
-const WIDE = 'w-[min(820px,calc(100vw-32px))]'
+  'fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-auto rounded-lg border border-line bg-raised p-6 index-card-lifted outline-none'
 
 type ModalProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
   closeLabel: string
-  /** For what is laid out in columns. */
-  wide?: boolean
   children: ReactNode
 }
 
-export function Modal({ open, onOpenChange, title, closeLabel, wide = false, children }: ModalProps) {
+export function Modal({ open, onOpenChange, title, closeLabel, children }: ModalProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className={BACKDROP} />
-        <Dialog.Popup className={`${POPUP} ${wide ? WIDE : NARROW}`}>
+        <Dialog.Popup className={POPUP}>
           <div className="flex items-center gap-3">
             <Dialog.Title className="m-0 flex-1 text-[17px] font-semibold">{title}</Dialog.Title>
             <Dialog.Close render={<Button variant="quiet" size="icon" />} aria-label={closeLabel}>

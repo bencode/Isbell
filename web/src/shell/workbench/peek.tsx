@@ -15,7 +15,6 @@ import { type Found, locate, type Placed, type Project, paneKey, type Session } 
 import { projectsSettled } from '../../model/space'
 import { type Peek as Peeked, peekOf, sessionTabId, tabOf, withPeek } from '../../model/tabs'
 import { COARSE } from '../../utils/phone'
-import { keysText, useShortcut } from '../../utils/shortcuts'
 import { isTab, sessionTabHref } from './tab-kinds'
 
 const SMALL = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true }
@@ -80,7 +79,6 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
   // One shared with the user has no tab, and its machine none of the user's projects.
   const own = !peek.space
   const openTab = () => navigate(sessionTabHref(found.project.key, mid, paneId, peek.terminal))
-  useShortcut('openTab', openTab, own)
   const close = (
     <Dialog.Close
       render={
@@ -105,7 +103,7 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
         own ? (
           <>
             {found.project.configured ? null : <AddAsProject project={found.project} />}
-            <IconButton label={`${t('peek.open')} (${keysText('openTab')})`} size="small" onClick={openTab}>
+            <IconButton label={t('peek.open')} size="small" onClick={openTab}>
               <Maximize2 {...SMALL} />
             </IconButton>
             {close}

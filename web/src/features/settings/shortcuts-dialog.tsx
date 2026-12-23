@@ -37,10 +37,10 @@ function Line({ shortcut }: { shortcut: (typeof ALL)[number] }) {
 export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useI18n()
   return (
-    <Modal wide open={open} onOpenChange={onOpenChange} title={t('keys.open')} closeLabel={t('close')}>
-      <div className="gap-x-9 sm:columns-2">
+    <Modal open={open} onOpenChange={onOpenChange} title={t('keys.open')} closeLabel={t('close')}>
+      <div className="flex flex-col gap-4">
         {GROUPS.map(group => (
-          <section key={group} className="break-inside-avoid pb-4">
+          <section key={group}>
             <h3 className="mt-0 mb-1 text-xs font-semibold text-faint">{t(`keys.${group}`)}</h3>
             <ul className="m-0 list-none p-0">
               {ALL.filter(s => s.group === group).map(s => (

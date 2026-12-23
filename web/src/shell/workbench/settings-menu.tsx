@@ -10,7 +10,6 @@ import { ICON, IconButton } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { applyTheme, type Prefs, updateLocal, useLocal } from '../../core/prefs'
 import type { Overlay } from '../../features/settings/settings-dialog'
-import { keysText } from '../../utils/shortcuts'
 
 const HELP = 'https://github.com/bencode/Isbell#readme'
 
@@ -117,7 +116,6 @@ export function SettingsMenu({ onOverlay }: { onOverlay: (overlay: Overlay) => v
             </Item>
             <Item Icon={Keyboard} onClick={() => show('keys')}>
               {t('keys.open')}
-              <span className="ml-auto font-mono text-xs text-faint">{keysText('list')}</span>
             </Item>
             <a href={HELP} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={ITEM}>
               <CircleHelp {...MARK} />
