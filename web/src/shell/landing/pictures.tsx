@@ -16,19 +16,13 @@ const SIZES = {
   code: [932, 460],
   image: [992, 540],
   term: [880, 860],
-  claude: [572, 522],
-  codex: [572, 522],
-  pi: [572, 522],
-  agy: [572, 522],
-  'claude-slim': [606, 921],
-  'codex-slim': [606, 921],
-  'pi-slim': [606, 921],
-  'agy-slim': [606, 921],
+  share: [640, 1104],
   'phone-ask': [930, 1581],
   'phone-question': [810, 1328],
   'phone-answered': [600, 983],
   'phone-term': [780, 1064],
   'phone-web': [780, 1462],
+  'phone-guest': [780, 1216],
 } as const
 
 type Shot = keyof typeof SIZES
@@ -36,29 +30,18 @@ type Shot = keyof typeof SIZES
 /** Pictures with no words of Isbell's in them, the same in both languages. */
 const WORDLESS: readonly Shot[] = ['code', 'rail']
 
-const AGENTS = ['claude', 'codex', 'pi', 'agy'] as const
-
 export function useDark(): boolean {
   const { theme } = useLocal().prefs
   const systemDark = useSystemDark()
   return theme === 'system' ? systemDark : theme === 'dark'
 }
 
-function Picture({ of, alt = '', className }: { of: Shot; alt?: string; className?: string | undefined }) {
+function Picture({ of, alt = '' }: { of: Shot; alt?: string }) {
   const { locale } = useI18n()
   const shade = useDark() ? 'dark' : 'light'
   const [width, height] = SIZES[of]
   const name = WORDLESS.includes(of) ? of : `${of}-${locale === 'en' ? 'en' : 'zh'}`
-  return (
-    <img
-      className={className}
-      src={`/landing/${name}-${shade}.webp`}
-      width={width}
-      height={height}
-      alt={alt}
-      loading="lazy"
-    />
-  )
+  return <img src={`/landing/${name}-${shade}.webp`} width={width} height={height} alt={alt} loading="lazy" />
 }
 
 const Window = ({ at, children }: { at?: string | undefined; children: ReactNode }) => (
@@ -171,17 +154,21 @@ const Machines = () => (
   </>
 )
 
-/** Each at its own work, told apart by its maker's logo (from @lobehub/icons-static-svg, MIT). */
-const Agents = () =>
-  AGENTS.map(agent => (
-    <Window key={agent}>
-      <span className={styles.logo}>
-        <img src={`/landing/logos/${agent}.svg`} alt="" />
-      </span>
-      <Picture of={agent} className={styles.wide} />
-      <Picture of={`${agent}-slim`} className={styles.slim} />
-    </Window>
-  ))
+/** The share as its owner sets it up, and what its link opens on someone else's phone. */
+function Share() {
+  const t = useI18n()
+  return (
+    <>
+      <Window>
+        <Picture of="share" />
+      </Window>
+      <span className={styles.guest}>{t('landing.guest')}</span>
+      <Phone>
+        <Picture of="phone-guest" />
+      </Phone>
+    </>
+  )
+}
 
 /** The push over the question, and what follows the answer. */
 function OnPhone() {
@@ -211,12 +198,12 @@ const PLATES = {
   reading: Reading,
   direct: Direct,
   machines: Machines,
-  agents: Agents,
+  share: Share,
   onPhone: OnPhone,
 }
 
 /** What Isbell does, in the page's order; the first two take a row each. */
-export const FEATURES = ['team', 'reading', 'direct', 'machines', 'agents', 'onPhone'] as const
+export const FEATURES = ['team', 'reading', 'direct', 'machines', 'share', 'onPhone'] as const
 
 export type Feature = (typeof FEATURES)[number]
 

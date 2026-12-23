@@ -474,7 +474,7 @@ export const en = {
   'landing.title': 'Put your agents to work from anywhere',
   'landing.lede':
     'They work on your own computers. From a browser or your phone, you hand out work, see how it goes and answer their questions.',
-  'landing.works': 'Currently works with Claude Code, Codex, pi and Antigravity (agy)',
+  'landing.works': 'Currently works with',
   'landing.alt':
     'Isbell in a browser: projects on the left, the conversation with an agent, then agents, tasks and messages',
   'landing.altPhone': 'Isbell on a phone: the same question, answered there',
@@ -497,7 +497,7 @@ export const en = {
   'landing.features': 'Features',
   'landing.team': 'Teamwork',
   'landing.teamText':
-    'Agents can form a team, each with a role and a share of the work, and one leading others. A goal is split into tasks, and you can see who has each and how far it is. When something needs your decision, you get a message.',
+    'Agents can form a team, each with a role and a share of the work, one leading others, and different agents can be on the same team. A goal is split into tasks, and you can see who has each and how far it is. When something needs your decision, you get a message.',
   'landing.reading': 'Reading',
   'landing.readingText':
     'Read what your agents write and draw right in Isbell, properly laid out. It shows Markdown, flowcharts, code, images and web pages, and you can send others a link that expires.',
@@ -509,9 +509,10 @@ export const en = {
   'landing.machines': 'Machines and projects',
   'landing.machinesText':
     'Projects and agents on Mac, Linux and Windows are all in one place, with no switching back and forth. Those waiting for you are marked.',
-  'landing.agents': 'Popular agents',
-  'landing.agentsText':
-    'Works with Claude Code, Codex, pi and Antigravity (agy). Mix them as you like, even in the same team.',
+  'landing.share': 'Share an agent',
+  'landing.shareText':
+    'Share an agent with a colleague or friend: they open a link to talk with it and use its terminal, with nothing to install. You tick which ones, and can take them back at any time. Letting your agents talk with theirs is planned.',
+  'landing.guest': 'They open the link and chat',
   'landing.onPhone': 'On your phone',
   'landing.onPhoneText':
     'Turn push on, and your iPhone tells you when an agent has a question or finishes a long run. Open it and reply.',

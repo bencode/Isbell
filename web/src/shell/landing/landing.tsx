@@ -17,6 +17,14 @@ const DOCS = `${REPO}/blob/main/docs`
 /** docs/setup.md, as the site serves it (deploy/web.Dockerfile): the agent reads it and follows it. */
 const SETUP = 'https://isbell.fmap.cn/setup.md'
 
+/** The agents Isbell works with, by their makers' logos (from @lobehub/icons-static-svg, MIT). */
+const AGENTS = [
+  { logo: 'claude', name: 'Claude Code' },
+  { logo: 'codex', name: 'Codex' },
+  { logo: 'pi', name: 'pi' },
+  { logo: 'agy', name: 'Antigravity (agy)' },
+]
+
 /** A site served from mainland China shows its filing number, linked to the registry. */
 const ICP = import.meta.env.VITE_ICP_NUMBER
 
@@ -99,7 +107,17 @@ export function Landing({ about = false }: { about?: boolean }) {
               <h1>{t('landing.title')}</h1>
               <div>
                 <p className={styles.lede}>{t('landing.lede')}</p>
-                <p className={styles.works}>{t('landing.works')}</p>
+                <div className={styles.works}>
+                  {t('landing.works')}
+                  <ul>
+                    {AGENTS.map(({ logo, name }) => (
+                      <li key={logo}>
+                        <img src={`/landing/logos/${logo}.svg`} alt="" />
+                        {name}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
                 <Button variant="primary" onClick={() => setup.current?.scrollIntoView()}>
                   {t('landing.setup')}
                 </Button>

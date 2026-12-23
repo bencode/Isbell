@@ -469,7 +469,7 @@ export const zh: Record<Key, string> = {
   'join.then': '然后把密钥粘贴到上面。密钥只保存在这个浏览器和你的机器上。',
   'landing.title': '不管人在哪，\n都能指挥你的 agent 干活',
   'landing.lede': 'agent 在你自己的电脑上干活。你用浏览器或手机，就能派活、看进度、回答它们的问题。',
-  'landing.works': '目前支持 Claude Code、Codex、pi 和 Antigravity（agy）',
+  'landing.works': '目前支持',
   'landing.alt': '电脑浏览器里的 Isbell：左边是项目，中间是和 agent 的对话，右边依次是 agent、任务和消息',
   'landing.altPhone': '手机上的 Isbell：同一个问题，在手机上回答',
   'landing.theme': '浅色 / 深色',
@@ -490,7 +490,7 @@ export const zh: Record<Key, string> = {
   'landing.features': '特性',
   'landing.team': '团队协作',
   'landing.teamText':
-    'agent 可以组成团队，有角色、有分工，一个带几个。目标拆成任务，谁在做、做到哪一步都看得到；要你决定的事，会发消息给你。',
+    'agent 可以组成团队，有角色、有分工，一个带几个，不同的 agent 也能混在一个团队里。目标拆成任务，谁在做、做到哪一步都看得到；要你决定的事，会发消息给你。',
   'landing.reading': '资料阅读',
   'landing.readingText':
     'agent 写的文档、画的图，在 Isbell 里排好版直接看。支持 Markdown、流程图、代码、图片和网页，也能发限时链接给别人。',
@@ -501,9 +501,10 @@ export const zh: Record<Key, string> = {
   'landing.relay': '无法直连时，由服务器转发',
   'landing.machines': '多机器、多项目',
   'landing.machinesText': 'Mac、Linux、Windows 上的项目和 agent 都在一处，不用来回切换。谁在等你，会标出来。',
-  'landing.agents': '主流 agent',
-  'landing.agentsText':
-    '支持 Claude Code、Codex、pi 和 Antigravity（agy），可以混着用，也能放在同一个团队里。',
+  'landing.share': '分享 agent',
+  'landing.shareText':
+    '把 agent 分享给同事或朋友，对方打开链接就能和它对话，也能用它的终端，不用安装。分享哪几个由你勾选，随时可以收回。让你的 agent 直接和对方的 agent 对话，也在规划中。',
+  'landing.guest': '对方打开链接就能聊',
   'landing.onPhone': '手机支持',
   'landing.onPhoneText':
     '打开推送后，agent 有问题要问你，或者跑得久的活干完了，iPhone 都会收到推送，点开就能回。',
