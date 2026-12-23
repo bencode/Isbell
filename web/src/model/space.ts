@@ -82,6 +82,9 @@ export type Space = {
   getSnapshot: () => SpaceView
   /** Calls machine `mid` over its direct link when one is open and takes pieces, else over the relay. */
   call: Caller
+  /** Calls machine `mid` over the relay, even when its direct link is open. A machine takes what comes
+   * over the relay in order, so its answer says all sent that way before has arrived. */
+  relayCall: Caller
   openThenEnd: Caller
   /** Opens a stream on machine `mid`: over its direct link when one is open, else over the relay at
    * once, starting a link for the streams after it. `direct` takes an open link or fails. */
@@ -236,8 +239,10 @@ export function createSpace(url: string, id: Identity): Space {
     if (link) return heard(mid, await link.call(m, p, timeoutMs))
     // Not waited for: it serves the calls after this one.
     void directTo(mid)
-    return heard(mid, await conn.call(mid, m, p, timeoutMs))
+    return relayCall(mid, m, p, timeoutMs)
   }
+
+  const relayCall: Caller = async (mid, m, p, timeoutMs) => heard(mid, await conn.call(mid, m, p, timeoutMs))
 
   const openThenEnd: Caller = async (mid, m, p, timeoutMs) =>
     heard(mid, await conn.openThenEnd(mid, m, p, timeoutMs))
@@ -453,6 +458,7 @@ export function createSpace(url: string, id: Identity): Space {
     getSnapshot: () => view,
     call,
     callVia: mid => callLink(mid)?.path ?? 'relay',
+    relayCall,
     openThenEnd,
     openStream,
     directStatus,
