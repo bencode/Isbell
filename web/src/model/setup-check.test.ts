@@ -7,7 +7,9 @@ import {
   hookScriptOf,
   parseHookScript,
   SKILL_INSTALL_COMMAND,
+  SKILL_INSTALL_COMMAND_WINDOWS,
   SKILL_UPDATE_COMMAND,
+  SKILL_UPDATE_COMMAND_WINDOWS,
 } from './setup-check'
 
 const SH = hookScriptOf(false)
@@ -199,4 +201,39 @@ test('a Windows machine is checked for agent-hook.ps1, and told PowerShell comma
   expect(evaluateAgentHook('codex', current, null, false, ps, SPEC).command).toBe(
     'powershell -ExecutionPolicy Bypass -File $HOME\\.isbell\\hooks\\agent-hook.ps1 install codex',
   )
+})
+
+test('evaluateSkill returns PowerShell commands for Windows and keeps sh commands for Unix', () => {
+  const missingWin = evaluateSkill(null, false, '0.20.1', true)
+  expect(missingWin).toEqual({ state: 'missing', command: SKILL_INSTALL_COMMAND_WINDOWS })
+  if (missingWin.state === 'missing') {
+    expect(missingWin.command).not.toContain('&&')
+    expect(missingWin.command).not.toMatch(/\b(awk|mktemp|ln)\b/)
+    expect(missingWin.command).toContain('New-Item -ItemType Junction')
+    expect(missingWin.command).toContain('System32\\tar.exe')
+  }
+
+  const outdatedWin = evaluateSkill('0.19.2\n', true, '0.20.1', true)
+  expect(outdatedWin).toEqual({
+    state: 'outdated',
+    version: '0.19.2',
+    latest: '0.20.1',
+    command: SKILL_UPDATE_COMMAND_WINDOWS,
+  })
+  if (outdatedWin.state === 'outdated') {
+    expect(outdatedWin.command).not.toContain('&&')
+    expect(outdatedWin.command).not.toContain('update.sh')
+    expect(outdatedWin.command).toContain('System32\\tar.exe')
+  }
+
+  expect(evaluateSkill(null, false, '0.20.1', false)).toEqual({
+    state: 'missing',
+    command: SKILL_INSTALL_COMMAND,
+  })
+  expect(evaluateSkill('0.19.2\n', true, '0.20.1', false)).toEqual({
+    state: 'outdated',
+    version: '0.19.2',
+    latest: '0.20.1',
+    command: SKILL_UPDATE_COMMAND,
+  })
 })

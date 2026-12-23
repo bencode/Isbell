@@ -92,6 +92,14 @@ export const SKILL_UPDATE_COMMAND = 'sh ~/.isbell/skills/isbell-tools/update.sh'
 export const SKILL_INSTALL_COMMAND =
   'v=$(isbell --version | awk \'{print $2}\') && d=$(mktemp -d) && curl -fsSL "https://isbell.fmap.cn/releases/v$v/isbell-tools.tar.gz" -o "$d/isbell-tools.tar.gz" && mkdir -p ~/.isbell/skills ~/.agents/skills && tar -xzf "$d/isbell-tools.tar.gz" -C ~/.isbell/skills && ln -sfn ~/.isbell/skills/isbell-tools ~/.agents/skills/isbell-tools && rm -rf "$d"'
 
+// Typed in Windows PowerShell 5.1: no `&&`, `sh`, `awk`, `mktemp`, or `ln`; uses built-in tar.exe
+// and an NTFS junction (which needs no admin rights or Developer Mode).
+export const SKILL_UPDATE_COMMAND_WINDOWS =
+  '& { $ErrorActionPreference = \'Stop\'; $v = ((isbell --version) -split \'\\s+\')[1]; if ($LASTEXITCODE -or -not $v) { throw \'isbell --version failed\' }; $d = Join-Path $env:TEMP ("isbell-tools-" + [guid]::NewGuid().ToString(\'N\')); New-Item -ItemType Directory -Path $d | Out-Null; try { iwr -UseBasicParsing "https://isbell.fmap.cn/releases/v$v/isbell-tools.tar.gz" -OutFile "$d\\isbell-tools.tar.gz"; & "$env:WINDIR\\System32\\tar.exe" -xzf "$d\\isbell-tools.tar.gz" -C "$HOME\\.isbell\\skills"; if ($LASTEXITCODE) { throw \'tar failed\' } } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }'
+
+export const SKILL_INSTALL_COMMAND_WINDOWS =
+  '& { $ErrorActionPreference = \'Stop\'; $v = ((isbell --version) -split \'\\s+\')[1]; if ($LASTEXITCODE -or -not $v) { throw \'isbell --version failed\' }; $d = Join-Path $env:TEMP ("isbell-tools-" + [guid]::NewGuid().ToString(\'N\')); New-Item -ItemType Directory -Path $d | Out-Null; try { iwr -UseBasicParsing "https://isbell.fmap.cn/releases/v$v/isbell-tools.tar.gz" -OutFile "$d\\isbell-tools.tar.gz"; New-Item -ItemType Directory -Force "$HOME\\.isbell\\skills", "$HOME\\.agents\\skills" | Out-Null; & "$env:WINDIR\\System32\\tar.exe" -xzf "$d\\isbell-tools.tar.gz" -C "$HOME\\.isbell\\skills"; if ($LASTEXITCODE) { throw \'tar failed\' }; $l = "$HOME\\.agents\\skills\\isbell-tools"; $cur = Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue; if ($cur) { if ($cur.Attributes -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($l) } else { throw "$l already exists" } }; New-Item -ItemType Junction -Path $l -Target "$HOME\\.isbell\\skills\\isbell-tools" | Out-Null } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }'
+
 const AGENT_PATHS: Readonly<Record<ChatAgent, { config: string; herdr?: string; herdrTarget?: string }>> = {
   claude: { config: '~/.claude/settings.json' },
   codex: { config: '~/.codex/hooks.json' },
@@ -248,13 +256,19 @@ export function evaluateSkill(
   versionText: string | null,
   hasSkillMd: boolean,
   machineVersion: string,
+  windows = false,
 ): SkillState {
   const have = versionText?.trim() ?? ''
   if (have) {
     return behind(have, machineVersion)
-      ? { state: 'outdated', version: have, latest: machineVersion, command: SKILL_UPDATE_COMMAND }
+      ? {
+          state: 'outdated',
+          version: have,
+          latest: machineVersion,
+          command: windows ? SKILL_UPDATE_COMMAND_WINDOWS : SKILL_UPDATE_COMMAND,
+        }
       : { state: 'current', version: have }
   }
   if (hasSkillMd) return { state: 'checkout' }
-  return { state: 'missing', command: SKILL_INSTALL_COMMAND }
+  return { state: 'missing', command: windows ? SKILL_INSTALL_COMMAND_WINDOWS : SKILL_INSTALL_COMMAND }
 }
