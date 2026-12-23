@@ -19,9 +19,7 @@ struct ReplyBar: View {
 
     var body: some View {
         let attachments = draft.attachments
-        let message = ([draft.text.trimmingCharacters(in: .whitespacesAndNewlines)] + attachments.paths)
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
+        let text = message
         VStack(alignment: .leading, spacing: 6) {
             if let error {
                 Text(verbatim: error.msg).font(.footnote).foregroundStyle(.red).padding(.horizontal, 8)
@@ -45,12 +43,12 @@ struct ReplyBar: View {
                         .disabled(voice.state == .working)
                     }
                     if voice.state == .working { transcribing } else { field }
-                    if message.isEmpty && !attachments.uploading && session.status == .working && voice.state == .idle {
+                    if text.isEmpty && !draft.sending && !attachments.uploading && session.status == .working && voice.state == .idle {
                         button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }
                     } else {
                         button("Send", systemImage: "arrow.up",
-                               disabled: message.isEmpty || draft.sending || attachments.uploading || voice.state != .idle) {
-                            await send(message)
+                               disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle) {
+                            await send()
                         }
                     }
                 }
@@ -58,6 +56,12 @@ struct ReplyBar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private var message: String {
+        ([draft.text.trimmingCharacters(in: .whitespacesAndNewlines)] + draft.attachments.paths)
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
     }
 
     private var field: some View {
@@ -135,18 +139,19 @@ struct ReplyBar: View {
         .disabled(disabled)
     }
 
-    private func send(_ text: String) async {
-        // A second tap can come before the button shows it is disabled.
-        guard !draft.sending else { return }
+    private func send() async {
+        // Re-read live draft state: a second tap or mutation can arrive before the button rebuilds.
+        let text = message
+        guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle else { return }
         draft.sending = true
         defer { draft.sending = false }
-        let (written, files) = (draft.text, draft.attachments.items)
+        let sent = draft.clear()
+        error = nil
         do throws(CallError) {
             try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: text)
-            draft.dropSent(written, files: files)
-            error = nil
             onSent(text)
         } catch {
+            draft.restore(sent.text, files: sent.files)
             self.error = error
         }
     }

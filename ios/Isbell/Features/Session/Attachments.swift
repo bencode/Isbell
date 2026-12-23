@@ -76,6 +76,20 @@ final class Attachments {
         items.removeAll { $0.id == id }
     }
 
+    /// Takes all current items off the list so a send starts clean and can put them back if it fails.
+    func clear() -> [Item] {
+        guard !items.isEmpty else { return [] }
+        let taken = items
+        items = []
+        return taken
+    }
+
+    /// Puts items from a failed send back ahead of any added since.
+    func restore(_ sent: [Item]) {
+        guard !sent.isEmpty else { return }
+        items = restoredDraftItems(sent: sent, current: items)
+    }
+
     private func nextId() -> Int {
         lastId += 1
         return lastId

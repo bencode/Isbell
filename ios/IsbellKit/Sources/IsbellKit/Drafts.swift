@@ -35,3 +35,17 @@ private let keepFor: TimeInterval = 30 * 24 * 60 * 60
 public func withoutOld(_ drafts: [String: SavedDraft], now: Date) -> [String: SavedDraft] {
     drafts.filter { now.timeIntervalSince($0.value.at) <= keepFor }
 }
+
+/// Puts a failed send's text back ahead of anything written since.
+public func restoredDraftText(sent: String, current: String) -> String {
+    if sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return current }
+    if current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return sent }
+    return sent.replacing(/\s+$/, with: "") + "\n" + current
+}
+
+/// Puts items from a failed send back ahead of any added since, without duplicating ids.
+public func restoredDraftItems<Item: Identifiable>(sent: [Item], current: [Item]) -> [Item] {
+    guard !sent.isEmpty else { return current }
+    let kept = Set(current.map(\.id))
+    return sent.filter { !kept.contains($0.id) } + current
+}
