@@ -1,14 +1,16 @@
-// What a newcomer sees at isbell.fmap.cn without a key, on one screen: what Isbell is, how to set it
-// up, and the place for the key, where joining opens the app. At /about, apart from the app, it is the
+// What a newcomer sees at isbell.fmap.cn without a key: what Isbell is, how to set it up with the place
+// for the key, where joining opens the app, and what it does. At /about, apart from the app, it is the
 // page to send anyone, those already in a space too.
 
 import '@fontsource-variable/instrument-sans/wdth.css'
+import { useRef } from 'react'
 import { Button, buttonClass } from '../../components/button'
 import { Command } from '../../components/command'
 import { uiLabels, useI18n } from '../../core/i18n'
-import { applyTheme, type Prefs, updateLocal, useLocal, useSystemDark } from '../../core/prefs'
+import { applyTheme, type Prefs, updateLocal, useLocal } from '../../core/prefs'
 import { useJoin } from '../../features/join/join-page'
 import styles from './landing.module.scss'
+import { FEATURES, Hero, Plate, useDark } from './pictures'
 
 const REPO = 'https://github.com/bencode/Isbell'
 const DOCS = `${REPO}/blob/main/docs`
@@ -60,12 +62,11 @@ function KeyLine({ onJoined }: { onJoined: () => void }) {
 /** `about`: opened at its own link rather than in place of the app, where joining then goes. */
 export function Landing({ about = false }: { about?: boolean }) {
   const t = useI18n()
-  const { key, prefs } = useLocal()
-  const systemDark = useSystemDark()
-  const dark = prefs.theme === 'system' ? systemDark : prefs.theme === 'dark'
+  const { key } = useLocal()
+  const dark = useDark()
+  const setup = useRef<HTMLElement>(null)
   // Someone already in a space, who has nothing to join.
   const member = about && key !== null
-  const shade = dark ? 'dark' : 'light'
   const labels = uiLabels(t)
   const [before, after] = t('landing.then').split('{herdr}')
   return (
@@ -93,19 +94,21 @@ export function Landing({ about = false }: { about?: boolean }) {
         </nav>
 
         <main className={styles.main}>
-          <section className={styles.what}>
-            <div>
+          <section className={styles.top}>
+            <div className={styles.what}>
               <h1>{t('landing.title')}</h1>
-              <p className={styles.lede}>{t('landing.lede')}</p>
-              <p className={styles.works}>{t('landing.works')}</p>
+              <div>
+                <p className={styles.lede}>{t('landing.lede')}</p>
+                <p className={styles.works}>{t('landing.works')}</p>
+                <Button variant="primary" onClick={() => setup.current?.scrollIntoView()}>
+                  {t('landing.setup')}
+                </Button>
+              </div>
             </div>
-            <picture>
-              <source media="(max-width: 860px)" srcSet={`/landing/agents-phone-${shade}.webp`} />
-              <img className={styles.shot} src={`/landing/agents-${shade}.webp`} alt={t('landing.alt')} />
-            </picture>
+            <Hero />
           </section>
 
-          <section>
+          <section ref={setup} className={styles.setup}>
             <h2>{t('landing.setup')}</h2>
             <ol className={styles.steps}>
               <li>
@@ -143,11 +146,25 @@ export function Landing({ about = false }: { about?: boolean }) {
               <code>herdr</code>
               {after}
             </p>
+            <p className={styles.then}>{t('landing.iphone')}</p>
+          </section>
+
+          <section>
+            <h2>{t('landing.features')}</h2>
+            <div className={styles.features}>
+              {FEATURES.map(feature => (
+                <article key={feature}>
+                  <Plate of={feature} />
+                  <h3>{t(`landing.${feature}`)}</h3>
+                  <p>{t(`landing.${feature}Text`)}</p>
+                </article>
+              ))}
+            </div>
           </section>
         </main>
 
         <footer className={styles.footer}>
-          <span>{t('landing.privacy')}</span>
+          <span>Isbell</span>
           <a href={`${DOCS}/how-it-works.md`}>{t('landing.how')}</a>
           <a href={`${DOCS}/install.md`}>{t('landing.byHand')}</a>
           <a href={`${DOCS}/self-hosting.md`}>{t('landing.self')}</a>

@@ -471,12 +471,13 @@ export const en = {
   'join.gateway': "Let your browser reach that machine's agents.",
   'join.gatewayWindows': 'On Windows, run the install command again instead.',
   'join.then': 'Then paste the key above. The key stays in this browser and on your machines.',
-  'landing.title': 'Your computer’s AI agents, in your browser and on your phone',
+  'landing.title': 'Put your agents to work from anywhere',
   'landing.lede':
-    'They work on your own machines. Open Isbell to see who is busy, who is done and who is waiting for you, and answer from anywhere.',
-  'landing.works': 'Works with Claude Code, Codex, pi and Antigravity (agy)',
+    'They work on your own computers. From a browser or your phone, you hand out work, see how it goes and answer their questions.',
+  'landing.works': 'Currently works with Claude Code, Codex, pi and Antigravity (agy)',
   'landing.alt':
-    'Isbell: a chat with an agent that asks whether to merge, and beside it every agent on every machine',
+    'Isbell in a browser: projects on the left, the conversation with an agent, then agents, tasks and messages',
+  'landing.altPhone': 'Isbell on a phone: the same question, answered there',
   'landing.theme': 'Light / dark',
   'landing.otherLang': '中文',
   'landing.setup': 'Set it up',
@@ -492,7 +493,30 @@ export const en = {
   'landing.openText': 'This browser has your key already.',
   'landing.then':
     'From then on, run {herdr} in a terminal and start your agents inside it: they show up in Isbell.',
-  'landing.privacy': 'Agents and code stay on your machines; the server stores none of your data.',
+  'landing.iphone': 'On an iPhone, add the page to your Home Screen for now; the app is on its way.',
+  'landing.features': 'Features',
+  'landing.team': 'Teamwork',
+  'landing.teamText':
+    'Agents can form a team, each with a role and a share of the work, and one leading others. A goal is split into tasks, and you can see who has each and how far it is. When something needs your decision, you get a message.',
+  'landing.reading': 'Reading',
+  'landing.readingText':
+    'Read what your agents write and draw right in Isbell, properly laid out. It shows Markdown, flowcharts, code, images and web pages, and you can send others a link that expires.',
+  'landing.direct': 'Direct connection',
+  'landing.directText':
+    'Terminals and files go straight between your devices: fast, and not through the server. The server relays them only when a direct connection cannot be made. It does not store your data.',
+  'landing.straight': 'Direct',
+  'landing.relay': 'Relayed by the server when a direct link fails',
+  'landing.machines': 'Machines and projects',
+  'landing.machinesText':
+    'Projects and agents on Mac, Linux and Windows are all in one place, with no switching back and forth. Those waiting for you are marked.',
+  'landing.agents': 'Popular agents',
+  'landing.agentsText':
+    'Works with Claude Code, Codex, pi and Antigravity (agy). Mix them as you like, even in the same team.',
+  'landing.onPhone': 'On your phone',
+  'landing.onPhoneText':
+    'When an agent has a question or finishes its work, your phone gets a push. Open it and reply.',
+  'landing.push': 'Which side of the lake?',
+  'landing.pushTime': 'now',
   'landing.how': 'How it works',
   'landing.byHand': 'Install by hand',
   'landing.self': 'Self-hosting',

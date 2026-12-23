@@ -1,14 +1,7 @@
-// The landing page, on one screen, in the app's own colors (styles.css).
+// The landing page, in the app's own colors (styles.css); its pictures are in pictures.module.scss.
 
 @mixin narrow {
   @media (max-width: 860px) {
-    @content;
-  }
-}
-
-// A laptop's window, where one screen has less height to give.
-@mixin short {
-  @media (max-height: 760px) and (min-width: 861px) {
     @content;
   }
 }
@@ -33,10 +26,6 @@
     margin-bottom: 16px;
     font-size: 20px;
     font-weight: 650;
-
-    @include short {
-      margin-bottom: 10px;
-    }
   }
 }
 
@@ -44,7 +33,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  max-width: 1200px;
+  max-width: 1360px;
   margin: 0 auto;
   padding: env(safe-area-inset-top) clamp(18px, 4vw, 40px) env(safe-area-inset-bottom);
 }
@@ -72,10 +61,6 @@
       color: var(--text);
     }
   }
-
-  @include short {
-    height: 50px;
-  }
 }
 
 .brand {
@@ -93,27 +78,34 @@
 }
 
 .main {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: clamp(28px, 5vh, 52px);
-  padding: clamp(12px, 2.5vh, 32px) 0;
+  align-content: start;
+  gap: clamp(40px, 6vh, 64px);
+  padding: clamp(12px, 2.5vh, 28px) 0 32px;
 
-  @include narrow {
-    justify-content: start;
-    gap: 30px;
+  > section {
+    min-width: 0;
+  }
+}
+
+.top {
+  display: grid;
+  gap: clamp(24px, 4vh, 40px);
+
+  > * {
+    min-width: 0;
   }
 }
 
 .what {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  gap: clamp(28px, 4vw, 56px);
-  align-items: center;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px clamp(28px, 5vw, 80px);
+  align-items: end;
 
   h1 {
-    font-size: clamp(30px, 2.9vw, 42px);
+    font-size: clamp(32px, 3.3vw, 48px);
     font-weight: 650;
     line-height: 1.22;
     letter-spacing: -0.01em;
@@ -121,23 +113,24 @@
     // Chinese breaks where its copy does.
     white-space: pre-line;
 
-    @include short {
-      font-size: 34px;
+    &:lang(en) {
+      max-width: 14em;
+      font-stretch: 80%;
+      line-height: 1.08;
     }
 
-    &:lang(en) {
-      font-size: clamp(36px, 4vw, 54px);
-      font-stretch: 80%;
-      line-height: 1.05;
+    // Its longer line fits the narrowest phone.
+    @media (width <= 700px) {
+      font-size: min(32px, 8.1vw);
 
-      @include short {
-        font-size: 40px;
+      &:lang(en) {
+        font-size: 36px;
       }
     }
   }
 
-  @include short {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  button {
+    margin-top: 14px;
   }
 
   @include narrow {
@@ -149,10 +142,6 @@
   color: var(--muted);
   font-size: 17px;
   text-wrap: pretty;
-
-  h1 + & {
-    margin-top: 18px;
-  }
 }
 
 .works {
@@ -160,20 +149,12 @@
   font-size: 14px;
 
   .lede + & {
-    margin-top: 14px;
+    margin-top: 8px;
   }
 }
 
-.shot {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1447 / 768;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-
-  @include narrow {
-    aspect-ratio: 1062 / 768;
-  }
+.setup {
+  scroll-margin-top: 20px;
 }
 
 .steps {
@@ -197,10 +178,6 @@
     // The commands and the key stand on one line, whatever is said over them.
     > :last-child {
       margin-top: auto;
-    }
-
-    @include short {
-      padding: 15px 20px;
     }
 
     @include narrow {
@@ -232,10 +209,6 @@
     margin: 4px 0 14px;
     color: var(--muted);
     font-size: 14px;
-
-    @include short {
-      margin-bottom: 10px;
-    }
   }
 
   @include narrow {
@@ -297,10 +270,41 @@
 
   .steps + & {
     margin-top: 14px;
+  }
+}
 
-    @include short {
-      margin-top: 10px;
+.features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(36px, 5vw, 64px) 32px;
+
+  article {
+    min-width: 0;
+
+    // The first two take a row each.
+    &:nth-child(-n + 2) {
+      grid-column: 1 / -1;
     }
+  }
+
+  h3 {
+    margin-top: 18px;
+    font-size: 19px;
+    font-weight: 650;
+    line-height: 26px;
+  }
+
+  h3 + p {
+    max-width: 46em;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.65;
+    text-wrap: pretty;
+  }
+
+  @media (width <= 700px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -322,9 +326,5 @@
 
   a {
     color: inherit;
-  }
-
-  @include short {
-    padding: 8px 0 12px;
   }
 }
