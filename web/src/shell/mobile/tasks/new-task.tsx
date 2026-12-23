@@ -6,15 +6,16 @@ import { ChevronLeft } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { SkillPicker } from '../../../components/skill-picker'
+import { TargetPicker } from '../../../components/target-picker'
+import { useRunningRoles } from '../../../core/books'
+import { useChoiceDispatch } from '../../../core/choices'
 import { errorText, useI18n } from '../../../core/i18n'
 import { useMachineSkills } from '../../../core/skills'
-import { useSpace } from '../../../core/space'
-import { prompt } from '../../../model/herdr'
 import { newTask } from '../../../model/roles'
 import { skillsForDispatch } from '../../../model/skills'
 import { sessionHref } from '../../../utils/hrefs'
 import { PhoneBar, TAP, useBack } from '../bar'
-import { RolePicker, Said, useRunningChoices } from '../role-picker'
+import { Said } from '../role-picker'
 
 const LABEL = 'm-0 px-4 pt-3.5 pb-1.5 text-[12.5px] font-semibold text-muted'
 
@@ -22,17 +23,17 @@ export function PhoneNewTask() {
   const t = useI18n()
   const navigate = useNavigate()
   const back = useBack()
-  const space = useSpace()
-  // One asking the user would take the line for an answer to its question.
-  const choices = useRunningChoices()
-  const free = choices.filter(c => c.placed.session.status !== 'blocked')
+  const dispatch = useChoiceDispatch()
+  const hasRunningRoles = useRunningRoles().size > 0
+  // Named, online, non-blocked roles (one asking the user would take the line for an answer).
+  const targets = dispatch.allCandidates.filter(c => c.role !== undefined)
   const [picked, setPicked] = useState<string>()
   const [text, setText] = useState('')
   const [selectedSkills, setSelectedSkills] = useState<string[]>([])
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
 
-  const to = free.find(c => c.key === picked) ?? free.find(c => c.members) ?? free[0]
+  const to = targets.find(c => c.key === picked) ?? targets.find(c => c.isLead) ?? targets[0]
   const toProject = to?.placed.project.path
   const { skills } = useMachineSkills(to?.placed.session.mid, toProject ? [toProject] : [], Boolean(to))
   const availableSkills = skillsForDispatch(skills, toProject)
@@ -47,7 +48,7 @@ export function PhoneNewTask() {
     setError(undefined)
     const { mid, paneId } = to.placed.session
     try {
-      await prompt(space.call, mid, paneId, said)
+      await dispatch.send(to, said)
       navigate(sessionHref(mid, paneId), { replace: true })
     } catch (err) {
       setError(errorText(t, err))
@@ -65,17 +66,29 @@ export function PhoneNewTask() {
       </PhoneBar>
       <main className="min-w-0 flex-1 pb-3">
         <h2 className={LABEL}>{t('mobile.handTo')}</h2>
-        {choices.length ? (
-          <RolePicker
-            choices={choices}
-            value={to?.key}
-            onChange={setPicked}
-            named={new Set(choices.map(c => c.placed.session.mid)).size > 1}
-            notAsking
+        {targets.length ? (
+          <TargetPicker
+            targets={targets}
+            selectedKey={to?.key}
+            onSelect={setPicked}
             disabled={sending}
+            presentation="sheet"
+            triggerVariant="card"
+            labels={{
+              ariaLabel: t('mobile.handTo'),
+              filterPlaceholder: t('choices.filter'),
+              clearFilter: t('choices.clearFilter'),
+              noMatch: t('choices.noMatch'),
+              sheetTitle: t('mobile.handTo'),
+              cancel: t('cancel'),
+              expandTeam: name => t('choices.expandTeam', { name }),
+              collapseTeam: name => t('choices.collapseTeam', { name }),
+            }}
           />
         ) : (
-          <p className="m-0 px-4 py-2 text-muted">{t('mobile.noRole')}</p>
+          <p className="m-0 px-4 py-2 text-muted">
+            {hasRunningRoles ? t('choices.noTarget') : t('mobile.noRole')}
+          </p>
         )}
         <h2 className={LABEL}>{t('mobile.whatToDo')}</h2>
         <div className="px-3">
@@ -109,7 +122,7 @@ export function PhoneNewTask() {
             </div>
           ) : null}
         </div>
-        {to ? <Said label={t('mobile.sentTo', { name: to.name })} text={said} /> : null}
+        {to ? <Said label={t('mobile.sentTo', { name: to.label })} text={said} /> : null}
       </main>
       <div className="sticky bottom-0 z-10 border-t border-line bg-bg px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+8px)]">
         {error ? <p className="m-0 pb-2 text-[13px] text-danger">{error}</p> : null}
@@ -122,7 +135,7 @@ export function PhoneNewTask() {
           {sending
             ? t('mobile.handing')
             : to
-              ? t('mobile.handToName', { name: to.name })
+              ? t('mobile.handToName', { name: to.label })
               : t('mobile.newTask')}
         </button>
       </div>

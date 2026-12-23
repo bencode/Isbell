@@ -164,6 +164,7 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               choices={eff.choices}
               targets={targets}
               selectedKey={activeTarget?.key}
+              currentProject={project}
               onSelectTarget={setPickedTarget}
               onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
               pickedText={
@@ -191,10 +192,15 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
               }}
               labels={{
                 sendTo: t('choices.sendTo'),
+                filterPlaceholder: t('choices.filter'),
+                clearFilter: t('choices.clearFilter'),
+                noMatch: t('choices.noMatch'),
+                cancel: t('cancel'),
+                expandTeam: leadName => t('choices.expandTeam', { name: leadName }),
+                collapseTeam: leadName => t('choices.collapseTeam', { name: leadName }),
                 noTarget: t('choices.noTarget'),
                 notePlaceholder: t('choices.note'),
                 sending: t('choices.sending'),
-                lead: t('mobile.lead'),
                 chooseAgain: t('choices.chooseAgain'),
                 send: t('choices.send'),
                 sendAction: (targetName, choice) => t('choices.sendAction', { name: targetName, choice }),
