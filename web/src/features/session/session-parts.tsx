@@ -290,11 +290,13 @@ export function PaneFacts({
   mid,
   project,
   pane,
+  branch,
   via: stream,
 }: {
   mid: string
   project: Project
   pane: Pane
+  branch?: string | null | undefined
   via: Via | 'calls' | undefined
 }) {
   const t = useI18n()
@@ -304,7 +306,7 @@ export function PaneFacts({
   return (
     <InfoFacts
       groups={[
-        ...paneFacts(t, now, project, pane),
+        ...paneFacts(t, now, project, pane, branch),
         ...(via
           ? [connectionFacts(t, { via, relay: { url: RELAY_URL, status: view.status }, ...link })]
           : []),

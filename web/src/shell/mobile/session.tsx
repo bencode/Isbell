@@ -16,6 +16,7 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { Modal } from '../../components/dialog'
 import { DropdownMenu } from '../../components/menu'
+import { RoleAvatar } from '../../components/role-avatar'
 import { Segmented } from '../../components/segmented'
 import { StatusDot } from '../../components/status-dot'
 import { useI18n } from '../../core/i18n'
@@ -92,7 +93,9 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   // Where the agent works, which may be another of the project's worktrees.
   const { roots } = useFilesRoots(project)
   const cwd = ('session' in pane ? pane.session.cwd : pane.shell.cwd) ?? project.path
-  const filesHref = projectFilesHref(rootHolding(roots, cwd)?.root.key ?? project.key)
+  const heldRoot = rootHolding(roots, cwd)?.root
+  const branch = roots.length ? (heldRoot?.branch ?? null) : undefined
+  const filesHref = projectFilesHref(heldRoot?.key ?? project.key)
   const [info, setInfo] = useState(false)
   const [ending, setEnding] = useState(false)
   const [via, setVia] = useState<Via>()
@@ -106,13 +109,23 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   const barWith = (under?: ReactNode) => (
     <PhoneBar under={under}>
       <BackButton />
-      <div className="min-w-0 flex-1">
-        <b className="block truncate text-[14.5px] leading-tight font-semibold">{found.name}</b>
-        <span className="flex min-w-0 items-center gap-[5px] text-[11.5px] leading-tight text-faint">
-          {agent ? <StatusDot status={agent.status} /> : null}
-          <span className="min-w-0 truncate">{placed ? placedWhere(placed) : project.display}</span>
-        </span>
-      </div>
+      {agent?.role ? (
+        <div className="flex min-w-0 flex-1 items-center gap-2 [--row:var(--bg)]">
+          <RoleAvatar name={agent.role} status={agent.status} />
+          <div className="min-w-0 flex-1">
+            <b className="block truncate text-[14.5px] leading-tight font-semibold">{agent.role}</b>
+            <span className="block truncate text-[11.5px] leading-tight text-faint">{found.name}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="min-w-0 flex-1">
+          <b className="block truncate text-[14.5px] leading-tight font-semibold">{found.name}</b>
+          <span className="flex min-w-0 items-center gap-[5px] text-[11.5px] leading-tight text-faint">
+            {agent ? <StatusDot status={agent.status} /> : null}
+            <span className="min-w-0 truncate">{placed ? placedWhere(placed) : project.display}</span>
+          </span>
+        </div>
+      )}
       {agent ? (
         <Segmented
           label={t('session.view')}
@@ -157,7 +170,13 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
       />
       <Modal open={info} onOpenChange={setInfo} title={t('session.info')} closeLabel={t('close')}>
         {info ? (
-          <PaneFacts mid={mid} project={project} pane={pane} via={shown === 'terminal' ? via : 'calls'} />
+          <PaneFacts
+            mid={mid}
+            project={project}
+            pane={pane}
+            branch={branch}
+            via={shown === 'terminal' ? via : 'calls'}
+          />
         ) : null}
       </Modal>
       <EndPane

@@ -125,8 +125,8 @@ export function Composer({
       }}
       onBlur={() => setLeaving(false)}
       onPaste={files.paste}
-      aria-label={t('composer.placeholder')}
-      placeholder={t('composer.placeholder')}
+      aria-label={self ? t('composer.replyTo', { name: self }) : t('composer.placeholder')}
+      placeholder={self ? t('composer.replyTo', { name: self }) : t('composer.placeholder')}
       className="field-sizing-content max-h-48 min-h-6 resize-none border-0 bg-transparent py-1 text-sm text-text outline-none placeholder:text-faint"
     />
   )
