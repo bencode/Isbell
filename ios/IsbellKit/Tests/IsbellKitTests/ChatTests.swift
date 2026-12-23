@@ -77,6 +77,19 @@ private func at(_ s: Int64) -> Int64 { 1794045600000 + s * 1000 }
     #expect(transcriptOf("{\"agent\":") == nil)
 }
 
+@Test func claudesMarksAroundPastedTextAreNotTheUsersWords() throws {
+    func said(_ content: String) throws -> String? {
+        let line = ["type": "user", "uuid": "u1", "message": ["content": content]] as [String: Any]
+        return read("claude", String(decoding: try JSONSerialization.data(withJSONObject: line), as: UTF8.self)).first?.you?.text
+    }
+    func pasted(_ text: String) -> String { "<pasted_content id=\"96b1\">\n\(text)\n</pasted_content id=\"96b1\">" }
+    #expect(try said("\n\n\(pasted("one\n\n  two\nthree"))\n") == "one\n\n  two\nthree")
+    #expect(try said("see:\n\n\(pasted("  one\n\ntwo"))\n\nwhy?") == "see:\n\n  one\n\ntwo\n\nwhy?")
+    #expect(try said(pasted("is a <")) == "is a <")
+    // Pasted, it is the user's, not Claude Code's own.
+    #expect(try said(pasted("<system-reminder> why this?")) == "<system-reminder> why this?")
+}
+
 private let claudeLines = #"""
 {"type": "assistant", "timestamp": "2026-11-07T10:00:00.000Z", "message": {"content": [{"type": "text", "text": "the end of a turn not read"}]}}
 {"type": "user", "uuid": "u0", "parentUuid": "a0", "timestamp": "2026-11-07T10:00:01.000Z", "message": {"content": "asked, then gone back on"}}

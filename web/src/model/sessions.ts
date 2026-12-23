@@ -5,6 +5,7 @@
 
 import { titleOf } from './agent-note'
 import { isAbsPath, isUnder, toWire } from './files/paths'
+import { withoutPasteMarks } from './paste-marks'
 
 /** A session as last recorded: what it was first and last asked, in milliseconds since the epoch. */
 export type SessionRecord = {
@@ -37,21 +38,6 @@ export const recentPath = (key: string) => `${STORE}/${key}/recent.json`
 export const monthsDir = (key: string) => `${STORE}/${key}/months`
 /** `month` as the file is named: YYYY-MM. */
 export const monthPath = (key: string, month: string) => `${monthsDir(key)}/${month}.jsonl`
-
-const OPENED = '<pasted_content id="'
-const CLOSED = '</pasted_content id="'
-const PASTE_MARK = /\s*<\/?pasted_content id="[^"]*">\s*/g
-
-/** What was said, without the marks wrapped around pasted text. The hook keeps the first 200
- * characters, which can cut the closing mark short. */
-function withoutPasteMarks(text: string): string {
-  if (!text.includes(OPENED)) return text
-  const clean = text.replace(PASTE_MARK, ' ')
-  const at = clean.lastIndexOf('<')
-  const tail = clean.slice(at)
-  const cut = at >= 0 && (CLOSED.startsWith(tail) || (tail.startsWith(CLOSED) && !tail.includes('>')))
-  return (cut ? clean.slice(0, at) : clean).trim()
-}
 
 const isText = (v: unknown): v is string => typeof v === 'string'
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)

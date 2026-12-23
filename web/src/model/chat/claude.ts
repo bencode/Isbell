@@ -2,6 +2,7 @@
 // and tool calls of the main conversation, the tools' results, and how long each turn took.
 
 import { splitUploads } from '../files/uploads'
+import { unwrapPastes } from '../paste-marks'
 import { standing } from './lines'
 import { editOf, isObject, targetOf } from './tools'
 import type { Asked, AskQuestion, Entry } from './types'
@@ -63,7 +64,7 @@ function asked(blocks: Block[]): Asked | 'interrupted' | undefined {
   if (OWN.test(said)) return undefined
   const command = COMMAND.exec(said)
   const words = command ? `${command[1] ?? ''} ${ARGS.exec(said)?.[1] ?? ''}`.trim() : said
-  return { ...splitUploads(words), data }
+  return { ...splitUploads(unwrapPastes(words)), data }
 }
 
 const timeOf = (line: Record<string, unknown>) => Date.parse(text(line.timestamp)) || 0

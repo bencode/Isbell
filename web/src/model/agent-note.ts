@@ -2,6 +2,7 @@
 // made out, and what Isbell's hook in it (integrations/agent-hook.sh) reports as it works.
 
 import { type Footer, reportedFooter } from './agent-footer'
+import { withoutPasteMarks } from './paste-marks'
 
 export type ToolUse = { tool: string; target?: string }
 
@@ -112,7 +113,7 @@ export function noteOf(info: AgentInfo): AgentNote {
   const reported = reportedFooter(info.agent ?? undefined, token)
   return {
     ...(title ? { title } : {}),
-    ...(asked ? { asked } : {}),
+    ...(asked ? { asked: withoutPasteMarks(asked) } : {}),
     ...(doing ? { doing } : {}),
     ...(asking ? { asking } : {}),
     ...(mode && mode !== 'default' ? { mode } : {}),

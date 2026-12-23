@@ -23,6 +23,11 @@ test("what the hook reports is the turn's question, the tool it runs and the one
   })
 })
 
+test("the turn's question is read without the marks around pasted text, the last cut short", () => {
+  const isbell_ask = '<pasted_content id="96b1"> see the logs </pasted_conte'
+  expect(noteOf({ agent: 'claude', tokens: { isbell_ask } }).asked).toBe('see the logs')
+})
+
 test('cleared or empty reports, and the default mode, say nothing but the mode the footer shows', () => {
   expect(
     noteOf({
