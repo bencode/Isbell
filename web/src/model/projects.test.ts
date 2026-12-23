@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import type { Shell } from './herdr'
-import { deriveProjects, judgeDir, lanes, needs, nextNeeding, openedOrder, projectKey } from './projects'
+import {
+  deriveProjects,
+  judgeDir,
+  lanes,
+  needs,
+  openedOrder,
+  paneKey,
+  placedOf,
+  projectKey,
+} from './projects'
 import type { MachineEntry } from './space'
 import type { Agent } from './state'
 
@@ -218,29 +227,17 @@ test('a project key stands in an address as it is, and tells apart projects of o
   expect(keys[4]).toMatch(/^[a-z\d]+$/)
 })
 
-test('the next agent to see to goes down who asks, then who finished, and around', () => {
-  const l = lanes(
-    deriveProjects(
-      [
-        machine([
-          agent('done', '/srv/a', 'done', 1),
-          agent('asks-new', '/srv/a', 'blocked', 3),
-          agent('asks-old', '/srv/a', 'blocked', 2),
-          agent('works', '/srv/a', 'working', 4),
-        ]),
-      ],
-      [],
-      {},
-      {},
-    ),
+test('agents are found by their panes in the order asked, but those ended or offline', () => {
+  const away = machine([agent('p3', '/srv/c')], false)
+  away.state.machine.id = 'm-away'
+  const projects = deriveProjects(
+    [machine([agent('p1', '/srv/a'), agent('p2', '/srv/b', 'blocked')]), away],
+    [],
+    {},
+    {},
   )
-  const after = (paneId?: string) => nextNeeding(l, paneId ? { mid: MID, paneId } : undefined)?.session.paneId
-  expect(after()).toBe('asks-old')
-  expect(after('asks-old')).toBe('asks-new')
-  expect(after('asks-new')).toBe('done')
-  expect(after('done')).toBe('asks-old')
-  expect(after('works')).toBe('asks-old')
-  expect(nextNeeding(lanes([]), undefined)).toBeUndefined()
+  const keys = [paneKey(MID, 'p2'), paneKey('m-away', 'p3'), paneKey(MID, 'ended'), paneKey(MID, 'p1')]
+  expect(placedOf(projects, keys).map(p => p.session.paneId)).toEqual(['p2', 'p1'])
 })
 
 describe('a machine that lists its projects', () => {

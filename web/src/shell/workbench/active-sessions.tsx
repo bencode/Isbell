@@ -37,7 +37,7 @@ export function ActiveSessions() {
   const t = useI18n()
   const now = useNow()
   const { agentSharesOpen } = useLocal().layout
-  const { peek: peeked, open, search } = usePeek()
+  const { peek: peeked, open, openTab, search } = usePeek()
   const onScreen = tabOf(search, isTab)
   // One looked at in a share is shown with the share's agents.
   const peek = peeked?.space ? null : peeked
@@ -79,7 +79,7 @@ export function ActiveSessions() {
         anchor={key}
         peeking={peek?.mid === mid && peek.paneId === paneId}
         current={onScreen === sessionTabId(mid, paneId)}
-        onOpen={terminal => open(placed, terminal)}
+        onOpen={(terminal, tab) => (tab ? openTab : open)(placed, terminal)}
       />
     )
   }

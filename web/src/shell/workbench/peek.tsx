@@ -8,12 +8,20 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { IconButton } from '../../components/icon-button'
 import { errorText, useI18n } from '../../core/i18n'
-import { lastInTerminal } from '../../core/prefs'
+import { lastInTerminal, tabsOf } from '../../core/prefs'
 import { useSharedSpaces, useSharedSpacesReady } from '../../core/shared-spaces'
 import { ProvideSpace, useProjects, useSpace, useSpaceView } from '../../core/space'
 import { type Found, locate, type Placed, type Project, paneKey, type Session } from '../../model/projects'
 import { projectsSettled } from '../../model/space'
-import { type Peek as Peeked, peekOf, sessionTabId, tabOf, withPeek } from '../../model/tabs'
+import {
+  type Peek as Peeked,
+  peekOf,
+  restore,
+  sessionTabId,
+  showsTerminal,
+  tabOf,
+  withPeek,
+} from '../../model/tabs'
 import { MAC } from '../../utils/command-key'
 import { COARSE } from '../../utils/phone'
 import { isTab, sessionTabHref } from './tab-kinds'
@@ -74,7 +82,17 @@ export function usePeek() {
     else if (terminal) navigate(sessionTabHref(project.key, mid, paneId, true), { replace: true })
     else if (peekOf(search)) go(null)
   }
-  return { peek: peekOf(search), search, go, open }
+  /** Shows a session in its tab, opening one when it has none; one open keeps its view unless the
+   * terminal is asked for. */
+  const openTab = ({ session: { mid, paneId }, project }: Placed, terminal?: boolean) => {
+    const id = sessionTabId(mid, paneId)
+    const tab = restore(tabsOf(project.key), isTab).open.find(tab => tab.id === id)
+    const kept = tab ? showsTerminal(tab.query ?? '') : lastInTerminal(paneKey(mid, paneId))
+    navigate(sessionTabHref(project.key, mid, paneId, terminal || kept), {
+      replace: tabOf(search, isTab) === id,
+    })
+  }
+  return { peek: peekOf(search), search, go, open, openTab }
 }
 
 /** A directory run in but not listed, made one of its machine's projects. */
