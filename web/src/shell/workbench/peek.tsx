@@ -3,7 +3,7 @@
 // address that leads elsewhere.
 
 import { Dialog } from '@base-ui/react/dialog'
-import { FolderPlus, Maximize2, SkipForward, X } from 'lucide-react'
+import { FolderPlus, Maximize2, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { IconButton } from '../../components/icon-button'
@@ -11,19 +11,11 @@ import { errorText, useI18n } from '../../core/i18n'
 import { lastInTerminal } from '../../core/prefs'
 import { useSharedSpaces, useSharedSpacesReady } from '../../core/shared-spaces'
 import { ProvideSpace, useProjects, useSpace, useSpaceView } from '../../core/space'
-import {
-  type Found,
-  lanes,
-  locate,
-  nextNeeding,
-  type Placed,
-  type Project,
-  paneKey,
-  type Session,
-} from '../../model/projects'
+import { type Found, locate, type Placed, type Project, paneKey, type Session } from '../../model/projects'
 import { projectsSettled } from '../../model/space'
 import { type Peek as Peeked, peekOf, sessionTabId, tabOf, withPeek } from '../../model/tabs'
 import { MAC } from '../../utils/command-key'
+import { COARSE } from '../../utils/phone'
 import { isTab, sessionTabHref } from './tab-kinds'
 
 const SMALL = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true }
@@ -114,8 +106,6 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
   const t = useI18n()
   const navigate = useNavigate()
   const { mid, paneId } = peek
-  const next = nextNeeding(lanes(useProjects()), peek)?.session
-  const other = next && !(next.mid === mid && next.paneId === paneId) ? next : undefined
   // One shared with the user has no tab, and its machine none of the user's projects.
   const own = !peek.space
   const openTab = () => {
@@ -137,6 +127,7 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
       paneId={paneId}
       found={found}
       terminal={peek.terminal}
+      autoFocus={!COARSE}
       onShow={view => go({ ...peek, terminal: view === 'terminal' })}
       // No tab here to keep for it.
       onDraft={() => undefined}
@@ -145,16 +136,6 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
         own ? (
           <>
             {found.project.configured ? null : <AddAsProject project={found.project} />}
-            <IconButton
-              label={t('peek.next')}
-              size="small"
-              disabled={!other}
-              onClick={() =>
-                other && go({ mid: other.mid, paneId: other.paneId, terminal: opensInTerminal(other) })
-              }
-            >
-              <SkipForward {...SMALL} />
-            </IconButton>
             <IconButton label={`${t('peek.open')} (${OPEN_KEY})`} size="small" onClick={openTab}>
               <Maximize2 {...SMALL} />
             </IconButton>
@@ -193,6 +174,7 @@ function Drawer({
   go: (to: Peeked | null) => void
 }) {
   const t = useI18n()
+  const popup = useRef<HTMLDivElement>(null)
   const projects = useProjects()
   const settled = projectsSettled(useSpaceView())
   const found = peek ? locate(projects, peek.mid, peek.paneId) : undefined
@@ -200,6 +182,13 @@ function Drawer({
   useEffect(() => {
     if (gone) go(null)
   }, [gone, go])
+  // Switching to another agent while the drawer stays open: if no child (Composer or Terminal) took
+  // focus, move focus off the outside trigger onto the drawer container without highlighting an option.
+  const looking = peek && found ? `${peek.space ?? ''}/${peek.mid}/${peek.paneId}` : undefined
+  useEffect(() => {
+    if (!looking || !popup.current) return
+    if (!popup.current.contains(document.activeElement)) popup.current.focus({ preventScroll: true })
+  }, [looking])
   if (!container) return null
   const inTerminal = peek?.terminal || (found !== undefined && 'shell' in found.pane)
   return (
@@ -221,12 +210,14 @@ function Drawer({
           onClick={() => go(null)}
         />
         <Dialog.Popup
+          ref={popup}
+          initialFocus={() => (popup.current?.contains(document.activeElement) ? false : popup.current)}
           aria-label={t('peek.label')}
           className="absolute inset-y-0 right-0 z-20 flex w-[min(720px,100%)] flex-col border-l border-line bg-bg shadow-[-8px_0_24px_rgb(0_0_0/0.08)] outline-none transition-transform duration-200 ease-fold data-starting-style:translate-x-full motion-reduce:transition-none"
         >
           {peek && found ? (
             <Suspense>
-              <Looking key={`${peek.space}/${peek.mid}/${peek.paneId}`} peek={peek} found={found} go={go} />
+              <Looking key={looking} peek={peek} found={found} go={go} />
             </Suspense>
           ) : null}
         </Dialog.Popup>

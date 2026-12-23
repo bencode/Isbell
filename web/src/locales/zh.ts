@@ -340,7 +340,6 @@ export const zh: Record<Key, string> = {
   'mobile.findProject': '搜索项目',
   'mobile.switchProject': '切换项目',
   'peek.label': '查看 session',
-  'peek.next': '下一个等你',
   'peek.open': '在工作区打开',
   'peek.addProject': '加为项目',
   'peek.close': '关闭',
