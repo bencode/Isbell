@@ -9,7 +9,7 @@ import {
   withReported,
 } from '../../model/agent-footer'
 import { agentNote, agentScreenVisible, type Caller, sendKeys } from '../../model/herdr'
-import { readModelMenu, switched } from '../../model/model-menu'
+import { type ModelMenu, readModelMenu, switched } from '../../model/model-menu'
 import { type AgentStatus, settled } from '../../model/state'
 import { parseTerminalPrompt } from '../../model/terminal-prompt'
 
@@ -42,7 +42,7 @@ type Known = {
   reported?: Footer
   stuck?: true
   menu?: true
-  models?: true
+  models?: ModelMenu
   misses: number
 }
 
@@ -74,7 +74,7 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
       stuck?: boolean
       missed?: true
       menu?: true
-      models?: true
+      models?: ModelMenu
     }) =>
       setKnown(was => {
         const same = was?.paneId === paneId && was.kind === kind
@@ -127,17 +127,17 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
         const bottom = readFooter(kind, screen)
         const footer = bottom && { ...bottom, ...switched(kind, screen) }
         // herdr takes Claude Code's asking whether to switch, a step of it, for a question.
-        const models = status !== 'working' && !!readModelMenu(kind, screen)
+        const models = status !== 'working' ? readModelMenu(kind, screen) : undefined
         // Only once it has stopped does no footer say something: while it works or asks, the footer
         // may be away for a while.
         const prompt = footer || models || !settled(status) ? undefined : parseTerminalPrompt(screen)
         const menu = prompt?.kind === 'menu' || prompt?.kind === 'multiselect'
-        up = menu || models
+        up = menu || !!models
         if (!gone && !pressing.current && steps.current === at) {
           const seen = {
             ...(footer ? { footer } : {}),
             ...(menu ? { menu: true as const } : {}),
-            ...(models ? { models: true as const } : {}),
+            ...(models ? { models } : {}),
             ...(footer || menu || models ? {} : { missed: true as const }),
           }
           learn({ ...(footer || models || settled(status) ? seen : {}), reported })
@@ -205,6 +205,7 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
   const unread = !footer && (mine?.misses ?? 0) >= UNREAD_AFTER
   // Only while it has stopped: once it works again, the menu was answered.
   const menu = !!mine?.menu && settled(status)
-  const models = !!mine?.models && status !== 'working'
+  // Another object with each reading, by which it is told from what was read before.
+  const models = status !== 'working' ? mine?.models : undefined
   return { footer, unread, menu, models, stepping, stuck: !!mine?.stuck, step, reread }
 }

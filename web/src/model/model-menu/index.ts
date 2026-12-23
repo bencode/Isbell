@@ -152,7 +152,8 @@ const PI_COUNT = /^\s+\((\d+)\/(\d+)\)$/
 function pi(lines: string[]): Found | undefined {
   const hints = lastIndex(lines, l => PI_KEYS.test(l))
   const input = lastIndex(lines.slice(0, Math.max(hints, 0)), l => /^>(?: |$)/.test(l))
-  if (input < 0) return undefined
+  // Its reply box, between two rules, is away meanwhile: with it, this is text quoted.
+  if (input < 0 || lines.slice(hints).filter(l => /^─+$/.test(l)).length > 1) return undefined
   const list = firstBlock(lines.slice(input + 1, hints))
   const wrapped: string[] = []
   for (const line of list) {
@@ -270,7 +271,7 @@ export const switchesModel = (kind: string | undefined) =>
   kind === 'claude' || kind === 'codex' || kind === 'pi' || kind === 'agy'
 
 const SET =
-  /⎿\s+Set model to (.+?)(?: \(default\))? for this session only(?: with (\S+) effort)?(?= {2}|\n|$)/g
+  /⎿\s+Set model to (.+?)(?: \(default\))?(?: for this session only| and saved as your default for new sessions)(?: with (\S+) effort)?(?= {2}|\n|$)/g
 
 /** What Claude Code says it was just set to, which its record tells only once it has replied. */
 export function switched(

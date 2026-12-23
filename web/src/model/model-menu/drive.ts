@@ -38,6 +38,7 @@ export async function openMenu(io: MenuIo, kind: string, ask: () => Promise<unkn
   // What is sent may be answered only once the agent has settled, long after the menu is up.
   let failed: { err: unknown } | undefined
   ask().catch((err: unknown) => {
+    console.warn('/model was not sent, or not seen to be', err)
     failed = { err }
   })
   for (const wait of SLOW) {
@@ -138,7 +139,7 @@ export const search = (io: MenuIo, kind: string, shown: ModelMenu, words: string
 const LEVELS = 4
 
 /** Backs out of the menu, a level at a time; nothing is pressed where none is up. */
-export async function leave(io: MenuIo, kind: string): Promise<End> {
+export async function leave(io: MenuIo, kind: string): Promise<{ end: 'done' | 'lost' | 'gone' }> {
   const up = readModelMenu(kind, await io.read())
   let now: End = up ? { menu: up } : { end: 'done' }
   for (let level = 0; 'menu' in now && level < LEVELS; level += 1) {

@@ -57,7 +57,7 @@ export function useSession(
     up: footer.models,
     onDone: footer.reread,
   })
-  const choosing = footer.models || models.shown !== undefined
+  const choosing = footer.models !== undefined || models.shown !== undefined
 
   // Looking at a finished session marks it read.
   useEffect(() => {

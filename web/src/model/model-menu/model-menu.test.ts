@@ -119,6 +119,11 @@ describe('commitKey', () => {
   })
 })
 
+it('takes a menu of pi quoted over its reply box for no menu', () => {
+  const quoted = `${screen('pi-1.9.0-models')}\n─────\n>\n─────\n~/project (main)\n`
+  expect(readModelMenu('pi', quoted)).toBeUndefined()
+})
+
 describe('switched', () => {
   const said =
     '❯ /model\n  ⎿ \u00a0Set model to glm-5.4-flash[1m] for this session only with max effort\n\n❯ \n'
@@ -130,6 +135,8 @@ describe('switched', () => {
     ).toEqual({
       model: 'glm-5.4[1m]',
     })
+    const saved = '  ⎿ \u00a0Set model to Fable 5.2 and saved as your default for new sessions\n'
+    expect(switched('claude', `${said}${saved}`)).toEqual({ model: 'Fable 5.2' })
   })
 })
 
