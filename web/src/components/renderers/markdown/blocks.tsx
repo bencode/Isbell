@@ -3,14 +3,17 @@
 
 import {
   Children,
+  createContext,
   isValidElement,
   lazy,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
   Suspense,
+  useContext,
 } from 'react'
 import type { Components } from 'react-markdown'
+import type { AssetPreviewLabels } from '../../asset-preview'
 import { ErrorBoundary } from '../../error-boundary'
 import type { DiagramLabels } from '../mermaid/diagram'
 import { DocImage, type MarkdownImage } from './doc-image'
@@ -33,6 +36,26 @@ export type MarkdownLabels = {
 
 const MermaidDiagram = lazy(() => import('../mermaid/diagram').then(m => ({ default: m.MermaidDiagram })))
 
+/** True inside an interactive link so nested images stay plain <img> and keep link navigation. */
+const InsideLink = createContext(false)
+
+function MdImage({
+  image,
+  alt,
+  placeholder,
+  preview,
+}: {
+  image: MarkdownImage
+  alt: string
+  placeholder: string
+  preview: AssetPreviewLabels
+}) {
+  const insideLink = useContext(InsideLink)
+  return (
+    <DocImage image={image} alt={alt} placeholder={placeholder} preview={preview} insideLink={insideLink} />
+  )
+}
+
 export function blocks({
   link,
   image,
@@ -51,7 +74,12 @@ export function blocks({
       </DocLink>
     ),
     img: ({ src, alt = '' }) => (
-      <DocImage image={image(typeof src === 'string' ? src : '')} alt={alt} placeholder={labels.image(alt)} />
+      <MdImage
+        image={image(typeof src === 'string' ? src : '')}
+        alt={alt}
+        placeholder={labels.image(alt)}
+        preview={labels.diagram}
+      />
     ),
     table: ({ node: _node, ...props }) => (
       <div className={styles.table}>
@@ -125,6 +153,7 @@ function DocLink({
   jump: (id: string) => void
   children?: ReactNode
 }) {
+  const body = <InsideLink.Provider value={true}>{children}</InsideLink.Provider>
   if (link.kind === 'anchor')
     return (
       <a
@@ -135,13 +164,13 @@ function DocLink({
           jump(link.id)
         }}
       >
-        {children}
+        {body}
       </a>
     )
   if (link.kind === 'external')
     return (
       <a href={href} target="_blank" rel="noopener noreferrer">
-        {children}
+        {body}
       </a>
     )
   if (link.kind === 'internal')
@@ -154,7 +183,7 @@ function DocLink({
           link.open()
         }}
       >
-        {children}
+        {body}
       </a>
     )
   return <span title={href}>{children}</span>

@@ -5,7 +5,7 @@ import { useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import type { MarkdownImage, MarkdownLabels, MarkdownLink } from '../../components/renderers/markdown'
 import type { DiagramLabels } from '../../components/renderers/mermaid/diagram'
-import { useI18n } from '../../core/i18n'
+import { previewLabels, useI18n } from '../../core/i18n'
 import { resolveLink } from '../../model/files/paths'
 
 const WEB_IMAGE = /^https?:\/\//i
@@ -15,15 +15,9 @@ export function useDiagramLabels() {
   const t = useI18n()
   return useMemo<DiagramLabels>(
     () => ({
+      ...previewLabels(t),
       drawing: t('files.drawing'),
       failed: t('files.diagramFailed'),
-      open: t('files.diagramOpen'),
-      zoomIn: t('files.zoomIn'),
-      zoomOut: t('files.zoomOut'),
-      fit: t('files.fit'),
-      actual: t('files.actualSize'),
-      close: t('files.diagramClose'),
-      hint: t('files.zoomHint'),
     }),
     [t],
   )
