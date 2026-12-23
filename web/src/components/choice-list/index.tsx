@@ -12,14 +12,19 @@ import {
 } from '../../model/choices'
 import type { SkillEntry } from '../../model/skills'
 import { SkillPicker, type SkillPickerLabels } from '../skill-picker'
-import { StatusDot } from '../status-dot'
+import { TargetPicker } from '../target-picker'
 
 export type ChoiceListLabels = {
   sendTo: string
+  filterPlaceholder: string
+  clearFilter: string
+  noMatch: string
+  cancel: string
+  expandTeam: (lead: string) => string
+  collapseTeam: (lead: string) => string
   noTarget: string
   notePlaceholder: string
   sending: string
-  lead: string
   chooseAgain: string
   send: string
   sendAction: (target: string, choice: string) => string
@@ -37,6 +42,7 @@ export type ChoiceListProps = {
   fallbackLabel?: string | undefined
   targets: readonly TargetCandidate[]
   selectedKey: string | undefined
+  currentProject?: string | undefined
   onSelectTarget: (key: string) => void
   /** Called with the picked choice (or `null` for the fallback action), optional note, and selected skills. */
   onPick: (choice: Choice | null, note: string, skills: string[]) => void
@@ -63,6 +69,7 @@ export function ChoiceList({
   fallbackLabel,
   targets,
   selectedKey,
+  currentProject,
   onSelectTarget,
   onPick,
   pickedText,
@@ -139,24 +146,26 @@ export function ChoiceList({
       {target ? (
         <>
           <span className="flex-none">{labels.sendTo}</span>
-          <StatusDot status={target.placed.session.status} />
-          {targets.length > 1 ? (
-            <select
-              aria-label={labels.sendTo}
-              value={target.key}
-              disabled={sending}
-              onChange={e => onSelectTarget(e.target.value)}
-              className={`min-w-0 cursor-pointer truncate rounded border border-transparent bg-transparent py-0 pr-1 font-medium text-text outline-none hover:border-line focus:border-accent disabled:cursor-default ${compact ? 'text-[11px]' : 'text-[12.5px]'}`}
-            >
-              {targets.map(c => (
-                <option key={c.key} value={c.key}>
-                  {c.isLead ? `${c.label} (${labels.lead})` : c.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="min-w-0 truncate font-medium text-text">{target.label}</span>
-          )}
+          <TargetPicker
+            targets={targets}
+            selectedKey={target.key}
+            currentProject={currentProject}
+            onSelect={onSelectTarget}
+            disabled={sending}
+            compact={compact}
+            presentation={pickerPresentation}
+            triggerVariant="inline"
+            labels={{
+              ariaLabel: labels.sendTo,
+              filterPlaceholder: labels.filterPlaceholder,
+              clearFilter: labels.clearFilter,
+              noMatch: labels.noMatch,
+              sheetTitle: labels.sendTo,
+              cancel: labels.cancel,
+              expandTeam: labels.expandTeam,
+              collapseTeam: labels.collapseTeam,
+            }}
+          />
         </>
       ) : (
         <span className="wrap-anywhere text-faint">{labels.noTarget}</span>

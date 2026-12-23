@@ -79,6 +79,7 @@ export function NextStep({
       fallbackLabel={t('choices.workOn')}
       targets={targets}
       selectedKey={activeTarget?.key}
+      currentProject={task.project}
       onSelectTarget={setPickedTarget}
       onPick={(choice, note, pickedSkills) => void onPick(choice, note, pickedSkills)}
       pickedText={
@@ -105,10 +106,15 @@ export function NextStep({
       }}
       labels={{
         sendTo: t('choices.sendTo'),
+        filterPlaceholder: t('choices.filter'),
+        clearFilter: t('choices.clearFilter'),
+        noMatch: t('choices.noMatch'),
+        cancel: t('cancel'),
+        expandTeam: name => t('choices.expandTeam', { name }),
+        collapseTeam: name => t('choices.collapseTeam', { name }),
         noTarget: t('choices.noTarget'),
         notePlaceholder: t('choices.note'),
         sending: t('choices.sending'),
-        lead: t('mobile.lead'),
         chooseAgain: t('choices.chooseAgain'),
         send: t('choices.send'),
         sendAction: (name, choice) => t('choices.sendAction', { name, choice }),

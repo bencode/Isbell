@@ -6,6 +6,8 @@ import {
   choicesFingerprint,
   effectiveChoices,
   extractChoicePromptSkills,
+  filterTargets,
+  groupTargets,
   messageChoicePrompt,
   parseChoices,
   pickTarget,
@@ -37,6 +39,7 @@ const candidate = (
   paneId: string,
   opts: {
     role?: string
+    lead?: string
     isLead?: boolean
     status?: Session['status']
     path?: string
@@ -61,6 +64,7 @@ const candidate = (
     label: opts.role ?? paneId,
     placed,
     isLead: opts.isLead ?? false,
+    ...(opts.role ? { role: opts.lead ? { name: opts.role, lead: opts.lead } : { name: opts.role } } : {}),
     ...(opts.run ? { run: opts.run } : {}),
   }
 }
@@ -439,5 +443,86 @@ describe('choiceScopeKey and choicesFingerprint', () => {
     expect(a).not.toBe(b)
     expect(a).not.toBe(empty)
     expect(choicesFingerprint([{ label: 'A' }, { label: 'B' }])).toBe(a)
+  })
+})
+
+describe('groupTargets and filterTargets', () => {
+  test('places current-project team first, separates solos, and keeps machines isolated', () => {
+    const mon = candidate('m1', 'p1', { role: 'Monet', isLead: true, path: '/w/isbell' })
+    const mat = candidate('m1', 'p2', { role: 'Matisse', lead: 'Monet', path: '/w/isbell' })
+    const cez = candidate('m1', 'p3', { role: 'Cezanne', lead: 'Monet', path: '/w/other' })
+    const alpha = candidate('m1', 'p4', { role: 'Alpha', isLead: true, path: '/w/other' })
+    const beta = candidate('m1', 'p5', { role: 'Beta', lead: 'Alpha', path: '/w/other' })
+    const emptyLead = candidate('m1', 'p6', { role: 'SoloLead', isLead: true, path: '/w/other' })
+    const orphan = candidate('m1', 'p7', { role: 'Orphan', lead: 'OfflineLead', path: '/w/other' })
+    const unnamed = candidate('m1', 'p8', { path: '/w/other' })
+    const otherMachineMember = candidate('m2', 'p9', { role: 'Remote', lead: 'Monet', path: '/w/isbell' })
+
+    const groups = groupTargets(
+      [alpha, beta, mon, mat, cez, emptyLead, orphan, unnamed, otherMachineMember],
+      '/w/isbell',
+    )
+
+    expect(groups.teams.map(t => ({ lead: t.lead.label, here: t.isCurrentProject }))).toEqual([
+      { lead: 'Monet', here: true },
+      { lead: 'Alpha', here: false },
+    ])
+    expect(groups.teams[0]?.members.map(m => m.label)).toEqual(['Matisse', 'Cezanne'])
+    expect(groups.teams[1]?.members.map(m => m.label)).toEqual(['Beta'])
+    // SoloLead (0 online members), Orphan (offline lead), unnamed pane, and m2's Remote (cross-machine) all go to solo
+    expect(groups.solo.map(s => s.label)).toEqual(['Orphan', 'p8', 'Remote', 'SoloLead'])
+  })
+
+  test('marks team as current-project when only a member works in currentProject', () => {
+    const lead = candidate('m1', 'p1', { role: 'Monet', isLead: true, path: '/w/brain2' })
+    const member = candidate('m1', 'p2', { role: 'Matisse', lead: 'Monet', path: '/w/isbell' })
+    const otherLead = candidate('m1', 'p3', { role: 'Alpha', isLead: true, path: '/w/other' })
+    const otherMember = candidate('m1', 'p4', { role: 'Beta', lead: 'Alpha', path: '/w/other' })
+    const groups = groupTargets([otherLead, otherMember, lead, member], '/w/isbell')
+    expect(groups.teams.map(t => t.lead.label)).toEqual(['Monet', 'Alpha'])
+    expect(groups.teams[0]?.isCurrentProject).toBe(true)
+    expect(groups.teams[1]?.isCurrentProject).toBe(false)
+  })
+
+  test('handles cyclic lead definitions without throwing or duplicating', () => {
+    const a = candidate('m1', 'p1', { role: 'A', lead: 'B' })
+    const b = candidate('m1', 'p2', { role: 'B', lead: 'A' })
+    const groups = groupTargets([a, b])
+    const all = [
+      ...groups.teams.flatMap(t => [t.lead.key, ...t.members.map(m => m.key)]),
+      ...groups.solo.map(s => s.key),
+    ]
+    expect(new Set(all).size).toBe(2)
+    expect(all.length).toBe(2)
+  })
+
+  test('filterTargets matches strictly by candidate name and attaches leadLabel to members only', () => {
+    const mon = candidate('m1', 'p1', { role: 'Monet', isLead: true, path: '/w/isbell' })
+    const mat = candidate('m1', 'p2', { role: 'Matisse', lead: 'Monet', path: '/w/isbell' })
+    const solo = candidate('m1', 'p3', { role: 'Martin', path: '/w/other' })
+    const groups = groupTargets([mon, mat, solo], '/w/isbell')
+
+    // Searching lead's name matches only the lead, NOT its members
+    expect(
+      filterTargets(groups, 'mon').map(h => ({
+        name: h.candidate.label,
+        lead: h.leadLabel,
+        isTeamLead: h.isTeamLead,
+      })),
+    ).toEqual([{ name: 'Monet', lead: undefined, isTeamLead: true }])
+    // Searching member + solo prefix attaches leadLabel only to the member and keeps solo non-lead
+    expect(
+      filterTargets(groups, 'ma').map(h => ({
+        name: h.candidate.label,
+        lead: h.leadLabel,
+        isTeamLead: h.isTeamLead,
+      })),
+    ).toEqual([
+      { name: 'Matisse', lead: 'Monet', isTeamLead: false },
+      { name: 'Martin', lead: undefined, isTeamLead: false },
+    ])
+    // Does not match project path
+    expect(filterTargets(groups, 'isbell')).toEqual([])
+    expect(filterTargets(groups, '   ')).toEqual([])
   })
 })

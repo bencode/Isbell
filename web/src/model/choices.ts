@@ -6,7 +6,16 @@ import type { Task } from './goals'
 import type { Run } from './herdr'
 import type { Message } from './messages'
 import { lanes, type Placed, type Project, placedKey } from './projects'
-import { type Roles, roleKey, roleNamed } from './roles'
+import {
+  listOrder,
+  type Member,
+  type RoleOf,
+  type Roles,
+  roleKey,
+  roleNamed,
+  teamBlocks,
+  teams,
+} from './roles'
 import { formatSkillDirective, type SkillEntry, SYSTEM_SKILL } from './skills'
 
 /** One next-step option written by an agent via `isbell task|message --choice`. */
@@ -34,8 +43,35 @@ export type TargetCandidate = {
   label: string
   placed: Placed
   isLead: boolean
+  /** Role identity and optional lead name from the machine's role book; undefined for unnamed panes. */
+  role?: RoleOf
   /** Running session identity reported for this pane, if known. */
   run?: Run
+}
+
+/** A lead and the online members reporting to it, as shown in the target picker. */
+export type TargetTeam = {
+  /** Lead candidate's `key` (machine-scoped, unique across multi-machine lists). */
+  id: string
+  lead: TargetCandidate
+  members: TargetCandidate[]
+  /** True when the lead or any online member works in the current project. */
+  isCurrentProject: boolean
+}
+
+/** Online targets split into collapsible teams (leads with >= 1 online member) and ungrouped solos. */
+export type TargetGroups = {
+  teams: TargetTeam[]
+  solo: TargetCandidate[]
+}
+
+/** One row in name-filtered results, carrying the lead's display name for team members. */
+export type FilteredTarget = {
+  candidate: TargetCandidate
+  /** True when `candidate` leads a grouped team (keeps lead font weight consistent while filtering). */
+  isTeamLead: boolean
+  /** Lead's display name when `candidate` is a team member; undefined for leads and ungrouped roles. */
+  leadLabel?: string
 }
 
 export type EffectiveChoices =
@@ -111,10 +147,76 @@ export function buildCandidates(
       label: role ? role.name : p.session.name,
       placed: p,
       isLead: role ? leadKeys.has(key) : false,
+      ...(role ? { role } : {}),
       ...(run ? { run } : {}),
     })
   }
   return list.sort((a, b) => Number(b.isLead) - Number(a.isLead) || a.label.localeCompare(b.label))
+}
+
+/** Groups online candidates into collapsible teams (reusing `model/roles.ts` team placement) and
+ * ungrouped solos. Teams working in `currentProject` come first, then by lead name; members whose
+ * lead is offline or absent, and leads with no online members, go into `solo`. */
+export function groupTargets(targets: readonly TargetCandidate[], currentProject?: string): TargetGroups {
+  const byKey = new Map(targets.map(c => [c.key, c]))
+  const members: Member[] = targets.map(c => ({
+    key: c.key,
+    machine: c.placed.session.mid,
+    lane: 'standing',
+    ...(c.role ? { role: c.role } : {}),
+  }))
+  const placings = new Map(teams(members).map(p => [p.key, p]))
+  const ordered = listOrder(
+    targets.map(c => c.key),
+    placings,
+  ).flatMap(k => {
+    const found = byKey.get(k)
+    return found ? [found] : []
+  })
+  const blocks = teamBlocks(ordered, c => c.key, placings)
+
+  const grouped: TargetTeam[] = []
+  const solo: TargetCandidate[] = []
+  for (const block of blocks) {
+    if (block.lead && block.members.length > 0) {
+      const lead = block.lead
+      const isCurrentProject = Boolean(
+        currentProject &&
+          (lead.placed.project.path === currentProject ||
+            block.members.some(m => m.placed.project.path === currentProject)),
+      )
+      grouped.push({ id: lead.key, lead, members: block.members, isCurrentProject })
+    } else {
+      if (block.lead) solo.push(block.lead)
+      solo.push(...block.members)
+    }
+  }
+
+  grouped.sort(
+    (a, b) =>
+      Number(b.isCurrentProject) - Number(a.isCurrentProject) || a.lead.label.localeCompare(b.lead.label),
+  )
+  solo.sort((a, b) => a.label.localeCompare(b.label))
+  return { teams: grouped, solo }
+}
+
+/** Filters grouped targets strictly by candidate display name, returning a flat list where members
+ * carry their lead's name (`leadLabel`) and leads / ungrouped candidates omit it. */
+export function filterTargets(groups: TargetGroups, query: string): FilteredTarget[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const hits: FilteredTarget[] = []
+  for (const team of groups.teams) {
+    if (team.lead.label.toLowerCase().includes(q)) hits.push({ candidate: team.lead, isTeamLead: true })
+    for (const member of team.members) {
+      if (member.label.toLowerCase().includes(q))
+        hits.push({ candidate: member, isTeamLead: false, leadLabel: team.lead.label })
+    }
+  }
+  for (const candidate of groups.solo) {
+    if (candidate.label.toLowerCase().includes(q)) hits.push({ candidate, isTeamLead: false })
+  }
+  return hits
 }
 
 /** Picks the default running non-blocked target on machine `mid` for a task or standalone message. */

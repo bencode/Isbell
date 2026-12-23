@@ -81,5 +81,5 @@ export function useChoiceDispatch() {
     [space.call],
   )
 
-  return { candidates, defaultForTask, defaultForMessage, send }
+  return { allCandidates, candidates, defaultForTask, defaultForMessage, send }
 }
