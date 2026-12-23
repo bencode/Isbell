@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Space, Via } from './space'
-import type { Stream } from './streams'
+import { CallError, type Stream, type StreamEvents } from './streams'
 import { openTerminal } from './terminal'
 
 const utf8 = new TextEncoder()
@@ -20,13 +20,17 @@ async function terminalOver(via: Via, result: unknown = { pointer: true }) {
     close: () => {},
     finish: () => {},
   }
-  const space = { openStream: async () => ({ result, stream, via }) } as unknown as Space
+  const space = {
+    openStream: async () => ({ result, stream, via }),
+    onDirect: () => () => {},
+    directStatus: () => ({ state: 'none' }),
+  } as unknown as Space
   const terminal = await openTerminal(
     space,
     'm',
     'w1:p1',
     { cols: 80, rows: 24 },
-    { output: () => {}, size: () => {}, end: () => {} },
+    { output: () => {}, size: () => {}, end: () => {}, via: () => {} },
   )
   return { terminal, inputs, type: (keys: string) => [...keys].map(k => terminal.input(utf8.encode(k))) }
 }
@@ -102,4 +106,172 @@ test('on a direct link, the wheel goes out at once', async () => {
   terminal.pointer?.(scroll('up', 1))
   expect(inputs).toEqual([sent(scroll('up', 1)), sent(scroll('up', 1))])
   terminal.close()
+})
+
+type Side = { events: StreamEvents; said: string[]; size: unknown }
+
+/** A terminal opened over the relay on a machine whose direct link opens when told, with what each
+ * way was sent and what the screen was told. */
+async function movable() {
+  vi.useFakeTimers()
+  const ways: Partial<Record<'auto' | 'direct', Side>> = {}
+  let answer: { open: () => void; fail: () => void } | undefined
+  let heard: (() => void) | undefined
+  const seen: string[] = []
+  const openStream = (
+    _mid: string,
+    _m: string,
+    p: object,
+    _ms: number,
+    events: StreamEvents,
+    way = 'auto',
+  ) => {
+    const side: Side = { events, said: [], size: p }
+    ways[way as 'auto' | 'direct'] = side
+    const stream: Stream = {
+      send: (k, size, body) =>
+        side.said.push(
+          [k, size && `${size.cols}x${size.rows}`, body && fromUtf8.decode(body)].filter(Boolean).join(' '),
+        ),
+      grant: () => side.said.push('grant'),
+      consumed: () => {},
+      close: () => side.said.push('close'),
+      finish: () => {},
+    }
+    const opened = { result: { pointer: true }, stream, via: way === 'direct' ? 'lan' : 'relay' }
+    if (way === 'auto') return Promise.resolve(opened)
+    return new Promise((resolve, reject) => {
+      answer = { open: () => resolve(opened), fail: () => reject(new CallError('timeout', 'no answer')) }
+    })
+  }
+  const space = {
+    openStream,
+    onDirect: (_mid: string, h: () => void) => {
+      heard = h
+      return () => {
+        heard = undefined
+      }
+    },
+    directStatus: () => ({ state: 'opening' }),
+  } as unknown as Space
+  const terminal = await openTerminal(
+    space,
+    'm',
+    'w1:p1',
+    { cols: 80, rows: 24 },
+    {
+      output: bytes => seen.push(fromUtf8.decode(bytes)),
+      size: () => {},
+      end: error => seen.push(`end ${error?.code ?? 'taken'}`),
+      via: via => seen.push(`via ${via}`),
+    },
+  )
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+  return {
+    terminal,
+    seen,
+    ways,
+    linkOpens: () => heard?.(),
+    listening: () => heard !== undefined,
+    answers: async (how: 'open' | 'fail') => {
+      answer?.[how]()
+      await settle()
+    },
+    type: (keys: string) => terminal.input(utf8.encode(keys)),
+    screen: (way: 'auto' | 'direct', text: string) =>
+      ways[way]?.events.data({ full: true, body: utf8.encode(text) }),
+  }
+}
+
+test('once the direct link opens it moves there, and what the relay still says is not heard', async () => {
+  const t = await movable()
+  t.screen('auto', 'old')
+  t.linkOpens()
+  // The machine lets the relay's stream go as the new one takes the pane, and may say so first.
+  t.ways.auto?.events.end()
+  await t.answers('open')
+  t.screen('auto', 'late')
+  t.screen('direct', 'new')
+  expect(t.seen).toEqual(['old', 'via lan', 'new'])
+  expect([t.ways.auto?.said, t.ways.direct?.said]).toEqual([['grant', 'close'], ['grant']])
+  expect(t.listening()).toBe(false)
+
+  t.type('a')
+  expect(t.ways.direct?.said).toEqual(['grant', 'input a'])
+  t.terminal.close()
+  expect(t.ways.direct?.said.at(-1)).toBe('close')
+})
+
+test('it waits for a second without typing before it moves', async () => {
+  const t = await movable()
+  t.type('a')
+  t.linkOpens()
+  await vi.advanceTimersByTimeAsync(900)
+  t.type('b')
+  await vi.advanceTimersByTimeAsync(900)
+  expect(t.ways.direct).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(t.ways.direct).toBeDefined()
+  expect(t.ways.auto?.said).toEqual(['grant', 'input a', 'input b'])
+  t.terminal.close()
+})
+
+test('what is typed and the size it takes while it moves go to the new stream, in order', async () => {
+  const t = await movable()
+  t.linkOpens()
+  t.type('ab')
+  t.terminal.pointer?.(down)
+  t.terminal.resize(100, 30)
+  t.type('c')
+  await vi.advanceTimersByTimeAsync(30)
+  expect(t.ways.auto?.said).toEqual(['grant'])
+  await t.answers('open')
+  expect(t.ways.direct?.said).toEqual(['grant', 'resize 100x30', 'input ab', sent(down), 'input c'])
+  t.terminal.close()
+})
+
+test('a move that fails leaves it on the relay, to try again when a link next opens', async () => {
+  const t = await movable()
+  t.linkOpens()
+  t.type('a')
+  t.terminal.resize(100, 30)
+  await vi.advanceTimersByTimeAsync(30)
+  await t.answers('fail')
+  expect(t.ways.auto?.said).toEqual(['grant', 'resize 100x30', 'input a'])
+  expect(t.seen).toEqual([])
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  t.linkOpens()
+  await t.answers('open')
+  expect(t.seen).toEqual(['via lan'])
+  t.terminal.close()
+})
+
+test('a move that fails after the relay stream ended says how that one ended', async () => {
+  const t = await movable()
+  t.linkOpens()
+  t.ways.auto?.events.end({ code: 'disconnected', msg: 'lost' })
+  expect(t.seen).toEqual([])
+  await t.answers('fail')
+  expect(t.seen).toEqual(['end disconnected'])
+  expect(t.listening()).toBe(false)
+})
+
+test('one taken by another screen does not move', async () => {
+  const t = await movable()
+  t.ways.auto?.events.end()
+  t.linkOpens()
+  expect(t.seen).toEqual(['end taken'])
+  expect(t.ways.direct).toBeUndefined()
+})
+
+test('closed while it moves, it sends what was typed and lets go of both streams', async () => {
+  const t = await movable()
+  t.linkOpens()
+  t.type('a')
+  t.terminal.close()
+  await t.answers('open')
+  expect(t.ways.auto?.said).toEqual(['grant', 'close'])
+  expect(t.ways.direct?.said).toEqual(['grant', 'input a', 'close'])
+  expect(t.seen).toEqual([])
 })

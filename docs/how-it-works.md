@@ -13,14 +13,16 @@
 | Browser            |     WebRTC      | Each of your Macs          |
 | isbell.fmap.cn     |<===============>| gateway -- herdr -- agents |
 +--------------------+     direct      +----------------------------+
-     terminal and files go direct; through the relay only if that fails
+     terminal and files go direct; through the relay until a direct link opens
 ```
 
 - **No user data on the server**: the relay only pairs browsers with gateways and passes messages
   along. Redis holds routing and each machine's last status, all expiring within 15 minutes, never
   on disk. Your key, settings and read marks stay on your machines and in your browser.
-- **Direct first**: terminals and files go over a WebRTC direct link; when none can be opened, the
-  same traffic goes through the relay.
+- **Direct once it can be**: terminals and files open through the relay at once while a WebRTC direct
+  link is set up. Once it opens, files read after that go over it, and an open terminal moves to it
+  when you pause typing. When none can be opened, they stay on the relay. The `isbell` command waits
+  for the link first, up to 10 seconds.
 - **TLS, not end to end**: what goes through the relay is visible to the relay as it passes. If that
   matters to you, [run your own](self-hosting.md).
 - **One key per space**: each connection signs with the key, and the relay checks the signature

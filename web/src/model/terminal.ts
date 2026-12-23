@@ -1,8 +1,9 @@
 // A terminal on a machine: an `isbell.terminal` stream in control mode. Output is granted back
-// as it reaches the screen, so a slow screen slows the machine instead of piling up.
+// as it reaches the screen, so a slow screen slows the machine instead of piling up. One opened over
+// the relay moves to the machine's direct link once that is open and the user pauses.
 
 import type { Space, Via } from './space'
-import { CallError, WINDOW } from './streams'
+import { CallError, type Opened, WINDOW } from './streams'
 import type { Pointer } from './term-pointer'
 
 export type TerminalEvents = {
@@ -10,9 +11,12 @@ export type TerminalEvents = {
   output: (bytes: Uint8Array, done: () => void) => void
   size: (cols: number, rows: number) => void
   end: (error?: CallError) => void
+  /** The way it goes from now on, once it moved to a direct link. */
+  via: (via: Via) => void
 }
 
 export type Terminal = {
+  /** The way it was opened; `TerminalEvents.via` tells when that changes. */
   via: Via
   input: (bytes: Uint8Array) => void
   resize: (cols: number, rows: number) => void
@@ -27,7 +31,17 @@ const OPEN_TIMEOUT_MS = 50_000
 const PING_EVERY_MS = 15_000
 /** Every keystroke is a frame, and the relay allows 50 a second; typing is sent in batches. */
 const INPUT_BATCH_MS = 30
+/** It moves only once nothing was typed for this long: what is still on its way over the relay when
+ * the direct link takes the pane would be lost. */
+const QUIET_MS = 1_000
+/** What is typed while it moves waits this long at most. */
+const MOVE_TIMEOUT_MS = 5_000
 const utf8 = new TextEncoder()
+
+/** A stream on the pane; once `dropped`, what it still says is not heard. */
+type Attached = Opened & { via: Via; dropped: boolean; ended?: Ended }
+/** How a stream ended. */
+type Ended = { error: CallError | undefined }
 
 export async function openTerminal(
   space: Space,
@@ -38,44 +52,121 @@ export async function openTerminal(
 ): Promise<Terminal> {
   let shown = { cols: 0, rows: 0 }
   let sent = size
-  let timer: ReturnType<typeof setInterval> | undefined
   let batch: Uint8Array[] = []
   let flush: ReturnType<typeof setTimeout> | undefined
   /** The wheel turned within a batch, one way, to go as one frame. */
   let turned: Extract<Pointer, { type: 'scroll' }> | undefined
   let turnedFlush: ReturnType<typeof setTimeout> | undefined
+  /** While it moves: what was typed since, in order, for the stream it ends up on. */
+  let held: ['input' | 'pointer', Uint8Array][] | undefined
+  /** The stream in use ended while it was moving to another. */
+  let lost: Ended | undefined
+  let typedAt = Number.NEGATIVE_INFINITY
+  let quiet: ReturnType<typeof setTimeout> | undefined
+  let over = false
+  let timer: ReturnType<typeof setInterval> | undefined
+  let stopHearing = () => {}
 
   const stop = () => {
+    over = true
+    stopHearing()
     clearInterval(timer)
+    clearTimeout(quiet)
     clearTimeout(flush)
     clearTimeout(turnedFlush)
   }
-  const { result, stream, via } = await space.openStream(
-    mid,
-    'isbell.terminal',
-    // herdr lets one client hold a terminal: the last to open it has it, from another screen or from
-    // a connection lost that still holds it until the gateway gives up on it.
-    { target: paneId, mode: 'control', ...size, takeover: true },
-    OPEN_TIMEOUT_MS,
-    {
-      data: ({ cols, rows, body }) => {
-        if (cols && rows && (cols !== shown.cols || rows !== shown.rows)) {
-          shown = { cols, rows }
-          events.size(cols, rows)
-        }
-        if (body.length) events.output(body, () => stream.consumed(body.length))
-      },
-      end: error => {
-        stop()
-        events.end(error && new CallError(error.code, error.msg))
-      },
-    },
-  )
-  stream.grant(WINDOW)
-  timer = setInterval(() => stream.send('ping'), PING_EVERY_MS)
+  const finish = ({ error }: Ended) => {
+    stop()
+    events.end(error)
+  }
 
-  const sendPointer = (pointer: Pointer) =>
-    stream.send('pointer', undefined, utf8.encode(JSON.stringify(pointer)))
+  const attach = async (transport: 'auto' | 'direct', timeoutMs: number): Promise<Attached> => {
+    let on: Attached | undefined
+    let ended: Ended | undefined
+    const opened = await space.openStream(
+      mid,
+      'isbell.terminal',
+      // herdr lets one client hold a terminal: the last to open it has it, from another screen or
+      // from a connection lost that still holds it until the gateway gives up on it.
+      { target: paneId, mode: 'control', ...sent, takeover: true },
+      timeoutMs,
+      {
+        data: ({ cols, rows, body }) => {
+          if (on?.dropped) return
+          if (cols && rows && (cols !== shown.cols || rows !== shown.rows)) {
+            shown = { cols, rows }
+            events.size(cols, rows)
+          }
+          if (body.length) events.output(body, () => on?.stream.consumed(body.length))
+        },
+        end: error => {
+          ended = { error: error && new CallError(error.code, error.msg) }
+          // Not opened yet: whoever opens it sees it ended.
+          if (!on || on.dropped) return
+          if (held) lost = ended
+          else finish(ended)
+        },
+      },
+      transport,
+    )
+    on = { ...opened, dropped: false, ...(ended && { ended }) }
+    return on
+  }
+
+  let current = await attach('auto', OPEN_TIMEOUT_MS)
+  const { result, via } = current
+  // The gateway holds the screen until it has credit, so nothing comes before this.
+  current.stream.grant(WINDOW)
+  timer = setInterval(() => current.stream.send('ping'), PING_EVERY_MS)
+
+  const out = (k: 'input' | 'pointer', body: Uint8Array) => {
+    if (held) held.push([k, body])
+    else current.stream.send(k, undefined, body)
+  }
+
+  /** Takes the pane over the direct link, once the user pauses. The stream left is dropped before the
+   * new one has credit, so its last output never lands on the new one's first, whole screen. */
+  const move = async () => {
+    clearTimeout(quiet)
+    if (over || held || current.via !== 'relay') return
+    const wait = typedAt + QUIET_MS - Date.now()
+    if (wait > 0) {
+      quiet = setTimeout(move, wait)
+      return
+    }
+    held = []
+    const from = sent
+    const next = await attach('direct', MOVE_TIMEOUT_MS).catch((err: unknown) => {
+      console.warn('the terminal stays on the relay', mid, paneId, err)
+      return undefined
+    })
+    const moved = next !== undefined && !next.ended
+    if (moved) {
+      current.dropped = true
+      current.stream.close()
+      current = next
+      lost = undefined
+      next.stream.grant(WINDOW)
+    }
+    if (sent !== from) current.stream.send('resize', sent)
+    const typed = held
+    held = undefined
+    for (const [k, body] of typed) current.stream.send(k, undefined, body)
+    if (over) current.stream.close()
+    else if (lost) finish(lost)
+    else if (moved) {
+      stopHearing()
+      events.via(next.via)
+    }
+  }
+  if (current.ended) finish(current.ended)
+  else if (via === 'relay') {
+    stopHearing = space.onDirect(mid, () => void move())
+    // It may have opened while the relay's stream did.
+    if (space.directStatus(mid).state === 'open') void move()
+  }
+
+  const sendPointer = (pointer: Pointer) => out('pointer', utf8.encode(JSON.stringify(pointer)))
   const sendTurned = () => {
     clearTimeout(turnedFlush)
     turnedFlush = undefined
@@ -88,13 +179,14 @@ export async function openTerminal(
     if (!batch.length) return
     const bytes = concat(batch)
     batch = []
-    stream.send('input', undefined, bytes)
+    out('input', bytes)
   }
   /** What waits for its batch goes first, in the order it came: keys and the wheel never meet in a
    * batch, as each sends the other's first. */
   const pointer = (p: Pointer) => {
+    typedAt = Date.now()
     send()
-    if (p.type === 'mouse' || via !== 'relay') {
+    if (p.type === 'mouse' || current.via !== 'relay') {
       sendTurned()
       sendPointer(p)
       return
@@ -106,21 +198,24 @@ export async function openTerminal(
   return {
     via,
     input: bytes => {
+      typedAt = Date.now()
       sendTurned()
       batch.push(bytes)
-      if (via !== 'relay') send()
+      if (current.via !== 'relay') send()
       else flush ??= setTimeout(send, INPUT_BATCH_MS)
     },
     resize: (cols, rows) => {
       if (cols === sent.cols && rows === sent.rows) return
       sent = { cols, rows }
-      stream.send('resize', sent)
+      // The stream it moves to is told once it is there.
+      if (!held) current.stream.send('resize', sent)
     },
     ...(takesPointer(result) && { pointer }),
     close: () => {
       stop()
       send()
-      stream.close()
+      // While it moves, the move closes it, once what was typed has gone.
+      if (!held) current.stream.close()
     },
   }
 }

@@ -68,7 +68,8 @@ cargo fmt --all --check
 - The browser keeps the space key, settings and read marks in its own storage; nothing is stored
   on the relay.
 - Calls and streams go over a WebRTC direct link to the machine when one can be opened (the
-  gateway's `isbell.rtc.offer`, as the CLI uses it), otherwise over the relay. A frame too long
+  gateway's `isbell.rtc.offer`, as the CLI uses it), otherwise over the relay. Nothing waits for the
+  link: until it opens they take the relay, and a terminal moves over once it does. A frame too long
   for one DataChannel message goes in pieces (`isbell_proto::frame::pieces`, `src/model/pieces.ts`),
   which both ends agree to in the offer. The relay always carries the offer itself and the
   machines' state.

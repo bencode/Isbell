@@ -503,9 +503,9 @@ export const en = {
     'Read what your agents write and draw right in Isbell, properly laid out. It shows Markdown, flowcharts, code, images and web pages, and you can send others a link that expires.',
   'landing.direct': 'Direct connection',
   'landing.directText':
-    'Terminals and files go straight between your devices: fast, and not through the server. The server relays them only when a direct connection cannot be made. It does not store your data.',
+    'Terminals and files open at once through the server, then go straight between your devices as soon as a direct connection is made. Where none can be, the server keeps relaying them. It does not store your data.',
   'landing.straight': 'Direct',
-  'landing.relay': 'Relayed by the server when a direct link fails',
+  'landing.relay': 'Relayed by the server until a direct link opens',
   'landing.machines': 'Machines and projects',
   'landing.machinesText':
     'Projects and agents on Mac, Linux and Windows are all in one place, with no switching back and forth. Those waiting for you are marked.',
@@ -727,7 +727,7 @@ export const en = {
   'conn.direct.none': 'Not tried yet',
   'conn.direct.unsupported': 'Not available for this machine',
   'conn.direct.opening': 'Opening…',
-  'conn.direct.open': 'Open; reconnect to use it',
+  'conn.direct.open': 'Open; used once you pause typing',
   'conn.direct.failed': '{reason} Retries in {min} min.',
   'terminal.endTitle': 'End this terminal?',
   'terminal.endBody': 'This closes pane {pane} on {machine} and whatever runs in it.',
