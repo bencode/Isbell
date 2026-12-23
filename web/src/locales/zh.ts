@@ -153,6 +153,7 @@ export const zh: Record<Key, string> = {
   'active.unseen': '{n} 个在等你',
   'active.goSee': '去看',
   'active.unfold': '展开',
+  'active.offline': '不在线',
   'workbench.tasks': '任务',
   'tasks.summaryDoing': '{n} 进行中',
   'tasks.summaryTodo': '{n} 待办',

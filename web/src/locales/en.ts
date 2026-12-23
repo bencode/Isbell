@@ -152,6 +152,7 @@ export const en = {
   'active.unseen': '{n} waiting for you',
   'active.goSee': 'Go to it',
   'active.unfold': 'Unfold',
+  'active.offline': 'Offline',
   'workbench.tasks': 'Tasks',
   'tasks.summaryDoing': '{n} doing',
   'tasks.summaryTodo': '{n} to do',

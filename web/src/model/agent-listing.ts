@@ -3,8 +3,11 @@
 // opened first; a role with the one it reports to on that machine, as a team, where its lead goes. How
 // they stand changes their rows, not their places. As ios/IsbellKit's `agentListing`.
 
+import { toWire, trimSlash } from './files/paths'
+import { projectHolding } from './files/worktrees'
 import { lanes, openedOrder, type Placed, type Project, placedKey } from './projects'
 import {
+  type Away,
   LANES,
   type Lane,
   listOrder,
@@ -14,10 +17,12 @@ import {
   openedKeys,
   type Placing,
   type RoleOf,
+  type RoleSession,
   type TeamBlock,
   teamBlocks,
   teams,
 } from './roles'
+import { lineTime, type SessionLine } from './sessions'
 
 export type RosterCore = {
   /** The running agents, a role once, by their lanes. */
@@ -137,4 +142,49 @@ export function sightOf(row: Span | undefined, list: Span): Sight {
   if (!row) return 'folded'
   if (row.top < list.top - EDGE) return 'above'
   return row.bottom > list.bottom + EDGE ? 'below' : 'shown'
+}
+
+/** A named role that is not running now, ready for the Offline section of the Agents list. */
+export type OfflineRole = {
+  key: string
+  mid: string
+  machine: string
+  role: RoleOf
+  last: RoleSession
+  /** The project holding `last.dir`. */
+  project: Project
+  /** Last activity time (ms): latest of the loaded session record and `last.at`. */
+  at: number
+}
+
+/** Offline roles with a recorded session under an existing project, ordered newest activity first. */
+export function offlineRoles(
+  away: readonly Away[],
+  projects: readonly Project[],
+  machines: readonly { mid: string; name: string }[],
+  lookup: (mid: string, agent: string, id: string) => SessionLine | undefined,
+): OfflineRole[] {
+  const machineNames = new Map(machines.map(m => [m.mid, m.name]))
+  const projectList = [...projects]
+  return away
+    .flatMap((item): OfflineRole[] => {
+      if (!item.last) return []
+      const { last } = item
+      const cleanDir = trimSlash(toWire(last.dir))
+      const project = projectHolding(projectList, item.machine, cleanDir)?.project
+      if (!project) return []
+      const line = lookup(item.machine, last.agent, last.id)
+      return [
+        {
+          key: item.key,
+          mid: item.machine,
+          machine: machineNames.get(item.machine) ?? item.machine,
+          role: item.role,
+          last: cleanDir === last.dir ? last : { ...last, dir: cleanDir },
+          project,
+          at: line ? Math.max(lineTime(line), last.at) : last.at,
+        },
+      ]
+    })
+    .sort((a, b) => b.at - a.at || a.role.name.localeCompare(b.role.name))
 }
