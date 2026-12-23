@@ -4,12 +4,13 @@
 import { Popover } from '@base-ui/react/popover'
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
-import { CircleHelp, type LucideIcon, Settings, Settings2 } from 'lucide-react'
+import { CircleHelp, Keyboard, type LucideIcon, Settings, Settings2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ICON, IconButton } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { applyTheme, type Prefs, updateLocal, useLocal } from '../../core/prefs'
 import type { Overlay } from '../../features/settings/settings-dialog'
+import { Shortcuts } from './shortcuts-dialog'
 
 const HELP = 'https://github.com/bencode/Isbell#readme'
 
@@ -71,56 +72,73 @@ export function SettingsMenu({ onOverlay }: { onOverlay: (overlay: Overlay) => v
   const t = useI18n()
   const { prefs } = useLocal()
   const [open, setOpen] = useState(false)
+  const [keys, setKeys] = useState(false)
   const show = (overlay: Overlay) => {
     setOpen(false)
     onOverlay(overlay)
   }
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        render={
-          <IconButton label={t('side.settings')} side="right" className={open ? 'bg-selected text-text' : ''}>
-            <Settings2 {...ICON} />
-          </IconButton>
-        }
-      />
-      <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={8} className="z-50">
-          <Popover.Popup className="w-72 origin-bottom-left rounded-[10px] border border-line-strong bg-raised p-1.5 shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none transition-[opacity,transform] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
-            <Choice
-              label={t('settings.theme')}
-              value={prefs.theme}
-              onChange={theme => {
-                setPrefs({ theme })
-                applyTheme(theme)
-              }}
-              choices={[
-                { value: 'system', label: t('theme.system') },
-                { value: 'light', label: t('theme.light') },
-                { value: 'dark', label: t('theme.dark') },
-              ]}
-            />
-            <Choice
-              label={t('settings.language')}
-              value={prefs.lang}
-              onChange={lang => setPrefs({ lang })}
-              choices={[
-                { value: 'system', label: t('lang.system') },
-                { value: 'zh', label: '中文' },
-                { value: 'en', label: 'English' },
-              ]}
-            />
-            <div className="mx-0.5 my-[5px] h-px bg-line" />
-            <Item Icon={Settings} onClick={() => show('settings')}>
-              {t('settings.open')}
-            </Item>
-            <a href={HELP} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={ITEM}>
-              <CircleHelp {...MARK} />
-              {t('workbench.help')}
-            </a>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <>
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Popover.Trigger
+          render={
+            <IconButton
+              label={t('side.settings')}
+              side="right"
+              className={open ? 'bg-selected text-text' : ''}
+            >
+              <Settings2 {...ICON} />
+            </IconButton>
+          }
+        />
+        <Popover.Portal>
+          <Popover.Positioner side="top" align="start" sideOffset={8} className="z-50">
+            <Popover.Popup className="w-72 origin-bottom-left rounded-[10px] border border-line-strong bg-raised p-1.5 shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none transition-[opacity,transform] duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
+              <Choice
+                label={t('settings.theme')}
+                value={prefs.theme}
+                onChange={theme => {
+                  setPrefs({ theme })
+                  applyTheme(theme)
+                }}
+                choices={[
+                  { value: 'system', label: t('theme.system') },
+                  { value: 'light', label: t('theme.light') },
+                  { value: 'dark', label: t('theme.dark') },
+                ]}
+              />
+              <Choice
+                label={t('settings.language')}
+                value={prefs.lang}
+                onChange={lang => setPrefs({ lang })}
+                choices={[
+                  { value: 'system', label: t('lang.system') },
+                  { value: 'zh', label: '中文' },
+                  { value: 'en', label: 'English' },
+                ]}
+              />
+              <div className="mx-0.5 my-[5px] h-px bg-line" />
+              <Item Icon={Settings} onClick={() => show('settings')}>
+                {t('settings.open')}
+              </Item>
+              <Item
+                Icon={Keyboard}
+                onClick={() => {
+                  setOpen(false)
+                  setKeys(true)
+                }}
+              >
+                {t('keys.title')}
+              </Item>
+              <a href={HELP} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={ITEM}>
+                <CircleHelp {...MARK} />
+                {t('workbench.help')}
+              </a>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+      <Shortcuts open={keys} onOpenChange={setKeys} />
+    </>
   )
 }
