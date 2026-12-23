@@ -22,9 +22,6 @@ public struct MachineEntry: Sendable, Equatable, Identifiable {
 
 /// Far above what years of projects take.
 private let rootsMax = 1 << 20
-/// How long a stream waits for a direct link being set up before it takes the relay; the link keeps
-/// opening, for the streams after it.
-private let directWait: Duration = .seconds(4)
 
 @MainActor
 @Observable
@@ -91,22 +88,29 @@ public final class Space {
         { [weak self] mid, m, p, timeout async throws(CallError) -> JSON in
             guard let self else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
             if let link = links.callLink(mid) { return try await link.call(m, p, timeout: timeout) }
-            // Not waited for, unlike a stream: it serves the calls after this one.
+            // Not waited for: it serves the calls after this one.
             _ = links.to(mid)
             return try await relayCall(mid, m, p, timeout: timeout)
         }
     }
 
-    /// Opens a stream on machine `mid`, over its direct link when one is open or opens in time.
+    /// Opens a stream on machine `mid`: over its direct link when one is open, else over the relay at
+    /// once, starting a link for the streams after it.
     public var open: Opener {
         { [weak self] mid, m, p, timeout, events async throws(CallError) in
             guard let self else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
-            if let opening = links.to(mid), let link = await within(directWait, opening) {
+            if let link = links.openLink(mid) {
                 return try await link.open(m, p, timeout: timeout, events: events)
             }
             guard let connection else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
             return try await connection.open(mid, m, p, timeout: timeout, events: events)
         }
+    }
+
+    /// Machine `mid`'s direct link, for a terminal to move to once it opens.
+    public func directWay(_ mid: String) -> DirectWay {
+        DirectWay(link: { [weak self] in self?.links.openLink(mid) },
+                  onOpen: { [weak self] heard in self?.links.onOpen(mid, heard) ?? {} })
     }
 
     /// Where machine `mid`'s direct link stands.

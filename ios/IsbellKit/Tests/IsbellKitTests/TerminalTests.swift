@@ -113,3 +113,149 @@ private final class Seen {
     #expect(seenTaken.ends == [nil])
     #expect(seenLost.ends == [CallError(code: "disconnected", msg: "lost the connection to the relay")])
 }
+
+/// A machine reached over the relay, whose direct link opens, and answers there, when told.
+@MainActor
+private final class Machine: DirectChannel {
+    let relay = Gateway()
+    let seen = Seen()
+    private(set) var asked = false
+    private(set) var inputs: [Data] = []
+    private(set) var kinds: [DataKind] = []
+    private(set) var ended = false
+    private var id: UInt64?
+    private var message: (@MainActor (Message) -> Void)?
+    private var assembler = Assembler()
+    private var link: DirectLink?
+    private var heard: (@MainActor () -> Void)?
+    var listening: Bool { heard != nil }
+
+    func terminal() async throws -> Terminal {
+        let way = DirectWay(link: { self.link }, onOpen: { heard in
+            self.heard = heard
+            return { self.heard = nil }
+        })
+        return try await openTerminal(relay.open, direct: way, mid: "m", paneId: "p",
+                                      size: TermSize(cols: 80, rows: 24), events: seen.events)
+    }
+
+    /// The link opens, and what it sets off has run.
+    func linkOpens() async {
+        link = DirectLink(channel: self, path: .lan, pieces: true)
+        heard?()
+        _ = await pause(.milliseconds(20))
+    }
+
+    func answers(ok: Bool) async {
+        guard let id else {
+            Issue.record("the pane was not asked for over the link")
+            return
+        }
+        tell(Frame(header: .res(id: id, ok: ok, r: .object([:]), e: ok ? nil : RpcError(code: "timeout", msg: "no"), route: Route())))
+        _ = await pause(.milliseconds(20))
+    }
+
+    func screen(_ text: String) {
+        guard let id else { return }
+        tell(Frame(header: .data(id: id, k: .frame, full: true, cols: nil, rows: nil, route: Route()), body: Data(text.utf8)))
+    }
+
+    private func tell(_ frame: Frame) { split(frame).forEach { message?($0) } }
+
+    func start(message: @escaping @MainActor (Message) -> Void, closed: @escaping @MainActor () -> Void) { self.message = message }
+
+    func send(_ sent: Message) -> Bool {
+        guard let frame = try? assembler.take(sent) else { return true }
+        switch frame.header {
+        case .call(let id, _, _, _):
+            self.id = id
+            asked = true
+        case .data(_, let k, _, _, _, _):
+            kinds.append(k)
+            if k == .input { inputs.append(frame.body ?? Data()) }
+        case .end: ended = true
+        default: break
+        }
+        return true
+    }
+
+    func close() {}
+    func stats() async -> LinkStats? { nil }
+}
+
+@MainActor
+@Test func aTerminalMovesToTheDirectLinkAndNoLongerHearsTheRelay() async throws {
+    let m = Machine()
+    let terminal = try await m.terminal()
+    m.relay.screen("old ")
+    await m.linkOpens()
+    // The machine lets the relay's stream go as the new one takes the pane, and may say so first.
+    terminal.input(Data("ab".utf8))
+    terminal.resize(TermSize(cols: 100, rows: 30))
+    _ = await pause(.milliseconds(80))
+    #expect(m.relay.inputs.isEmpty)
+    await m.answers(ok: true)
+    m.relay.screen("late ")
+    m.relay.end(nil)
+    m.screen("new")
+    #expect(m.seen.output == Data("old new".utf8))
+    #expect(m.seen.ends.isEmpty)
+    #expect(m.kinds == [.resize, .input])
+    #expect(m.inputs == [Data("ab".utf8)])
+    #expect(!m.listening)
+    terminal.close()
+    #expect(m.ended)
+}
+
+@MainActor
+@Test func aTerminalWaitsForAPauseInTypingBeforeItMoves() async throws {
+    let m = Machine()
+    let terminal = try await m.terminal()
+    terminal.input(Data("a".utf8))
+    await m.linkOpens()
+    _ = await pause(.milliseconds(300))
+    #expect(!m.asked)
+    #expect(m.relay.inputs == [Data("a".utf8)])
+    _ = await pause(.milliseconds(1_000))
+    #expect(m.asked)
+    terminal.close()
+}
+
+@MainActor
+@Test func aMoveThatFailsLeavesTheTerminalOnTheRelayUnlessThatEndedToo() async throws {
+    let stays = Machine()
+    let terminal = try await stays.terminal()
+    await stays.linkOpens()
+    terminal.input(Data("a".utf8))
+    _ = await pause(.milliseconds(80))
+    await stays.answers(ok: false)
+    #expect(stays.relay.inputs == [Data("a".utf8)])
+    #expect(stays.seen.ends.isEmpty)
+    #expect(stays.listening)
+    terminal.close()
+
+    let lost = Machine()
+    _ = try await lost.terminal()
+    await lost.linkOpens()
+    lost.relay.end(RpcError(code: "disconnected", msg: "lost"))
+    #expect(lost.seen.ends.isEmpty)
+    await lost.answers(ok: false)
+    #expect(lost.seen.ends == [CallError(code: "disconnected", msg: "lost")])
+}
+
+@MainActor
+@Test func aTerminalClosedWhileItMovesSendsWhatWasTypedAndLetsGoOfBoth() async throws {
+    let m = Machine()
+    let terminal = try await m.terminal()
+    await m.linkOpens()
+    terminal.input(Data("a".utf8))
+    terminal.close()
+    await m.answers(ok: true)
+    #expect(m.inputs == [Data("a".utf8)])
+    #expect(m.ended)
+    guard case .end? = m.relay.sent.last else {
+        Issue.record("the relay's stream was not ended")
+        return
+    }
+    #expect(m.seen.ends.isEmpty)
+}

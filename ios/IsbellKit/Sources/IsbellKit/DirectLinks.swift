@@ -24,6 +24,9 @@ final class DirectLinks {
     private var nextAttempt = 0
     private var direct: [String: DirectLink] = [:]
     private var failures: [String: (at: ContinuousClock.Instant, count: Int)] = [:]
+    // Who hears that a machine's link opened; kept over a reset, as a terminal stays open over one.
+    private var listeners: [Int: (mid: String, heard: @MainActor () -> Void)] = [:]
+    private var nextListener = 0
 
     /// `relay` signals a link through the relay, and `signals` says whether it can now; `directable`
     /// says whether a machine can have one.
@@ -39,6 +42,22 @@ final class DirectLinks {
     /// long for one message would end it.
     func callLink(_ mid: String) -> DirectLink? {
         direct[mid].flatMap { $0.pieces ? $0 : nil }
+    }
+
+    /// The link streams to `mid` take: the open one. With none it starts one for the streams after
+    /// this, which takes the relay.
+    func openLink(_ mid: String) -> DirectLink? {
+        if let link = direct[mid] { return link }
+        _ = to(mid)
+        return nil
+    }
+
+    /// Tells `heard` each time a link to `mid` opens; returns how to stop.
+    func onOpen(_ mid: String, _ heard: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+        let id = nextListener
+        nextListener += 1
+        listeners[id] = (mid, heard)
+        return { [weak self] in self?.listeners[id] = nil }
     }
 
     /// Machine `mid`'s direct link, open or being opened, else a new attempt at one; nil when there
@@ -125,29 +144,8 @@ final class DirectLinks {
             if let link, direct[mid] === link { direct[mid] = nil }
             if links[mid]?.id == id { links[mid] = nil }
         }
+        for listener in listeners.values where listener.mid == mid { listener.heard() }
         return link
-    }
-}
-
-/// What `opening` gives, or nil once `limit` passes first; the attempt goes on either way.
-@MainActor
-func within(_ limit: Duration, _ opening: Task<DirectLink?, Never>) async -> DirectLink? {
-    let race = Race()
-    return await withCheckedContinuation { continuation in
-        race.continuation = continuation
-        Task { race.settle(await opening.value) }
-        Task { if await pause(limit) { race.settle(nil) } }
-    }
-}
-
-/// Resumes its continuation with whichever value comes first.
-@MainActor
-private final class Race {
-    var continuation: CheckedContinuation<DirectLink?, Never>?
-
-    func settle(_ value: DirectLink?) {
-        continuation?.resume(returning: value)
-        continuation = nil
     }
 }
 

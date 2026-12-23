@@ -52,7 +52,8 @@ public final class RelayConnection {
     private var retry: Task<Void, Never>?
     /// Closed here, or refused by the relay: it does not dial again, and a call fails at once.
     private var closed = false
-    private lazy var router = Router(routed: true) { [weak self] in self?.send($0) }
+    private lazy var pacer = Pacer { [weak self] in self?.send($0) }
+    private lazy var router = Router(routed: true) { [weak self] in self?.pacer.send($0) }
     /// Calls waiting for the connection: told true once the snapshot arrives.
     private var waiters: [Int: CheckedContinuation<Bool, Never>] = [:]
     private var nextWaiter = 0
@@ -140,6 +141,7 @@ public final class RelayConnection {
 
     public func close() {
         closed = true
+        pacer.reset()
         retry?.cancel()
         retry = nil
         generation += 1
@@ -156,6 +158,7 @@ public final class RelayConnection {
         retry = nil
         ready = false
         generation += 1
+        pacer.reset()
         let current = generation
         onEvent(.status(attempt == 0 ? .connecting : .reconnecting))
         let socket = URLSession.shared.webSocketTask(with: url)
