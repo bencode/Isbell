@@ -186,7 +186,7 @@ function You({ asked, at }: { asked: Asked; at: number }) {
         </div>
       ) : null}
       {at ? (
-        <span className="font-mono text-[11px] text-faint opacity-0 transition-opacity group-hover/you:opacity-100">
+        <span className="font-mono text-[11px] text-faint opacity-0 transition-opacity group-hover/you:opacity-100 [@media(hover:none)]:opacity-100">
           {clock(t.locale, at)}
         </span>
       ) : null}
