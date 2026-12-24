@@ -14,6 +14,31 @@ public struct EditCount: Sendable, Equatable {
     }
 }
 
+/// A question Claude Code's AskUserQuestion puts to the user, as its call records it.
+public struct AskQuestion: Sendable, Equatable {
+    public struct Option: Sendable, Equatable {
+        public var label: String
+        public var description: String
+
+        public init(label: String, description: String = "") {
+            self.label = label
+            self.description = description
+        }
+    }
+
+    public var question: String
+    public var header: String
+    public var multiSelect: Bool
+    public var options: [Option]
+
+    public init(question: String, header: String = "", multiSelect: Bool = false, options: [Option]) {
+        self.question = question
+        self.header = header
+        self.multiSelect = multiSelect
+        self.options = options
+    }
+}
+
 public struct ToolItem: Sendable, Equatable {
     public var id: String
     /// By Claude Code's names (Bash, Read, Edit, …), whichever agent ran it.
@@ -24,9 +49,11 @@ public struct ToolItem: Sendable, Equatable {
     public var edit: EditCount?
     /// Its result is in.
     public var done: Bool
+    /// What an AskUserQuestion call asks.
+    public var questions: [AskQuestion]?
 
     public init(id: String, name: String, target: String, output: String? = nil, error: Bool,
-                edit: EditCount? = nil, done: Bool) {
+                edit: EditCount? = nil, done: Bool, questions: [AskQuestion]? = nil) {
         self.id = id
         self.name = name
         self.target = target
@@ -34,6 +61,7 @@ public struct ToolItem: Sendable, Equatable {
         self.error = error
         self.edit = edit
         self.done = done
+        self.questions = questions
     }
 }
 
@@ -47,6 +75,8 @@ public enum ChatItem: Sendable, Equatable {
     case thinking(String, ms: Int64?)
     case tool(ToolItem)
     case note(ChatNote, text: String?)
+    /// A plan put to the user, in Markdown: Claude Code's ExitPlanMode, Codex's proposed plan.
+    case plan(String)
 }
 
 /// What was asked: its words, the images sent along by path, and those sent as data URLs.

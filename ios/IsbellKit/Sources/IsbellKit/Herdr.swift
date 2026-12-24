@@ -204,4 +204,11 @@ public func sendKeys(_ call: Caller, mid: String, paneId: String, keys: [String]
                         .object(["target": .string(paneId), "keys": .array(keys.map { .string($0) })]))
 }
 
+/// The text on pane `paneId`'s screen, as it stands.
+public func agentScreen(_ call: Caller, mid: String, paneId: String) async throws(CallError) -> String {
+    try await herdr(call, mid, "agent.read",
+                    .object(["target": .string(paneId), "source": .string("visible"), "format": .string("text")]))["read"]?["text"]?
+        .string ?? ""
+}
+
 private let logger = Logger(subsystem: "dev.fmap.isbell", category: "herdr")

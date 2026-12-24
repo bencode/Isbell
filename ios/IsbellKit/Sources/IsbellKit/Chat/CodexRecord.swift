@@ -52,6 +52,10 @@ private let items: [String: @Sendable (JSON, String) -> [ChatItem]] = [
         let said = objects(it["content"]).map { text($0["text"]) }.joined()
         return said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [.text(said)]
     },
+    "Plan": { it, _ in
+        let plan = text(it["text"])
+        return plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [.plan(plan)]
+    },
     "CommandExecution": { it, id in [commandItem(id, it)] },
     "FileChange": { it, id in changeItems(id, it["changes"]) },
     "McpToolCall": { it, id in
