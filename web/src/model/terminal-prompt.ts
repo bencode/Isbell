@@ -24,7 +24,8 @@ export type TerminalPromptMultiOption = TerminalPromptOption & {
   checked?: boolean
 }
 
-export type TerminalPrompt =
+/** `more`: how many lines of it are above the screen, where the agent says so (Claude Code). */
+export type TerminalPrompt = { more?: number } & (
   | {
       kind: 'menu'
       /** Optional short dialog heading above the top horizontal rule (e.g. "Command"). */
@@ -58,9 +59,11 @@ export type TerminalPrompt =
       canCancel: boolean
       fingerprint: string
     }
+)
 
 const MAX_FOOTER_SCAN = 6
 const MAX_FOOTER_LINES = 4
+/** Of what is above a menu, where nothing says where the dialog begins. */
 const MAX_BODY_LINES = 18
 const MAX_RAW_LINES = 24
 const MAX_HEADING_LEN = 40
@@ -70,6 +73,13 @@ const HR_LINE = /^[ \t]*[─━═-]{8,}[ \t]*$/
 const NAMED_RULE = /^[ \t]*[─━═]{8,}[ \t]+\S.*[─━═][ \t]*$/
 const BOX_BOTTOM = /^[ \t]*[└╰][─━═]+[┘╯][ \t]*$/
 const BOX_TOP = /^[ \t]*[┌╭][─━═]+[┐╮][ \t]*$/
+/** A rule an agent draws over its dialog; a row of hyphens may be the command's own. */
+const DIALOG_RULE = /^[ \t]*[─━═]{8,}[ \t]*$/
+/** Codex's titles for what it asks leave to do: its dialog begins there, without a rule. */
+const CODEX_TITLE =
+  /^\s*(?:Would you like to (?:run the following command\?|make the following edits\?|grant these permissions\?|send input to (?:the existing )?terminal\b.*)|Do you want to approve network access to .+)\s*$/
+/** Claude Code's line under a dialog taller than the screen. */
+const MORE_ABOVE = /^\s*↑ (\d+) more lines?\s*$/
 const OPTION_START = /^([ \t]*)(?:([>❯›▸])[ \t]+)?([1-9])\.[ \t]+(.+?)[ \t]*$/
 const CHECKBOX_PREFIX = /^(\[[ xX✓✔]\]|[☐☑◻◼])\s+(.+)$/
 const CHECKED_MARK = /[xX✓✔☑◼]/
@@ -115,8 +125,10 @@ function stripFooter(lines: string[]): {
   content: string[]
   canCancel: boolean
   hasMultiSelectHint: boolean
+  more?: number
 } {
   let end = lines.length
+  let more: number | undefined
   let canCancel = false
   let hasMultiSelectHint = false
 
@@ -156,6 +168,12 @@ function stripFooter(lines: string[]): {
       end -= 1
       continue
     }
+    const above = MORE_ABOVE.exec(line)
+    if (above) {
+      more = Number(above[1])
+      end -= 1
+      continue
+    }
     if (isFooterChrome(line)) {
       if (CANCEL_HINT.test(trimmed)) canCancel = true
       if (MULTI_SELECT_HINT.test(trimmed)) hasMultiSelectHint = true
@@ -170,15 +188,27 @@ function stripFooter(lines: string[]): {
     content: trimTrailingBlank(lines.slice(0, end)),
     canCancel,
     hasMultiSelectHint,
+    ...(more ? { more } : {}),
   }
 }
 
-/** Extracts an optional dialog heading and context body above `menuStart`. */
-function extractContext(lines: string[], menuStart: number): { heading?: string; body: string } {
+/** Extracts an optional dialog heading and context body above `menuStart`. `cut`: the dialog begins
+ * above the screen. */
+function extractContext(
+  lines: string[],
+  menuStart: number,
+  cut: boolean,
+): { heading?: string; body: string } {
+  // The first title: another may be in the command itself.
+  const title = lines.findIndex((l, i) => i < menuStart && CODEX_TITLE.test(l))
+  if (cut || title >= 0) {
+    return { body: trimEdgeBlank(lines.slice(cut ? 0 : title, menuStart)).join('\n') }
+  }
+
   let hrIdx = -1
   for (let i = menuStart - 1; i >= 0; i -= 1) {
     const line = lines[i] ?? ''
-    if (HR_LINE.test(line) || BOX_TOP.test(line)) {
+    if (DIALOG_RULE.test(line) || BOX_TOP.test(line)) {
       hrIdx = i
       break
     }
@@ -199,10 +229,11 @@ function extractContext(lines: string[], menuStart: number): { heading?: string;
       }
       break
     }
-    const capped = bodyLines.slice(-MAX_BODY_LINES)
+    // A box may be one drawn in the conversation, as Codex's at its start, not the dialog's.
+    const shown = BOX_TOP.test(lines[hrIdx] ?? '') ? bodyLines.slice(-MAX_BODY_LINES) : bodyLines
     return {
       ...(heading ? { heading } : {}),
-      body: capped.join('\n'),
+      body: shown.join('\n'),
     }
   }
 
@@ -258,16 +289,18 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
   const trimmed = trimTrailingBlank(rawLines)
   if (!trimmed.length) return undefined
 
-  const { content, canCancel: footerCancel, hasMultiSelectHint } = stripFooter(trimmed)
+  const { content, canCancel: footerCancel, hasMultiSelectHint, more } = stripFooter(trimmed)
+  const above = more ? { more } : {}
   if (!content.length) return undefined
 
   const rawFallback = (): TerminalPrompt => {
     const excerpt = buildRawExcerpt(content)
     return {
       kind: 'raw',
+      ...above,
       excerpt,
       canCancel: footerCancel,
-      fingerprint: `raw\0${excerpt}`,
+      fingerprint: `raw\0${more ?? ''}\0${excerpt}`,
     }
   }
 
@@ -365,9 +398,9 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
   })
 
   const firstOptionLine = menuHits[0]?.lineIndex ?? 0
-  const { heading, body } = extractContext(content, firstOptionLine)
+  const { heading, body } = extractContext(content, firstOptionLine, !!more)
   const canCancel = footerCancel || rawOptions.some(o => CANCEL_HINT.test(o.label))
-  const anchor = promptAnchor(body)
+  const anchor = `${more ?? ''}\n${promptAnchor(body)}`
 
   const hasCheckboxes = rawOptions.some(o => CHECKBOX_PREFIX.test(o.label))
   if (hasCheckboxes) {
@@ -387,6 +420,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
     const fingerprint = `multiselect\0${heading ?? ''}\0${anchor}\0${selectedIndex}\0${optionKey}`
     return {
       kind: 'multiselect',
+      ...above,
       ...(heading ? { heading } : {}),
       body,
       options,
@@ -404,6 +438,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
 
   return {
     kind: 'menu',
+    ...above,
     ...(heading ? { heading } : {}),
     body,
     options: rawOptions,
