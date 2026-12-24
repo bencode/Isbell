@@ -2,11 +2,11 @@
 // (its role, else its title) and the task it does, over its project, its agent, the role it reports to
 // unless a line from its lead shows it, the tool it runs while it works, its scheduled message and its
 // shares. One led is set in, on a line down from its lead's face, which with the lead's fold says who
-// leads. On the right, how long it has stood as it does; one that asks stands out and can be answered
-// in its terminal; a lead folds its team. The one looked at, and the tab on screen, stand out, the one
-// looked at with a bar. Opening it looks at it.
+// leads. On the right, how long it has stood as it does; one that asks stands out, with a button
+// to answer it in its chat; a lead folds its team. The one looked at, and the tab on screen, stand out,
+// the one looked at with a bar. Opening it looks at it.
 
-import { SquareTerminal } from 'lucide-react'
+import { MessageSquare } from 'lucide-react'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { AgentMeta, AgentTask, type Team, TeamToggle, useAgentLine } from '../../features/session/agent-line'
@@ -39,7 +39,8 @@ type Props = {
   peeking: boolean
   /** It is the tab on screen. */
   current?: boolean
-  /** Opens it in its terminal, or else as it was last viewed; in a tab, with ⌘ held (Ctrl elsewhere). */
+  /** Opens it in its terminal or its chat, or when not said as it was last viewed; in a tab, with ⌘
+   * held (Ctrl elsewhere). */
   onOpen: (terminal: boolean | undefined, tab: boolean) => void
 }
 
@@ -118,10 +119,10 @@ export function AgentRow({
             type="button"
             aria-label={t('active.answer')}
             title={t('active.answer')}
-            onClick={e => onOpen(true, commandHeld(e))}
+            onClick={e => onOpen(false, commandHeld(e))}
             className="relative z-[1] inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-[5px] border border-ask-line bg-raised px-2 text-[11.5px] text-text hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <SquareTerminal size={11} />
+            <MessageSquare size={11} />
             <span className="@max-[340px]:hidden">{t('active.answer')}</span>
           </button>
         ) : null}
