@@ -99,7 +99,7 @@ struct ReplyBar: View {
     }
 
     private var settings: some View {
-        ControlRow(controls: controls, model: model, status: session.status,
+        ControlRow(controls: controls, model: model, status: session.status, sending: draft.sending,
                    step: {
                        // As in `send`, the other way round.
                        guard !draft.sending else { return }

@@ -12,11 +12,14 @@ struct ControlRow: View {
     /// The model its record names, for an agent that does not show it under its input box.
     let model: String?
     let status: AgentStatus
+    /// A message is on its way to the agent.
+    let sending: Bool
     let step: () -> Void
     let openModels: () -> Void
     let openTerminal: () -> Void
 
-    private var busy: Bool { !controls.ready(status) || controls.menu.holds }
+    private var busy: Bool { !ready || controls.menu.holds }
+    private var ready: Bool { controls.ready(status) && !sending }
 
     var body: some View {
         let footer = controls.footer
@@ -61,7 +64,7 @@ struct ControlRow: View {
                 }
                 .accessibilityHint(Text("Choose a model"))
                 // One still up, which could not be left, is opened again.
-                .disabled(!controls.ready(status) || !controls.menu.can)
+                .disabled(!ready || !controls.menu.can)
             }
             // pi's, which has no modes.
             if footer?.mode == nil, let effort {

@@ -72,10 +72,17 @@ final class ControlsModel {
         problem = nil
         defer { stepping = false }
         var sent = false
+        // What pi reported last: one that could not be read is not one that is gone.
+        var told = reported
         let io = KeyIo<FooterReading>(read: { () async throws(CallError) in
+            // Claude Code's screen says it all, and must not grow old while its report is waited for.
+            guard kind == "pi" else {
+                return FooterReading(screen: try await agentScreen(space.call, mid: self.mid, paneId: self.paneId))
+            }
             async let report = self.report(space)
             let screen = try await agentScreen(space.call, mid: self.mid, paneId: self.paneId)
-            return FooterReading(screen: screen, reported: await report ?? nil)
+            if let now = await report { told = now }
+            return FooterReading(screen: screen, reported: told)
         }, send: { keys async throws(CallError) in
             sent = true
             try await sendKeys(space.call, mid: self.mid, paneId: self.paneId, keys: keys)
