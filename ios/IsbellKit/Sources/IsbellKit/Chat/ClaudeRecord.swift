@@ -42,6 +42,21 @@ private func asked(_ blocks: [JSON]) -> Said? {
     return .asked(Asked(text: rest, images: images, data: data))
 }
 
+/// An AskUserQuestion call's questions, each with its options; none if any is malformed.
+private func questionsOf(_ input: JSON?) -> [AskQuestion]? {
+    guard case .array(let all)? = input?["questions"], !all.isEmpty else { return nil }
+    let read = all.compactMap { q -> AskQuestion? in
+        guard let question = q["question"]?.string, case .array(let given)? = q["options"], !given.isEmpty else { return nil }
+        let options = given.compactMap { o in
+            o["label"]?.string.map { AskQuestion.Option(label: $0, description: text(o["description"])) }
+        }
+        guard options.count == given.count else { return nil }
+        return AskQuestion(question: question, header: text(q["header"]),
+                           multiSelect: q["multiSelect"]?.bool == true, options: options)
+    }
+    return read.count == all.count ? read : nil
+}
+
 /// A main-conversation line's place: a question is a user line that is not a tool's result.
 private func nodeOf(_ line: JSON) -> Node? {
     guard let id = line["uuid"]?.string, line["isSidechain"]?.bool != true else { return nil }
@@ -89,8 +104,11 @@ func claudeEntries(_ lines: [JSON]) -> [Entry] {
                 return .item(at: at, .thinking(text(b["thinking"]), ms: was != 0 && at > was ? at - was : nil))
             case "tool_use":
                 let name = text(b["name"])
+                let plan = name == "ExitPlanMode" ? text(b["input"]?["plan"]) : ""
+                if !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .item(at: at, .plan(plan)) }
                 return .item(at: at, .tool(ToolItem(id: text(b["id"]), name: name, target: targetOf(name, b["input"]),
-                                                    error: false, edit: editOf(name, b["input"]), done: false)))
+                                                    error: false, edit: editOf(name, b["input"]), done: false,
+                                                    questions: name == "AskUserQuestion" ? questionsOf(b["input"]) : nil)))
             default:
                 return nil
             }

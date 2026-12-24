@@ -1,11 +1,10 @@
 // A live session's page: its conversation as the agent records it, followed while the app is in
-// front, and a reply bar under it; while the agent asks, what it waits on and its terminal to answer
-// in instead. Its terminal opens full screen from the menu. Looking at a finished session marks it
-// read. As web/src/shell/mobile/chat.tsx and features/session/session-parts.tsx.
+// front, and a reply bar under it; while the agent asks, its question to answer instead. Its terminal
+// opens full screen from the menu. Looking at a finished session marks it read. As
+// web/src/shell/mobile/chat.tsx and features/session/session-parts.tsx.
 
 import IsbellKit
 import SwiftUI
-import os
 
 struct SessionRoute: Hashable {
     let mid: String
@@ -21,6 +20,9 @@ struct SessionView: View {
     @Environment(\.scenePhase) private var phase
     let route: SessionRoute
     @State private var model: ChatModel
+    @State private var asking: AskModel
+    /// The screen's height, whatever the keyboard covers.
+    @State private var height: CGFloat = 800
     /// What is being said to the agent, which lands in the draft.
     @State private var voice = VoiceInput()
     /// Whether its terminal is open, full screen, from what is on the page; its menu opens it as a card's does.
@@ -36,8 +38,15 @@ struct SessionView: View {
         let active: Bool
     }
 
+    /// Its screen is read while the agent may ask, in front and not in its terminal.
+    private struct WatchKey: Hashable {
+        let looking: AskModel.Looking?
+        let since: UInt64
+    }
+
     init(route: SessionRoute) {
         self.route = route
+        _asking = State(initialValue: AskModel(mid: route.mid, paneId: route.paneId))
         _model = State(initialValue: ChatModel(mid: route.mid, paneId: route.paneId))
     }
 
@@ -80,13 +89,20 @@ struct SessionView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { height = $0 }
         .onChange(of: placed, initial: true) { _, now in if let now { last = now } }
         .navigationTitle(placed.map(placedTitle) ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.hidden, for: .tabBar)
         // A recording left behind is dropped; iOS would cut it off in the background anyway.
-        .onDisappear { voice.discard() }
+        .onDisappear {
+            voice.discard()
+            asking.front = false
+        }
+        .onAppear { asking.front = phase == .active && !terminal }
+        .onChange(of: terminal) { _, open in asking.front = phase == .active && !open }
         .onChange(of: phase) { _, now in
+            asking.front = now == .active && !terminal
             if now == .background { voice.discard() }
         }
     }
@@ -112,10 +128,13 @@ struct SessionView: View {
 
     private func content(_ placed: Placed) -> some View {
         let session = placed.session
+        let looking = looking(session)
+        // Codex's plan waits without herdr telling of it, so only its screen does.
+        let asks = looking != nil && (looking != .codexPlan || asking.codexPlanUp)
         return Group {
             switch model.record {
             case .found where model.turns != nil:
-                ChatList(model: model, mid: session.mid, kind: session.kind, live: (session.status, session.statusSince)) {
+                ChatList(model: model, mid: session.mid, kind: session.kind, live: (asks ? .blocked : session.status, session.statusSince)) {
                     if let kind = session.kind { model.earlier(store.space, kind: kind) }
                 }
             case .unrecorded where route.starting:
@@ -148,8 +167,8 @@ struct SessionView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom) {
-            if session.status == .blocked {
-                AskingDock(session: session) { terminal = true }
+            if asks, let looking {
+                AskingDock(session: session, model: asking, looking: looking, height: height) { terminal = true }
             } else {
                 ReplyBar(session: session, draft: store.draft(session), voice: voice) { model.didSend($0) }
             }
@@ -159,64 +178,20 @@ struct SessionView: View {
             if session.status == .done { store.prefs.markSeen(session.id, at: session.statusSince) }
             await model.follow(store.space, session: session, project: placed.project)
         }
+        .task(id: WatchKey(looking: phase == .active && !terminal ? looking : nil, since: session.statusSince)) {
+            guard phase == .active, !terminal, let looking else { return }
+            await asking.watch(store.space, looking)
+        }
+        .onChange(of: asks) { _, now in if !now { asking.over() } }
+    }
+
+    /// What the agent may ask, if anything: Claude Code's question, which stays one to its record while
+    /// herdr takes it for done, whatever herdr says it waits on, or Codex's plan, just put to the user.
+    private func looking(_ session: Session) -> AskModel.Looking? {
+        let turns = model.turns ?? []
+        if session.kind == "claude", let ask = openAsk(turns) { return .claude(ask) }
+        if session.status == .blocked { return .blocked(claude: session.kind == "claude") }
+        let stopped = session.status == .idle || session.status == .done
+        return session.kind == "codex" && stopped && planPending(turns) ? .codexPlan : nil
     }
 }
-
-/// What the agent asks leave for, read once it asks; it is answered in its terminal.
-private struct AskingDock: View {
-    @Environment(SpaceStore.self) private var store
-    let session: Session
-    let openTerminal: () -> Void
-    @State private var asking: ToolUse?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                StatusDot(status: .blocked)
-                Text("\(session.name) is asking you").lineLimit(1)
-                Spacer(minLength: 8)
-                Elapsed(since: session.statusSince).font(.caption.monospaced()).foregroundStyle(.tertiary)
-            }
-            .font(.subheadline.weight(.semibold))
-            if let asking {
-                ScrollView {
-                    Text("\(Text(verbatim: asking.tool).bold())\(asking.target.map { "  \($0)" } ?? "")")
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: 110)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Palette.raised, in: .rect(cornerRadius: 10))
-            }
-            Button(action: openTerminal) {
-                Label("Answer in the terminal", systemImage: "apple.terminal")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            Text("Answer with the agent's own menu; this turns back into the reply bar once you are back.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.ask, in: .rect(cornerRadius: 20))
-        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.askLine, lineWidth: 1) }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 6)
-        .task(id: session.statusSince) {
-            do throws(CallError) {
-                asking = try await agentNote(store.call, mid: session.mid, paneId: session.paneId).asking
-            } catch {
-                // The dock still says where to answer.
-                logger.warning("could not read what \(session.paneId) asks: \(error.msg)")
-            }
-        }
-    }
-}
-
-private let logger = Logger(subsystem: "dev.fmap.isbell", category: "session")

@@ -297,17 +297,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "去终端回答"
-          }
-        }
-      }
-    },
-    "Answer with the agent's own menu; this turns back into the reply bar once you are back.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 agent 自己的菜单回答，回来后这里自动恢复成回复栏。"
+            "value": "去终端里回答"
           }
         }
       }
@@ -362,12 +352,72 @@
         }
       }
     },
+    "Cancel (Esc)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消 (Esc)"
+          }
+        }
+      }
+    },
     "Machines online · %lld": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 台机器在线"
+          }
+        }
+      }
+    },
+    "Not connected to the relay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有连上中转服务器。"
+          }
+        }
+      }
+    },
+    "Plan": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划"
+          }
+        }
+      }
+    },
+    "Previous question": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一题"
+          }
+        }
+      }
+    },
+    "Read the terminal again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新读取终端"
+          }
+        }
+      }
+    },
+    "Reading what the terminal asks…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取终端提问…"
           }
         }
       }
@@ -882,6 +932,26 @@
         }
       }
     },
+    "Submit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交"
+          }
+        }
+      }
+    },
+    "Submit (%lld selected)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交（已选 %lld 项）"
+          }
+        }
+      }
+    },
     "That is a directory": {
       "localizations": {
         "zh-Hans": {
@@ -942,12 +1012,62 @@
         }
       }
     },
+    "The machine did not answer in time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机器没有及时响应。"
+          }
+        }
+      }
+    },
+    "The machine is offline.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机器离线了。"
+          }
+        }
+      }
+    },
+    "The question in the terminal changed; this is the one there now.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端提问已变化，已更新为最新内容。"
+          }
+        }
+      }
+    },
     "The session can't be found": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "找不到这个会话"
+          }
+        }
+      }
+    },
+    "The terminal did not respond; finish it there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端没有响应，请到终端里完成。"
+          }
+        }
+      }
+    },
+    "There is more above; see all of it in the terminal.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上面还有，去终端看全。"
           }
         }
       }
@@ -1018,6 +1138,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "待办"
+          }
+        }
+      }
+    },
+    "To the terminal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去终端"
           }
         }
       }
@@ -2686,7 +2816,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等你允许"
+            "value": "等你处理"
           }
         }
       }
@@ -2717,6 +2847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "运行中"
+          }
+        }
+      }
+    },
+    "Write your own answer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己写答案"
           }
         }
       }

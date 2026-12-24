@@ -51,6 +51,27 @@ private func at(_ s: Int64) -> Int64 { 1794045600000 + s * 1000 }
     #expect(second.took == 1000)
 }
 
+@Test func aPlanPutToTheUserIsReadWholeFromClaudeAndCodex() {
+    let claude = read("claude", #"{"type": "assistant", "uuid": "a1", "message": {"content": [{"type": "tool_use", "id": "p1", "name": "ExitPlanMode", "input": {"plan": "Do **it**\n\n- a"}}]}}"#)
+    #expect(claude.last?.items == [.plan("Do **it**\n\n- a")])
+    let codex = read("codex", #"{"type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "Plan", "id": "p1", "text": "Do **it**\n\n- a"}, "completed_at_ms": 2}}"#)
+    #expect(codex.last?.items == [.plan("Do **it**\n\n- a")])
+}
+
+@Test func aQuestionsCallTellsWhatItAsksUnlessAnyIsMalformed() {
+    func questions(_ json: String) -> [AskQuestion]? {
+        let line = #"{"type": "assistant", "uuid": "a1", "message": {"content": [{"type": "tool_use", "id": "q", "name": "AskUserQuestion", "input": {"questions": \#(json)}}]}}"#
+        guard case .tool(let tool)? = read("claude", line).last?.items.last else { return nil }
+        return tool.questions
+    }
+    let good = #"{"question": "Which?", "header": "Pick", "multiSelect": true, "options": [{"label": "A", "description": "first"}, {"label": "B"}]}"#
+    #expect(questions("[\(good)]") == [
+        AskQuestion(question: "Which?", header: "Pick", multiSelect: true,
+                    options: [.init(label: "A", description: "first"), .init(label: "B")]),
+    ])
+    #expect(questions(#"[\#(good), {"question": "No options"}]"#) == nil)
+}
+
 @Test func pisToolsGoByClaudeCodesNamesAndAReplyWithoutToolsEndsTheTurn() {
     let turns = read("pi", piLines)
     #expect(turns.count == 1)

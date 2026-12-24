@@ -52,7 +52,8 @@ final class ChatModel {
     /// Finds the record, again as the pane may run another session by now (Claude's /clear starts
     /// one), and reads it; while the agent works, or until the record is found and read, again 2 s
     /// after each read is over (10 s when the gateway reads files only whole), and once more after it
-    /// settles. Returns when the calling task is cancelled.
+    /// settles; on while a question of Claude Code's is open, which only the record tells is answered.
+    /// Returns when the calling task is cancelled.
     func follow(_ space: Space, session: Session, project: Project) async {
         guard let kind = session.kind, readsRecord(kind) else {
             record = .unrecorded
@@ -66,7 +67,7 @@ final class ChatModel {
             let again = locate
             locate = false
             await inTurn { await self.refresh(space, kind: kind, session: session, project: project, locate: again) }
-            if settled && read {
+            if settled && read && openAsk(turns ?? []) == nil {
                 guard oneMore else { return }
                 oneMore = false
             }
