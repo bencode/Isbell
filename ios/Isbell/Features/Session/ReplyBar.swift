@@ -94,7 +94,11 @@ struct ReplyBar: View {
 
     private var settings: some View {
         ControlRow(controls: controls, model: model, status: session.status,
-                   step: { Task { await controls.step(store.space, status: session.status, front: front) } },
+                   step: {
+                       // As in `send`, the other way round.
+                       guard !draft.sending else { return }
+                       Task { await controls.step(store.space, status: session.status, front: front) }
+                   },
                    openTerminal: openTerminal)
     }
 
@@ -123,7 +127,7 @@ struct ReplyBar: View {
                 button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }
             } else {
                 button("Send", systemImage: "arrow.up",
-                       disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle) {
+                       disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle || controls.stepping) {
                     await send()
                 }
             }
@@ -177,7 +181,9 @@ struct ReplyBar: View {
     private func send() async {
         // Re-read live draft state: a second tap or mutation can arrive before the button rebuilds.
         let text = message
-        guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle else { return }
+        guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle,
+              // The ⇧Tab on its way would reach the agent at work, where it may answer what it asks.
+              !controls.stepping else { return }
         draft.sending = true
         defer { draft.sending = false }
         let sent = draft.clear()
