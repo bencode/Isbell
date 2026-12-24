@@ -183,6 +183,15 @@ export function updateLocal(change: (l: Local) => Partial<Local>) {
 
 const getLocal = () => current
 
+// Another tab joined or left a share: taken in here, or the next change here would undo it. The rest
+// stays each tab's own.
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', e => {
+    if (e.key !== storageKey('sharesJoined')) return
+    current = { ...current, sharesJoined: read('sharesJoined') }
+    for (const listener of listeners) listener()
+  })
+
 export const setActiveFilter = (activeFilter: Layout['activeFilter']) =>
   updateLocal(l => ({ layout: { ...l.layout, activeFilter } }))
 
