@@ -150,9 +150,11 @@ export function PhoneNewSession() {
             </div>
           </section>
         ))}
-        {projectsSettled(view) && !machines.length ? (
-          <p className="m-0 p-4 text-muted">{t('mobile.noProject')}</p>
-        ) : null}
+        {machines.length ? null : (
+          <p className="m-0 p-4 text-muted">
+            {t(projectsSettled(view) ? 'mobile.noProject' : 'board.loading')}
+          </p>
+        )}
       </main>
       <div className="sticky bottom-0 z-10 border-t border-line bg-bg px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+8px)]">
         {error ? <p className="m-0 pb-2 text-[13px] text-danger">{error}</p> : null}

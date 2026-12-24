@@ -2,8 +2,9 @@
 // each agent in two lines a finger's size: a role once, under its machine once there is more than
 // one, each machine's in a card, each keeping its place whatever it does, each team
 // together, the others on a line down from the lead's face. All of them, always: no filter, but a
-// line saying how many machines are online and how many agents ask, which goes to the first of them.
-// The page itself scrolls.
+// line saying how many machines are online, how many agents ask, which goes to the first of them, and
+// which machines are away. With none online, it says what brings the agents back. The page itself
+// scrolls.
 
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -19,6 +20,7 @@ import type { Team } from '../../features/session/agent-line'
 import { useAgentList } from '../../features/session/agent-list'
 import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
 import { agentKindName } from '../../model/agent-name'
+import { sharedWithMe } from '../../model/agent-share'
 import { endedHref } from '../../utils/hrefs'
 import { since, useNow } from '../../utils/time'
 import { PhoneAgentRow } from './agent-row'
@@ -49,6 +51,11 @@ export function Home() {
     [away, projects, onlineMachines, lookup],
   )
   const online = onlineMachines.length
+  // The relay names a machine for a while after it goes; another user's is not theirs to bring back.
+  const gone = entries
+    .filter(m => !m.online && !sharedWithMe(m))
+    .map(m => m.state.machine.name)
+    .join(', ')
   const asking = machines.flatMap(m => m.keys).filter(asks).length
 
   // Unfolded first, for its row to be there.
@@ -107,9 +114,11 @@ export function Home() {
         <MoreMenu />
       </PhoneBar>
       <main className={`flex flex-1 flex-col gap-3 px-3 pt-1 ${UNDER_TABS}`}>
-        {loaded ? (
-          <p className="m-0 flex items-center gap-1.5 px-2 text-[13px] text-muted">
-            <span aria-hidden className={`size-2 rounded-full ${online ? 'bg-ok' : 'bg-line-strong'}`} />
+        {!loaded ? (
+          <p className="m-0 px-2 py-2 text-muted">{t('board.loading')}</p>
+        ) : online ? (
+          <p className="m-0 flex flex-wrap items-center gap-x-1.5 px-2 text-[13px] text-muted">
+            <span aria-hidden className="size-2 flex-none rounded-full bg-ok" />
             {t('mobile.machinesOnline', { n: online })}
             {asking ? (
               <button
@@ -120,8 +129,15 @@ export function Home() {
                 · {t('mobile.askingYou', { n: asking })}
               </button>
             ) : null}
+            {gone ? (
+              <span className="min-w-0 break-words text-faint">· {t('mobile.awayToo', { names: gone })}</span>
+            ) : null}
           </p>
-        ) : null}
+        ) : (
+          <p className="m-0 px-2 py-2 break-words text-muted">
+            {gone ? t('mobile.machinesAway', { names: gone }) : t('mobile.noMachine')}
+          </p>
+        )}
         {machines.map(({ mid, name, keys, blocks, shut }) => (
           <section key={mid} className="flex flex-col gap-1">
             {named ? (
@@ -138,7 +154,7 @@ export function Home() {
             )}
           </section>
         ))}
-        {loaded && !machines.length && !offline.length ? (
+        {online > 0 && !machines.length && !offline.length ? (
           <p className="m-0 px-2 py-2 text-muted">{t('active.none')}</p>
         ) : null}
         {offline.length ? (

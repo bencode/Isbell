@@ -112,7 +112,8 @@ type Parts = { mid: string; paneId: string; project: Project; session: Session; 
 
 /**
  * The conversation as recorded, with what was just sent until the record has it, and the agent's
- * question, answered in its terminal. Without a record yet, why there may be none.
+ * question, answered in its terminal. Without a record yet, or before the agent wrote its file (pi
+ * names it first), how to start, and why there may be none.
  */
 export function SessionBody({
   mid,
@@ -180,10 +181,13 @@ export function SessionBody({
     <Marker>
       {log.start ? t('chat.start') : <EarlierButton onClick={log.earlier} paging={log.paging} />}
     </Marker>
-  ) : log.unread ? (
+  ) : log.unread === 'large' ? (
     note(t('chat.unreadRecord'))
-  ) : transcript || !read ? (
+  ) : !read || (transcript && log.unread !== 'missing') ? (
     note(t('session.reading'))
+  ) : !machine?.online ? (
+    // Whether anything was said is not known until it is back.
+    note(t('error.machine_offline'))
   ) : (
     <>
       {note(
