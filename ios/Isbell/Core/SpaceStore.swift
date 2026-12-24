@@ -60,6 +60,8 @@ final class SpaceStore {
 
     /// The replies written and not sent, by `Session.id`; one read by a page is held from then on.
     @ObservationIgnored private var drafts: [String: Draft] = [:]
+    /// What the agents are set to, by `Session.id`.
+    @ObservationIgnored private var controls: [String: ControlsModel] = [:]
     private var pickedChoices: [String: PickedChoice] = [:]
     private var skillsCache: [String: SkillCacheEntry] = [:]
 
@@ -123,6 +125,14 @@ final class SpaceStore {
         }
         drafts[id] = draft
         return draft
+    }
+
+    /// What the agent of `session` is set to; another agent in its pane does not inherit it.
+    func controls(_ session: Session) -> ControlsModel {
+        if let held = controls[session.id], held.kind == session.kind { return held }
+        let fresh = ControlsModel(session: session)
+        controls[session.id] = fresh
+        return fresh
     }
 
     func pickedChoice(scopeKey: String?, fingerprint: String) -> PickedChoice? {

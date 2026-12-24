@@ -1,6 +1,7 @@
 // A reply to the agent, typed as into its terminal, with the files added for it where its machine
 // takes them: their paths there follow the words. While it works and nothing is written, the button
 // stops it with the key it stops on. What is said goes under what is written, on a line of its own.
+// All in one box: what is written, and under it a row of the buttons and what the agent is set to.
 // As web/src/features/session/composer.tsx.
 
 import IsbellKit
@@ -8,108 +9,143 @@ import SwiftUI
 
 struct ReplyBar: View {
     @Environment(SpaceStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .footnote) private var line = 18
+    /// A line of what is written, with the room around it.
+    @ScaledMetric(relativeTo: .body) private var written = 38
     let session: Session
     /// What is written stays while the agent asks and the bar is away, and after the page is left.
     @Bindable var draft: Draft
     /// The page's: what is said still lands while the agent asks.
     let voice: VoiceInput
+    let controls: ControlsModel
+    /// The model its record names.
+    let model: String?
+    /// The page is in front.
+    let front: @MainActor () -> Bool
+    let openTerminal: () -> Void
     let onSent: (String) -> Void
     @State private var stopping = false
     @State private var error: CallError?
 
     var body: some View {
         let attachments = draft.attachments
-        let text = message
         VStack(alignment: .leading, spacing: 6) {
             if let error {
                 Text(verbatim: error.msg).font(.footnote).foregroundStyle(.red).padding(.horizontal, 8)
             }
             if let problem = voice.problem { VoiceProblemLine(problem: problem).padding(.horizontal, 8) }
-            if !attachments.items.isEmpty { AttachmentChips(attachments: attachments) }
-            HStack(alignment: .bottom, spacing: 8) {
-                if voice.state == .recording {
-                    recording
-                } else {
-                    if takesFiles {
-                        AttachMenu(attachments: attachments) {
-                            Label("Attach", systemImage: "plus")
-                                .labelStyle(.iconOnly)
-                                .font(.body.weight(.semibold))
-                                .frame(width: 32, height: 32)
-                        }
-                        .menuStyle(.button)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .disabled(voice.state == .working)
-                    }
-                    if voice.state == .working { transcribing } else { field }
-                    if text.isEmpty && !draft.sending && !attachments.uploading && session.status == .working && voice.state == .idle {
-                        button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }
-                    } else {
-                        button("Send", systemImage: "arrow.up",
-                               disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle) {
-                            await send()
-                        }
-                    }
-                }
+            switch controls.problem {
+            case .stuck:
+                TerminalHint(text: "Not switched; see the", openTerminal: openTerminal)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 8)
+                    // Its target is taller than the line, unless that is large.
+                    .padding(.vertical, min(0, line / 2 - 22))
+            case .failed(let error):
+                Text(verbatim: error.msg).font(.footnote).foregroundStyle(.red).padding(.horizontal, 8)
+            case nil: EmptyView()
             }
+            VStack(alignment: .leading, spacing: 0) {
+                if !attachments.items.isEmpty {
+                    AttachmentChips(attachments: attachments).padding(.horizontal, 12).padding(.top, 4)
+                }
+                words
+                // Large, they would leave each other no room.
+                let apart = typeSize >= .xxLarge
+                if apart { settings.padding(.leading, 6).dynamicTypeSize(...DynamicTypeSize.accessibility2) }
+                HStack(spacing: 0) {
+                    leading(attachments)
+                    if !apart { settings }
+                    Spacer(minLength: 0)
+                    if let context = controls.footer?.context { ContextRing(context: context).padding(.horizontal, 4) }
+                    trailing(attachments)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            }
+            .padding(4)
+            .glassEffect(.regular, in: .rect(cornerRadius: 26))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    /// What is written; how it sounds, while recording.
+    @ViewBuilder private var words: some View {
+        switch voice.state {
+        case .recording:
+            VoiceMeter(voice: voice, ink: .primary).padding(.horizontal, 18).frame(minHeight: written)
+        case .working:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Transcribing…")
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: written, alignment: .leading)
+        case .idle:
+            TextField("Reply…", text: $draft.text, axis: .vertical)
+                .lineLimit(1...6)
+                .padding(.horizontal, 14)
+                .padding(.top, 11)
+                .padding(.bottom, 5)
+        }
+    }
+
+    private var settings: some View {
+        ControlRow(controls: controls, model: model, status: session.status,
+                   step: {
+                       // As in `send`, the other way round.
+                       guard !draft.sending else { return }
+                       Task { await controls.step(store.space, status: session.status, front: front) }
+                   },
+                   openTerminal: openTerminal)
+    }
+
+    /// Adds files; drops what is being recorded.
+    @ViewBuilder private func leading(_ attachments: Attachments) -> some View {
+        if voice.state == .recording {
+            Button { voice.discard() } label: { icon("Discard recording", systemImage: "xmark") }.buttonStyle(.plain)
+        } else if takesFiles {
+            AttachMenu(attachments: attachments) { icon("Attach", systemImage: "plus") }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .disabled(voice.state == .working)
+        }
+    }
+
+    @ViewBuilder private func trailing(_ attachments: Attachments) -> some View {
+        let text = message
+        if voice.state == .recording {
+            button("Stop recording", systemImage: "checkmark", disabled: false) { voice.finish() }
+        } else {
+            if voice.state == .idle {
+                Button { Task { await voice.start(onText: heard) } } label: { icon("Voice input", systemImage: "mic") }
+                    .buttonStyle(.plain)
+            }
+            if text.isEmpty && !draft.sending && !attachments.uploading && session.status == .working && voice.state == .idle {
+                button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }
+            } else {
+                button("Send", systemImage: "arrow.up",
+                       disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle || controls.stepping) {
+                    await send()
+                }
+            }
+        }
+    }
+
+    private func icon(_ label: LocalizedStringKey, systemImage: String) -> some View {
+        Label(label, systemImage: systemImage)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 19))
+            .foregroundStyle(.primary.opacity(0.8))
+            .touchable()
     }
 
     private var message: String {
         ([draft.text.trimmingCharacters(in: .whitespacesAndNewlines)] + draft.attachments.paths)
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
-    }
-
-    private var field: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            TextField("Reply…", text: $draft.text, axis: .vertical)
-                .lineLimit(1...6)
-                .padding(.leading, 18)
-                .padding(.vertical, 13)
-            Button {
-                Task { await voice.start(onText: heard) }
-            } label: {
-                Image(systemName: "mic")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 40, height: 40)
-            }
-            .accessibilityLabel(Text("Voice input"))
-            .padding(4)
-        }
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-    }
-
-    /// The bar while recording: drop it, how it sounds, or send it to be recognised.
-    private var recording: some View {
-        Group {
-            Button("Discard recording", systemImage: "xmark") { voice.discard() }
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .frame(width: 32, height: 32)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-            VoiceMeter(voice: voice, ink: .primary)
-                .padding(.horizontal, 16)
-                .frame(height: 48)
-                .glassEffect(.regular, in: .capsule)
-            button("Stop recording", systemImage: "checkmark", disabled: false) { voice.finish() }
-        }
-    }
-
-    private var transcribing: some View {
-        HStack(spacing: 10) {
-            ProgressView()
-            Text("Transcribing…")
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 18)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
 
     /// What is said goes under what is written, on a line of its own.
@@ -131,18 +167,23 @@ struct ReplyBar: View {
         } label: {
             Label(label, systemImage: systemImage)
                 .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .frame(width: 32, height: 32)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Palette.bg)
+                .frame(width: 34, height: 34)
+                .background(.tint, in: .circle)
+                .touchable()
         }
-        .buttonStyle(.glassProminent)
-        .buttonBorderShape(.circle)
+        .buttonStyle(.plain)
+        .opacity(disabled ? 0.4 : 1)
         .disabled(disabled)
     }
 
     private func send() async {
         // Re-read live draft state: a second tap or mutation can arrive before the button rebuilds.
         let text = message
-        guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle else { return }
+        guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle,
+              // The ⇧Tab on its way would reach the agent at work, where it may answer what it asks.
+              !controls.stepping else { return }
         draft.sending = true
         defer { draft.sending = false }
         let sent = draft.clear()

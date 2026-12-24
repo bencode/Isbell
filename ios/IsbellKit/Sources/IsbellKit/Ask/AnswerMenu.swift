@@ -92,10 +92,10 @@ func claudeStep(_ now: TerminalPrompt, _ answer: Answer) -> KeyStep? {
     }
 }
 
+/// How an agent's screen is read, into what is `Seen` of it, and its keys pressed.
 @MainActor
-public struct MenuIo {
-    /// The agent's visible screen, read into what it asks.
-    public var read: () async throws(CallError) -> TerminalPrompt?
+public struct KeyIo<Seen> {
+    public var read: () async throws(CallError) -> Seen
     public var send: ([String]) async throws(CallError) -> Void
     public var pause: (Duration) async -> Void
     /// Whether a call goes out at once: one that waited for a link would reach another question.
@@ -103,7 +103,7 @@ public struct MenuIo {
     /// The page is still in front.
     public var live: () -> Bool
 
-    public init(read: @escaping () async throws(CallError) -> TerminalPrompt?,
+    public init(read: @escaping () async throws(CallError) -> Seen,
                 send: @escaping ([String]) async throws(CallError) -> Void,
                 pause: @escaping (Duration) async -> Void,
                 connected: @escaping () -> Bool, live: @escaping () -> Bool) {
@@ -113,7 +113,16 @@ public struct MenuIo {
         self.connected = connected
         self.live = live
     }
+
+    /// Sends `keys` at once, or not at all.
+    func press(_ keys: [String]) async throws(CallError) {
+        guard connected() else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
+        try await send(keys)
+    }
 }
+
+/// The agent's screen read into what it asks.
+public typealias MenuIo = KeyIo<TerminalPrompt?>
 
 public enum AnswerEnd: Sendable, Equatable {
     /// The agent took it; what its screen asks now.
@@ -148,8 +157,7 @@ public func answerPrompt(_ io: MenuIo, shown: TerminalPrompt, claude: Bool, _ an
         guard io.live() else { return .left }
         guard let up = now, up.key == shown.key else { return .changed(now) }
         guard let step = claude ? claudeStep(up, answer) : menuStep(up, answer) else { return .stuck }
-        guard io.connected() else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
-        try await io.send(step.keys)
+        try await io.press(step.keys)
         if step.last {
             for _ in 0..<lastPolls {
                 await io.pause(every)

@@ -11,7 +11,8 @@ import Testing
         "isbell_wait_tool": "Write", "isbell_wait_target": "notes.txt", "isbell_mode": "plan",
     ]))
     #expect(note == AgentNote(asked: "review PR #90", doing: ToolUse(tool: "Bash", target: "Run web unit tests"),
-                              asking: ToolUse(tool: "Write", target: "notes.txt"), mode: "plan"))
+                              asking: ToolUse(tool: "Write", target: "notes.txt"), mode: "plan",
+                              reported: AgentFooter(mode: .plan)))
     #expect(toolLine(note.doing!) == "Bash Run web unit tests")
 }
 
@@ -23,7 +24,7 @@ import Testing
 @Test func clearedReportsAndTheDefaultModeSayNothing() {
     let tokens: [String: String?] = ["isbell_ask": "", "isbell_tool": .none, "isbell_target": "x", "isbell_mode": "default"]
     let cleared = AgentInfo(agent: "claude", tokens: tokens)
-    #expect(noteOf(cleared) == AgentNote())
+    #expect(noteOf(cleared) == AgentNote(reported: AgentFooter(mode: .normal)))
     #expect(noteOf(AgentInfo(agent: "claude", tokens: ["isbell_tool": "ToolSearch"])).doing == ToolUse(tool: "ToolSearch"))
 }
 

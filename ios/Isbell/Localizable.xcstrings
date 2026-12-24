@@ -34,6 +34,16 @@
         }
       }
     },
+    "%@ of %@ context used": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下文已用 %1$@，共 %2$@"
+          }
+        }
+      }
+    },
     "%@ sessions can't be resumed.": {
       "localizations": {
         "zh-Hans": {
@@ -222,6 +232,16 @@
         }
       }
     },
+    "Accept edits": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动接受修改"
+          }
+        }
+      }
+    },
     "Add a machine": {
       "localizations": {
         "zh-Hans": {
@@ -352,12 +372,62 @@
         }
       }
     },
+    "Auto": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
+    "Bypass permissions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过权限确认"
+          }
+        }
+      }
+    },
+    "Can't read its state; see the": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到状态，到"
+          }
+        }
+      }
+    },
     "Cancel (Esc)": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "取消 (Esc)"
+          }
+        }
+      }
+    },
+    "high": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高"
+          }
+        }
+      }
+    },
+    "low": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低"
           }
         }
       }
@@ -372,12 +442,92 @@
         }
       }
     },
+    "max": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最高"
+          }
+        }
+      }
+    },
+    "medium": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中"
+          }
+        }
+      }
+    },
+    "minimal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极低"
+          }
+        }
+      }
+    },
+    "Mode: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模式：%@"
+          }
+        }
+      }
+    },
+    "none": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通"
+          }
+        }
+      }
+    },
     "Not connected to the relay.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "没有连上中转服务器。"
+          }
+        }
+      }
+    },
+    "Not switched; see the": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没切成，到"
+          }
+        }
+      }
+    },
+    "off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
           }
         }
       }
@@ -952,6 +1102,26 @@
         }
       }
     },
+    "Switches to the next mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切到下一个模式"
+          }
+        }
+      }
+    },
+    "Switches to the next thinking level": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切到下一个思考档位"
+          }
+        }
+      }
+    },
     "That is a directory": {
       "localizations": {
         "zh-Hans": {
@@ -1068,6 +1238,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "上面还有，去终端看全。"
+          }
+        }
+      }
+    },
+    "Thinking level: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考档位：%@"
           }
         }
       }
@@ -2857,6 +3037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自己写答案"
+          }
+        }
+      }
+    },
+    "xhigh": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极高"
           }
         }
       }

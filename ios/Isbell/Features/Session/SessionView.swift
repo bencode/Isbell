@@ -44,6 +44,14 @@ struct SessionView: View {
         let since: UInt64
     }
 
+    /// Its footer is read while its page is in front and not in its terminal, anew as its status changes.
+    private struct ControlsKey: Hashable {
+        let kind: String?
+        let status: AgentStatus
+        let since: UInt64
+        let front: Bool
+    }
+
     init(route: SessionRoute) {
         self.route = route
         _asking = State(initialValue: AskModel(mid: route.mid, paneId: route.paneId))
@@ -129,6 +137,8 @@ struct SessionView: View {
     private func content(_ placed: Placed) -> some View {
         let session = placed.session
         let looking = looking(session)
+        let controls = store.controls(session)
+        let front = phase == .active && !terminal
         // Codex's plan waits without herdr telling of it, so only its screen does.
         let asks = looking != nil && (looking != .codexPlan || asking.codexPlanUp)
         return Group {
@@ -170,7 +180,9 @@ struct SessionView: View {
             if asks, let looking {
                 AskingDock(session: session, model: asking, looking: looking, height: height) { terminal = true }
             } else {
-                ReplyBar(session: session, draft: store.draft(session), voice: voice) { model.didSend($0) }
+                ReplyBar(session: session, draft: store.draft(session), voice: voice, controls: controls,
+                         model: model.turns?.last { $0.model != nil }?.model, front: { asking.front },
+                         openTerminal: { terminal = true }) { model.didSend($0) }
             }
         }
         .task(id: FollowKey(status: session.status, since: session.statusSince, active: phase == .active)) {
@@ -181,6 +193,10 @@ struct SessionView: View {
         .task(id: WatchKey(looking: phase == .active && !terminal ? looking : nil, since: session.statusSince)) {
             guard phase == .active, !terminal, let looking else { return }
             await asking.watch(store.space, looking)
+        }
+        .task(id: ControlsKey(kind: session.kind, status: session.status, since: session.statusSince, front: front)) {
+            guard front else { return }
+            await controls.watch(store.space, status: session.status)
         }
         .onChange(of: asks) { _, now in if !now { asking.over() } }
     }
