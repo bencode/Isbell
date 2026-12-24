@@ -1,6 +1,6 @@
-// A message an agent wrote, in Markdown as GitHub renders it (tables, task lists, highlighted code):
-// set in the chat's own type, its code blocks copyable, its raw HTML dropped. What its links do, and
-// how plain words become links (to the paths they name), is the caller's to say.
+// A message an agent wrote, in Markdown as GitHub renders it (tables, task lists, highlighted code),
+// and its formulas: set in the chat's own type, its code blocks copyable, its raw HTML dropped. What
+// its links do, and how plain words become links (to the paths they name), is the caller's to say.
 
 import { Check, Copy } from 'lucide-react'
 import { Children, isValidElement, type ReactNode, useMemo, useState } from 'react'
@@ -10,12 +10,18 @@ import remarkGfm from 'remark-gfm'
 import type { MarkdownLink } from './blocks'
 import { languages, PLAIN } from './languages'
 import code from './markdown.module.scss'
+import { chatMath, loadedMath, mayHaveChatMath } from './math'
 import styles from './message.module.scss'
 
 export type { MarkdownLink } from './blocks'
 export type MessageLabels = { copy: string; copied: string }
 
-const REHYPE: Options['rehypePlugins'] = [[rehypeHighlight, { detect: false, languages, plainText: PLAIN }]]
+const REHYPE: NonNullable<Options['rehypePlugins']> = [
+  [rehypeHighlight, { detect: false, languages, plainText: PLAIN }],
+]
+// A formula written wrong shows as written, in red. One can hold no link or picture, as KaTeX trusts
+// nothing unless told to, nor anything larger than this, in em.
+const KATEX = { strict: 'ignore', errorColor: 'var(--danger)', maxSize: 20 } as const
 // A `file:` address names a file on the agent's machine, which the caller may open; the rest are
 // kept to the safe ones.
 const urlTransform = (url: string) => (/^file:/i.test(url) ? url : defaultUrlTransform(url))
@@ -65,19 +71,22 @@ export function MessageMarkdown({
       img: ({ alt }) => (alt ? <span>{alt}</span> : null),
     }
   }, [link, words, labels])
+  // Known by message, so that the plugins, once loaded, have only those with a formula rendered again.
+  const hasMath = useMemo(() => mayHaveChatMath(text), [text])
+  const math = hasMath ? loadedMath() : undefined
   const rendered = useMemo(
     () => (
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={REHYPE}
+        remarkPlugins={math ? [remarkGfm, [math.remark, { singleDollarTextMath: false }]] : [remarkGfm]}
+        rehypePlugins={math ? [[math.rehype, KATEX], ...REHYPE] : REHYPE}
         components={components}
         urlTransform={urlTransform}
         skipHtml
       >
-        {text}
+        {math ? chatMath(text) : text}
       </ReactMarkdown>
     ),
-    [text, components],
+    [text, math, components],
   )
   return <div className={`${styles.message} ${code.reader}`}>{rendered}</div>
 }
