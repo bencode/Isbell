@@ -2,9 +2,9 @@
 // latest reply, how it stands; a button for each choice it offers; and where it came from and what it is
 // about. The replies before the latest, and the rest of a text that runs long, wait to be asked for.
 
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { type ReactNode, useState } from 'react'
 import { Link, type To } from 'react-router'
+import { type Cut, LongText } from '../../components/long-text'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
 import { lastActive, type Message, type MessageKind } from '../../model/messages'
@@ -76,53 +76,9 @@ function SourceView({ source }: { source: Source }) {
   )
 }
 
-const LINE = 20
-
 /** Over how many lines a text is cut, and to how many: few enough for the rest to be worth asking for. */
-const CUTS = {
-  text: { over: 10, look: 'line-clamp-6' },
-  reply: { over: 6, look: 'line-clamp-4' },
-}
-
-/** A text, after `lead`; one that runs long is cut until asked for. */
-function LongText({ as, lead, text }: { as: keyof typeof CUTS; lead?: ReactNode; text: string }) {
-  const t = useI18n()
-  const { over, look } = CUTS[as]
-  const body = useRef<HTMLParagraphElement>(null)
-  const [long, setLong] = useState(false)
-  const [all, setAll] = useState(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another text, cut as the last was, is as high
-  useLayoutEffect(() => {
-    const p = body.current
-    if (!p) return
-    const measure = () => setLong(p.scrollHeight > over * LINE)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(p)
-    return () => observer.disconnect()
-  }, [text, over])
-  const toggle = () => {
-    flushSync(() => setAll(was => !was))
-    // Cut again, a text may have its start out of sight, above.
-    if (all) body.current?.scrollIntoView({ block: 'nearest' })
-  }
-  return (
-    <>
-      <p
-        ref={body}
-        className={`m-0 whitespace-pre-line [overflow-wrap:anywhere] ${long && !all ? look : ''}`}
-      >
-        {lead}
-        {text}
-      </p>
-      {long ? (
-        <button type="button" aria-expanded={all} onClick={toggle} className={TEXT_BUTTON}>
-          {t(all ? 'messages.showLess' : 'messages.showAll')}
-        </button>
-      ) : null}
-    </>
-  )
-}
+const TEXT: Cut = { over: 10, look: 'line-clamp-6', line: 20 }
+const REPLY: Cut = { over: 6, look: 'line-clamp-4', line: 20 }
 
 type Props = {
   message: Message
@@ -140,6 +96,7 @@ export function MessageRow(props: Props) {
   const { message, source, whoOf, places, choices, now } = props
   const t = useI18n()
   const [older, setOlder] = useState(false)
+  const labels = { all: t('messages.showAll'), less: t('messages.showLess') }
   const kind = KINDS[message.kind]
   const { title, text } = message
   const replies = older ? message.replies : message.replies.slice(-1)
@@ -164,14 +121,16 @@ export function MessageRow(props: Props) {
             {title}
           </h4>
         ) : (
-          <div className="min-w-0 text-text">{text ? <LongText as="text" text={text} /> : null}</div>
+          <div className="min-w-0 text-text">
+            {text ? <LongText text={text} cut={TEXT} button={TEXT_BUTTON} labels={labels} /> : null}
+          </div>
         )}
         <span className="flex-none font-mono text-xs text-faint">M{message.id}</span>
         <span className="ml-auto flex-none">{age(lastActive(message))}</span>
       </div>
       {title && text ? (
         <div className="text-muted">
-          <LongText as="text" text={text} />
+          <LongText text={text} cut={TEXT} button={TEXT_BUTTON} labels={labels} />
         </div>
       ) : null}
       {message.replies.length ? (
@@ -190,9 +149,11 @@ export function MessageRow(props: Props) {
             <div key={`${r.time}:${r.text}`} className="flex gap-2.5">
               <div className="min-w-0 flex-1">
                 <LongText
-                  as="reply"
-                  lead={r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
                   text={r.text}
+                  lead={r.role ? <PlaceView place={whoOf(r.role)} look={NAME} /> : null}
+                  cut={REPLY}
+                  button={TEXT_BUTTON}
+                  labels={labels}
                 />
               </div>
               {age(r.time)}
