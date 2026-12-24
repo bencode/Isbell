@@ -1,15 +1,16 @@
 ---
 name: isbell-tools
-description: "Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, bring a role back by resuming its session, and stop an agent cleanly. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to bring back the roles at work before herdr or the Mac went down, to stop an agent, to ask, tell or hand something to another agent, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives or `[isbell role: <name>]` appears in what the user writes."
+description: "Work with Isbell on this Mac - name yourself (a role, whose past sessions are its memory), talk to the other agents in this herdr session by their roles, tell the user something they will read later (a message, followed up until handled), work toward the user's goals and tasks, bring a role back by resuming its session, stop an agent cleanly, and copy files to or reach agents on the user's other machines. Use when the user or your lead asks you to name yourself, to bring a role back or find one's past session, to bring back the roles at work before herdr or the Mac went down, to stop an agent, to ask, tell or hand something to another agent, to copy or share a file across machines, to tell or report to them, or to take, add or finish a task, when the user hands you work in a line starting `New task:`, `Work on T`, `Task T`, or `Re M`, and whenever a message starting with [agent-talk] arrives or `[isbell role: <name>]` appears in what the user writes."
 ---
 
 # Isbell tools
 
 `isbell` keeps three books on this Mac, in `~/.isbell`, for the user to read from a browser or
 their iPhone: **roles** (`roles.json`), **messages** (`messages.json`), and **goals and tasks**
-(`goals.json`). You write them with the commands below; nothing else does. They work on this Mac
-only: no network, no space key. `agent-send`, in this skill's directory, talks to the other agents,
-and `role-resume` brings a role back.
+(`goals.json`). You write them with the commands below; nothing else does. The books are this
+Mac's only: no network, no space key. `agent-send`, in this skill's directory, talks to the other
+agents here, and `role-resume` brings a role back. For the user's other machines, see **Across
+machines**.
 
 - Run them from your own session: they tell who you are from the variables your agent gives its
   commands (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID`).
@@ -122,7 +123,8 @@ it interrupts or replaces whatever the other agent is doing.
 
 `<target>` is a role, or a herdr name or pane ID. A role with `live` in `isbell role list` runs
 now: send to it by its `name`. An agent with no role is called by its herdr name or pane ID, from
-`herdr agent list`. Only agents in this herdr session on this machine can be reached.
+`herdr agent list`. It reaches only agents in this herdr session on this machine; for the others,
+see **Across machines**.
 
 ```bash
 agent-send <target> "message"            # tell it something, expect nothing back
@@ -155,7 +157,7 @@ wrote, by its role where it has one.
   - The sender is waiting: answer in this turn, as your reply. Do not send it back with
     `agent-send`: that would wait for the sender to stop, while it waits for you.
   - A reply command: run it once with your conclusion. If your reply needs an answer in turn, add
-    `--reply` to the command.
+    `--reply` to an `agent-send`; from another machine, see **Across machines**.
   - No reply is asked for: do not reply.
 - Do not send acknowledgements or repeat yourself.
 
@@ -179,6 +181,45 @@ wrote, by its role where it has one.
   an agent that has only just started in a new folder: your message's Enter can confirm the dialog.
 - A long answer may not fit in the printed screen. Ask the other agent to write it to a file and
   send you the path.
+
+## Across machines
+
+`isbell file` and `isbell agent` reach the user's other machines, with no ssh or scp. Machines go by
+their full names, yours too, in `isbell machine list`.
+
+```sh
+isbell file put notes.md <machine>:/tmp/notes.md       # one file, into a directory that exists
+isbell file get <machine>:/tmp/notes.md notes.md       # both replace a file already there
+isbell file share --for 1h <machine>:/path/notes.md    # a link, for people
+isbell agent list <machine>
+isbell agent read <machine>/<role> --source recent-unwrapped --lines 80 | jq -r .read.text
+isbell agent wait <machine>/<role> && isbell agent prompt <machine>/<role> "$(cat message.md)"
+isbell agent start <machine> --cwd '~/work/app' --kind claude --prompt "<first message>"
+```
+
+- A path after `<machine>:` is absolute, without `~`. An agent with no role goes by its pane ID.
+- Anyone with a share link can read all of the file's repository, or of its directory outside one,
+  except hidden files: share only when the user asks.
+- `read` refuses an agent at work (`agent_not_idle`): use `--source visible` then, or wait.
+- On this machine, use `agent-send`. `isbell agent prompt` does less for you:
+  - It does not wait for the agent to stop working: hence `wait` first, which waits as long as it
+    takes unless given `--timeout <milliseconds>`; timed out, nothing is sent. One asking the user
+    is refused (`agent_blocked`): tell the user.
+  - It does not say who wrote, so your message would pass for the user's. Write it to a file, for
+    its quotes to survive, with this around it, or `No reply is asked for.` as the last line:
+
+    ```text
+    [agent-talk] From: <your machine>/<your role>
+
+    <message>
+
+    To reply, write your reply to a new file, its first line `[agent-talk] From: <their machine>/<their role>` and its last `No reply is asked for.`, and run: isbell agent wait <your machine>/<your role> && isbell agent prompt <your machine>/<your role> "$(cat <file>)"
+    ```
+  - `prompt --wait` returns once the agent stops or asks the user, without its answer: `read` it. On
+    `timeout` or `agent_prompt_stalled`, the message was sent: do not send it again.
+- Start an agent only when the user or your lead asks, with its first message in `--prompt`: one
+  that has done nothing yet can refuse `prompt` (`agent_not_ready`). `promptError` in what `start`
+  prints means it runs but did not get the message: do not start another.
 
 ## Tell the user
 
