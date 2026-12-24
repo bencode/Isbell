@@ -1,13 +1,13 @@
 // A message on a phone, as the inbox and a task list it, laid out as on a computer: its title, number
-// and when it was last active; its text; its latest reply, the ones before asked for; its choices; and
-// who sent it, from where, with the file and the task it is about. A text that runs long is cut. The
-// whole of it opens the session that sent it, the message pinned over its chat, or the record of that
-// session once it ended; what is tapped for itself lies above that link.
+// and when it was last active; the start of its text and of its latest reply; its choices; and who sent
+// it, from where, with the file and the task it is about. One button opens the whole text and every
+// reply. The whole of the row opens the session that sent it, the message pinned over its chat, or the
+// record of that session once it ended; what is tapped for itself lies above that link.
 
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
 import { ChoiceList } from '../../../components/choice-list'
-import { type Cut, LongText } from '../../../components/long-text'
 import { type Posted, useRunningSession } from '../../../core/books'
 import { useBooks } from '../../../core/books-store'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
@@ -53,27 +53,22 @@ function useSender(): (mid: string, message: Message) => { placed?: Placed; to?:
   }
 }
 
-/** Over how many lines a text is cut, and to how many; each line as high as `BODY` has it. */
-const TEXT: Cut = { over: 3, look: 'line-clamp-3', line: 19 }
-const REPLY: Cut = { over: 2, look: 'line-clamp-2', line: 19 }
-/** Cut again, its start is brought back under the bar. */
-const BODY = 'scroll-mt-[calc(env(safe-area-inset-top)+60px)] text-[12.5px] leading-[19px] text-muted'
-/** Above the link that covers the row, and easy to hit. */
-const BUTTON =
-  'relative z-[1] -mb-1 cursor-pointer border-0 bg-transparent py-2 pr-4 pl-0 text-left text-[12.5px] leading-5 text-accent active:opacity-60'
+const BODY = 'm-0 text-[12.5px] leading-[18px] whitespace-pre-line text-muted [overflow-wrap:anywhere]'
+/** Tapped above the link that covers the row, and around its words too: they are small. */
+const TAPPED =
+  "relative z-[1] before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] active:opacity-60"
+/** Where the last line is too narrow, cut before the sender's name is. */
+const GIVES = 'min-w-0 shrink-[9999]'
 const FAINT = 'flex-none font-mono text-[11px] font-normal text-faint'
 
 /** What a message is about: a link where it leads somewhere, else its words. */
 function About({ to, children }: { to: string | undefined; children: ReactNode }) {
   return to ? (
-    <Link
-      to={to}
-      className="relative z-[1] inline-flex min-h-9 max-w-full min-w-0 items-center text-accent no-underline active:opacity-60"
-    >
+    <Link to={to} className={`${TAPPED} ${GIVES} inline-flex text-accent no-underline`}>
       <span className="truncate">{children}</span>
     </Link>
   ) : (
-    <span className="max-w-full truncate">{children}</span>
+    <span className={`${GIVES} truncate`}>{children}</span>
   )
 }
 
@@ -152,9 +147,28 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
   }
   const kind = KINDS[message.kind]
   const { id, title, text, replies, from } = message
-  const [older, setOlder] = useState(false)
+  const row = useRef<HTMLElement>(null)
+  const said = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
   const earlier = replies.length - 1
-  const labels = { all: t('messages.showAll'), less: t('messages.showLess') }
+  const latest = replies.at(-1)?.text
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another text, cut as the last was, is as high
+  useLayoutEffect(() => {
+    const el = said.current
+    // Its button is there without measuring.
+    if (!el || open || earlier > 0) return
+    const measure = () => setCut([...el.querySelectorAll('p')].some(p => p.scrollHeight > p.clientHeight))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [open, earlier, text, latest])
+  const toggle = () => {
+    flushSync(() => setOpen(was => !was))
+    // Closed again, its start may be out of sight, above.
+    if (open) row.current?.scrollIntoView({ block: 'nearest' })
+  }
   const who = from && (from.role ?? AGENT_NAMES[from.agent] ?? from.agent)
   const home = from && !onTask ? projectHolding(projects, mid, from.dir)?.project : undefined
   const where = [home && (home.configured ? home.name : home.display), named ? name : undefined]
@@ -166,7 +180,7 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
   const about = onTask ? undefined : message.task
   const task = tasks.find(x => x.id === about)
   // The row's own link, over all of it.
-  const open = (label: string, look: string) =>
+  const titled = (label: string, look: string) =>
     to ? (
       <Link to={to} className={`${look} no-underline after:absolute after:inset-0 after:content-['']`}>
         {label}
@@ -175,7 +189,10 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
       <span className={look}>{label}</span>
     )
   return (
-    <article className={`relative flex gap-2.5 px-3 py-2.5 ${to ? 'active:bg-press' : ''}`}>
+    <article
+      ref={row}
+      className={`relative flex scroll-mt-[calc(env(safe-area-inset-top)+60px)] gap-2.5 px-3 py-2.5 ${to ? 'active:bg-press' : ''}`}
+    >
       <span
         aria-hidden
         className={`mt-px grid size-5 flex-none place-items-center rounded-full text-[11px] font-bold ${kind.tone}`}
@@ -187,45 +204,25 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
           <div className="min-w-0 flex-1 leading-snug">
             {title ? (
               <>
-                {open(title, 'text-[14px] font-semibold text-text [overflow-wrap:anywhere]')}{' '}
+                {titled(title, 'text-[14px] font-semibold text-text [overflow-wrap:anywhere]')}{' '}
                 <span className={FAINT}>M{id}</span>
               </>
             ) : (
-              open(`M${id}`, FAINT)
+              titled(`M${id}`, FAINT)
             )}
           </div>
           <span className={FAINT}>{since(lastActive(message), now, t.locale)}</span>
         </div>
-        {text ? (
-          <div>
-            <LongText text={text} cut={TEXT} className={BODY} button={BUTTON} labels={labels} />
-          </div>
-        ) : null}
-        {replies.length ? (
-          <div className="mt-1.5 flex flex-col gap-1 border-l-2 border-line-strong pl-2.5">
-            {earlier > 0 ? (
-              <button
-                type="button"
-                aria-expanded={older}
-                onClick={() => setOlder(was => !was)}
-                className={`${BUTTON} -mt-1.5 self-start`}
-              >
-                {older ? t('messages.hideEarlier') : t('messages.earlier', { n: earlier })}
-              </button>
-            ) : null}
-            {(older ? replies : replies.slice(-1)).map(r => (
-              <div key={`${r.time}:${r.text}`} className="flex items-baseline gap-2">
-                <div className="min-w-0 flex-1">
-                  <LongText
-                    text={r.text}
-                    lead={r.role ? <b className="mr-1.5 font-medium text-text">{r.role}</b> : null}
-                    cut={REPLY}
-                    className={BODY}
-                    button={BUTTON}
-                    labels={labels}
-                  />
-                </div>
-                <span className={FAINT}>{since(r.time, now, t.locale)}</span>
+        {text || replies.length ? (
+          <div ref={said} className="flex flex-col gap-1">
+            {text ? <p className={`${BODY} ${open ? '' : 'line-clamp-2'}`}>{text}</p> : null}
+            {(open ? replies : replies.slice(-1)).map(r => (
+              <div key={`${r.time}:${r.text}`} className="border-l-2 border-line-strong pl-2">
+                <p className={`${BODY} ${open ? '' : 'line-clamp-1'}`}>
+                  {r.role ? <b className="mr-1.5 font-medium text-text">{r.role}</b> : null}
+                  {r.text}
+                  {open ? <span className={`${FAINT} ml-1.5`}>{since(r.time, now, t.locale)}</span> : null}
+                </p>
               </div>
             ))}
           </div>
@@ -284,20 +281,36 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
             />
           </div>
         ) : null}
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 text-[11.5px] text-faint">
+        <div className="mt-0.5 flex min-w-0 items-center gap-x-2.5 text-[11.5px] leading-[18px] text-faint">
           {who ? (
-            <span className="flex max-w-full min-w-0">
+            <span className="flex min-w-0">
               <Owner name={who} agent={placed} />
             </span>
           ) : null}
-          {where ? <span className="max-w-full truncate">{where}</span> : null}
+          {where ? <span className={`${GIVES} truncate`}>{where}</span> : null}
           {file ? (
             <About to={fileAt && projectFilesHref(fileAt.project.key, fileAt.rel)}>
               {file.split('/').filter(Boolean).pop()}
             </About>
           ) : null}
           {about ? (
-            <About to={task && taskHref(mid, about)}>{task ? `T${about} ${task.title}` : `T${about}`}</About>
+            <span className="flex flex-none">
+              <About to={task && taskHref(mid, about)}>T{about}</About>
+            </span>
+          ) : null}
+          {open || earlier > 0 || cut ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={toggle}
+              className={`${TAPPED} ml-auto flex-none cursor-pointer border-0 bg-transparent p-0 text-[12px] leading-[18px] text-accent`}
+            >
+              {open
+                ? t('messages.showLess')
+                : earlier > 0
+                  ? t('messages.openWith', { n: earlier })
+                  : t('messages.open')}
+            </button>
           ) : null}
         </div>
       </div>

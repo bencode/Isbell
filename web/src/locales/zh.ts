@@ -284,6 +284,8 @@ export const zh: Record<Key, string> = {
   'messages.hideEarlier': '收起更早的回复',
   'messages.showAll': '展开全文',
   'messages.showLess': '收起',
+  'messages.open': '展开',
+  'messages.openWith': '展开 · 另有 {n} 条回复',
   'messages.ended': '已结束，打开它的会话记录',
   'goals.summary': '{doing} 进行中 · {todo} 待办 · {done} 已完成',
   'goals.done': '已完成',
