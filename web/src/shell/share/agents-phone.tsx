@@ -48,8 +48,8 @@ function List({ agents }: { agents: Placed[] }) {
   const t = useI18n()
   const now = useNow()
   const { hash } = useLocation()
-  const hrefOf = (session: Session) => ({
-    search: new URLSearchParams({ [OPENED]: openedKey(session) }).toString(),
+  const hrefOf = (session: Session, terminal: boolean) => ({
+    search: withTerminal(new URLSearchParams({ [OPENED]: openedKey(session) }).toString(), terminal),
     hash,
   })
   return (

@@ -306,8 +306,6 @@ export const zh: Record<Key, string> = {
   'goals.review': '待验收',
   'mobile.online': '{n} 台在线',
   'mobile.machinesOnline': '{n} 台机器在线',
-  'mobile.machinesAway': '{names} 离线了。开机并联上网后，它的 Agent 会回到这里。',
-  'mobile.awayToo': '{names} 离线',
   'mobile.noMachine': '没有电脑在线。装了 Isbell 的电脑开机并联上网后，它的 Agent 会出现在这里。',
   'mobile.askingYou': '{n} 个在问你',
   'mobile.back': '返回',
@@ -844,7 +842,7 @@ export const zh: Record<Key, string> = {
   'chat.toEnd': '回到底部',
   'chat.stop': '停止',
   'chat.answerAbove': '它在等你回答。',
-  'chat.noRecord': '这里还没有对话。发一句就能开始，Agent 记下来后会显示在这里。',
+  'chat.noRecord': '说过的话会在 Agent 写进会话记录后出现在这里。',
   'chat.noRecordCodex':
     '如果终端里已有对话，这里却一直没有，说明读不到它的会话记录：Codex 要用 --no-daemon 启动。',
   'chat.unreadRecord': '读不了它的会话记录：文件不在了，或者太大。',

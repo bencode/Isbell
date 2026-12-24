@@ -1,10 +1,10 @@
 // An agent on the phone's Agents tab, as the right column has it in two lines, a finger's size: its
 // face with where it stands at its corner, its name (a lead marked so) and the task it does, over
 // where it runs and the rest (features/session/agent-line). On the right, how long it has stood as it
-// does; one that asks stands out, with a button to answer it in its chat; a lead folds its team. The
-// row opens its session. Rows sit in their machine's card, a line between them.
+// does; one that asks stands out and can be answered in its terminal; a lead folds its team. The row
+// opens its session. Rows sit in their machine's card, a line between them.
 
-import { MessageSquare } from 'lucide-react'
+import { SquareTerminal } from 'lucide-react'
 import { Link } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
@@ -101,10 +101,10 @@ export function PhoneAgentRow({
         <StateTime session={session} now={now} />
         {blocked ? (
           <Link
-            to={sessionHref(session.mid, session.paneId)}
+            to={sessionHref(session.mid, session.paneId, true)}
             className="relative z-[1] inline-flex h-10 items-center gap-[5px] rounded-[10px] border border-ask-line bg-raised px-3.5 text-[14px] font-semibold text-text no-underline active:bg-hover"
           >
-            <MessageSquare size={14} />
+            <SquareTerminal size={14} />
             {t('active.answer')}
           </Link>
         ) : null}
