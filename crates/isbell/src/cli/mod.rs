@@ -208,7 +208,7 @@ fn book_link(link: &str) -> Result<String, CliError> {
         Some(("file", path)) => {
             let file = std::fs::canonicalize(path)
                 .ok()
-                .filter(|p| p.is_file())
+                .filter(|p| p.is_file() || p.is_dir())
                 .ok_or_else(|| CliError::new("not_found", format!("no file {path}")))?;
             Ok(format!("file:{}", file.display()))
         }
@@ -271,5 +271,14 @@ mod tests {
         assert!(parse_choice("").is_err());
         assert!(parse_choice("::prompt").is_err());
         assert!(parse_choice("Label::   ").is_err());
+    }
+
+    #[test]
+    fn a_file_link_may_be_a_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let link = |path: &std::path::Path| book_link(&format!("file:{}", path.display()));
+        assert_eq!(link(dir.path()).unwrap(), format!("file:{}", real.display()));
+        assert_eq!(link(&dir.path().join("gone")).unwrap_err().code, "not_found");
     }
 }
