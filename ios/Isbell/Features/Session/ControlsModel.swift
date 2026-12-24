@@ -1,8 +1,8 @@
 // What a live session's agent is set to, as it shows under its own input box: read off its screen
 // while its page is in front, as its status changes and every while, with what its hook reports; and
-// its own ⇧Tab, pressed once for its next mode. Kept by session, so that a page opened again shows
-// what was read last until it is read anew. How it is read and stepped is IsbellKit's Agent. As
-// web/src/features/session/use-agent-footer.ts.
+// its own ⇧Tab, pressed once for its next mode, and its /model menu, seen by the same reads. Kept by
+// session, so that a page opened again shows what was read last until it is read anew. How it is read
+// and stepped is IsbellKit's Agent. As web/src/features/session/use-agent-footer.ts.
 
 import Foundation
 import IsbellKit
@@ -19,10 +19,13 @@ final class ControlsModel {
     }
 
     let kind: String?
+    let menu: MenuModel
     private(set) var stepping = false
     private(set) var problem: Problem?
     /// The last footer on its screen; kept while a question or a menu hides it.
     private var screen: AgentFooter?
+    /// What Claude Code says it was just set to.
+    private var switched: (model: String, effort: String?)?
     /// What its hook reported last.
     private var reported: AgentFooter?
     /// Reads in a row that found no footer of an agent that has stopped.
@@ -35,11 +38,19 @@ final class ControlsModel {
 
     init(session: Session) {
         kind = session.kind
+        menu = MenuModel(session: session)
         mid = session.mid
         paneId = session.paneId
     }
 
-    var footer: AgentFooter? { withReported(kind, screen: screen, reported: reported) }
+    var footer: AgentFooter? {
+        guard var footer = withReported(kind, screen: screen, reported: reported) else { return nil }
+        if footer.model == nil, let switched { (footer.model, footer.effort) = switched }
+        return footer
+    }
+
+    /// The agent is at rest, and nothing is on its way to it.
+    func ready(_ status: AgentStatus) -> Bool { settled(status) && !stepping && !menu.working }
 
     /// Its footer was never read, or its window is too narrow for it to say anything.
     var unread: Bool { footer.map { $0 == AgentFooter() } ?? (misses >= 2) }
@@ -49,13 +60,13 @@ final class ControlsModel {
         guard readsFooter(kind) else { return }
         // Told of before the agent went on, or its terminal was opened.
         if !stepping { problem = nil }
-        repeat { await read(space, settled: settled(status)) } while await pause(.seconds(10))
+        repeat { await read(space, settled: settled(status)) } while await pause(.seconds(menu.holds ? 2 : 10))
     }
 
     /// Presses the agent's own ⇧Tab once: not while it works or asks, where that could answer it, and
     /// not once `front` says its page no longer is.
     func step(_ space: Space, status: AgentStatus, front: @escaping @MainActor () -> Bool) async {
-        guard let kind, settled(status), !stepping else { return }
+        guard let kind, ready(status), !menu.holds else { return }
         generation += 1
         stepping = true
         problem = nil
@@ -89,14 +100,18 @@ final class ControlsModel {
     private func settled(_ status: AgentStatus) -> Bool { status == .idle || status == .done }
 
     private func read(_ space: Space, settled: Bool) async {
-        guard !stepping else { return }
-        let current = generation
+        guard !stepping, !menu.working else { return }
+        let current = (generation, menu.generation)
         async let report = report(space)
         do throws(CallError) {
             let text = try await agentScreen(space.call, mid: mid, paneId: paneId)
             let told = await report
-            guard current == generation, !Task.isCancelled else { return }
-            took(readFooter(kind, text), told, settled: settled)
+            guard current == (generation, menu.generation), !Task.isCancelled else { return }
+            let sight = lookForMenu(kind, text)
+            menu.saw(sight)
+            if sight == .none { switched = justSwitched(kind, text) }
+            // A menu hides it.
+            took(readFooter(kind, text), told, settled: settled && sight == .none)
         } catch {
             logger.warning("could not read the footer of \(self.paneId): \(error.msg)")
         }

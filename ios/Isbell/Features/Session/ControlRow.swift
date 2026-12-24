@@ -1,6 +1,7 @@
 // In the reply box, what the agent is set to as it shows under its own input box: its mode, its model
 // and effort; and, apart, how full its context is. Only what was read. A tap on the mode, or on pi's
-// thinking level, which its ⇧Tab steps instead, presses the agent's own ⇧Tab once. As
+// thinking level, which its ⇧Tab steps instead, presses the agent's own ⇧Tab once; one on the model
+// opens the agent's /model menu. As
 // web/src/features/session/composer-status.tsx.
 
 import IsbellKit
@@ -12,9 +13,10 @@ struct ControlRow: View {
     let model: String?
     let status: AgentStatus
     let step: () -> Void
+    let openModels: () -> Void
     let openTerminal: () -> Void
 
-    private var busy: Bool { controls.stepping || !(status == .idle || status == .done) }
+    private var busy: Bool { !controls.ready(status) || controls.menu.holds }
 
     var body: some View {
         let footer = controls.footer
@@ -49,13 +51,17 @@ struct ControlRow: View {
                 .layoutPriority(1)
             }
             if let name = footer?.model ?? model {
-                HStack(spacing: 5) {
-                    Text(verbatim: modelName(name)).foregroundStyle(.secondary).truncationMode(.tail)
-                    if footer?.mode != nil, let effort { Text(effort).foregroundStyle(.tertiary).fixedSize() }
+                Button(action: openModels) {
+                    HStack(spacing: 5) {
+                        Text(verbatim: modelName(name)).truncationMode(.tail)
+                        if footer?.mode != nil, let effort { Text(effort).foregroundStyle(.secondary).fixedSize() }
+                    }
+                    .padding(.horizontal, 6)
+                    .touchable()
                 }
-                .padding(.leading, 6)
-                .opacity(busy ? 0.6 : 1)
-                .accessibilityElement(children: .combine)
+                .accessibilityHint(Text("Choose a model"))
+                // One still up, which could not be left, is opened again.
+                .disabled(!controls.ready(status) || !controls.menu.can)
             }
             // pi's, which has no modes.
             if footer?.mode == nil, let effort {
@@ -84,7 +90,7 @@ struct ControlRow: View {
 }
 
 /// How hard the agent is to think, by its own word for it; one not known here stays as it is.
-private func effortName(_ effort: String) -> LocalizedStringKey {
+func effortName(_ effort: String) -> LocalizedStringKey {
     switch effort.lowercased() {
     case "off": "off"
     case "none": "none"
