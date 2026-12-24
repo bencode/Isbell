@@ -430,7 +430,7 @@ export function AskingBanner({
       ) : null}
 
       {prompt?.kind === 'menu' ? (
-        <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-56 overflow-auto pr-0.5' : ''}`}>
+        <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-56 overflow-auto pr-0.5 *:flex-none' : ''}`}>
           {prompt.options.map((option, idx) => {
             if (option.writeIn) return renderWriteIn(option, submitWords)
             const keyId = `opt:${option.number}`
@@ -461,7 +461,9 @@ export function AskingBanner({
 
       {prompt?.kind === 'multiselect' ? (
         <div className="flex flex-col gap-2">
-          <div className={`flex flex-col gap-1.5 ${isDock ? 'max-h-48 overflow-auto pr-0.5' : ''}`}>
+          <div
+            className={`flex flex-col gap-1.5 ${isDock ? 'max-h-48 overflow-auto pr-0.5 *:flex-none' : ''}`}
+          >
             {prompt.options.map(option => {
               if (option.checked === undefined) return renderWriteIn(option, submitMulti)
               const isChecked = checkedNumbers.has(option.number)
