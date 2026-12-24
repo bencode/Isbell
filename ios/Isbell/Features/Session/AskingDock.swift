@@ -22,7 +22,8 @@ struct AskingDock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            heading
+            // What is around the question grows less, or there is no room for it.
+            heading.dynamicTypeSize(...DynamicTypeSize.accessibility2)
             if let prompt = model.prompt {
                 question(prompt)
                 if prompt.kind != .raw { options(prompt) }
@@ -32,7 +33,7 @@ struct AskingDock: View {
                 Text("Reading what the terminal asks…").font(.footnote).foregroundStyle(.secondary)
             }
             notice
-            actions
+            actions.dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .padding(.horizontal, 14)
         .padding(.top, 12)
