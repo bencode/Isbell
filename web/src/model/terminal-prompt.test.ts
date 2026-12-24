@@ -240,6 +240,75 @@ describe('parseTerminalPrompt', () => {
     expect(first.fingerprint).toBe(second.fingerprint)
   })
 
+  const long = Array.from({ length: 30 }, (_, i) => `echo step ${i + 1}`)
+  const claude = (above: string[], below: string[]) =>
+    [
+      ...above,
+      ...long.map(l => ` │ ${l}`),
+      '╌'.repeat(100),
+      '',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ...below,
+      ' tab to amend · esc to cancel',
+    ].join('\n')
+
+  it('keeps the whole of a long command from Claude Code, and says nothing is above', () => {
+    const above = ['⏺ On it.', '', '─'.repeat(100), ' Bash command', '╌'.repeat(100), ' │ cd /tmp/scratch']
+    const parsed = parseTerminalPrompt(claude(above, ['']))
+    expect(parsed?.kind === 'menu' && parsed.body.split('\n').slice(0, 4)).toEqual([
+      ' Bash command',
+      '╌'.repeat(100),
+      ' │ cd /tmp/scratch',
+      ' │ echo step 1',
+    ])
+    expect(parsed?.more).toBeUndefined()
+  })
+
+  it('tells a command Claude Code could not show whole, with all the screen has of it', () => {
+    const parsed = parseTerminalPrompt(claude([' │ ──────────', ' │ * a point'], [' ↑ 11 more lines']))
+    expect(parsed?.more).toBe(11)
+    expect(parsed?.kind === 'menu' && parsed.body.split('\n')[0]).toBe(' │ ──────────')
+    expect(parsed?.kind === 'menu' && parsed.options.map(o => o.label)).toEqual(['Yes', 'No'])
+  })
+
+  const codex = (command: string[]) =>
+    [
+      '• Running it.',
+      '  as asked',
+      '',
+      '  Would you like to run the following command?',
+      '',
+      ...command.map(l => `  ${l}`),
+      '',
+      '› 1. Yes, proceed (y)',
+      '  2. No, and tell Codex what to do differently (esc)',
+      '',
+      '  Press enter to confirm or esc to cancel',
+    ].join('\n')
+
+  it.each([
+    ['long', long],
+    ['with a row of hyphens', ['--------', 'EOF']],
+    ['with a title in it', ['Would you like to run the following command?', 'EOF']],
+  ])("keeps the whole of a command from Codex, from the dialog's title: %s", (_, rest) => {
+    const parsed = parseTerminalPrompt(codex(["$ cd /tmp/scratch; cat <<'EOF'", ...rest]))
+    expect(parsed?.kind === 'menu' && parsed.body.split('\n')).toEqual([
+      '  Would you like to run the following command?',
+      '',
+      "  $ cd /tmp/scratch; cat <<'EOF'",
+      ...rest.map(l => `  ${l}`),
+    ])
+    expect(parsed?.more).toBeUndefined()
+  })
+
+  it('takes the last lines only, below a box drawn in the conversation', () => {
+    const screen = [`╭${'─'.repeat(40)}╮`, ...long, '', 'Which one?', '› 1. Red', '  2. Green'].join('\n')
+    const parsed = parseTerminalPrompt(screen)
+    expect(parsed?.kind === 'menu' && parsed.body.split('\n')).toHaveLength(18)
+  })
+
   it('parses agy multi-select ask_question with checkboxes and Write-in row', () => {
     const screen = [
       'Question 2/2: 这次想重点验证哪些 UI 行为?',

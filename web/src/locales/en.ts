@@ -825,6 +825,7 @@ export const en = {
   'ask.title': '{name} is asking',
   'ask.inTerminal': 'Answer in the terminal',
   'ask.reading': 'Reading terminal prompt…',
+  'ask.more': 'There is more above. See all of it in the terminal.',
   'ask.refresh': 'Refresh prompt',
   'ask.cancel': 'Cancel (Esc)',
   'ask.sending': 'Sending…',

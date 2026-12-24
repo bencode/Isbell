@@ -415,6 +415,7 @@ export function AskingBanner({
         </button>
       </div>
 
+      {prompt?.more ? <p className="m-0 text-xs text-warn">{t('ask.more')}</p> : null}
       {bodyText ? (
         <pre
           className={`m-0 overflow-auto rounded border border-line bg-raised font-mono whitespace-pre-wrap [overflow-wrap:anywhere] ${

@@ -814,6 +814,7 @@ export const zh: Record<Key, string> = {
   'ask.title': '{name} 在问你',
   'ask.inTerminal': '去终端里回答',
   'ask.reading': '正在读取终端提问…',
+  'ask.more': '上面还有，去终端看全。',
   'ask.refresh': '刷新终端画面',
   'ask.cancel': '取消 (Esc)',
   'ask.sending': '发送中…',
