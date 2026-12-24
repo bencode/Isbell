@@ -204,11 +204,12 @@ public func sendKeys(_ call: Caller, mid: String, paneId: String, keys: [String]
                         .object(["target": .string(paneId), "keys": .array(keys.map { .string($0) })]))
 }
 
-/// The text on pane `paneId`'s screen, as it stands.
+/// The text on pane `paneId`'s screen, as it stands; sooner given up on than other calls, for it is
+/// read while the user waits, and again.
 public func agentScreen(_ call: Caller, mid: String, paneId: String) async throws(CallError) -> String {
-    try await herdr(call, mid, "agent.read",
-                    .object(["target": .string(paneId), "source": .string("visible"), "format": .string("text")]))["read"]?["text"]?
-        .string ?? ""
+    let params: JSON = .object(["target": .string(paneId), "source": .string("visible"), "format": .string("text")])
+    let result = try await call(mid, "herdr", .object(["method": .string("agent.read"), "params": params]), .seconds(10))
+    return result["read"]?["text"]?.string ?? ""
 }
 
 private let logger = Logger(subsystem: "dev.fmap.isbell", category: "herdr")

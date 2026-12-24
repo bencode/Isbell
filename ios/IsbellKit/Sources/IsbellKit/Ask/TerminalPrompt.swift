@@ -120,6 +120,15 @@ private struct Footer {
     }
 }
 
+/// Where the key hints at the bottom start, when a narrow screen wraps them in the middle of one.
+private func wrappedHints(_ lines: [String]) -> Int? {
+    guard let last = lines.lastIndex(where: { !$0.isBlank }), let blank = lines[..<last].lastIndex(where: \.isBlank) else { return nil }
+    let hints = lines[(blank + 1)...last]
+    guard hints.count <= 3, !hints.contains(where: { $0.has(optionStart) }), hints.map(trimmed).joined(separator: " ").has(footerHint)
+    else { return nil }
+    return blank + 1
+}
+
 /// The lines without the key hints, and the status, at the bottom; and what the hints offer.
 private func stripFooter(_ lines: [String]) -> (content: [String], footer: Footer) {
     func chrome(_ line: String) -> Bool {
@@ -133,6 +142,9 @@ private func stripFooter(_ lines: [String]) -> (content: [String], footer: Foote
     {
         lines[hint...].forEach { footer.take($0) }
         end = hint
+    } else if let hints = wrappedHints(lines) {
+        footer.take(lines[hints...].map(trimmed).joined(separator: " "))
+        end = hints
     }
     var taken = 0
     while end > 0, lines[end - 1].isBlank || (taken < maxFooterLines && chrome(lines[end - 1])) {
@@ -225,7 +237,8 @@ public func parseTerminalPrompt(_ screen: String) -> TerminalPrompt? {
     let asked = Array(head[(start.map { $0 + 1 } ?? 0)...])
     // A plan is over a rule of the dialog's own, and in the chat.
     let inner = top == nil ? nil : asked.lastIndex { $0.has(rule) }
-    let shown = block(asked[(inner.map { $0 + 1 } ?? 0)...].map { $0.has(dashes) ? "" : $0 })
+    let lines = block(asked[(inner.map { $0 + 1 } ?? 0)...].map { $0.has(dashes) ? "" : $0 })
+    let shown = lines.indices.filter { $0 == 0 || !lines[$0].isEmpty || !lines[$0 - 1].isEmpty }.map { lines[$0] }
     let ofPlan = shown.last == codexPlanQuestion
     let kind: TerminalPrompt.Kind = boxes ? .multiselect : .menu
     let rows = options.map { $0.writeIn ? "write" : [$0.label, $0.description ?? ""].joined(separator: "\t") }

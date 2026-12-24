@@ -38,6 +38,7 @@ struct ChatItems: View {
             case .item(.text(let text)): ChatText(text: text)
             case .item(.thinking(let text, let ms)): Thinking(text: text, ms: ms)
             case .item(.note(let note, let text)): NoteLine(note: note, text: text)
+            case .item(.plan(let text)): Plan(text: text)
             case .item(.tool): EmptyView()
             }
         }
@@ -54,6 +55,23 @@ private struct ChatText: View {
         }
         .textual.textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A plan the agent puts to the user, whole, for it is what they are asked to approve.
+private struct Plan: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Plan").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            ChatText(text: text)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Palette.raised)
+        .clipShape(.rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.line, lineWidth: 0.5) }
     }
 }
 

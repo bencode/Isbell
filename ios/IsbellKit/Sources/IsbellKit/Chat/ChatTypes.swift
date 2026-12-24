@@ -15,8 +15,8 @@ public struct EditCount: Sendable, Equatable {
 }
 
 /// A question Claude Code's AskUserQuestion puts to the user, as its call records it.
-public struct AskQuestion: Sendable, Equatable {
-    public struct Option: Sendable, Equatable {
+public struct AskQuestion: Sendable, Hashable {
+    public struct Option: Sendable, Hashable {
         public var label: String
         public var description: String
 

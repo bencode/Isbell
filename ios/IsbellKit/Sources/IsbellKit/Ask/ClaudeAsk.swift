@@ -5,7 +5,7 @@
 
 import Foundation
 
-public struct ClaudeAsk: Sendable, Equatable {
+public struct ClaudeAsk: Sendable, Hashable {
     /// The call's.
     public var id: String
     public var questions: [AskQuestion]
@@ -91,10 +91,12 @@ private func typedIn(_ dialog: [String], _ row: Row) -> String? {
     return words.isEmpty || words == somethingElse ? nil : words
 }
 
-/// Whether the screen is one of these questions, for one the record does not have yet: read as any
-/// menu, it would be given the wrong keys.
-public func showsClaudeAsk(_ screen: String) -> Bool {
-    rowsOf(dialogOf(screen)).contains { $0.label == somethingElse || ($0.number == 1 && $0.text == submit) }
+/// One of these questions on screen that the record does not have, as it stands: read as any menu, it
+/// would be given the wrong keys.
+public func unrecordedAsk(_ screen: String) -> TerminalPrompt? {
+    let dialog = dialogOf(screen)
+    guard rowsOf(dialog).contains(where: { $0.label == somethingElse || ($0.number == 1 && $0.text == submit) }) else { return nil }
+    return rawPrompt(dialog, canCancel: dialog.contains { $0.firstMatch(of: cancel) != nil })
 }
 
 /// The screen's menu as Claude Code shows the call's questions; else what is there, to answer in the

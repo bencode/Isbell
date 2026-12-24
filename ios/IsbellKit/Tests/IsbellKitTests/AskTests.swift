@@ -88,6 +88,9 @@ private func parsed(_ screen: String) throws -> TerminalPrompt { try #require(pa
     #expect(plan.key != (try parsed(claudePlan("Delete the database"))).key)
     let typed = try parsed(claudePlan("Delete the cache", row: ["keep the logs", "      shift+tab to approve with this feedback"]))
     #expect(typed.options.last?.typed == "keep the logs" && typed.key == plan.key)
+    // A narrow terminal wraps the hints.
+    let narrow = try parsed(claudePlan("Delete the cache").replacing("· esc to cancel", with: "· esc\n   to cancel"))
+    #expect(narrow == plan)
 }
 
 @Test func onlyCodexsPlanMenuAsksAboutItsPlan() throws {
@@ -128,7 +131,7 @@ private func claudeQuestion(_ rows: [String]) -> String {
     #expect(one.kind == .menu && one.heading == "Color" && one.cursor == .row(2) && !one.canGoBack && one.canCancel)
     #expect(one.options.first == PromptOption(number: 1, label: "Red", description: "Warm."))
     #expect(one.writeIn == PromptOption(number: 4, label: "Type something else", writeIn: true))
-    #expect(showsClaudeAsk(color))
+    #expect(unrecordedAsk(color)?.kind == .raw && unrecordedAsk(claudeBash(["ls"])) == nil)
     let two = try #require(claudePrompt(claudeQuestion([
         "  │ Which fruits do", "  │ you like?", "    1. [✔] Apple", "    2. [ ] Banana", "    3. [✔] Cherry", "    4. [✔] kiwi and", "         lime", "  ❯ Next",
     ]), ask: ask))
