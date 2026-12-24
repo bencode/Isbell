@@ -3,6 +3,7 @@
 // Read only while the page shows, one read at a time for each file.
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { loadedMath, mathPlugins, mayHaveChatMath } from '../components/renderers/markdown/math'
 import { endOf, splitLines } from '../model/chat/lines'
 import { entriesOf, readsRecord, turnsOf } from '../model/chat/turns'
 import type { ChatTurn } from '../model/chat/types'
@@ -79,15 +80,46 @@ const join = (a: Uint8Array, b: Uint8Array | undefined) => {
   return both
 }
 
+/** The longest that what is read waits for what renders its formulas. */
+const MATH_WAIT_MS = 3_000
+let mathWait: Promise<void> | undefined
+
+/** Waits, the first time `lines` have a formula, for what renders it: shown as written first, it
+ * would move the page once rendered. */
+async function mathReady(kind: string, lines: unknown[]) {
+  if (loadedMath()) return
+  const has = entriesOf(kind, lines).some(
+    e =>
+      e.kind === 'item' && (e.item.kind === 'text' || e.item.kind === 'plan') && mayHaveChatMath(e.item.text),
+  )
+  if (!has) return
+  // One wait, however many parts come in meanwhile; another only once loading it failed.
+  mathWait ??= Promise.race([
+    mathPlugins(true).then(
+      // Come after the wait, they are for what shows already.
+      () => {
+        for (const [id, log] of known) put(id, { ...log })
+      },
+      (err: unknown) => {
+        console.warn('could not load what renders formulas', err)
+        mathWait = undefined
+      },
+    ),
+    new Promise<void>(resolve => setTimeout(resolve, MATH_WAIT_MS)),
+  ])
+  await mathWait
+}
+
 type Reader = { space: Space; id: string; mid: string; path: string; kind: string }
 
 /** The part before what is read, `size` of it, its cut line joined to the part read before. */
-async function before({ space, mid, path }: Reader, log: Log, size = PART): Promise<Log> {
+async function before({ space, mid, path, kind }: Reader, log: Log, size = PART): Promise<Log> {
   const offset = Math.max(0, log.start - size)
   const got = await read(space.openStream, mid, path, size, { offset, want: log.start - offset })
   if (!got.bytes) return log
   const bytes = join(got.bytes, log.head)
   const { lines, head } = splitLines(bytes, offset === 0)
+  await mathReady(kind, lines)
   const { head: _joined, ...rest } = log
   return {
     ...rest,
@@ -108,6 +140,7 @@ async function first(r: Reader) {
   }
   const start = got.offset ?? 0
   const { lines, head } = splitLines(got.bytes, start === 0)
+  await mathReady(r.kind, lines)
   await fill(r, {
     lines,
     start,
@@ -152,6 +185,7 @@ async function follow(r: Reader, log: Log) {
   const end = endOf(got.bytes, log.end)
   if (end === log.end) return
   const { lines } = splitLines(got.bytes.subarray(0, end - log.end), true)
+  await mathReady(r.kind, lines)
   put(r.id, { ...log, lines: [...log.lines, ...lines], end })
 }
 

@@ -4,6 +4,18 @@
   line-height: 1.7;
   overflow-wrap: anywhere;
 
+  // A long formula scrolls here, not the page: a block by itself, one in a line with its message.
+  &:has(:global(.katex)) {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  :global(.katex-display) {
+    margin: 0 0 10px;
+    padding: 4px 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
   > :first-child {
     margin-top: 0;
   }
