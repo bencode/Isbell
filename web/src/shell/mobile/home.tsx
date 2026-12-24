@@ -2,14 +2,16 @@
 // each agent in two lines a finger's size: a role once, under its machine once there is more than
 // one, each machine's in a card, each keeping its place whatever it does, each team
 // together, the others on a line down from the lead's face. All of them, always: no filter, but a
-// line saying how many machines are online and how many agents ask. The page itself scrolls.
+// line saying how many machines are online and how many agents ask, which goes to the first of them.
+// The page itself scrolls.
 
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { toggleAgentFold } from '../../core/prefs'
+import { openAgentFolds, toggleAgentFold } from '../../core/prefs'
 import { useRecordLookup } from '../../core/session-records'
 import { useProjects, useSpaceView } from '../../core/space'
 import { MachineHeading } from '../../features/machine/machine-heading'
@@ -49,6 +51,17 @@ export function Home() {
   const online = onlineMachines.length
   const asking = machines.flatMap(m => m.keys).filter(asks).length
 
+  // Unfolded first, for its row to be there.
+  const goToFirstAsking = () => {
+    const [first] = list.waiting
+    if (!first) return
+    flushSync(() => openAgentFolds(first.folds))
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const row = document.querySelector(`[data-agent="${CSS.escape(first.key)}"]`)
+    row?.querySelector('a')?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+  }
+
   // Each row after a card's first draws the line above it; one led is set in under its lead's face.
   const row = (key: string, { team, lead = false, led = false, rule = true }: RowOf = {}) => {
     const placed = placedBy.get(key)
@@ -66,6 +79,7 @@ export function Home() {
         lead={lead}
         led={led}
         rule={rule}
+        anchor={key}
         now={now}
       />
     )
@@ -98,7 +112,13 @@ export function Home() {
             <span aria-hidden className={`size-2 rounded-full ${online ? 'bg-ok' : 'bg-line-strong'}`} />
             {t('mobile.machinesOnline', { n: online })}
             {asking ? (
-              <span className="font-semibold text-warn">· {t('mobile.askingYou', { n: asking })}</span>
+              <button
+                type="button"
+                onClick={goToFirstAsking}
+                className="-my-2 h-9 cursor-pointer border-0 bg-transparent py-0 pr-3 pl-0 text-[13px] font-semibold text-warn active:opacity-60"
+              >
+                · {t('mobile.askingYou', { n: asking })}
+              </button>
             ) : null}
           </p>
         ) : null}
