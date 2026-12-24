@@ -23,6 +23,19 @@ pub fn parse_target(target: &str) -> Result<Target<'_>, CliError> {
     }
 }
 
+/// `<machine>/<agent>`; without a machine, on `own`, this one's id.
+pub fn parse_target_or_own<'a>(
+    target: &'a str,
+    own: Option<&'a str>,
+) -> Result<Target<'a>, CliError> {
+    match own {
+        Some(machine) if !target.is_empty() && !target.contains('/') => {
+            Ok(Target { machine, agent: target })
+        }
+        _ => parse_target(target),
+    }
+}
+
 /// A file on a machine: `<machine>:<absolute path>`.
 pub struct RemotePath<'a> {
     pub machine: &'a str,
@@ -106,6 +119,17 @@ mod tests {
         assert_eq!(parse_target("macmini/w1:p1").unwrap().agent, "w1:p1");
         assert!(parse_target("macmini").is_err());
         assert!(parse_target("/reviewer").is_err());
+    }
+
+    #[test]
+    fn a_target_without_a_machine_is_on_this_one() {
+        let parsed = |target, own| {
+            parse_target_or_own(target, own).map(|t| (t.machine, t.agent)).map_err(|e| e.code)
+        };
+        assert_eq!(parsed("w1:p1", Some("aaaa")).unwrap(), ("aaaa", "w1:p1"));
+        assert_eq!(parsed("macmini/Euler", Some("aaaa")).unwrap(), ("macmini", "Euler"));
+        assert_eq!(parsed("Euler", None).unwrap_err(), "bad_target", "no gateway ran here");
+        assert_eq!(parsed("/Euler", Some("aaaa")).unwrap_err(), "bad_target");
     }
 
     #[test]

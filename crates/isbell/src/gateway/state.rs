@@ -53,6 +53,9 @@ pub struct AgentInfo {
     /// From what its session left on its pane (`live::role_in`).
     #[serde(skip)]
     role: Option<String>,
+    /// From its pane too (`live::label_in`).
+    #[serde(skip)]
+    label: Option<String>,
 }
 
 /// Agents from a `session.snapshot` result.
@@ -60,7 +63,10 @@ pub fn snapshot_agents(result: &Value) -> Result<Vec<AgentInfo>, serde_json::Err
     let agents = Vec::<Value>::deserialize(&result["snapshot"]["agents"])?;
     agents
         .iter()
-        .map(|a| Ok(AgentInfo { role: live::role_in(a), ..AgentInfo::deserialize(a)? }))
+        .map(|a| {
+            let (role, label) = (live::role_in(a), live::label_in(a));
+            Ok(AgentInfo { role, label, ..AgentInfo::deserialize(a)? })
+        })
         .collect()
 }
 
@@ -82,6 +88,7 @@ pub fn derive_agents(infos: Vec<AgentInfo>, prev: &[Agent], now: u64) -> Vec<Age
                 status_since,
                 cwd: info.foreground_cwd.or(info.cwd),
                 title: info.title,
+                label: info.label,
             }
         })
         .collect()
@@ -140,6 +147,7 @@ pub fn next_state(
 mod tests {
     use super::*;
     use isbell_proto::state::HerdrStatus;
+    use serde_json::json;
 
     fn fixture() -> Vec<AgentInfo> {
         let result: Value =
@@ -163,6 +171,18 @@ mod tests {
             (Some("codex"), Some("/Users/dev/work/other"))
         );
         assert_eq!(unnamed.label(), unnamed.pane_id);
+    }
+
+    #[test]
+    fn an_agent_has_the_label_left_on_its_pane() {
+        let label = |tokens: Value| {
+            let agent = json!({"pane_id": "w1:p1", "agent_status": "idle", "tokens": tokens});
+            let infos = snapshot_agents(&json!({"snapshot": {"agents": [agent]}})).unwrap();
+            derive_agents(infos, &[], 1).remove(0).label
+        };
+        assert_eq!(label(json!({"isbell_label": "查登录问题"})).as_deref(), Some("查登录问题"));
+        assert_eq!(label(json!({"isbell_label": ""})), None);
+        assert_eq!(label(Value::Null), None);
     }
 
     #[test]

@@ -170,6 +170,7 @@ mod tests {
             status_since,
             cwd: None,
             title: None,
+            label: None,
         }
     }
 

@@ -70,6 +70,7 @@ export function AgentRow({
 }: Props) {
   const t = useI18n()
   const { session } = placed
+  const { label } = session
   const line = useAgentLine({ placed, role, sharedTo, now, toolsEvery })
   const { status, blocked, name, where } = line
   const ground = blocked ? ASKING : peeking || current ? PICKED : PLAIN
@@ -94,14 +95,14 @@ export function AgentRow({
           {/* The whole row opens it. */}
           <button
             type="button"
-            title={where.title}
+            title={label ? `${label}\n${where.title}` : where.title}
             onClick={e => onOpen(undefined, commandHeld(e))}
-            className={`${blocked || doing ? 'max-w-[60%]' : ''} min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-text outline-none after:absolute after:inset-0 focus-visible:after:z-[1] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent ${role ? 'font-semibold' : 'font-medium'}`}
+            className={`${blocked || label || doing ? 'max-w-[60%]' : ''} min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-text outline-none after:absolute after:inset-0 focus-visible:after:z-[1] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent ${role ? 'font-semibold' : 'font-medium'}`}
           >
             {name}
           </button>
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-            <AgentTask blocked={blocked} doing={doing} />
+            <AgentTask blocked={blocked} label={label} doing={doing} />
           </span>
         </div>
         <div className="flex min-w-0 items-baseline gap-1.5 overflow-hidden text-xs leading-[17px] whitespace-nowrap text-faint">

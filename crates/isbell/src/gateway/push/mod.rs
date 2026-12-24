@@ -271,6 +271,7 @@ mod tests {
             status_since: 0,
             cwd: Some("/Users/me/work/goat".into()),
             title: None,
+            label: None,
         }
     }
 

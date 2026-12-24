@@ -57,6 +57,7 @@ export function PhoneAgentRow({
 }: Props) {
   const t = useI18n()
   const { session } = placed
+  const { label } = session
   const line = useAgentLine({ placed, role, sharedTo, now, toolsEvery: TOOLS_EVERY_MS })
   const { status, blocked, name, where } = line
   return (
@@ -83,13 +84,13 @@ export function PhoneAgentRow({
           {/* The whole row opens it. */}
           <Link
             to={sessionHref(session.mid, session.paneId)}
-            className={`${blocked || doing ? 'max-w-[55%] flex-none' : ''} min-w-0 truncate text-[15px] leading-[21px] no-underline after:absolute after:inset-0 after:content-[''] ${role ? 'font-semibold text-text' : 'font-medium text-muted'}`}
+            className={`${blocked || label || doing ? 'max-w-[55%] flex-none' : ''} min-w-0 truncate text-[15px] leading-[21px] no-underline after:absolute after:inset-0 after:content-[''] ${role ? 'font-semibold text-text' : 'font-medium text-muted'}`}
           >
             {name}
           </Link>
           {lead ? <LeadBadge /> : null}
           <span className="min-w-0 flex-1 truncate text-[13.5px] text-muted">
-            <AgentTask blocked={blocked} doing={doing} />
+            <AgentTask blocked={blocked} label={label} doing={doing} />
           </span>
         </div>
         <div className="flex min-w-0 items-center gap-[7px] overflow-hidden text-[12px] leading-[17px] whitespace-nowrap text-faint">

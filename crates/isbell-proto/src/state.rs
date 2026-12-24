@@ -105,6 +105,9 @@ pub struct Agent {
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// What it is on now, in a line, as it or its lead put it (`isbell agent label`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 impl Agent {

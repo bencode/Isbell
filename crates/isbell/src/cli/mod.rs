@@ -119,6 +119,11 @@ impl Ctx {
         })
     }
 
+    /// This machine's id, once its gateway has run.
+    fn own_machine(&self) -> Option<&str> {
+        self.config.machine.as_ref().map(|m| m.id.as_str())
+    }
+
     async fn session(&self) -> Result<Session, CliError> {
         Session::connect(&self.relay, &self.identity()?)
             .await

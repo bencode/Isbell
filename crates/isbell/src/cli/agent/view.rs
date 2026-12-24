@@ -27,6 +27,7 @@ pub fn list_rows(machines: &[(MachineState, bool)], now: u64) -> Vec<Vec<String>
                     a.kind.clone().unwrap_or_default(),
                     if *online { status.to_owned() } else { format!("{status} (offline)") },
                     age(a.status_since, now),
+                    a.label.clone().unwrap_or_default(),
                     a.cwd.clone().unwrap_or_default(),
                 ]
             })

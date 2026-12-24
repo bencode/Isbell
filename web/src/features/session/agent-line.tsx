@@ -1,7 +1,7 @@
 // What a row of the Agents list says of an agent, on a computer and on a phone: its name (its role,
-// else its title) and the task it does, over where it runs (project and agent), the role it reports
-// to when that is not its team's lead, the tool it runs while it works, its scheduled message and its
-// shares. Each list lays these out its own way.
+// else its title) and its label, else the task it does, over where it runs (project and agent), the
+// role it reports to when that is not its team's lead, the tool it runs while it works, its scheduled
+// message and its shares. Each list lays these out its own way.
 
 import { ChevronDown, ChevronRight, Clock, Share2 } from 'lucide-react'
 import type { ReactElement } from 'react'
@@ -97,8 +97,16 @@ export function LeadBadge() {
 }
 
 /** What it does beside its name: that it waits for you, in fewer words in a narrow list, else its
- * task. */
-export function AgentTask({ blocked, doing }: { blocked: boolean; doing?: Doing | undefined }) {
+ * label, else its task. */
+export function AgentTask({
+  blocked,
+  label,
+  doing,
+}: {
+  blocked: boolean
+  label?: string | undefined
+  doing?: Doing | undefined
+}) {
   const t = useI18n()
   if (blocked)
     return (
@@ -107,6 +115,7 @@ export function AgentTask({ blocked, doing }: { blocked: boolean; doing?: Doing 
         <span className="hidden @max-[340px]:inline">{t('active.waiting')}</span>
       </span>
     )
+  if (label) return label
   return doing ? <TaskText doing={doing} /> : null
 }
 

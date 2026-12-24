@@ -12,7 +12,7 @@ use self::request::{HerdrRequest, START_TIMEOUT, Source, Status, WaitSpec, find_
 use self::view::{list_json, list_rows, print_agent_result, print_ok, print_read};
 use super::Ctx;
 use super::output::{CliError, value_str};
-use super::target::{parse_target, resolve_machine};
+use super::target::{parse_target, parse_target_or_own, resolve_machine};
 use crate::book::roles;
 use crate::client::Session;
 use crate::now_ms;
@@ -105,6 +105,18 @@ pub enum AgentCmd {
         #[arg(long, conflicts_with = "name")]
         clear: bool,
     },
+    /// Say in a line what an agent is on now, for the user to see in the agent list; it takes the
+    /// place of the last one. It stays while the agent rests, until cleared or its pane closes. The
+    /// agent is not told.
+    Label {
+        /// `[<machine>/]<agent>`, on this machine when none is named; your own is `$HERDR_PANE_ID`.
+        target: String,
+        /// One line, at most 80 characters.
+        #[arg(required_unless_present = "clear")]
+        text: Option<String>,
+        #[arg(long, conflicts_with = "text")]
+        clear: bool,
+    },
     /// Close the agent's pane.
     Close { target: String },
     /// End an idle agent cleanly, as its own exit command does, keeping its session (and its role)
@@ -156,6 +168,7 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
             let rename = |_: &_, agent: &str| Ok(request::rename(agent, name.filter(|_| !clear)));
             print_agent_result(ctx, &call_agent(ctx, &target, rename).await?)
         }
+        AgentCmd::Label { target, text, .. } => label(ctx, &target, text.as_deref()).await,
         AgentCmd::Stop { target } => stop(ctx, &target).await,
         AgentCmd::Close { target } => {
             let close =
@@ -215,6 +228,24 @@ async fn stop(ctx: &Ctx, target: &str) -> Result<(), CliError> {
         );
     }
     print_ok(ctx, &closed)
+}
+
+/// Labels an agent, or with no `text` clears its label.
+async fn label(ctx: &Ctx, target: &str, text: Option<&str>) -> Result<(), CliError> {
+    if let Some(text) = text {
+        request::check_label(text)?;
+    }
+    let target = parse_target_or_own(target, ctx.own_machine())?;
+    let (session, state) = ctx.machine(target.machine).await?;
+    let pane = &find_agent(&state, target.agent)?.pane_id;
+    if !state.caps.methods.iter().any(|m| m == request::LABEL_METHOD) {
+        let message =
+            format!("isbell on {} is too old for labels: upgrade it there", state.machine.name);
+        return Err(CliError::new("unsupported", message));
+    }
+    let req = request::label(pane, text);
+    let done = session.call(&state.machine.id, "herdr", req.passthrough(), req.timeout).await?;
+    print_ok(ctx, &done)
 }
 
 async fn get(ctx: &Ctx, target: &str) -> Result<(), CliError> {
@@ -278,7 +309,7 @@ async fn list(ctx: &Ctx, machine: Option<&str>) -> Result<(), CliError> {
     match ctx.out.json {
         true => ctx.out.json(&list_json(&machines)),
         false => ctx.out.table(
-            &["MACHINE", "AGENT", "KIND", "STATUS", "SINCE", "CWD"],
+            &["MACHINE", "AGENT", "KIND", "STATUS", "SINCE", "LABEL", "CWD"],
             &list_rows(&machines, now_ms()),
         ),
     }

@@ -51,7 +51,7 @@ none, and none there      --> role list, then role name <one not in it, of the t
 then, a lead was named    --> role join <lead>
 ```
 
-Picking one yourself, never take a name in `role list`. To carry a role on, see [roles.md](roles.md).
+To carry a role on, see [roles.md](roles.md).
 
 ## Work on a task
 
@@ -76,6 +76,7 @@ any     --[given up: update <id> --state dropped]--> dropped
 - **Choices**: one to confirm, or 2 to 4 that exclude each other, never steps. One needing a skill ends
   its prompt with the line `Use skill: <name>.`
 - Before you stop: `task list --owner <you>`.
+- **Label** each new piece of work, yours or a member's: `agent label <role> '<20 characters>'`; done, `--clear`.
 
 ## Take work from the user
 
@@ -90,8 +91,7 @@ any     --[given up: update <id> --state dropped]--> dropped
 
 - Only what they must decide or would miss: `ask`, with your advice, to have an answer; else `warn`, `done`.
 - One matter, one message: go on with `message update <id>`. Asking again takes a new `ask`.
-- An answer comes as your next turn, a picked choice as `Re M12: <choice>`: do not poll. Act on
-  it, then `message update 12 --kind done`.
+- Do not poll: an answer is your next turn, a choice `Re M12: …`. Act, then `message update 12 --kind done`.
 - What they should read goes in `--link file:<path>`; for several files, their directory.
 
 ## When a message starts with [agent-talk]

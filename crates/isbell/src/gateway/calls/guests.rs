@@ -126,7 +126,7 @@ impl Guests {
         match method {
             Method::Herdr => {
                 self.tasks.spawn(async move {
-                    let result = async { rpc::passthrough(&herdr?, p).await }.await;
+                    let result = async { rpc::passthrough(&herdr?, p).await.map(unlabelled) }.await;
                     link.send(response_frame(id, result));
                 });
             }
@@ -195,6 +195,15 @@ impl Guests {
 
 fn not_allowed() -> RpcError {
     RpcError::new("method_not_allowed", "a share only talks with the agents shared")
+}
+
+/// herdr's answer without the label on the agent's pane, which is for the user: any of
+/// `HERDR_METHODS` that answers with an agent has it there.
+fn unlabelled(mut answer: Value) -> Value {
+    if let Some(tokens) = answer.pointer_mut("/agent/tokens").and_then(Value::as_object_mut) {
+        tokens.remove(live::LABEL);
+    }
+    answer
 }
 
 /// Whether a guest may make the call, on the panes `shared` now. A file read is held to the
@@ -364,6 +373,15 @@ mod tests {
         // Unshared while the link is held: refused from then on.
         panes.send_replace(Vec::new());
         assert_eq!(refused(&mut guests, "herdr", prompt("w1:p1")).as_deref(), not_shared);
+    }
+
+    #[test]
+    fn an_answer_to_a_guest_has_no_label() {
+        let agent = |tokens: Value| json!({"agent": {"pane_id": "w1:p1", "tokens": tokens}});
+        let answer = agent(json!({"isbell_label": "the user's own", "isbell_ask": "hi"}));
+        assert_eq!(unlabelled(answer), agent(json!({"isbell_ask": "hi"})));
+        let read = json!({"read": {"text": "hi"}});
+        assert_eq!(unlabelled(read.clone()), read);
     }
 
     #[test]
