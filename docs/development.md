@@ -84,6 +84,14 @@ VITE_RELAY_URL=ws://localhost:8787/v1/ws pnpm dev      # against a local relay
 pnpm typecheck && pnpm test && pnpm lint && pnpm build
 ```
 
+## The isbell-tools skill
+
+- Agents read `integrations/isbell-tools/SKILL.md` whole, each session: keep it within 100 lines. Before
+  adding to it, ask whether `--help` or a refusal says it already, then whether every session needs it;
+  what only some need goes in the file beside it.
+- The pages and the iPhone app name its sections in what they send an agent ("Work on a task", "Tell the
+  user", "Take work from the user", "Name yourself"): keep those headings.
+
 ## Releasing
 
 - Release when the gateway or the CLI changed; a change to the web app alone needs none.
