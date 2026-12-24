@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use isbell_proto::frame::RpcError;
 use isbell_proto::identity::Identity;
-use isbell_proto::state::{Caps, MachineInfo, MachineState};
+use isbell_proto::state::{Agent, Caps, MachineInfo, MachineState};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
@@ -259,15 +259,17 @@ async fn derive(
     }
 }
 
-/// What a share's guests see of this machine: its agents in the panes shared, and the calls they
-/// may make. `boot` and `rev` are the share's own, set by the caller.
+/// What a share's guests see of this machine: its agents in the panes shared, without their labels,
+/// which are for the user, and the calls they may make. `boot` and `rev` are the share's own, set
+/// by the caller.
 fn guest_state(
     state: Option<&MachineState>,
     panes: &[String],
     machine: &MachineInfo,
 ) -> Option<MachineState> {
     let state = state?;
-    let agents = state.agents.iter().filter(|a| panes.contains(&a.pane_id)).cloned().collect();
+    let shared = state.agents.iter().filter(|a| panes.contains(&a.pane_id));
+    let agents = shared.map(|a| Agent { label: None, ..a.clone() }).collect();
     Some(MachineState {
         machine: machine.clone(),
         boot: 0,
@@ -281,7 +283,7 @@ fn guest_state(
 
 #[cfg(test)]
 mod tests {
-    use isbell_proto::state::{Agent, AgentStatus, HerdrState, HerdrStatus};
+    use isbell_proto::state::{AgentStatus, HerdrState, HerdrStatus};
 
     use super::*;
 
@@ -363,6 +365,7 @@ mod tests {
             status_since: 1,
             cwd: Some("/w".into()),
             title: None,
+            label: None,
         };
         let machine = shares().machine.clone();
         let state = MachineState {
@@ -374,7 +377,10 @@ mod tests {
                 methods: vec!["isbell.file.write".into()],
                 agent_kinds: vec!["claude".into()],
             },
-            agents: vec![agent("w1:p1"), agent("w1:p2")],
+            agents: vec![
+                agent("w1:p1"),
+                Agent { label: Some("the user's own".into()), ..agent("w1:p2") },
+            ],
             shares: Vec::new(),
         };
         let shown = guest_state(Some(&state), &["w1:p2".into()], &machine).unwrap();

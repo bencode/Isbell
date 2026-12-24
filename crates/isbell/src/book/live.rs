@@ -36,6 +36,9 @@ pub async fn sessions() -> Vec<Live> {
 const ROLE: &str = "isbell_role";
 /// The session that took it: a role left by one before it (a new agent, `/clear`) does not hold.
 const ROLE_SESSION: &str = "isbell_role_session";
+/// What the pane's agent is on now, as `isbell agent label` leaves it: the pane's, whichever agent
+/// runs there, until it is cleared, or the pane or herdr ends.
+pub const LABEL: &str = "isbell_label";
 
 /// Leaves on the pane of the command the role `name` the session `caller` runs as, or none. Outside
 /// herdr there is no pane to leave it on; herdr not taking it is said on stderr, the role taken all
@@ -123,6 +126,11 @@ pub fn role_in(a: &Value) -> Option<String> {
     let taken = tokens[ROLE_SESSION].as_str() == Some(live.session.as_str());
     let name = tokens[ROLE].as_str().filter(|n| !n.is_empty())?;
     (ours && taken).then(|| name.to_owned())
+}
+
+/// The label on an agent's pane, from herdr's account of it.
+pub fn label_in(a: &Value) -> Option<String> {
+    a["tokens"][LABEL].as_str().filter(|l| !l.is_empty()).map(str::to_owned)
 }
 
 fn of_list(list: &Value) -> Vec<Live> {

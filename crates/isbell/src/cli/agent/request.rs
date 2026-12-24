@@ -7,7 +7,11 @@ use clap::ValueEnum;
 use isbell_proto::state::{Agent, AgentStatus, MachineState};
 use serde_json::{Map, Value, json};
 
+use crate::book::live::LABEL;
 use crate::cli::output::CliError;
+
+/// What sets a label, let through by gateways since labels came.
+pub const LABEL_METHOD: &str = "pane.report_metadata";
 
 /// Slightly above the gateway's 30s so its own timeout error arrives first.
 const CALL_TIMEOUT: Duration = Duration::from_secs(35);
@@ -126,6 +130,25 @@ pub fn rename(agent: &str, name: Option<String>) -> HerdrRequest {
     request("agent.rename", json!({"target": agent, "name": name}), Some(CALL_TIMEOUT))
 }
 
+/// The longest label, in characters: herdr cuts what is longer, without a word.
+const MAX_LABEL: usize = 80;
+
+pub fn check_label(text: &str) -> Result<(), CliError> {
+    let fits = !text.trim().is_empty() && text.chars().count() <= MAX_LABEL;
+    if fits && !text.chars().any(char::is_control) {
+        return Ok(());
+    }
+    let message = format!("a label is one line of 1 to {MAX_LABEL} characters");
+    Err(CliError::new("bad_label", message))
+}
+
+/// Labels the pane, or clears its label. Without a `seq`, so that the last written holds: herdr
+/// would drop one from a machine whose clock is behind the last writer's.
+pub fn label(pane_id: &str, text: Option<&str>) -> HerdrRequest {
+    let params = json!({"pane_id": pane_id, "source": "isbell-label", "tokens": {LABEL: text}});
+    request(LABEL_METHOD, params, Some(CALL_TIMEOUT))
+}
+
 pub fn close(pane_id: &str) -> HerdrRequest {
     request("pane.close", json!({"pane_id": pane_id}), Some(CALL_TIMEOUT))
 }
@@ -218,6 +241,15 @@ mod tests {
         let list = json!({"agents": [{"pane_id": "p1", "agent": "claude"}]});
         assert!(runs_in(&list, "p1", Some("claude")));
         assert!(!runs_in(&list, "p1", Some("codex")) && !runs_in(&list, "p2", None));
+    }
+
+    #[test]
+    fn a_label_is_a_line_herdr_keeps_whole() {
+        let refused = |text: &str| check_label(text).err().map(|e| e.code);
+        assert!(refused(&"写".repeat(80)).is_none());
+        for bad in ["写".repeat(81), "a\nb".into(), "  ".into(), String::new()] {
+            assert_eq!(refused(&bad).as_deref(), Some("bad_label"), "{bad:?}");
+        }
     }
 
     #[test]

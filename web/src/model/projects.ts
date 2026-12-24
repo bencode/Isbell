@@ -26,6 +26,8 @@ export type Session = {
   statusSince: number
   /** Its title, as last pulled: the one the user gave its pane, else the task its terminal names. */
   title?: string
+  /** What it is on now, as it or its lead put it (`isbell agent label`). */
+  label?: string
   unread: boolean
   /** Where the agent works, when it said. */
   cwd?: string
@@ -164,6 +166,7 @@ export function deriveProjects(
             status: a.status,
             statusSince: a.statusSince,
             ...(a.title ? { title: a.title } : {}),
+            ...(a.label ? { label: a.label } : {}),
             unread: a.status === 'done' && a.statusSince > (seen[paneKey(mid, a.paneId)] ?? 0),
             nth: a.nth,
           })),

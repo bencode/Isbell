@@ -82,6 +82,12 @@ describe('deriveProjects', () => {
     expect(sessions.map(s => s.role)).toEqual(['Gauss', 'Euler'])
   })
 
+  test("a session has its agent's label", () => {
+    const agents = [{ ...agent('w1:p1', '/srv/a'), label: 'Login bug' }, agent('w2:p1', '/srv/a')]
+    const sessions = deriveProjects([machine(agents)], [], {}, {})[0]?.sessions ?? []
+    expect(sessions.map(s => s.label)).toEqual(['Login bug', undefined])
+  })
+
   test('a finished session is unread until looked at after it finished', () => {
     const entry = machine([agent('p1', '/srv/a', 'done', 50)])
     expect(deriveProjects([entry], [], {}, {})[0]?.sessions[0]?.unread).toBe(true)

@@ -27,6 +27,8 @@ export type Agent = {
   statusSince: number
   cwd?: string
   title?: string
+  /** What it is on now, in a line, as it or its lead put it (`isbell agent label`). */
+  label?: string
 }
 
 /** A file being shared by link; its key is not in state, which the relay keeps. */
