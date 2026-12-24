@@ -28,6 +28,10 @@ const WHOLE_MAX = 4 << 20
 const FOLLOW_EVERY_MS = 2_000
 const FOLLOW_WHOLE_EVERY_MS = 10_000
 
+/** Why a record cannot be read: there is no such file (yet, or any more), or it is too large for this
+ * gateway. */
+type Unread = false | 'missing' | 'large'
+
 type Log = {
   /** The record's lines from `start` to `end`, in bytes of the file. */
   lines: unknown[]
@@ -39,8 +43,7 @@ type Log = {
   whole: boolean
   paging: boolean
   error?: unknown
-  /** There is no such file (any more), or it is too large for this gateway. */
-  unread: boolean
+  unread: Unread
 }
 
 const known = new Map<string, Log>()
@@ -64,13 +67,20 @@ function inTurn(id: string, task: () => Promise<void>) {
   const next = (queues.get(id) ?? Promise.resolve()).then(task).catch((err: unknown) => {
     console.warn('could not read the session record', err)
     const was = known.get(id)
-    put(id, was ? { ...was, paging: false, error: err } : { ...UNREAD, error: err })
+    put(id, was ? { ...was, paging: false, error: err } : { ...unreadLog('missing'), error: err })
   })
   queues.set(id, next)
   return next
 }
 
-const UNREAD: Log = { lines: [], start: 0, end: 0, whole: false, paging: false, unread: true }
+const unreadLog = (unread: Unread): Log => ({
+  lines: [],
+  start: 0,
+  end: 0,
+  whole: false,
+  paging: false,
+  unread,
+})
 
 const join = (a: Uint8Array, b: Uint8Array | undefined) => {
   if (!b?.length) return a
@@ -135,7 +145,7 @@ async function before({ space, mid, path, kind }: Reader, log: Log, size = PART)
 async function first(r: Reader) {
   const got = await read(r.space.openStream, r.mid, r.path, WHOLE_MAX, { tail: FIRST_PART })
   if (!got.bytes) {
-    put(r.id, UNREAD)
+    put(r.id, unreadLog('large'))
     return
   }
   const start = got.offset ?? 0
@@ -201,7 +211,7 @@ async function refresh(r: Reader) {
     if (now?.error) put(r.id, { ...now, error: undefined })
   } catch (err) {
     if (!isMissing(err)) throw err
-    put(r.id, UNREAD)
+    put(r.id, unreadLog('missing'))
   }
 }
 
@@ -210,8 +220,7 @@ export type ChatLog = {
   turns?: ChatTurn[]
   /** Claude Code's question the agent waits on, as the record has it. */
   ask?: ClaudeAsk
-  /** There is no such file (any more), or it is too large for this gateway. */
-  unread: boolean
+  unread: Unread
   /** The session's start is read. */
   start: boolean
   /** How far into the record it is read: it grows as the agent adds to it, not as earlier turns are read. */
@@ -288,7 +297,7 @@ export function useChatLog(
     ...(turns ? { turns } : {}),
     ...(ask ? { ask } : {}),
     // A first read that failed is not read either, but may be on the next try.
-    unread: !!log?.unread && !log.error,
+    unread: log?.error ? false : (log?.unread ?? false),
     start: log?.start === 0,
     end: log?.end ?? 0,
     earlier,
