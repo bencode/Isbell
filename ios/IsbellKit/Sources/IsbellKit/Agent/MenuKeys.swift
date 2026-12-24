@@ -32,7 +32,7 @@ private let slow: Duration = .milliseconds(200), slowPolls = 25
 private let tries = 3
 private let maxMoves = 60
 // Codex has three menus, one over another.
-private let maxLevels = 4
+private let maxEscs = 4
 
 /// The menu once a key has changed it, or how it ended: gone once two readings in a row find none and
 /// the agent's input box back, as it is away for a moment while the next is drawn. A key already
@@ -169,7 +169,8 @@ private func moveTo(_ io: KeyIo<String>, _ kind: String, _ from: ModelMenu, _ id
     return .lost
 }
 
-/// Backs out of the menu, a level at a time; nothing is pressed where none is up. `coming`: one may
+/// Backs out of the menu, a level at a time, a key that is lost being pressed again; nothing is pressed
+/// where none is up. `coming`: one may
 /// still be, as /model or a choice went out and was not seen taken.
 @MainActor
 public func leaveMenu(_ io: KeyIo<String>, kind: String, coming: Bool) async throws(CallError) -> MenuEnd {
@@ -182,7 +183,7 @@ public func leaveMenu(_ io: KeyIo<String>, kind: String, coming: Bool) async thr
     }
     // Something else may be up, or the menu as it cannot be made out.
     if sight == .none, coming, !back { return .lost }
-    for _ in 0..<maxLevels {
+    for _ in 0..<maxEscs {
         if sight == .none { return .done }
         let was = sight
         try await io.press(["esc"])
@@ -199,7 +200,6 @@ public func leaveMenu(_ io: KeyIo<String>, kind: String, coming: Bool) async thr
                 if !same(sight, was) { break }
             }
         }
-        if same(sight, was) { return .lost }
     }
     return sight == .none ? .done : .lost
 }

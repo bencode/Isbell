@@ -409,6 +409,14 @@ private final class Fake {
     #expect(try await leaveMenu(codex.io, kind: "codex", coming: false) == .done)
     #expect(codex.up == .idle && codex.pressed == ["esc", "esc"])
     #expect(try await leaveMenu(codex.io, kind: "codex", coming: true) == .done && codex.pressed.count == 2)
+    // A key is lost.
+    let dropped = Fake("codex", .second)
+    dropped.drops = [1]
+    #expect(try await leaveMenu(dropped.io, kind: "codex", coming: false) == .done)
+    #expect(dropped.up == .idle && dropped.pressed == ["esc", "esc", "esc"])
+    let deaf = Fake("claude")
+    deaf.drops = [1, 2, 3, 4]
+    #expect(try await leaveMenu(deaf.io, kind: "claude", coming: false) == .lost && deaf.pressed.count == 4)
     // /model is on its way as the page is left.
     let coming = Fake("claude", .idle)
     var reads = 0

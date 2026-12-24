@@ -94,7 +94,10 @@ final class MenuModel {
         guard panel || ours else { return }
         let ours = ours
         drop()
-        if ours { back(out: space) } else { settle() }
+        guard !ours else { return back(out: space) }
+        // Of the panel that was closed: the menu, still up, is shown again.
+        problem = nil
+        settle()
     }
 
     /// Closes the panel only, for the menu to be gone on with in the terminal.
