@@ -75,6 +75,9 @@ const BOX_BOTTOM = /^[ \t]*[└╰][─━═]+[┘╯][ \t]*$/
 const BOX_TOP = /^[ \t]*[┌╭][─━═]+[┐╮][ \t]*$/
 /** A rule an agent draws over its dialog; a row of hyphens may be the command's own. */
 const DIALOG_RULE = /^[ \t]*[─━═]{8,}[ \t]*$/
+/** What Claude Code draws over the plan it asks to approve, which a rule parts from the question:
+ * from the first column, where no command is. */
+const PLAN_TOP = /^▔{8,}[ \t]*$/
 /** Codex's titles for what it asks leave to do: its dialog begins there, without a rule. */
 const CODEX_TITLE =
   /^\s*(?:Would you like to (?:run the following command\?|make the following edits\?|grant these permissions\?|send input to (?:the existing )?terminal\b.*)|Do you want to approve network access to .+)\s*$/
@@ -266,15 +269,6 @@ function buildRawExcerpt(lines: string[]): string {
   return chosen.slice(-MAX_RAW_LINES).join('\n')
 }
 
-/** Stable question anchor from the bottom of `body` (avoids dynamic lines far above the dialog). */
-function promptAnchor(body: string): string {
-  const nonEmpty = body
-    .split('\n')
-    .map(l => l.trim())
-    .filter(Boolean)
-  return nonEmpty.slice(-3).join('\n')
-}
-
 type OptionHit = {
   lineIndex: number
   number: number
@@ -400,7 +394,9 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
   const firstOptionLine = menuHits[0]?.lineIndex ?? 0
   const { heading, body } = extractContext(content, firstOptionLine, !!more)
   const canCancel = footerCancel || rawOptions.some(o => CANCEL_HINT.test(o.label))
-  const anchor = `${more ?? ''}\n${promptAnchor(body)}`
+  // All that is asked, to tell it from the next: a plan too, though the body leaves it to the chat.
+  const plan = content.findIndex((l, i) => i < firstOptionLine && PLAN_TOP.test(l))
+  const asked = `${more ?? ''}\n${plan < 0 ? body : content.slice(plan, firstOptionLine).join('\n')}`
 
   const hasCheckboxes = rawOptions.some(o => CHECKBOX_PREFIX.test(o.label))
   if (hasCheckboxes) {
@@ -417,7 +413,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
     const optionKey = options
       .map(o => `${o.number}:${o.checked === undefined ? '-' : o.checked ? '1' : '0'}:${o.label}`)
       .join('\n')
-    const fingerprint = `multiselect\0${heading ?? ''}\0${anchor}\0${selectedIndex}\0${optionKey}`
+    const fingerprint = `multiselect\0${heading ?? ''}\0${asked}\0${selectedIndex}\0${optionKey}`
     return {
       kind: 'multiselect',
       ...above,
@@ -434,7 +430,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
   if (hasMultiSelectHint) return rawFallback()
 
   const optionKey = rawOptions.map(o => `${o.number}:${o.label}`).join('\n')
-  const fingerprint = `menu\0${heading ?? ''}\0${anchor}\0${selectedIndex}\0${optionKey}`
+  const fingerprint = `menu\0${heading ?? ''}\0${asked}\0${selectedIndex}\0${optionKey}`
 
   return {
     kind: 'menu',

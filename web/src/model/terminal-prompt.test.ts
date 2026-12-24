@@ -303,6 +303,39 @@ describe('parseTerminalPrompt', () => {
     expect(parsed?.more).toBeUndefined()
   })
 
+  const plan = (steps: string[]) =>
+    [
+      '▔'.repeat(100),
+      '   Ready to code?',
+      `  ${'╌'.repeat(96)}`,
+      ...steps.map(l => `   ${l}`),
+      `  ${'╌'.repeat(96)}`,
+      `  ${'─'.repeat(96)}`,
+      '   Would you like to proceed?',
+      '',
+      '   ❯ 1. Yes, and use auto mode',
+      '     2. Yes, manually approve edits',
+      '',
+      '   ctrl+g to edit in Vim · esc to cancel',
+    ].join('\n')
+
+  it.each([
+    ["Claude Code's command", (dir: string) => claude(['─'.repeat(100), ` │ cd ${dir}`], [''])],
+    ["Codex's command", (dir: string) => codex([`$ cd ${dir}`, ...long])],
+    [
+      'a command with a line as over a plan',
+      (dir: string) => codex([`$ cd ${dir}`, '▔'.repeat(20), ...long]),
+    ],
+    ["Claude Code's plan", (dir: string) => plan([`1. Clear ${dir}`, '2. Build', '3. Test', '4. Commit'])],
+    ['how much is above', (dir: string) => claude([], [` ↑ ${dir.length} more lines`])],
+  ])('tells two requests apart by any line on the screen: %s', (_, screen) => {
+    const [one, again, other] = ['/tmp/scratch', '/tmp/scratch', '/Users/me/work'].map(
+      dir => parseTerminalPrompt(screen(dir))?.fingerprint,
+    )
+    expect(one).toBe(again)
+    expect(one).not.toBe(other)
+  })
+
   it('takes the last lines only, below a box drawn in the conversation', () => {
     const screen = [`╭${'─'.repeat(40)}╮`, ...long, '', 'Which one?', '› 1. Red', '  2. Green'].join('\n')
     const parsed = parseTerminalPrompt(screen)
