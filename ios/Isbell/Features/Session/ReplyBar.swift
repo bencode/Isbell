@@ -46,6 +46,12 @@ struct ReplyBar: View {
                 Text(verbatim: error.msg).font(.footnote).foregroundStyle(.red).padding(.horizontal, 8)
             case nil: EmptyView()
             }
+            if controls.menu.problem == .stillUp, !controls.menu.panel {
+                TerminalHint(text: "Its model menu is still open; see the", openTerminal: openTerminal)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, min(0, line / 2 - 22))
+            }
             VStack(alignment: .leading, spacing: 0) {
                 if !attachments.items.isEmpty {
                     AttachmentChips(attachments: attachments).padding(.horizontal, 12).padding(.top, 4)
@@ -93,14 +99,24 @@ struct ReplyBar: View {
     }
 
     private var settings: some View {
-        ControlRow(controls: controls, model: model, status: session.status,
+        ControlRow(controls: controls, model: model, status: session.status, sending: draft.sending,
                    step: {
                        // As in `send`, the other way round.
                        guard !draft.sending else { return }
                        Task { await controls.step(store.space, status: session.status, front: front) }
                    },
+                   openModels: openModels,
                    openTerminal: openTerminal)
     }
+
+    private func openModels() {
+        guard !draft.sending, controls.ready(session.status) else { return }
+        controls.menu.open(store.space)
+    }
+
+    /// Only /model is written. Sent, it would leave the menu up unseen here, for the next message to
+    /// choose from.
+    private var asksModels: Bool { controls.menu.can && message == "/model" }
 
     /// Adds files; drops what is being recorded.
     @ViewBuilder private func leading(_ attachments: Attachments) -> some View {
@@ -122,12 +138,14 @@ struct ReplyBar: View {
             if voice.state == .idle {
                 Button { Task { await voice.start(onText: heard) } } label: { icon("Voice input", systemImage: "mic") }
                     .buttonStyle(.plain)
+                    .disabled(controls.menu.holds)
             }
             if text.isEmpty && !draft.sending && !attachments.uploading && session.status == .working && voice.state == .idle {
-                button("Stop", systemImage: "square.fill", disabled: stopping) { await stop() }
+                button("Stop", systemImage: "square.fill", disabled: stopping || controls.menu.holds) { await stop() }
             } else {
                 button("Send", systemImage: "arrow.up",
-                       disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle || controls.stepping) {
+                       disabled: text.isEmpty || draft.sending || attachments.uploading || voice.state != .idle || controls.stepping
+                           || controls.menu.holds || (asksModels && !controls.ready(session.status))) {
                     await send()
                 }
             }
@@ -183,7 +201,13 @@ struct ReplyBar: View {
         let text = message
         guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle,
               // The ⇧Tab on its way would reach the agent at work, where it may answer what it asks.
-              !controls.stepping else { return }
+              // The model menu would take it for its own.
+              !controls.stepping, !controls.menu.holds else { return }
+        if asksModels {
+            guard controls.ready(session.status) else { return }
+            _ = draft.clear()
+            return openModels()
+        }
         draft.sending = true
         defer { draft.sending = false }
         let sent = draft.clear()
@@ -198,7 +222,7 @@ struct ReplyBar: View {
     }
 
     private func stop() async {
-        guard !stopping else { return }
+        guard !stopping, !controls.menu.holds else { return }
         stopping = true
         defer { stopping = false }
         do throws(CallError) {

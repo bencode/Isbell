@@ -27,6 +27,12 @@ struct SessionView: View {
     @State private var voice = VoiceInput()
     /// Whether its terminal is open, full screen, from what is on the page; its menu opens it as a card's does.
     @State private var terminal = false
+    /// It covers the page, also while it slides away, when a panel that came up would take its colors.
+    @State private var covered = false
+    /// So does what its menu opened.
+    @State private var elsewhere = false
+    /// It opens once the panel of models is away.
+    @State private var toTerminal = false
     /// The session as last placed: once it was, the page no longer waits for it.
     @State private var last: Placed?
     @State private var unpinned = false
@@ -50,6 +56,8 @@ struct SessionView: View {
         let status: AgentStatus
         let since: UInt64
         let front: Bool
+        /// The /model menu came up, or is gone.
+        let menu: Bool
     }
 
     init(route: SessionRoute) {
@@ -78,7 +86,7 @@ struct SessionView: View {
                         }
                     }
                     .sessionActions()
-                    .fullScreenCover(isPresented: $terminal) { TerminalScreen(placed: placed) }
+                    .fullScreenCover(isPresented: $terminal, onDismiss: { covered = false }) { TerminalScreen(placed: placed) }
             } else if route.starting && last == nil {
                 ProgressView("Starting…")
             } else if route.starting, let last {
@@ -90,7 +98,7 @@ struct SessionView: View {
                 } actions: {
                     Button("Open terminal") { terminal = true }
                 }
-                .fullScreenCover(isPresented: $terminal) { TerminalScreen(placed: last) }
+                .fullScreenCover(isPresented: $terminal, onDismiss: { covered = false }) { TerminalScreen(placed: last) }
             } else {
                 ContentUnavailableView("This session has ended", systemImage: "checkmark.circle")
             }
@@ -106,14 +114,26 @@ struct SessionView: View {
         .onDisappear {
             voice.discard()
             asking.front = false
+            controls?.menu.leave(store.space)
         }
         .onAppear { asking.front = phase == .active && !terminal }
-        .onChange(of: terminal) { _, open in asking.front = phase == .active && !open }
+        .onChange(of: terminal) { _, open in
+            asking.front = phase == .active && !open
+            if open {
+                covered = true
+                controls?.menu.toTerminal()
+            }
+        }
         .onChange(of: phase) { _, now in
             asking.front = now == .active && !terminal
-            if now == .background { voice.discard() }
+            if now == .background {
+                voice.discard()
+                controls?.menu.leave(store.space)
+            }
         }
     }
+
+    private var controls: ControlsModel? { last.map { store.controls($0.session) } }
 
     /// Its title, and under it where it runs after its status, or the relay link while it is down; in
     /// the bar's middle, as a subtitle would drop the colors.
@@ -136,9 +156,10 @@ struct SessionView: View {
 
     private func content(_ placed: Placed) -> some View {
         let session = placed.session
-        let looking = looking(session)
         let controls = store.controls(session)
-        let front = phase == .active && !terminal
+        // The model menu may ask too, in its panel.
+        let looking = controls.menu.holds ? nil : looking(session)
+        let front = phase == .active && !terminal && !covered && !elsewhere
         // Codex's plan waits without herdr telling of it, so only its screen does.
         let asks = looking != nil && (looking != .codexPlan || asking.codexPlanUp)
         return Group {
@@ -194,11 +215,22 @@ struct SessionView: View {
             guard phase == .active, !terminal, let looking else { return }
             await asking.watch(store.space, looking)
         }
-        .task(id: ControlsKey(kind: session.kind, status: session.status, since: session.statusSince, front: front)) {
+        .task(id: ControlsKey(kind: session.kind, status: session.status, since: session.statusSince, front: front,
+                              menu: controls.menu.holds)) {
             guard front else { return }
             await controls.watch(store.space, status: session.status)
         }
         .onChange(of: asks) { _, now in if !now { asking.over() } }
+        .background(MenuWatch(elsewhere: $elsewhere))
+        .sheet(isPresented: Binding { controls.menu.panel } set: { if !$0 { controls.menu.close(store.space) } }, onDismiss: {
+            if toTerminal { terminal = true }
+            toTerminal = false
+        }) {
+            ModelSheet(kind: session.kind, model: controls.menu, height: height) {
+                toTerminal = true
+                controls.menu.toTerminal()
+            }
+        }
     }
 
     /// What the agent may ask, if anything: Claude Code's question, which stays one to its record while
@@ -209,5 +241,18 @@ struct SessionView: View {
         if session.status == .blocked { return .blocked(claude: session.kind == "claude") }
         let stopped = session.status == .idle || session.status == .done
         return session.kind == "codex" && stopped && planPending(turns) ? .codexPlan : nil
+    }
+}
+
+/// Tells when what the page's menu opened covers it, until that has slid away.
+private struct MenuWatch: View {
+    @Environment(SessionActions.self) private var actions
+    @Binding var elsewhere: Bool
+
+    var body: some View {
+        let open = actions.terminal != nil || actions.info != nil || actions.ending != nil
+        Color.clear.task(id: open) {
+            if open { elsewhere = true } else if elsewhere, await pause(.milliseconds(600)) { elsewhere = false }
+        }
     }
 }

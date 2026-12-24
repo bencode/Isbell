@@ -124,6 +124,26 @@
         }
       }
     },
+    "%lld more above": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上面还有 %lld"
+          }
+        }
+      }
+    },
+    "%lld more below": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下面还有 %lld"
+          }
+        }
+      }
+    },
     "%lld more not listed": {
       "localizations": {
         "zh-Hans": {
@@ -422,6 +442,26 @@
         }
       }
     },
+    "How hard it thinks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择思考档位"
+          }
+        }
+      }
+    },
+    "Less effort": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "降低思考档位"
+          }
+        }
+      }
+    },
     "low": {
       "localizations": {
         "zh-Hans": {
@@ -482,12 +522,52 @@
         }
       }
     },
+    "More above": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上面还有"
+          }
+        }
+      }
+    },
+    "More below": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下面还有"
+          }
+        }
+      }
+    },
+    "More effort": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提高思考档位"
+          }
+        }
+      }
+    },
     "none": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "无"
+          }
+        }
+      }
+    },
+    "None match": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的模型"
           }
         }
       }
@@ -572,6 +652,16 @@
         }
       }
     },
+    "Search models": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索模型"
+          }
+        }
+      }
+    },
     "Show it in Files": {
       "localizations": {
         "zh-Hans": {
@@ -588,6 +678,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "改有效期链接不变；停止后链接立刻失效。"
+          }
+        }
+      }
+    },
+    "Choose a model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择模型"
           }
         }
       }
@@ -682,6 +782,16 @@
         }
       }
     },
+    "For this session only; new ones keep the default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只改这个会话，新会话仍用默认模型"
+          }
+        }
+      }
+    },
     "For you · %lld": {
       "localizations": {
         "zh-Hans": {
@@ -738,6 +848,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "收件箱"
+          }
+        }
+      }
+    },
+    "Its menu cannot be read here; choose in the": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里读不懂它的菜单，请到"
+          }
+        }
+      }
+    },
+    "Its model menu is still open; see the": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型菜单还开着，到"
           }
         }
       }
@@ -922,6 +1052,16 @@
         }
       }
     },
+    "Opening the agent's models…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开 Agent 的模型菜单……"
+          }
+        }
+      }
+    },
     "Optional: it picks one itself": {
       "localizations": {
         "zh-Hans": {
@@ -1102,6 +1242,26 @@
         }
       }
     },
+    "Switch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换"
+          }
+        }
+      }
+    },
+    "Switch models?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确定要换模型吗？"
+          }
+        }
+      }
+    },
     "Switches to the next mode": {
       "localizations": {
         "zh-Hans": {
@@ -1248,6 +1408,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "思考档位：%@"
+          }
+        }
+      }
+    },
+    "This becomes agy's default model too": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会同时成为 agy 的默认模型"
           }
         }
       }
@@ -1640,6 +1810,16 @@
         }
       }
     },
+    "Effort: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "思考：%@"
+          }
+        }
+      }
+    },
     "Empty folder": {
       "localizations": {
         "zh-Hans": {
@@ -1947,6 +2127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "内存 · %@"
+          }
+        }
+      }
+    },
+    "Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
           }
         }
       }
@@ -2617,6 +2807,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换 worktree · %lld"
+          }
+        }
+      }
+    },
+    "Switching…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换中…"
           }
         }
       }
@@ -3652,6 +3852,16 @@
     },
     "%@ → %@": {
       "shouldTranslate": false
+    },
+    "Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        }
+      }
     },
     "Now %lld": {
       "shouldTranslate": false
