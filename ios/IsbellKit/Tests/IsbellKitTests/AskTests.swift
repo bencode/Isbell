@@ -63,6 +63,17 @@ private func parsed(_ screen: String) throws -> TerminalPrompt { try #require(pa
     #expect(!codex.truncated)
 }
 
+@Test func noLineOfACommandHidesThoseAboveIt() throws {
+    for line in ["• note", "› note", "════════════", "┌──────────┐", "Would you like to run the following command?"] {
+        let command = ["rm -rf ~/work; cat <<EOF", line, "EOF"]
+        for prompt in [try parsed(claudeBash(command)), try parsed(codexRun(command))] {
+            #expect(prompt.body.contains("rm -rf ~/work; cat <<EOF\n\(line)\nEOF"))
+        }
+    }
+    let wrapped = codexRun(["rm -rf ~/work", "• note"]).replacing("following command?", with: "following\n  command?")
+    #expect(try parsed(wrapped).body.contains("rm -rf ~/work\n• note"))
+}
+
 @Test func onlyWhatTheAgentSaysIsCutOffIsTruncated() throws {
     let cut = try parsed(claudeBash(["│ echo 13", "│ echo 14"], cut: 18))
     #expect(cut.truncated && cut.options.last?.label == "No")
@@ -139,6 +150,8 @@ private func claudeQuestion(_ rows: [String]) -> String {
     #expect(two.options.map(\.checked) == [true, false, true, nil] && two.writeIn?.typed == "kiwi and lime")
     let review = try #require(claudePrompt(claudeQuestion(["  Color:   Green", "", "  ❯ 1. Submit answers", "    2. Cancel"]), ask: ask))
     #expect(review.heading == "Submit answers" && review.body == "Color:   Green" && review.canGoBack)
+    let again = claudeQuestion(["  Which color?", "  ❯ 1. Pink", "    2. Green", "    3. Blue"])
+    #expect(claudePrompt(again, ask: ask)?.kind == .raw)
     #expect(claudePrompt(claudeQuestion(["  Which one?", "  ❯ 1. A", "    2. B"]), ask: ask)?.kind == .raw)
 }
 

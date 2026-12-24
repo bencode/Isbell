@@ -81,6 +81,12 @@ private func shownQuestion(_ head: ArraySlice<String>, _ questions: [AskQuestion
         .reversed().max { words[$0].count < words[$1].count }
 }
 
+/// Whether the row is this option's: a long label is wrapped, and an answer has a mark after it.
+private func shows(_ row: Row, _ label: String) -> Bool {
+    let (shown, whole) = (squash(row.label), squash(label))
+    return shown.hasPrefix(whole) || whole.hasPrefix(shown)
+}
+
 /// The words typed in a row, long ones wrapped onto the lines below it; without the box, and the
 /// mark of a single choice's answer.
 private func typedIn(_ dialog: [String], _ row: Row) -> String? {
@@ -123,6 +129,10 @@ public func claudePrompt(_ screen: String, ask: ClaudeAsk) -> TerminalPrompt? {
         return rawPrompt(dialog, canCancel: canCancel)
     }
     let question = ask.questions[index]
+    // The same words asked again, with other options, before the record has them.
+    guard rows.allSatisfy({ $0.number > question.options.count || shows($0, question.options[$0.number - 1].label) }) else {
+        return rawPrompt(dialog, canCancel: canCancel)
+    }
     var options = question.options.enumerated().map { i, o in
         PromptOption(number: i + 1, label: o.label, description: o.description.isEmpty ? nil : o.description,
                      checked: question.multiSelect ? rows.first { $0.number == i + 1 }?.checked ?? false : nil)

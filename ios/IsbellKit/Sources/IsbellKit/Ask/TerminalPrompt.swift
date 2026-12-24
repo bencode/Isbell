@@ -65,6 +65,12 @@ let codexPlanQuestion = "Implement this plan?"
 // Regex values are not Sendable, so each is made where used.
 /// A dialog's top, drawn from the first column.
 private var outerRule: Regex<Substring> { /^[─━═▔]{8,}\s*$/ }
+/// What Claude Code draws over a plan, which a rule parts from the question.
+private var planTop: Regex<Substring> { /^▔{8,}\s*$/ }
+/// Codex's titles for what it asks leave to do: its dialog has no rule over it.
+private var codexTitle: Regex<Substring> {
+    /^(?:Would you like to (?:run the following command|make the following edits|grant these permissions|send input to)|Do you want to approve network access to)\b/
+}
 /// Any rule, those within a dialog included.
 private var rule: Regex<Substring> { /^\s*(?:[─━═]{8,}|[┌╭][─━═]+[┐╮])\s*$/ }
 private var namedRule: Regex<Substring> { /^\s*[─━═]{8,}\s+\S.*[─━═]\s*$/ }
@@ -230,13 +236,11 @@ public func parseTerminalPrompt(_ screen: String) -> TerminalPrompt? {
     let boxes = options.contains { $0.checked != nil }
     if footer.space && !boxes { return rawPrompt(content, canCancel: footer.canCancel) }
 
-    // The dialog is under its rule, or without one, under the last of the conversation.
     let head = content[..<first.line]
     let top = head.lastIndex { $0.has(outerRule) }
-    let start = top ?? head.lastIndex { $0.has(said) }
-    let asked = Array(head[(start.map { $0 + 1 } ?? 0)...])
-    // A plan is over a rule of the dialog's own, and in the chat.
-    let inner = top == nil ? nil : asked.lastIndex { $0.has(rule) }
+    let asked = Array(head[(top.map { $0 + 1 } ?? startWithoutRule(head, cut: above != nil))...])
+    // A plan is over a rule of the dialog's own, and in the chat; any other rule may be a command's.
+    let inner = top.map { head[$0].has(planTop) } == true ? asked.lastIndex { $0.has(rule) } : nil
     let lines = block(asked[(inner.map { $0 + 1 } ?? 0)...].map { $0.has(dashes) ? "" : $0 })
     let shown = lines.indices.filter { $0 == 0 || !lines[$0].isEmpty || !lines[$0 - 1].isEmpty }.map { lines[$0] }
     let ofPlan = shown.last == codexPlanQuestion
@@ -251,6 +255,16 @@ public func parseTerminalPrompt(_ screen: String) -> TerminalPrompt? {
         cursor: menu.first(where: \.cursor).map { .row($0.number) },
         canCancel: footer.canCancel || options.contains { $0.label.has(cancelHint) },
         key: ["\(kind)", block(asked).joined(separator: "\n"), above ?? "", rows.joined(separator: "\n")].joined(separator: "\0"))
+}
+
+/// Where a dialog without a rule over it starts: the first line when its top is cut off, else under the
+/// last of the conversation; that is over Codex's title, as a command's lines can look like it. What is
+/// between them, such as an edit's lines, is asked about too.
+private func startWithoutRule(_ head: ArraySlice<String>, cut: Bool) -> Int {
+    if cut { return head.startIndex }
+    // A narrow screen wraps the title.
+    let title = head.indices.first { i in head[i...].prefix(3).map(trimmed).joined(separator: " ").has(codexTitle) }
+    return head[..<(title ?? head.endIndex)].lastIndex { $0.has(said) }.map { $0 + 1 } ?? head.startIndex
 }
 
 /// A dialog's name, over its rule from the first column, as agy's `Command`; the conversation's own

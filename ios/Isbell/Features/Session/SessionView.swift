@@ -1,6 +1,7 @@
 // A live session's page: its conversation as the agent records it, followed while the app is in
-// front, and a reply bar under it; while the agent asks, its question to answer instead. Its terminal opens full screen from the menu. Looking at a finished session marks it
-// read. As web/src/shell/mobile/chat.tsx and features/session/session-parts.tsx.
+// front, and a reply bar under it; while the agent asks, its question to answer instead. Its terminal
+// opens full screen from the menu. Looking at a finished session marks it read. As
+// web/src/shell/mobile/chat.tsx and features/session/session-parts.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -98,9 +99,10 @@ struct SessionView: View {
             voice.discard()
             asking.front = false
         }
-        .onAppear { asking.front = phase == .active }
+        .onAppear { asking.front = phase == .active && !terminal }
+        .onChange(of: terminal) { _, open in asking.front = phase == .active && !open }
         .onChange(of: phase) { _, now in
-            asking.front = now == .active
+            asking.front = now == .active && !terminal
             if now == .background { voice.discard() }
         }
     }
