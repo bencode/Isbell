@@ -29,7 +29,7 @@ export function OutsideTabPane({ id, params: { key = '', '*': rest = '' } }: { i
   return (
     <ScrollScope value={`tab:${id}`}>
       <div className="flex h-full">
-        <Preview mid={project.mid} root={root} rel={rel} hrefOf={hrefOf} lines={lines} outside />
+        <Preview mid={project.mid} root={root} rel={rel} hrefOf={hrefOf} lines={lines} dirs outside />
       </div>
     </ScrollScope>
   )

@@ -21,7 +21,6 @@ export function FileTabPane({ id, params: { key = '', '*': rel = '' } }: { id: s
   const { machines } = useSpaceView()
   const hrefOf = useCallback((to: string) => projectFilesHref(key, to), [key])
   const apartOf = useCallback((to: string) => pageHref(key, to), [key])
-  const folderOf = useCallback((to: string) => projectFilesHref(key, `${to}/`), [key])
   const lines = linesFrom(new URLSearchParams(useTabQuery(id)).get('line'))
   const note = filesNote(t, { project, root, settled, machine: project && machineOf(machines, project.mid) })
   if (note || !project || !root) return <p className="m-6 text-muted">{note}</p>
@@ -34,7 +33,7 @@ export function FileTabPane({ id, params: { key = '', '*': rel = '' } }: { id: s
           rel={rel}
           hrefOf={hrefOf}
           apartOf={apartOf}
-          folderOf={folderOf}
+          dirs
           lines={lines}
         />
       </div>
