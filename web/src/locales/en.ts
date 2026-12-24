@@ -283,6 +283,8 @@ export const en = {
   'messages.hideEarlier': 'Hide earlier replies',
   'messages.showAll': 'Show all',
   'messages.showLess': 'Show less',
+  'messages.open': 'Show more',
+  'messages.openWith': 'Show more · {n} earlier',
   'messages.ended': 'Ended: open what it did',
   'goals.summary': '{doing} doing · {todo} to do · {done} done',
   'goals.done': 'Done',
