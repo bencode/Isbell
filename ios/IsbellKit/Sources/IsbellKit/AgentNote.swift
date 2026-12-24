@@ -29,6 +29,8 @@ public struct AgentNote: Sendable, Equatable {
     public var session: String?
     /// The file herdr found that session kept in (pi's), for a record that does not say.
     public var file: String?
+    /// What its hook reported of what the agent shows under its input box.
+    public var reported: AgentFooter?
 }
 
 /// The part of herdr's agent info read.
@@ -126,5 +128,6 @@ public func noteOf(_ info: AgentInfo) -> AgentNote {
         asking: toolUse(token("isbell_wait_tool"), token("isbell_wait_target")),
         mode: mode == "default" ? nil : mode,
         session: session,
-        file: session == nil ? nil : herdrFile(info))
+        file: session == nil ? nil : herdrFile(info),
+        reported: reportedFooter(info.agent, token))
 }
