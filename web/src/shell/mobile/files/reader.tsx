@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { DropdownMenu, type MenuItem } from '../../../components/menu'
 import type { CodeRendererHandle } from '../../../components/renderers/code'
 import { HtmlRenderer } from '../../../components/renderers/html'
@@ -23,6 +23,7 @@ import { toggleWrapOnPhone, useLocal } from '../../../core/prefs'
 import { useFile } from '../../../core/remote-files'
 import { useSpace } from '../../../core/space'
 import { SourceView } from '../../../features/files/code-file'
+import { DirTree } from '../../../features/files/dir-tree'
 import { Reading, ScrollScope, useTabScroll } from '../../../features/files/file-page'
 import { useDiagramLabels, useMarkdownParts } from '../../../features/files/markdown-parts'
 import { assetReader, onlyOf } from '../../../model/files/assets'
@@ -41,6 +42,7 @@ import { dirOf, join, nameOf } from '../../../model/files/paths'
 import { PREVIEW_MAX, type Range, read } from '../../../model/files/remote'
 import type { FilesRoot } from '../../../model/files/worktrees'
 import type { Project } from '../../../model/projects'
+import { CallError } from '../../../model/streams'
 import { outsideHref, projectFilesHref } from '../../../utils/hrefs'
 import { useObjectUrl } from '../../../utils/object-url'
 import { BackButton, BarTitle, PhoneBar, TAP } from '../bar'
@@ -126,13 +128,15 @@ function Read({ project, root, rel, outside = false, again }: Props & { again: (
       : []),
   ]
   const View = VIEWS[kind]
+  const navigate = useNavigate()
+  const isDir = error instanceof CallError && error.code === 'not_a_file'
 
   return (
     <div className="flex min-h-dvh flex-col">
       <PhoneBar>
         <BackButton />
         <BarTitle title={name} where={where} />
-        {outside ? null : <PhoneShare mid={mid} root={root} rel={rel} name={name} />}
+        {outside || isDir ? null : <PhoneShare mid={mid} root={root} rel={rel} name={name} />}
         <DropdownMenu
           trigger={
             <button type="button" aria-label={t('mobile.more')} className={TAP}>
@@ -146,7 +150,17 @@ function Read({ project, root, rel, outside = false, again }: Props & { again: (
         {/* The views ask for a scroll to keep; here the page scrolls, so they have none. Each file
             has its own, so that the lines one is opened at are gone to. */}
         <ScrollScope value={`phone-file:${key}/${rel}`}>
-          {error ? (
+          {isDir ? (
+            // Its rows a finger's size.
+            <div className="px-2 pt-1.5 pb-4 [&_button]:h-11 [&_button]:text-[15px]">
+              <DirTree
+                mid={mid}
+                root={join(root.path, rel)}
+                current=""
+                onSelect={at => navigate(hrefOf(`${rel}/${at}`))}
+              />
+            </div>
+          ) : error ? (
             <p className="m-6 text-danger">{errorText(t, error)}</p>
           ) : !data ? (
             <Reading />

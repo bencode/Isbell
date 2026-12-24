@@ -4,7 +4,7 @@
 // read for it as it asks, and a file played, part by part.
 
 import { type ComponentType, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { useNavigate } from 'react-router'
 import { errorText, useI18n } from '../../core/i18n'
 import { useFreshFile } from '../../core/remote-files'
 import { useSpace } from '../../core/space'
@@ -24,6 +24,7 @@ import { type FileRead, PREVIEW_MAX, type Range, read } from '../../model/files/
 import type { FilesRoot } from '../../model/files/worktrees'
 import { CallError } from '../../model/streams'
 import { CodeFile } from './code-file'
+import { DirTree } from './dir-tree'
 import { FilePage, type FileShell, type FileViewProps, Notice, Reading } from './file-page'
 import { HtmlFile } from './html-file'
 import { ImageFile } from './image-file'
@@ -46,8 +47,8 @@ type Props = {
   hrefOf: (rel: string) => string
   /** Where a file opens alone in a tab of its own, where it can. */
   apartOf?: (rel: string) => string
-  /** Where a directory opened as a file, as a link with no extension may, is shown, where it can be. */
-  folderOf?: (rel: string) => string
+  /** Whether a directory, opened as a file, is listed; not where only files are given, as in a share. */
+  dirs?: boolean
   /** The lines it is opened at, if any. */
   lines?: Lines | undefined
   /** Whether the file bar offers link sharing (true for project files; false for skill docs). */
@@ -63,7 +64,7 @@ export function Preview({
   rel,
   hrefOf,
   apartOf,
-  folderOf,
+  dirs = false,
   lines,
   shareable = true,
   outside = false,
@@ -91,6 +92,9 @@ export function Preview({
     return partReader(alone ? onlyOf(rel, readPart) : readPart)
   }, [openStream, mid, root.path, rel, alone])
   const [saveError, setSaveError] = useState<string>()
+  const navigate = useNavigate()
+  const [round, setRound] = useState(0)
+  const isDir = dirs && error instanceof CallError && error.code === 'not_a_file'
 
   const download = async () => {
     setSaveError(undefined)
@@ -105,12 +109,12 @@ export function Preview({
     dir: outside ? `${root.display}/` : dirOf(rel),
     where: `${root.display}/${rel}`,
     file: data,
-    again,
+    again: isDir ? () => setRound(r => r + 1) : again,
     reading,
     download,
     // A read again that failed leaves the file shown, and says why above it.
     error: saveError ?? (data && error ? errorText(t, error) : undefined),
-    ...(shareable && !outside ? { share: { mid, root, rel } } : {}),
+    ...(shareable && !outside && !isDir ? { share: { mid, root, rel } } : {}),
   }
   if (media && data) return <MediaFile shell={shell} rel={rel} kind={media} asset={asset} part={part} />
   if (type && data?.bytes) return <ImageFile shell={shell} bytes={data.bytes} type={type} />
@@ -131,12 +135,16 @@ export function Preview({
   }
   return (
     <FilePage shell={shell}>
-      {folderOf && error instanceof CallError && error.code === 'not_a_file' ? (
-        <div className="m-6 flex flex-col items-start gap-2">
-          <p className="m-0 text-muted">{t('files.isDir')}</p>
-          <Link to={folderOf(rel)} className="text-accent hover:underline">
-            {t('files.showDir')}
-          </Link>
+      {isDir ? (
+        <div className="min-h-0 flex-1 overflow-auto p-1.5">
+          {/* A new round lists every open folder again. */}
+          <DirTree
+            key={round}
+            mid={mid}
+            root={path}
+            current=""
+            onSelect={at => navigate(hrefOf(`${rel}/${at}`))}
+          />
         </div>
       ) : error ? (
         <p className="m-6 text-danger">{errorText(t, error)}</p>

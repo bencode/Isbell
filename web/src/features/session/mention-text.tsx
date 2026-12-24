@@ -16,7 +16,6 @@ import { PathRoot } from './context'
 
 /** Where a path mentioned in `project` leads: a file at the lines written after it, if any. */
 function mentionHref(project: string, m: Mention) {
-  if ('dir' in m && m.dir) return projectFilesHref(m.root, `${m.rel}/`)
   const file = 'path' in m ? outsideHref(project, m.path) : projectFilesHref(m.root, m.rel)
   return `${file}${m.line ? `?line=${lineParam(m.line)}` : ''}`
 }
