@@ -57,10 +57,9 @@ function useOpenKey(open: () => void) {
   }, [])
 }
 
-/** One that asks opens in its chat, where it is answered; the rest in the terminal when last viewed
- * there, or else as `usePeek` has it: a tab may show a terminal the chat led to, which is not kept. */
+/** One that asks opens where it is answered; the rest as they were last viewed. */
 export const opensInTerminal = ({ mid, paneId, status }: Session) =>
-  status === 'blocked' ? false : lastInTerminal(paneKey(mid, paneId)) || undefined
+  status === 'blocked' || lastInTerminal(paneKey(mid, paneId))
 
 // It brings the terminal, which loads with the first session looked at.
 const SessionView = lazy(() =>
@@ -74,23 +73,22 @@ export function usePeek() {
     (to: Peeked | null) => navigate({ pathname, search: withPeek(search, to) }, { replace: true }),
     [navigate, pathname, search],
   )
-  /** Looks at a session; the tab on screen keeps its view unless one is asked for. One in
+  /** Looks at a session; the tab on screen keeps its view unless the terminal is asked for. One in
    * the share whose space has the sid `space` has no tab, and is always looked at here. */
   const open = ({ session: { mid, paneId }, project }: Placed, terminal?: boolean, space?: string) => {
     const view = terminal ?? lastInTerminal(paneKey(mid, paneId))
     if (space) go({ mid, paneId, terminal: view, space })
     else if (tabOf(search, isTab) !== sessionTabId(mid, paneId)) go({ mid, paneId, terminal: view })
-    else if (terminal !== undefined)
-      navigate(sessionTabHref(project.key, mid, paneId, terminal), { replace: true })
+    else if (terminal) navigate(sessionTabHref(project.key, mid, paneId, true), { replace: true })
     else if (peekOf(search)) go(null)
   }
-  /** Shows a session in its tab, opening one when it has none; one open keeps its view unless one
-   * is asked for. */
+  /** Shows a session in its tab, opening one when it has none; one open keeps its view unless the
+   * terminal is asked for. */
   const openTab = ({ session: { mid, paneId }, project }: Placed, terminal?: boolean) => {
     const id = sessionTabId(mid, paneId)
     const tab = restore(tabsOf(project.key), isTab).open.find(tab => tab.id === id)
     const kept = tab ? showsTerminal(tab.query ?? '') : lastInTerminal(paneKey(mid, paneId))
-    navigate(sessionTabHref(project.key, mid, paneId, terminal ?? kept), {
+    navigate(sessionTabHref(project.key, mid, paneId, terminal || kept), {
       replace: tabOf(search, isTab) === id,
     })
   }

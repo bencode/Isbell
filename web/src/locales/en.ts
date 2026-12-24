@@ -305,8 +305,6 @@ export const en = {
   'goals.review': 'In review',
   'mobile.online': '{n} online',
   'mobile.machinesOnline': 'Machines online · {n}',
-  'mobile.machinesAway': 'Offline: {names}. Agents come back here once the computer is on and connected.',
-  'mobile.awayToo': 'Offline: {names}',
   'mobile.noMachine':
     'No computer is online. Once one with Isbell is on and connected, its agents show here.',
   'mobile.askingYou': '{n} asking you',
@@ -855,7 +853,7 @@ export const en = {
   'chat.toEnd': 'Back to the end',
   'chat.stop': 'Stop',
   'chat.answerAbove': 'It waits for your answer.',
-  'chat.noRecord': 'Nothing here yet. Send a message to start; it shows here once the agent records it.',
+  'chat.noRecord': 'What is said shows here once the agent records it.',
   'chat.noRecordCodex':
     "If the terminal has a conversation that never shows here, its record can't be found: start Codex with --no-daemon.",
   'chat.unreadRecord': "Its record can't be read: it is gone, or too large.",
