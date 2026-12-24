@@ -1,6 +1,6 @@
-// The paths an agent mentions, made into links that open them where the reply's project is known:
-// a file in its tab, a directory in the project's files; elsewhere the words as they are. Those that
-// are links only where the machine has the file are words until it says so.
+// The paths an agent mentions, made into links that open them where the reply's project is known: a
+// file or a directory in its tab; elsewhere the words as they are. Those that are links only where
+// the machine has the file are words until it says so.
 
 import { Fragment, useContext, useEffect, useMemo } from 'react'
 import { Link } from 'react-router'
