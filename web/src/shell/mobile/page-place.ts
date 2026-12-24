@@ -10,7 +10,9 @@ const left = new Map<string, number>()
 export function usePlaceKept(page: string) {
   const how = useNavigationType()
   useLayoutEffect(() => {
-    window.scrollTo(0, how === 'PUSH' ? 0 : (left.get(page) ?? 0))
+    const at = how === 'PUSH' ? 0 : (left.get(page) ?? 0)
+    // Once what it lists has measured itself and is as high as it will be, still before it is painted.
+    queueMicrotask(() => window.scrollTo(0, at))
     const remember = () => {
       left.set(page, window.scrollY)
     }

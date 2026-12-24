@@ -1,11 +1,13 @@
-// A message on a phone, as the inbox and a task list it: its kind, title, and its text or latest
-// reply; a file it links to, opened to read; who sent it, the task it is about, and when it was last
-// active. The whole of it opens the session that sent it, the message pinned over its chat, or the
-// record of that session once it ended.
+// A message on a phone, as the inbox and a task list it, laid out as on a computer: its title, number
+// and when it was last active; its text; its latest reply, the ones before asked for; its choices; and
+// who sent it, from where, with the file and the task it is about. A text that runs long is cut. The
+// whole of it opens the session that sent it, the message pinned over its chat, or the record of that
+// session once it ended; what is tapped for itself lies above that link.
 
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ChoiceList } from '../../../components/choice-list'
+import { type Cut, LongText } from '../../../components/long-text'
 import { type Posted, useRunningSession } from '../../../core/books'
 import { useBooks } from '../../../core/books-store'
 import { clearPicked, markPicked, useChoiceDispatch, usePickedChoice } from '../../../core/choices'
@@ -25,9 +27,9 @@ import { projectHolding } from '../../../model/files/worktrees'
 import { lastActive, type Message, type MessageKind, parseLink } from '../../../model/messages'
 import type { Placed } from '../../../model/projects'
 import { skillsForDispatch } from '../../../model/skills'
-import { endedHref, sessionHref } from '../../../utils/hrefs'
+import { endedHref, projectFilesHref, sessionHref } from '../../../utils/hrefs'
 import { since } from '../../../utils/time'
-import { FileChip, Owner, taskHref } from '../tasks/parts'
+import { Owner, taskHref } from '../tasks/parts'
 import { PIN } from './pinned'
 
 const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
@@ -51,12 +53,36 @@ function useSender(): (mid: string, message: Message) => { placed?: Placed; to?:
   }
 }
 
+/** Over how many lines a text is cut, and to how many; each line as high as `BODY` has it. */
+const TEXT: Cut = { over: 3, look: 'line-clamp-3', line: 19 }
+const REPLY: Cut = { over: 2, look: 'line-clamp-2', line: 19 }
+/** Cut again, its start is brought back under the bar. */
+const BODY = 'scroll-mt-[calc(env(safe-area-inset-top)+60px)] text-[12.5px] leading-[19px] text-muted'
+/** Above the link that covers the row, and easy to hit. */
+const BUTTON =
+  'relative z-[1] -mb-1 cursor-pointer border-0 bg-transparent py-2 pr-4 pl-0 text-left text-[12.5px] leading-5 text-accent active:opacity-60'
+const FAINT = 'flex-none font-mono text-[11px] font-normal text-faint'
+
+/** What a message is about: a link where it leads somewhere, else its words. */
+function About({ to, children }: { to: string | undefined; children: ReactNode }) {
+  return to ? (
+    <Link
+      to={to}
+      className="relative z-[1] inline-flex min-h-9 max-w-full min-w-0 items-center text-accent no-underline active:opacity-60"
+    >
+      <span className="truncate">{children}</span>
+    </Link>
+  ) : (
+    <span className="max-w-full truncate">{children}</span>
+  )
+}
+
 type Props = {
   posted: Posted
   /** Whether to say which machine it is on, as when there are more than one. */
   named: boolean
   now: number
-  /** Listed on its task's page, which shows the task and its files already. */
+  /** Listed on its task's page, which shows the task, its project and its files already. */
   onTask?: boolean
 }
 
@@ -125,12 +151,29 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
     }
   }
   const kind = KINDS[message.kind]
-  const heading = message.title ?? message.text
-  const line = message.replies.at(-1)?.text ?? (message.title ? message.text : undefined)
-  const found = message.link ? parseLink(message.link) : undefined
-  const from = message.from
+  const { id, title, text, replies, from } = message
+  const [older, setOlder] = useState(false)
+  const earlier = replies.length - 1
+  const labels = { all: t('messages.showAll'), less: t('messages.showLess') }
   const who = from && (from.role ?? AGENT_NAMES[from.agent] ?? from.agent)
-  const title = 'text-[14px] leading-snug font-semibold [overflow-wrap:anywhere]'
+  const home = from && !onTask ? projectHolding(projects, mid, from.dir)?.project : undefined
+  const where = [home && (home.configured ? home.name : home.display), named ? name : undefined]
+    .filter(Boolean)
+    .join(' · ')
+  const link = message.link && !onTask ? parseLink(message.link) : undefined
+  const file = link?.kind === 'file' ? link.path : undefined
+  const fileAt = file ? projectHolding(projects, mid, file) : undefined
+  const about = onTask ? undefined : message.task
+  const task = tasks.find(x => x.id === about)
+  // The row's own link, over all of it.
+  const open = (label: string, look: string) =>
+    to ? (
+      <Link to={to} className={`${look} no-underline after:absolute after:inset-0 after:content-['']`}>
+        {label}
+      </Link>
+    ) : (
+      <span className={look}>{label}</span>
+    )
   return (
     <article className={`relative flex gap-2.5 px-3 py-2.5 ${to ? 'active:bg-press' : ''}`}>
       <span
@@ -140,22 +183,51 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
         {kind.glyph}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {to ? (
-          <Link
-            to={to}
-            className={`${title} text-text no-underline after:absolute after:inset-0 after:content-['']`}
-          >
-            {heading}
-          </Link>
-        ) : (
-          <span className={title}>{heading}</span>
-        )}
-        {line ? (
-          <p className="m-0 line-clamp-2 text-[12.5px] text-muted [overflow-wrap:anywhere]">{line}</p>
+        <div className="flex items-baseline gap-2">
+          <div className="min-w-0 flex-1 leading-snug">
+            {title ? (
+              <>
+                {open(title, 'text-[14px] font-semibold text-text [overflow-wrap:anywhere]')}{' '}
+                <span className={FAINT}>M{id}</span>
+              </>
+            ) : (
+              open(`M${id}`, FAINT)
+            )}
+          </div>
+          <span className={FAINT}>{since(lastActive(message), now, t.locale)}</span>
+        </div>
+        {text ? (
+          <div>
+            <LongText text={text} cut={TEXT} className={BODY} button={BUTTON} labels={labels} />
+          </div>
         ) : null}
-        {found?.kind === 'file' && !onTask ? (
-          <div className="relative z-[1] mt-1">
-            <FileChip mid={mid} path={found.path} />
+        {replies.length ? (
+          <div className="mt-1.5 flex flex-col gap-1 border-l-2 border-line-strong pl-2.5">
+            {earlier > 0 ? (
+              <button
+                type="button"
+                aria-expanded={older}
+                onClick={() => setOlder(was => !was)}
+                className={`${BUTTON} -mt-1.5 self-start`}
+              >
+                {older ? t('messages.hideEarlier') : t('messages.earlier', { n: earlier })}
+              </button>
+            ) : null}
+            {(older ? replies : replies.slice(-1)).map(r => (
+              <div key={`${r.time}:${r.text}`} className="flex items-baseline gap-2">
+                <div className="min-w-0 flex-1">
+                  <LongText
+                    text={r.text}
+                    lead={r.role ? <b className="mr-1.5 font-medium text-text">{r.role}</b> : null}
+                    cut={REPLY}
+                    className={BODY}
+                    button={BUTTON}
+                    labels={labels}
+                  />
+                </div>
+                <span className={FAINT}>{since(r.time, now, t.locale)}</span>
+              </div>
+            ))}
           </div>
         ) : null}
         {eff.source !== 'none' ? (
@@ -212,22 +284,21 @@ export function MessageRow({ posted, named, now, onTask = false }: Props) {
             />
           </div>
         ) : null}
-        <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11.5px] text-faint">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 text-[11.5px] text-faint">
           {who ? (
-            <span className="flex max-w-[50%] min-w-0 flex-none">
+            <span className="flex max-w-full min-w-0">
               <Owner name={who} agent={placed} />
             </span>
           ) : null}
-          {message.task === undefined || onTask ? null : (
-            <Link
-              to={taskHref(mid, message.task)}
-              className="relative z-[1] flex-none rounded px-0.5 font-mono text-[11px] text-faint no-underline active:bg-press"
-            >
-              T{message.task}
-            </Link>
-          )}
-          <span className="flex-none">{since(lastActive(message), now, t.locale)}</span>
-          {named ? <span className="min-w-0 truncate">· {name}</span> : null}
+          {where ? <span className="max-w-full truncate">{where}</span> : null}
+          {file ? (
+            <About to={fileAt && projectFilesHref(fileAt.project.key, fileAt.rel)}>
+              {file.split('/').filter(Boolean).pop()}
+            </About>
+          ) : null}
+          {about ? (
+            <About to={task && taskHref(mid, about)}>{task ? `T${about} ${task.title}` : `T${about}`}</About>
+          ) : null}
         </div>
       </div>
     </article>
