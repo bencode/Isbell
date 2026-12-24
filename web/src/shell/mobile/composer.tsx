@@ -4,12 +4,13 @@
 // above the box as a command is typed, and the roles and files `@` finds; each picked by a tap.
 
 import { ArrowUp, Square } from 'lucide-react'
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import { useI18n } from '../../core/i18n'
 import { Attachments, PickFiles } from '../../features/session/attachments'
 import { useComposer } from '../../features/session/composer'
 import { MentionMenu, useMentionMenu } from '../../features/session/mention-menu'
 import { SlashMenu, useSlashMenu } from '../../features/session/slash-menu'
+import { useVisibleArea } from '../../features/session/visible-area'
 import { VOICE_LABEL, VoiceIcon, VoicePill } from '../../features/session/voice'
 import { TAP } from './bar'
 
@@ -58,14 +59,10 @@ export function PhoneComposer({
     <div className="flex flex-col gap-1.5">
       <div className="relative flex flex-col gap-1 rounded-[14px] border border-line-strong bg-raised p-[3px] focus-within:border-accent">
         <VoicePill voice={voice} className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2" />
-        <SlashMenu
-          id={slash.id}
-          items={slash.items}
-          at={slash.at}
-          onPick={slash.pick}
-          className="absolute right-0 bottom-full left-0 mb-1.5"
-        />
-        <MentionMenu menu={mention} className="absolute right-0 bottom-full left-0 mb-1.5" />
+        <AboveBox>
+          <SlashMenu id={slash.id} items={slash.items} at={slash.at} onPick={slash.pick} />
+          <MentionMenu menu={mention} />
+        </AboveBox>
         {files.items.length ? (
           <div className="px-2 pt-1.5">
             <Attachments items={files.items} onRemove={files.remove} />
@@ -114,6 +111,26 @@ export function PhoneComposer({
       {error ? <p className="m-0 px-1 text-[13px] text-danger">{error}</p> : null}
       {files.problem ? <p className="m-0 px-1 text-[13px] text-danger">{files.problem}</p> : null}
       {voice.error ? <p className="m-0 px-1 text-[13px] text-danger">{voice.error}</p> : null}
+    </div>
+  )
+}
+
+/** Holds the lists above the reply box, no taller than what shows there: iOS lays its keyboard over
+ * the page, whose height, and so a list's own limit, stays as it was. */
+function AboveBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  // Measured again as the keyboard comes and goes, and with each word written, which may add a line.
+  useVisibleArea()
+  useLayoutEffect(() => {
+    const vv = window.visualViewport
+    if (!box.current || !vv) return
+    // Down the page, where the box ends less where what shows begins, with a gap as under the list.
+    const page = document.documentElement.getBoundingClientRect().top
+    box.current.style.maxHeight = `${box.current.getBoundingClientRect().bottom - page - vv.pageTop - 6}px`
+  })
+  return (
+    <div ref={box} className="absolute right-0 bottom-full left-0 mb-1.5 flex flex-col">
+      {children}
     </div>
   )
 }
