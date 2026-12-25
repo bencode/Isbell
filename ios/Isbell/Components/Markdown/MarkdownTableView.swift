@@ -7,6 +7,7 @@ struct MarkdownTableView: View {
     let rows: [[AttributedString]]
     let style: MarkdownStyle
     let scale: CGFloat
+    var images: [URL: UIImage] = [:]
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -14,18 +15,24 @@ struct MarkdownTableView: View {
                 ForEach(rows.indices, id: \.self) { row in
                     GridRow {
                         ForEach(rows[row].indices, id: \.self) { column in
-                            UpTo(width: 240 * scale) { Text(set(rows[row][column])) }
+                            UpTo(width: 240 * scale) { words(rows[row][column]) }
                                 .fontWeight(row == 0 ? .semibold : nil)
-                                .padding(.horizontal, 9)
+                                .padding(.leading, style.tableGrid || column > 0 ? 9 : 0)
+                                .padding(.trailing, 9)
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .background(row == 0 ? Palette.raised2 : .clear)
-                                .border(Palette.line, width: 0.5)
+                                .background(style.tableGrid && row == 0 ? Palette.raised2 : .clear)
+                                .border(style.tableGrid ? Palette.line : .clear, width: 0.5)
+                                .overlay(alignment: .bottom) {
+                                    if !style.tableGrid, row < rows.count - 1 {
+                                        Rectangle().fill(row == 0 ? Palette.lineStrong : Palette.line).frame(height: 1)
+                                    }
+                                }
                         }
                     }
                 }
             }
-            .border(Palette.line, width: 0.5)
+            .border(style.tableGrid ? Palette.line : .clear, width: 0.5)
             .font(.system(size: style.table * scale))
             .lineSpacing(style.table * 0.3 * scale)
             .textSelection(.enabled)
@@ -33,6 +40,28 @@ struct MarkdownTableView: View {
             .fixedSize()
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+
+    /// The words of a cell, with those of its images that are there.
+    private func words(_ text: AttributedString) -> Text {
+        guard text.runs.contains(where: { $0.imageURL != nil }) else { return Text(set(text)) }
+        var words = Text(verbatim: "")
+        for run in text.runs {
+            let piece = AttributedString(text[run.range])
+            if let image = run.imageURL.flatMap({ images[$0] }) {
+                words = Text("\(words)\(Text(Image(uiImage: narrowed(image))))")
+            } else if run.imageURL == nil || !piece.characters.elementsEqual("\u{FFFC}") {
+                words = Text("\(words)\(Text(set(piece)))")
+            }
+        }
+        return words
+    }
+
+    /// `image` no wider than a column may be: more of its pixels go to a point.
+    private func narrowed(_ image: UIImage) -> UIImage {
+        let most = 240 * scale
+        guard image.size.width > most, let pixels = image.cgImage else { return image }
+        return UIImage(cgImage: pixels, scale: image.scale * image.size.width / most, orientation: image.imageOrientation)
     }
 
     /// `text` with the looks SwiftUI does not give its code and links by itself.

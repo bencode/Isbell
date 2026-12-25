@@ -87,6 +87,22 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
     #expect(read("see ![the lake](lake.png) here\n\n![](none.png)") == ["see the lake here"])
 }
 
+@Test func imagesAreKeptWithoutWordsWhereTheyShow() {
+    let text = markdown("![](none.png)\n\nsee ![the lake](a/lake.png)\n\n| a |\n|---|\n| ![](https://x.com/t.png) |")
+    let blocks = markdownBlocks(text, images: true)
+    #expect(blocks.map { String($0.text.characters) } == ["\u{FFFC}", "see the lake", ""])
+    #expect(blocks.map { $0.images.map(\.absoluteString) } == [["none.png"], ["a/lake.png"], ["https://x.com/t.png"]])
+}
+
+@Test func aLongFileIsCutAtHeadingsWhereItCanBe() {
+    let words = String(repeating: "word ", count: 100)
+    func cut(_ text: String) -> [Int] { markdownSections(markdownBlocks(markdown(text))).map(\.count) }
+    #expect(cut("") == [])
+    #expect(cut("# a\n\nb\n\n# c") == [3])
+    #expect(cut(String(repeating: "# a\n\n\(words)\n\n", count: 7)) == [6, 6, 2])
+    #expect(cut(String(repeating: "\(words)\n\n", count: 10)) == [8, 2])
+}
+
 @Test func wordsKeepTheirLooksAndLinks() {
     let block = markdownBlocks(markdown("**b** `c` ~~d~~ [e](https://x.com)"))[0]
     let looks = block.text.runs.compactMap { run in

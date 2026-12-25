@@ -26,11 +26,12 @@ extension NSAttributedString.Key {
     static let copied = NSAttributedString.Key("dev.fmap.isbell.copied")
 }
 
-/// `scale`: how much larger than usual the system's text is set.
-func markdownParts(_ blocks: [MarkdownBlock], style: MarkdownStyle, scale: CGFloat) -> [MarkdownPart] {
-    let setter = Setter(style: style, scale: scale)
+/// `after`: the block before the first, if any. `scale`: how much larger than usual the system's text is set.
+func markdownParts(_ blocks: [MarkdownBlock], after: MarkdownBlock?, style: MarkdownStyle, scale: CGFloat,
+                   images: [URL: UIImage]) -> [MarkdownPart] {
+    let setter = Setter(style: style, scale: scale, images: images)
     var parts: [MarkdownPart] = []
-    var before: MarkdownBlock?
+    var before = after
     for block in blocks {
         let above = before.map { setter.room($0, block) } ?? 0
         let content: MarkdownPart.Content
@@ -47,10 +48,13 @@ func markdownParts(_ blocks: [MarkdownBlock], style: MarkdownStyle, scale: CGFlo
             content = .words(setter.paragraph(block))
         }
         let own = if case .words = content { true } else { false }
-        let after = if case .words = parts.last?.content { true } else { false }
+        let last = switch before?.kind {
+        case .paragraph, .heading: true
+        default: false
+        }
         // Between lines the web leaves half of the room over words and half under; a text view, none at its ends.
-        let ends = CGFloat((own ? 1 : 0) + (after ? 1 : 0)) * setter.leading / 2
-        parts.append(MarkdownPart(content: content, above: parts.isEmpty ? 0 : above + ends, quote: block.quote,
+        let ends = CGFloat((own ? 1 : 0) + (last ? 1 : 0)) * setter.leading / 2
+        parts.append(MarkdownPart(content: content, above: before == nil ? 0 : above + ends, quote: block.quote,
                                   indent: own ? 0 : setter.indents(block).words))
         before = block
     }
@@ -80,10 +84,37 @@ private nonisolated final class Box: NSTextAttachment {
     override var hash: Int { done.hashValue }
 }
 
+/// An image among words, as wide as it is or as a line is; equal to another of the same, as a box is.
+private nonisolated final class Picture: NSTextAttachment {
+    private let picture: UIImage
+
+    init(_ picture: UIImage) {
+        self.picture = picture
+        super.init(data: nil, ofType: nil)
+        image = picture
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not from a coder") }
+
+    override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation,
+                                   textContainer: NSTextContainer?, proposedLineFragment: CGRect,
+                                   position: CGPoint) -> CGRect {
+        let size = picture.size
+        let width = min(size.width, proposedLineFragment.width)
+        return CGRect(x: 0, y: 0, width: width, height: size.width > 0 ? width * size.height / size.width : 0)
+    }
+
+    override func isEqual(_ object: Any?) -> Bool { (object as? Picture)?.picture === picture }
+
+    override var hash: Int { ObjectIdentifier(picture).hashValue }
+}
+
 /// Sets words in a style at a size.
 private struct Setter {
     let style: MarkdownStyle
     let scale: CGFloat
+    let images: [URL: UIImage]
 
     /// The room between two lines of a paragraph.
     var leading: CGFloat { max(0, style.line * scale - UIFont.systemFont(ofSize: style.size * scale).lineHeight) }
@@ -125,7 +156,7 @@ private struct Setter {
             let heading = style.heading(level)
             size = heading.size * scale
             weight = heading.weight
-            leading = max(0, size * 1.45 - UIFont.systemFont(ofSize: size).lineHeight)
+            leading = max(0, size * heading.line - UIFont.systemFont(ofSize: size).lineHeight)
         }
         look.lineSpacing = leading
         let color: UIColor = block.quote > 0 ? .secondaryLabel : .label
@@ -188,7 +219,19 @@ private struct Setter {
             if intent.contains(.code) { looks[.backgroundColor] = UIColor(Palette.raised2) }
             if intent.contains(.strikethrough) { looks[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let link = run.link { looks[.link] = link }
-            words.append(NSAttributedString(string: String(text[run.range].characters), attributes: looks))
+            let said = String(text[run.range].characters)
+            if let url = run.imageURL, let image = images[url] {
+                let picture = Picture(image)
+                let alt = said == "\u{FFFC}" ? "" : said
+                picture.accessibilityLabel = alt
+                looks[.copied] = alt
+                looks[.backgroundColor] = nil
+                let sign = NSMutableAttributedString(attachment: picture)
+                sign.addAttributes(looks, range: NSRange(location: 0, length: sign.length))
+                words.append(sign)
+            } else if run.imageURL == nil || said != "\u{FFFC}" {
+                words.append(NSAttributedString(string: said, attributes: looks))
+            }
         }
         return words
     }
