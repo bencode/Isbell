@@ -4,6 +4,8 @@ mod draft;
 mod request;
 mod view;
 
+use std::path::{Path, PathBuf};
+
 use clap::Subcommand;
 use isbell_proto::state::MachineState;
 use serde_json::{Value, json};
@@ -37,7 +39,11 @@ pub enum AgentCmd {
     /// Send a prompt; with --wait, block until the agent settles.
     Prompt {
         target: String,
-        text: String,
+        #[arg(required_unless_present = "file")]
+        text: Option<String>,
+        /// Read the text from this file, without the line breaks at its end.
+        #[arg(long, conflicts_with = "text")]
+        file: Option<PathBuf>,
         #[arg(long)]
         wait: bool,
         /// Status to wait for (repeatable; default idle, done, blocked). Implies --wait.
@@ -74,6 +80,9 @@ pub enum AgentCmd {
         name: Option<String>,
         #[arg(long)]
         prompt: Option<String>,
+        /// Read the prompt from this file, without the line breaks at its end.
+        #[arg(long, conflicts_with = "prompt")]
+        prompt_file: Option<PathBuf>,
         /// Extra arguments for the agent, after `--`.
         #[arg(last = true)]
         args: Vec<String>,
@@ -133,7 +142,8 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
             let read = |_: &_, agent: &str| Ok(request::read(agent, source, lines, ansi));
             print_read(ctx, &call_agent(ctx, &target, read).await?)
         }
-        AgentCmd::Prompt { target, text, wait, until, timeout } => {
+        AgentCmd::Prompt { target, text, file, wait, until, timeout } => {
+            let text = text_or_file(text, file.as_deref())?.unwrap_or_default();
             let waits = wait || !until.is_empty() || timeout.is_some();
             let spec = waits.then_some(WaitSpec { until, timeout_ms: timeout });
             let prompt = |_: &_, agent: &str| Ok(request::prompt(agent, &text, spec));
@@ -148,7 +158,8 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
             let send = |_: &_, agent: &str| Ok(request::send_keys(agent, keys));
             print_ok(ctx, &call_agent(ctx, &target, send).await?)
         }
-        AgentCmd::Start { machine, cwd, kind, name, prompt, args } => {
+        AgentCmd::Start { machine, cwd, kind, name, prompt, prompt_file, args } => {
+            let prompt = text_or_file(prompt, prompt_file.as_deref())?;
             // Its name is a role, which it takes itself, asked first; herdr names it as it likes.
             if let Some(name) = &name {
                 roles::check_name(name)?;
@@ -176,6 +187,26 @@ pub async fn run(ctx: &Ctx, cmd: AgentCmd) -> Result<(), CliError> {
             print_ok(ctx, &call_agent(ctx, &target, close).await?)
         }
     }
+}
+
+/// The most a prompt's file may hold: far under the relay's 1 MiB a message, for it grows as JSON.
+const MAX_PROMPT_FILE: usize = 128 << 10;
+
+/// A prompt given as `text`, or in a file: that without the line breaks at its end.
+fn text_or_file(text: Option<String>, file: Option<&Path>) -> Result<Option<String>, CliError> {
+    let Some(file) = file else { return Ok(text) };
+    let path = file.display();
+    let read = std::fs::read_to_string(file)
+        .map_err(|err| CliError::new("local_io_error", format!("cannot read {path}: {err}")))?;
+    if read.trim().is_empty() {
+        return Err(CliError::new("invalid", format!("{path} is empty")));
+    }
+    if read.len() > MAX_PROMPT_FILE {
+        let message =
+            format!("{path} has more than {MAX_PROMPT_FILE} bytes: send where it is instead");
+        return Err(CliError::new("too_large", message));
+    }
+    Ok(Some(read.trim_end_matches(['\r', '\n']).to_owned()))
 }
 
 /// How long an agent has to end after its exit command, and how often that is looked at.
@@ -314,4 +345,50 @@ async fn list(ctx: &Ctx, machine: Option<&str>) -> Result<(), CliError> {
         ),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    #[derive(Parser)]
+    struct Cli {
+        #[command(subcommand)]
+        cmd: AgentCmd,
+    }
+
+    fn parses(args: &str) -> bool {
+        Cli::try_parse_from(["agent"].into_iter().chain(args.split(' '))).is_ok()
+    }
+
+    #[test]
+    fn a_prompt_is_given_as_text_or_in_a_file_not_both() {
+        assert!(parses("prompt m/a hi"));
+        assert!(parses("prompt m/a --file f"));
+        assert!(!parses("prompt m/a"));
+        assert!(!parses("prompt m/a hi --file f"));
+        assert!(parses("start m --cwd / --kind claude"));
+        assert!(parses("start m --cwd / --kind claude --prompt-file f"));
+        assert!(!parses("start m --cwd / --kind claude --prompt hi --prompt-file f"));
+    }
+
+    #[test]
+    fn a_file_is_read_as_it_is_but_for_the_line_breaks_at_its_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("message.md");
+        let read = |bytes: &[u8]| {
+            std::fs::write(&file, bytes).unwrap();
+            text_or_file(None, Some(&file)).map_err(|err| err.code)
+        };
+        let text = "  one\n\n\"two\" 'three' $HOME $(date) `id` \\ 四 ";
+        assert_eq!(read(format!("{text}\r\n\n").as_bytes()).unwrap().as_deref(), Some(text));
+        assert_eq!(read(b" \n\n").unwrap_err(), "invalid");
+        assert_eq!(read(b"\xff").unwrap_err(), "local_io_error");
+        assert!(read(&[b'x'; MAX_PROMPT_FILE]).is_ok());
+        assert_eq!(read(&[b'x'; MAX_PROMPT_FILE + 1]).unwrap_err(), "too_large");
+        let gone = text_or_file(None, Some(&dir.path().join("gone"))).unwrap_err();
+        assert_eq!(gone.code, "local_io_error");
+    }
 }
