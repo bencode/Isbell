@@ -93,12 +93,16 @@ private nonisolated final class Box: NSTextAttachment {
     override var hash: Int { done.hashValue }
 }
 
-/// An image among words, as wide as it is or as a line is; equal to another of the same, as a box is.
+/// An image among words, as wide as it is or as a line is; equal, as a box is, to another of the same, but
+/// not to the one right before it: the system takes two that are equal, side by side, for one.
 private nonisolated final class Picture: NSTextAttachment {
     private let picture: UIImage
+    /// Which it is of the same in a row.
+    private let place: Int
 
-    init(_ picture: UIImage) {
+    init(_ picture: UIImage, place: Int) {
         self.picture = picture
+        self.place = place
         super.init(data: nil, ofType: nil)
         image = picture
     }
@@ -114,7 +118,10 @@ private nonisolated final class Picture: NSTextAttachment {
         return CGRect(x: 0, y: 0, width: width, height: size.width > 0 ? width * size.height / size.width : 0)
     }
 
-    override func isEqual(_ object: Any?) -> Bool { (object as? Picture)?.picture === picture }
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? Picture else { return false }
+        return other.picture === picture && other.place == place
+    }
 
     override var hash: Int { ObjectIdentifier(picture).hashValue }
 }
@@ -235,8 +242,8 @@ private struct Setter {
                 if let image = images[url] {
                     looks[.copied] = said
                     looks[.backgroundColor] = nil
-                    for _ in 0..<written.count {
-                        let picture = Picture(image)
+                    for place in 0..<written.count {
+                        let picture = Picture(image, place: place)
                         picture.accessibilityLabel = said
                         let sign = NSMutableAttributedString(attachment: picture)
                         sign.addAttributes(looks, range: NSRange(location: 0, length: sign.length))
