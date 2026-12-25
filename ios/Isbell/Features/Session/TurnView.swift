@@ -148,12 +148,14 @@ struct You: View {
     let mid: String
     /// Milliseconds since the epoch; 0 where the record does not tell.
     let at: Int64
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if !asked.images.isEmpty || !asked.data.isEmpty { PromptImages(mid: mid, paths: asked.images, data: asked.data) }
             if !asked.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(paths?.linked(asked.text) ?? AttributedString(asked.text))
+                Text(paths?.linked(AttributedString(asked.text)) ?? AttributedString(asked.text))
+                    .font(.system(size: 15 * scale))
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
                     .background(Palette.raised2, in: bubble)

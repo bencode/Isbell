@@ -17,7 +17,7 @@ enum Palette {
     static let lineStrong = adaptive(0xc2b9a4, 0x39445a)
     /// Links, buttons, and an agent at work.
     static let accent = adaptive(0x1f4fd1, 0x8fb0ff)
-    /// Under a path in the chat.
+    /// Under what is picked or marked.
     static let accentSoft = adaptive(0xe2e8fa, 0x1c2747)
     /// Finished, online, lines added.
     static let ok = adaptive(0x2f7d4f, 0x6fd39a)
@@ -28,6 +28,8 @@ enum Palette {
     /// The ground and the line of a card that asks.
     static let ask = adaptive(0xfdf3dc, 0x221e16)
     static let askLine = adaptive(0xdcb56d, 0x6a5426)
+    /// The names code gives its functions and fields.
+    static let codeTitle = adaptive(0x7a3fb0, 0xc9a3f0)
     /// The faces of roles, as hues 0–4 in web/src/styles.css: a ground, and the letter on it.
     static let hues: [(ground: Color, letter: Color)] = [
         (adaptive(0xe3e9fb, 0x1d2a4d), adaptive(0x2449b8, 0x9db8ff)),

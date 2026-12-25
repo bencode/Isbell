@@ -1,0 +1,46 @@
+// Markdown as it is meant to look, in the chat and where a file is read, each in its own style.
+
+import IsbellKit
+import SwiftUI
+
+struct MarkdownView: View {
+    let blocks: [MarkdownBlock]
+    let style: MarkdownStyle
+    /// The sizes are the web's; they grow with the system's.
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+
+    var body: some View {
+        let parts = markdownParts(blocks, style: style, scale: scale)
+        VStack(alignment: .leading, spacing: 0) {
+            // Blocks are only added at the end as a reply is written, so a part keeps its place.
+            ForEach(parts.indices, id: \.self) { i in
+                let part = parts[i]
+                // The bars of a quote go on through the room between two parts of it.
+                let joined = i > 0 && part.quote > 0 && parts[i - 1].quote == part.quote
+                show(part.content)
+                    .padding(.top, joined ? part.above : 0)
+                    .padding(.leading, part.indent + CGFloat(part.quote) * style.quoteIndent)
+                    .overlay(alignment: .leading) { bars(part.quote) }
+                    .padding(.top, joined ? 0 : part.above)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func show(_ content: MarkdownPart.Content) -> some View {
+        switch content {
+        case .words(let text): WordsView(text: text)
+        case .code(let code, let language): CodeBlockView(code: code, language: language, style: style, scale: scale)
+        case .table(let rows): MarkdownTableView(rows: rows, style: style, scale: scale)
+        case .rule: Rectangle().fill(Palette.line).frame(height: 1)
+        }
+    }
+
+    private func bars(_ quotes: Int) -> some View {
+        HStack(spacing: style.quoteIndent - style.quoteBar) {
+            ForEach(0..<quotes, id: \.self) { _ in
+                Rectangle().fill(Palette.lineStrong).frame(width: style.quoteBar)
+            }
+        }
+    }
+}

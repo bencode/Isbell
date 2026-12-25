@@ -1,0 +1,89 @@
+import Foundation
+import Testing
+
+@testable import IsbellKit
+
+/// A block in short: its quotes, its lists, its mark, what it is, its words.
+private func short(_ block: MarkdownBlock) -> String {
+    let mark = switch block.mark {
+    case .bullet: "• "
+    case .number(let n, let last): "\(n)/\(last) "
+    case .task(let done): done ? "[x] " : "[ ] "
+    case nil: ""
+    }
+    let words = String(block.text.characters)
+    let shown = switch block.kind {
+    case .paragraph: words
+    case .heading(let level): "h\(level) \(words)"
+    case .rule: "---"
+    case .code(let language): "code(\(language ?? "")) \(words)"
+    case .table(let rows): rows.map { $0.map { String($0.characters) }.joined(separator: "|") }.joined(separator: "/")
+    }
+    return String(repeating: ">", count: block.quote) + String(repeating: "  ", count: block.indent) + mark + shown
+}
+
+private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).map(short) }
+
+@Test func headingsParagraphsAndRules() {
+    #expect(read("# One\n\ntwo\nlines\n\n---\n\n###### six") == ["h1 One", "two lines", "---", "h6 six"])
+    #expect(read("") == [])
+}
+
+@Test func aBreakInALineStaysInItsParagraph() {
+    #expect(read("one\\\ntwo  \nthree") == ["one\u{2028}two\u{2028}three"])
+}
+
+@Test func listsInListsAndWhatIsInAnItem() {
+    #expect(read("- a\n\n  more\n  - b\n\n    ```sh\n    ls\n    ```\n- c") == [
+        "  • a", "  more", "    • b", "    code(sh) ls", "  • c",
+    ])
+}
+
+@Test func numbersKnowTheLastOfTheirList() {
+    #expect(read("9. a\n   1. in\n10. b\n\ntext\n\n1. other") == [
+        "  9/10 a", "    1/1 in", "  10/10 b", "text", "  1/1 other",
+    ])
+}
+
+@Test func tasksHaveABoxAndNoDot() {
+    #expect(read("- [x] done\n- [ ] not\n- [X] too\n- [link](a) x\n1. [x] numbered") == [
+        "  [x] done", "  [ ] not", "  [x] too", "  • link x", "  [x] numbered",
+    ])
+    // Only at the start of an item.
+    #expect(read("[x] words\n\n- a\n\n  [x] b") == ["[x] words", "  • a", "  [x] b"])
+}
+
+@Test func quotesHoldWhatIsInThem() {
+    #expect(read("> a\n>\n> - b\n>\n> > c\n>\n> ```\n> d\n> ```") == [">a", ">  • b", ">>c", ">code() d"])
+}
+
+@Test func codeIsKeptAsWritten() {
+    #expect(read("```ts\nlet a = 1\n\n  // [x] b\n```") == ["code(ts) let a = 1\n\n  // [x] b"])
+    #expect(read("```\nnever closed") == ["code() never closed"])
+}
+
+@Test func anEmptyCellKeepsItsPlace() {
+    #expect(read("| a | b | c |\n|---|---|---|\n| | 2 | |\n| 3 | | |") == ["a|b|c/|2|/3||"])
+    #expect(read("| a |\n|---|\n| 1 |\n\nand\n\n| b |\n|---|\n| 2 |") == ["a/1", "and", "b/2"])
+}
+
+@Test func aRowOfEmptyCellsKeepsItsPlace() {
+    #expect(read("| a | b |\n|---|---|\n| | |\n| 1 | 2 |") == ["a|b/|/1|2"])
+}
+
+@Test func htmlIsLeftOutAndTheWordsInItKept() {
+    #expect(read("a <b>bold</b> c\n\n<div>\nblock\n</div>\n\n<!-- x -->\n\nend") == ["a bold c", "end"])
+}
+
+@Test func anImageIsTheWordsForIt() {
+    #expect(read("see ![the lake](lake.png) here\n\n![](none.png)") == ["see the lake here"])
+}
+
+@Test func wordsKeepTheirLooksAndLinks() {
+    let block = markdownBlocks(markdown("**b** `c` ~~d~~ [e](https://x.com)"))[0]
+    let looks = block.text.runs.compactMap { run in
+        run.inlinePresentationIntent.map { "\(String(block.text[run.range].characters)) \($0.rawValue)" }
+            ?? run.link?.absoluteString
+    }
+    #expect(looks == ["b 2", "c 4", "d 32", "https://x.com"])
+}

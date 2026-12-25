@@ -4,7 +4,6 @@
 
 import IsbellKit
 import SwiftUI
-import Textual
 import os
 
 /// The paths a chat can open: the roots of its project and the directory its agent works in.
@@ -14,15 +13,9 @@ struct ChatPaths {
 
     func find(_ text: String) -> [MentionPiece] { mentions(text, roots: roots, cwd: cwd) }
 
-    /// `text` with each path in it a link.
-    func linked(_ text: String) -> AttributedString {
-        var linked = AttributedString(text)
-        link(&linked)
-        return linked
-    }
-
-    /// Makes links of the paths in `text`, but in code blocks; a link whose address is a path opens it.
-    fileprivate func link(_ text: inout AttributedString) {
+    /// `text` with each path in it a link, but in code blocks; a link whose address is a path opens it.
+    func linked(_ text: AttributedString) -> AttributedString {
+        var text = text
         let found = text.runs.flatMap { run -> [(Range<AttributedString.Index>, URL)] in
             if let href = run.link {
                 return IsbellKit.linked(href.absoluteString, roots: roots, cwd: cwd).flatMap(pathURL).map { [(run.range, $0)] } ?? []
@@ -40,13 +33,12 @@ struct ChatPaths {
                 return url.map { (at..<end, $0) }
             }
         }
-        // In the code face on a soft ground, as the web shows a path.
         for (range, url) in found {
             text[range].link = url
-            text[range].inlinePresentationIntent = (text[range].inlinePresentationIntent ?? []).union(.code)
             text[range].foregroundColor = Palette.accent
-            text[range].backgroundColor = Palette.accentSoft
+            text[range].underlineStyle = .single
         }
+        return text
     }
 
     /// The path `text` is, where it is wholly one under the roots.
@@ -59,17 +51,6 @@ struct ChatPaths {
 
 extension EnvironmentValues {
     @Entry var chatPaths: ChatPaths? = nil
-}
-
-/// Textual's Markdown, with the paths in its words made links.
-struct PathsMarkdown: MarkupParser {
-    let paths: ChatPaths
-
-    func attributedString(for input: String) throws -> AttributedString {
-        var text = try AttributedStringMarkdownParser.markdown().attributedString(for: input)
-        paths.link(&text)
-        return text
-    }
 }
 
 private let scheme = "isbell-path"
