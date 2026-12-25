@@ -51,10 +51,33 @@ func markdownParts(_ blocks: [MarkdownBlock], style: MarkdownStyle, scale: CGFlo
         // Between lines the web leaves half of the room over words and half under; a text view, none at its ends.
         let ends = CGFloat((own ? 1 : 0) + (after ? 1 : 0)) * setter.leading / 2
         parts.append(MarkdownPart(content: content, above: parts.isEmpty ? 0 : above + ends, quote: block.quote,
-                                  indent: own ? 0 : CGFloat(block.indent) * style.indent * scale))
+                                  indent: own ? 0 : setter.indents(block).words))
         before = block
     }
     return parts
+}
+
+/// Between an item's mark and its words.
+private let markGap: CGFloat = 6
+
+/// A task's box, equal to another that shows the same: made anew, its text is still the one shown.
+private nonisolated final class Box: NSTextAttachment {
+    private let done: Bool
+
+    init(done: Bool) {
+        self.done = done
+        super.init(data: nil, ofType: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not from a coder") }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? Box else { return false }
+        return other.done == done && other.bounds == bounds
+    }
+
+    override var hash: Int { done.hashValue }
 }
 
 /// Sets words in a style at a size.
@@ -67,8 +90,8 @@ private struct Setter {
 
     /// The room between two blocks: the larger of what the one asks for under it and the other above.
     func room(_ upper: MarkdownBlock, _ lower: MarkdownBlock) -> CGFloat {
-        // An item after another, or after the words its list is in.
-        if lower.mark != nil, upper.indent > 0, upper.quote == lower.quote { return style.itemGap * scale }
+        // An item after another of a line, or after the words its list is in; or what a mark alone is before.
+        if upper.mark != nil, lower.mark != nil || upper.text.characters.isEmpty { return style.itemGap * scale }
         let under = switch upper.kind {
         case .heading(let level): style.heading(level).below
         case .rule: style.ruleGap
@@ -81,6 +104,17 @@ private struct Setter {
         }
         return max(under, over) * scale
     }
+
+    /// How far in the marks and the words of the innermost list around `block` are, each list as wide as
+    /// its widest number asks for.
+    func indents(_ block: MarkdownBlock) -> (marks: CGFloat, words: CGFloat) {
+        block.lists.reduce((0, 0)) { at, last in
+            let number = last.map { NSAttributedString(string: "\($0).", attributes: [.font: markFont(style.size * scale)]).size().width }
+            return (at.words, at.words + max(style.indent * scale, (number ?? 0) + markGap * scale))
+        }
+    }
+
+    private func markFont(_ size: CGFloat) -> UIFont { .monospacedDigitSystemFont(ofSize: size, weight: .regular) }
 
     func paragraph(_ block: MarkdownBlock) -> NSAttributedString {
         var size = style.size * scale
@@ -96,25 +130,23 @@ private struct Setter {
         look.lineSpacing = leading
         let color: UIColor = block.quote > 0 ? .secondaryLabel : .label
         let text = NSMutableAttributedString()
-        if block.indent > 0 {
-            let left = CGFloat(block.indent - 1) * style.indent * scale
-            var room = style.indent * scale
+        if !block.lists.isEmpty {
+            let (left, right) = indents(block)
             if let mark = block.mark {
-                let (sign, copied, width) = signOf(mark, size: size, color: color)
-                room = max(room, width + 6 * scale)
+                let (sign, copied) = signOf(mark, size: size, color: color)
                 text.append(NSAttributedString(string: "\t"))
                 text.append(sign)
                 text.append(NSAttributedString(string: "\t"))
-                let deep = String(repeating: "   ", count: block.indent - 1)
+                let deep = String(repeating: "   ", count: block.lists.count - 1)
                 text.addAttribute(.copied, value: deep + copied, range: NSRange(location: 0, length: text.length))
                 // A number ends where the others of its list do; a dot or a box, the same room before the words.
-                look.tabStops = [NSTextTab(textAlignment: .right, location: left + room - 6 * scale),
-                                 NSTextTab(textAlignment: .left, location: left + room)]
+                look.tabStops = [NSTextTab(textAlignment: .right, location: right - markGap * scale),
+                                 NSTextTab(textAlignment: .left, location: right)]
                 look.firstLineHeadIndent = left
             } else {
-                look.firstLineHeadIndent = left + room
+                look.firstLineHeadIndent = right
             }
-            look.headIndent = left + room
+            look.headIndent = right
         }
         text.append(words(block.text, size: size, weight: weight, color: color))
         text.addAttribute(.paragraphStyle, value: look, range: NSRange(location: 0, length: text.length))
@@ -161,19 +193,16 @@ private struct Setter {
         return words
     }
 
-    /// An item's mark as it shows, as it is copied, and how wide the widest of its list is.
-    private func signOf(_ mark: MarkdownBlock.Mark, size: CGFloat, color: UIColor) -> (NSAttributedString, String, CGFloat) {
-        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
+    /// An item's mark as it shows, and as it is copied.
+    private func signOf(_ mark: MarkdownBlock.Mark, size: CGFloat, color: UIColor) -> (NSAttributedString, String) {
+        let font = markFont(size)
         switch mark {
         case .bullet:
-            let sign = NSAttributedString(string: "•", attributes: [.font: font, .foregroundColor: color])
-            return (sign, "- ", sign.size().width)
-        case .number(let n, let last):
-            let looks: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-            let widest = NSAttributedString(string: "\(last).", attributes: looks).size().width
-            return (NSAttributedString(string: "\(n).", attributes: looks), "\(n). ", widest)
+            return (NSAttributedString(string: "•", attributes: [.font: font, .foregroundColor: color]), "- ")
+        case .number(let n):
+            return (NSAttributedString(string: "\(n).", attributes: [.font: font, .foregroundColor: color]), "\(n). ")
         case .task(let done):
-            let box = NSTextAttachment()
+            let box = Box(done: done)
             box.image = UIImage(systemName: done ? "checkmark.square.fill" : "square")?
                 .withTintColor(UIColor(done ? Palette.accent : Palette.lineStrong), renderingMode: .alwaysOriginal)
             box.accessibilityLabel = done ? String(localized: "Done") : String(localized: "To do")
@@ -181,7 +210,7 @@ private struct Setter {
             box.bounds = CGRect(x: 0, y: -size * 0.13, width: side, height: side)
             let sign = NSMutableAttributedString(attachment: box)
             sign.addAttribute(.font, value: font, range: NSRange(location: 0, length: sign.length))
-            return (sign, done ? "[x] " : "[ ] ", side)
+            return (sign, done ? "[x] " : "[ ] ")
         }
     }
 }

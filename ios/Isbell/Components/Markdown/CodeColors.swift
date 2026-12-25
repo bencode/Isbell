@@ -9,9 +9,10 @@ import os
 actor CodeColors {
     static let shared = CodeColors()
 
-    /// Over this, coloring takes too long to wait for.
-    private static let most = 256 << 10
-    private let highlight: JSValue? = {
+    /// Over this, coloring takes too long, and other code waits for it.
+    private static let most = 64 << 10
+    /// Read as it is first asked for, off the main thread: it is a megabyte of code.
+    private lazy var highlight: JSValue? = {
         guard let bundle = Bundle.main.url(forResource: "Highlightr_Highlightr", withExtension: "bundle"),
               let source = try? String(contentsOf: bundle.appending(path: "highlight.min.js"), encoding: .utf8),
               let context = JSContext()

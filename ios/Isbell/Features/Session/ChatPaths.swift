@@ -7,7 +7,7 @@ import SwiftUI
 import os
 
 /// The paths a chat can open: the roots of its project and the directory its agent works in.
-struct ChatPaths {
+struct ChatPaths: Equatable {
     let roots: [FilesRoot]
     let cwd: String
 

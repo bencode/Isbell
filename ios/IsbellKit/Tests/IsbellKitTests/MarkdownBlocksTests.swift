@@ -7,7 +7,7 @@ import Testing
 private func short(_ block: MarkdownBlock) -> String {
     let mark = switch block.mark {
     case .bullet: "• "
-    case .number(let n, let last): "\(n)/\(last) "
+    case .number(let n): "\(n). "
     case .task(let done): done ? "[x] " : "[ ] "
     case nil: ""
     }
@@ -19,7 +19,7 @@ private func short(_ block: MarkdownBlock) -> String {
     case .code(let language): "code(\(language ?? "")) \(words)"
     case .table(let rows): rows.map { $0.map { String($0.characters) }.joined(separator: "|") }.joined(separator: "/")
     }
-    return String(repeating: ">", count: block.quote) + String(repeating: "  ", count: block.indent) + mark + shown
+    return String(repeating: ">", count: block.quote) + String(repeating: "  ", count: block.lists.count) + mark + shown
 }
 
 private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).map(short) }
@@ -41,8 +41,10 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
 
 @Test func numbersKnowTheLastOfTheirList() {
     #expect(read("9. a\n   1. in\n10. b\n\ntext\n\n1. other") == [
-        "  9/10 a", "    1/1 in", "  10/10 b", "text", "  1/1 other",
+        "  9. a", "    1. in", "  10. b", "text", "  1. other",
     ])
+    let blocks = markdownBlocks(markdown("9. a\n\n   more\n   - in\n10. b\n\ntext"))
+    #expect(blocks.map(\.lists) == [[10], [10], [10, nil], [10], []])
 }
 
 @Test func tasksHaveABoxAndNoDot() {
@@ -51,6 +53,11 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
     ])
     // Only at the start of an item.
     #expect(read("[x] words\n\n- a\n\n  [x] b") == ["[x] words", "  • a", "  [x] b"])
+}
+
+@Test func anItemThatStartsWithNoWordsHasItsMarkBeforeIt() {
+    #expect(read("1. ```sh title=\"a b\"\n   ls\n   ```\n2. b") == ["  1. ", "  code(sh) ls", "  2. b"])
+    #expect(read("- | a |\n  |---|\n  | 1 |\n\n  after") == ["  • ", "  a/1", "  after"])
 }
 
 @Test func quotesHoldWhatIsInThem() {

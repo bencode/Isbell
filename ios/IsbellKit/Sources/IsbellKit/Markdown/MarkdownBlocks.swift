@@ -13,10 +13,10 @@ public struct MarkdownBlock: Sendable, Equatable {
         case table([[AttributedString]])
     }
 
-    /// What stands before an item of a list; `last`, the last number of its list, for them to line up.
+    /// What stands before an item of a list.
     public enum Mark: Sendable, Equatable {
         case bullet
-        case number(Int, last: Int)
+        case number(Int)
         case task(done: Bool)
     }
 
@@ -25,9 +25,10 @@ public struct MarkdownBlock: Sendable, Equatable {
     public var text = AttributedString()
     /// How many quotes it is in.
     public var quote = 0
-    /// How many lists it is in.
-    public var indent = 0
-    /// For the first block of an item.
+    /// The lists it is in, the outermost first: the last number of each, for what is in it to line up, or
+    /// nil where its items have none.
+    public var lists: [Int?] = []
+    /// For the first block of an item; one that is not words has a paragraph of the mark alone before it.
     public var mark: Mark?
 }
 
@@ -36,26 +37,38 @@ public func markdown(_ text: String) -> AttributedString {
     (try? AttributedString(markdown: text)) ?? AttributedString(text)
 }
 
-/// The blocks of `text`, read by `markdown`. HTML is left out, the words between its tags kept.
+/// The blocks of `text`, read by `markdown`. HTML is left out: a block of it whole, its tags in a line.
 public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
     var blocks: [MarkdownBlock] = []
-    /// The list of each block with a number, and the last number of each list.
-    var lists: [Int: Int] = [:]
+    /// The lists of each block, and the last number of each list that has them.
+    var lists: [[Int]] = []
     var last: [Int: Int] = [:]
     var items: Set<Int> = []
     var table: Int?
+    func add(_ block: MarkdownBlock, _ within: Within) {
+        blocks.append(block)
+        lists.append(within.filter { $0.kind == .unorderedList || $0.kind == .orderedList }.map(\.identity).reversed())
+    }
+    /// The mark of the item `within` is in, when nothing of it came before.
+    func newMark(_ within: Within) -> MarkdownBlock.Mark? {
+        guard let item = itemOf(within), items.insert(item.id).inserted else { return nil }
+        guard let list = item.numbered else { return .bullet }
+        last[list] = item.number
+        return .number(item.number)
+    }
     for (intent, range) in text.runs[\.presentationIntent] {
         let within = intent?.components ?? []
         if let cell = cellOf(within) {
             if table != cell.table {
                 table = cell.table
-                blocks.append(MarkdownBlock(kind: .table([]), quote: quotes(within), indent: indents(within)))
+                if let mark = newMark(within) { add(MarkdownBlock(kind: .paragraph, quote: quotes(within), mark: mark), within) }
+                add(MarkdownBlock(kind: .table([]), quote: quotes(within)), within)
             }
             blocks[blocks.count - 1].put(words(text[range]), cell)
             continue
         }
         table = nil
-        var block = MarkdownBlock(kind: kindOf(within), quote: quotes(within), indent: indents(within))
+        var block = MarkdownBlock(kind: kindOf(within), quote: quotes(within))
         switch block.kind {
         case .rule: break
         case .code:
@@ -66,22 +79,15 @@ public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
             // Only HTML was there.
             if block.text.characters.isEmpty { continue }
         }
-        if let (id, item) = itemOf(within), items.insert(id).inserted {
-            if let task = block.takeTask() {
-                block.mark = .task(done: task)
-            } else if let list = item.list {
-                block.mark = .number(item.number, last: item.number)
-                lists[blocks.count] = list
-                last[list] = item.number
-            } else {
-                block.mark = .bullet
+        if let mark = newMark(within) {
+            switch block.kind {
+            case .paragraph, .heading: block.mark = block.takeTask().map { .task(done: $0) } ?? mark
+            default: add(MarkdownBlock(kind: .paragraph, quote: block.quote, mark: mark), within)
             }
         }
-        blocks.append(block)
+        add(block, within)
     }
-    for (i, list) in lists {
-        if case .number(let n, _) = blocks[i].mark { blocks[i].mark = .number(n, last: last[list] ?? n) }
-    }
+    for i in blocks.indices { blocks[i].lists = lists[i].map { last[$0] } }
     return blocks
 }
 
@@ -89,29 +95,25 @@ private typealias Within = [PresentationIntent.IntentType]
 
 private func quotes(_ within: Within) -> Int { within.count { $0.kind == .blockQuote } }
 
-private func indents(_ within: Within) -> Int {
-    within.count { $0.kind == .unorderedList || $0.kind == .orderedList }
-}
-
 private func kindOf(_ within: Within) -> MarkdownBlock.Kind {
     for part in within {
         switch part.kind {
         case .header(let level): return .heading(level)
         case .thematicBreak: return .rule
-        // What the system says where a fence names no language.
-        case .codeBlock(let language): return .code(language: language == "<none>" ? nil : language)
+        // The first word after a fence; what the system says where there is none.
+        case .codeBlock(let info): return .code(language: info == "<none>" ? nil : info?.split(separator: " ").first.map(String.init))
         default: continue
         }
     }
     return .paragraph
 }
 
-/// The innermost item it is in, by its identity; `list`, the list's, where its items are numbered.
-private func itemOf(_ within: Within) -> (id: Int, item: (number: Int, list: Int?))? {
+/// The innermost item it is in, by its identity; `numbered`, that of its list where its items are.
+private func itemOf(_ within: Within) -> (id: Int, number: Int, numbered: Int?)? {
     for (i, part) in within.enumerated() {
         guard case .listItem(let number) = part.kind else { continue }
         let list = within[(i + 1)...].first { $0.kind == .orderedList || $0.kind == .unorderedList }
-        return (part.identity, (number, list?.kind == .orderedList ? list?.identity : nil))
+        return (part.identity, number, list?.kind == .orderedList ? list?.identity : nil)
     }
     return nil
 }
