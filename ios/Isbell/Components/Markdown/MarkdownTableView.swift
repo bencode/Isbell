@@ -47,12 +47,17 @@ struct MarkdownTableView: View {
         guard text.runs.contains(where: { $0.imageURL != nil }) else { return Text(set(text)) }
         var words = Text(verbatim: "")
         for run in text.runs {
-            let piece = AttributedString(text[run.range])
-            if let image = run.imageURL.flatMap({ images[$0] }) {
-                words = Text("\(words)\(Text(Image(uiImage: narrowed(image))))")
-            } else if run.imageURL == nil || !piece.characters.elementsEqual("\u{FFFC}") {
-                words = Text("\(words)\(Text(set(piece)))")
+            var piece = AttributedString(text[run.range])
+            if let url = run.imageURL {
+                let written = writtenFor(image: String(piece.characters))
+                if let image = images[url] {
+                    let picture = Text(Image(uiImage: narrowed(image))).accessibilityLabel(Text(verbatim: written.words))
+                    for _ in 0..<written.count { words = Text("\(words)\(picture)") }
+                    continue
+                }
+                piece.characters = .init(written.words)
             }
+            words = Text("\(words)\(Text(set(piece)))")
         }
         return words
     }

@@ -170,8 +170,8 @@ private func words(_ text: AttributedSubstring, images: Bool) -> AttributedStrin
         let intent = run.inlinePresentationIntent ?? []
         if !intent.isDisjoint(with: [.inlineHTML, .blockHTML]) { continue }
         var piece = AttributedString(text[run.range])
-        // An image with no words for it.
-        if !images, run.imageURL != nil, piece.characters.elementsEqual("\u{FFFC}") { continue }
+        // An image with no words for it, or the same one more than once.
+        if !images, run.imageURL != nil, piece.characters.allSatisfy({ $0 == "\u{FFFC}" }) { continue }
         if intent.contains(.lineBreak) { piece.characters = .init("\u{2028}") }
         words += piece
     }

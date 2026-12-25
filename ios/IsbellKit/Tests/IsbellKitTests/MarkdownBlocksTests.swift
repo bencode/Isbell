@@ -84,7 +84,7 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
 }
 
 @Test func anImageIsTheWordsForIt() {
-    #expect(read("see ![the lake](lake.png) here\n\n![](none.png)") == ["see the lake here"])
+    #expect(read("see ![the lake](lake.png) here\n\n![](none.png)\n\n![](a.png)![](a.png)") == ["see the lake here"])
 }
 
 @Test func imagesAreKeptWithoutWordsWhereTheyShow() {

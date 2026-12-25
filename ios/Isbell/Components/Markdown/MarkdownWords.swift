@@ -40,12 +40,15 @@ func markdownParts(_ blocks: [MarkdownBlock], after: MarkdownBlock?, style: Mark
         case .code(let language): content = .code(String(block.text.characters), language: language)
         case .table(let rows): content = .table(rows)
         case .paragraph, .heading:
+            let paragraph = setter.paragraph(block)
+            // An image that is not there, with no words for it.
+            if paragraph.length == 0 { continue }
             if let last = parts.last, last.quote == block.quote, case .words(let words) = last.content {
-                parts[parts.count - 1].content = .words(setter.join(words, setter.paragraph(block), above: above))
+                parts[parts.count - 1].content = .words(setter.join(words, paragraph, above: above))
                 before = block
                 continue
             }
-            content = .words(setter.paragraph(block))
+            content = .words(paragraph)
         }
         let own = if case .words = content { true } else { false }
         let last = switch before?.kind {
@@ -59,6 +62,12 @@ func markdownParts(_ blocks: [MarkdownBlock], after: MarkdownBlock?, style: Mark
         before = block
     }
     return parts
+}
+
+/// What is written for an image, and how many it is: with no words for it, U+FFFC stands for each of the
+/// same in a row.
+func writtenFor(image said: String) -> (words: String, count: Int) {
+    said.allSatisfy { $0 == "\u{FFFC}" } ? ("", said.count) : (said, 1)
 }
 
 /// Between an item's mark and its words.
@@ -219,19 +228,24 @@ private struct Setter {
             if intent.contains(.code) { looks[.backgroundColor] = UIColor(Palette.raised2) }
             if intent.contains(.strikethrough) { looks[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let link = run.link { looks[.link] = link }
-            let said = String(text[run.range].characters)
-            if let url = run.imageURL, let image = images[url] {
-                let picture = Picture(image)
-                let alt = said == "\u{FFFC}" ? "" : said
-                picture.accessibilityLabel = alt
-                looks[.copied] = alt
-                looks[.backgroundColor] = nil
-                let sign = NSMutableAttributedString(attachment: picture)
-                sign.addAttributes(looks, range: NSRange(location: 0, length: sign.length))
-                words.append(sign)
-            } else if run.imageURL == nil || said != "\u{FFFC}" {
-                words.append(NSAttributedString(string: said, attributes: looks))
+            var said = String(text[run.range].characters)
+            if let url = run.imageURL {
+                let written = writtenFor(image: said)
+                said = written.words
+                if let image = images[url] {
+                    looks[.copied] = said
+                    looks[.backgroundColor] = nil
+                    for _ in 0..<written.count {
+                        let picture = Picture(image)
+                        picture.accessibilityLabel = said
+                        let sign = NSMutableAttributedString(attachment: picture)
+                        sign.addAttributes(looks, range: NSRange(location: 0, length: sign.length))
+                        words.append(sign)
+                    }
+                    continue
+                }
             }
+            words.append(NSAttributedString(string: said, attributes: looks))
         }
         return words
     }

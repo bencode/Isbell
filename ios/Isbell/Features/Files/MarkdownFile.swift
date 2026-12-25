@@ -11,7 +11,7 @@ struct MarkdownFile: View {
     let assets: FileAssets
     /// Opens a file under the root a link goes to.
     let open: (FileRoute) -> Void
-    /// Laid out as they are scrolled to: a long file whole takes seconds, and more memory than there is.
+    /// Laid out as they are scrolled to: long prose whole takes seconds, and more memory than there is.
     @State private var sections: [[MarkdownBlock]]?
     @State private var images: [URL: UIImage] = [:]
 
@@ -34,7 +34,12 @@ struct MarkdownFile: View {
             // Once: the task starts again each time the page shows.
             let sections = if let sections { sections } else { await sectionsOf(text) }
             self.sections = sections
-            for await (url, image) in imagesOf(sections.joined(), from: route.rel, assets: assets, but: Set(images.keys)) { images[url] = image }
+            await withTaskGroup { group in
+                for url in Set(sections.joined().flatMap(\.images)).subtracting(images.keys) {
+                    group.addTask { (url, await imageOf(url, from: route.rel, assets: assets)) }
+                }
+                for await case (let url, let image?) in group { images[url] = image }
+            }
         }
         .environment(\.openURL, OpenURLAction { url in
             switch resolveLink(route.rel, url.absoluteString) {
