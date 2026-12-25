@@ -58,6 +58,7 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
 @Test func anItemThatStartsWithNoWordsHasItsMarkBeforeIt() {
     #expect(read("1. ```sh title=\"a b\"\n   ls\n   ```\n2. b") == ["  1. ", "  code(sh) ls", "  2. b"])
     #expect(read("- | a |\n  |---|\n  | 1 |\n\n  after") == ["  • ", "  a/1", "  after"])
+    #expect(read("1. - a\n   - b\n\n   after\n2. c") == ["  1. ", "    • a", "    • b", "  after", "  2. c"])
 }
 
 @Test func quotesHoldWhatIsInThem() {

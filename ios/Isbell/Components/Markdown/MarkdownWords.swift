@@ -91,7 +91,7 @@ private struct Setter {
     /// The room between two blocks: the larger of what the one asks for under it and the other above.
     func room(_ upper: MarkdownBlock, _ lower: MarkdownBlock) -> CGFloat {
         // An item after another of a line, or after the words its list is in; or what a mark alone is before.
-        if upper.mark != nil, lower.mark != nil || upper.text.characters.isEmpty { return style.itemGap * scale }
+        if upper.mark != nil, upper.quote == lower.quote, lower.mark != nil || upper.text.characters.isEmpty { return style.itemGap * scale }
         let under = switch upper.kind {
         case .heading(let level): style.heading(level).below
         case .rule: style.ruleGap

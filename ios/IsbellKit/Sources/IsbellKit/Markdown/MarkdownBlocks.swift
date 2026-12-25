@@ -49,12 +49,24 @@ public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
         blocks.append(block)
         lists.append(within.filter { $0.kind == .unorderedList || $0.kind == .orderedList }.map(\.identity).reversed())
     }
-    /// The mark of the item `within` is in, when nothing of it came before.
+    /// The mark of the item `within` is in, when nothing of it came before; those of the items around it,
+    /// when it is the first of them too, are added alone.
     func newMark(_ within: Within) -> MarkdownBlock.Mark? {
-        guard let item = itemOf(within), items.insert(item.id).inserted else { return nil }
-        guard let list = item.numbered else { return .bullet }
-        last[list] = item.number
-        return .number(item.number)
+        var mark: MarkdownBlock.Mark?
+        var around: Within = []
+        for i in within.indices.reversed() {
+            guard case .listItem(let number) = within[i].kind, items.insert(within[i].identity).inserted else { continue }
+            if let mark { add(MarkdownBlock(kind: .paragraph, quote: quotes(around), mark: mark), around) }
+            around = Array(within[i...])
+            // An item is in its list.
+            if let list = around.dropFirst().first, list.kind == .orderedList {
+                last[list.identity] = number
+                mark = .number(number)
+            } else {
+                mark = .bullet
+            }
+        }
+        return mark
     }
     for (intent, range) in text.runs[\.presentationIntent] {
         let within = intent?.components ?? []
@@ -106,16 +118,6 @@ private func kindOf(_ within: Within) -> MarkdownBlock.Kind {
         }
     }
     return .paragraph
-}
-
-/// The innermost item it is in, by its identity; `numbered`, that of its list where its items are.
-private func itemOf(_ within: Within) -> (id: Int, number: Int, numbered: Int?)? {
-    for (i, part) in within.enumerated() {
-        guard case .listItem(let number) = part.kind else { continue }
-        let list = within[(i + 1)...].first { $0.kind == .orderedList || $0.kind == .unorderedList }
-        return (part.identity, number, list?.kind == .orderedList ? list?.identity : nil)
-    }
-    return nil
 }
 
 private struct Cell {
