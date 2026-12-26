@@ -18,6 +18,7 @@ private func short(_ block: MarkdownBlock) -> String {
     case .rule: "---"
     case .code(let language): "code(\(language ?? "")) \(words)"
     case .table(let rows): rows.map { $0.map { String($0.characters) }.joined(separator: "|") }.joined(separator: "/")
+    case .formula(let formula): "math \(formula.latex)"
     }
     return String(repeating: ">", count: block.quote) + String(repeating: "  ", count: block.lists.count) + mark + shown
 }
@@ -110,4 +111,22 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
             ?? run.link?.absoluteString
     }
     #expect(looks == ["b 2", "c 4", "d 32", "https://x.com"])
+}
+
+@Test func aFormulaOnItsOwnLineIsABlockWhereItsWordsAre() {
+    #expect(read("So $$a$$ holds") == ["So", "math a", "holds"])
+    #expect(read("$$\na\n= b\n$$") == ["math a = b"])
+    #expect(read("1. one $$a$$\n2. two") == ["  1. one", "  math a", "  2. two"])
+    #expect(read("- $$a$$") == ["  • ", "  math a"])
+    #expect(read("> so $$a\n> = b$$") == [">so", ">math a = b"])
+    #expect(read("$$a$$$$a$$") == ["math a", "math a"])
+    #expect(read("```math\nx\n^2\n```") == ["math x\n^2"])
+}
+
+@Test func aFormulaAmongWordsOrInATableStaysThere() {
+    #expect(read("a $x$ b") == ["a \u{FFFC} b"])
+    #expect(read("## The \\[x\\] law") == ["h2 The \u{FFFC} law"])
+    let blocks = markdownBlocks(markdown("| a | b |\n|---|---|\n| $|x|$ | $$y$$ |"))
+    guard case .table(let rows) = blocks.first?.kind else { Issue.record("no table"); return }
+    #expect(rows[1].map { $0.runs.first?[FormulaAttribute.self]?.latex } == ["|x|", "y"])
 }

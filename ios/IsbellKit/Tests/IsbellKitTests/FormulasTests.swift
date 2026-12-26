@@ -1,0 +1,112 @@
+import Foundation
+import Testing
+
+@testable import IsbellKit
+
+/// `text` as the parser is given it, each formula as `⟨…⟩`, or `⟦…⟧` on a line of its own.
+private func taken(_ text: String) -> String {
+    let (taken, formulas) = takeFormulas(text)
+    return formulas.enumerated().reduce(taken) { text, formula in
+        let latex = formula.element.latex
+        return text.replacingOccurrences(of: "⸨\u{E000}\(formula.offset)⸩", with: formula.element.display ? "⟦\(latex)⟧" : "⟨\(latex)⟩")
+    }
+}
+
+// The examples of the web's math.test.ts.
+@Test(arguments: [
+    ("设$x^2$为 \\(\\pi\n r\\)。", "设⟨x^2⟩为 ⟨\\pi r⟩。"),
+    ("$$\na\n= b\n$$", "⟦a = b⟧"),
+    ("So \\[a\\] holds", "So ⟦a⟧ holds"),
+    ("1. one $$a$$\n2. two", "1. one ⟦a⟧\n2. two"),
+    ("> so $$a\n> = b$$", "> so ⟦a = b⟧"),
+    ("| $x$ | $$y$$ | \\[z\\] |", "| ⟨x⟩ | ⟨y⟩ | ⟨z⟩ |"),
+    ("a | $$y$$", "a | ⟨y⟩"),
+    ("## The \\[x\\] law", "## The ⟨x⟩ law"),
+    ("**So $$x$$**", "**So ⟨x⟩**"),
+    ("**公式：**$$x$$", "**公式：**⟦x⟧"),
+    ("half\n\n$$\nx\n\nand $a$", "half\n\n$$\nx\n\nand ⟨a⟩"),
+    ("Area \\(\\pi r^2\\).", "Area ⟨\\pi r^2⟩."),
+    ("So \\[a^2 + b^2\\] holds", "So ⟦a^2 + b^2⟧ holds"),
+    ("Inline $$x$$ here", "Inline ⟦x⟧ here"),
+]) func formulasAreFound(_ text: String, _ read: String) {
+    #expect(taken(text) == read)
+}
+
+@Test(arguments: [
+    "$HOME/a:$PATH and ${workerId}:$ and $5-$10, or $5 and $10",
+    "a $ b $ c, US$5$, \\$x$, $a\nb$",
+    "half \\(x + and \\[y",
+    "\\(a\n\nb\\)",
+    "$" + String(repeating: "x", count: 201) + "$",
+    "花了 $5，用 `$` 表示",
+    "`$x$` ``a ` $x$``",
+    "```sh\necho $$ $x$ \\(y\\)\n```",
+    "~~~\n$x$\n~~~",
+    "```\nnever closed $x$",
+    "```js\nconst a = \"```\"; f($x$)\n```",
+    "```md\n```js\n$x$\n```",
+    "`a\n$x$ b`",
+    "[a](https://x.com/$id$) https://x.com/$id$/y",
+    "Match `\\(\\d+\\)` and\n```\n$$x$$ \\[y\\]\n```",
+    "$$ $$",
+]) func whatOnlyLooksLikeAFormulaStays(_ text: String) {
+    #expect(takeFormulas(text).formulas == [])
+    #expect(takeFormulas(text).text == text)
+}
+
+@Test func aFormulaIsInItsWordsWithTheirLooks() {
+    let read = markdown("a **b $x_1*y*z$** [see \\(q\\)](https://a.b) $x$")
+    let formulas = read.runs.compactMap { run in run[FormulaAttribute.self].map { ($0, run) } }
+    #expect(formulas.map(\.0.source) == ["$x_1*y*z$", "\\(q\\)", "$x$"])
+    #expect(formulas.map(\.0.latex) == ["x_1*y*z", "q", "x"])
+    #expect(formulas[0].1.inlinePresentationIntent == .stronglyEmphasized)
+    #expect(formulas[1].1.link == URL(string: "https://a.b"))
+    #expect(String(read.characters) == "a b \u{FFFC} see \u{FFFC} \u{FFFC}")
+}
+
+@Test func aFormulaInCodeOrAnImagesWordsIsAsWritten() {
+    #expect(String(markdown("a\n\n    cost $x$ here").characters).contains("cost $x$ here"))
+    #expect(markdown("![the $x$ axis](a.png)").runs.allSatisfy { $0[FormulaAttribute.self] == nil })
+    #expect(String(markdown("![the $x$ axis](a.png)").characters) == "the $x$ axis")
+}
+
+@Test func aFenceOfACodeBlockIsNotLookedForToTheEndAgainAndAgain() {
+    let code = "```sh\n" + String(repeating: "echo a line of code $x$\n", count: 16_000) + "```\n\nthen $y$ end"
+    let start = ContinuousClock.now
+    #expect(takeFormulas(code).formulas.map(\.latex) == ["y"])
+    #expect(ContinuousClock.now - start < .seconds(2))
+}
+
+@Test(arguments: [
+    (#"\operatorname{rank}(A) \operatorname*{arg\,min}_w"#, #"\mathrm{rank}(A) \mathrm{arg\,min}_w"#),
+    (#"\lVert x \rVert \lvert y\rvert"#, #"\| x \| | y|"#),
+    (#"\boldsymbol{y} \big( a \Bigr] \bigl\{"#, #"\bm{y} ( a ] \{"#),
+    (#"a, \dots, b \varnothing"#, #"a, \ldots, b \emptyset"#),
+    (#"\begin{align} a &= 1 \\[4pt] b &= 2 \end{align}"#, #"\begin{aligned} a &= 1 \\ b &= 2 \end{aligned}"#),
+    (#"\begin{align*} a \\ b \end{align*}"#, #"\begin{gather} a \\ b \end{gather}"#),
+    (#"\begin{array}{ll} a & b \end{array}"#, #"\begin{matrix} a & b \end{matrix}"#),
+    (#"E = mc^2 \tag{1}"#, #"E = mc^2 \qquad \text{(1)}"#),
+    (#"速度 = \frac{路程}{时间}"#, #"\text{速度} = \frac{\text{路程}}{\text{时间}}"#),
+    ("θ ≤ 1", #"\theta  \le  1"#),
+    ("x² + y₁₀", "x^{2} + y_{10}"),
+    ("x²₁", "x^{2}_{1}"),
+    ("x ∈ ℝ", #"x \in  \mathbb{R}"#),
+    (#"\text{当 } x"#, #"\text{当 } x"#),
+    (#"\textbf{定理} \textbf{two words} \textbf{v}"#, #"\text{定理} \text{two words} \textbf{v}"#),
+    (#"\text{速度 {a} θ} θ"#, #"\text{速度 {a} θ} \theta "#),
+    (#"a~b"#, #"a\ b"#),
+    (#"\sum_{\substack{i \\ j}} x"#, #"\sum_{\substack{i \\ j}} x"#),
+    (#"\begin{matrix} \frac ab \\ x^2 \\ \sqrt[n]{y} \end{matrix}"#, #"\begin{matrix} \frac ab \\ x^2 \\ \sqrt[n]{y} \end{matrix}"#),
+    (#"\color{#ff0000}{x} 50\%"#, #"\color{#ff0000}{x} 50\%"#),
+]) func whatTheLibraryDoesNotKnowIsWrittenAnew(_ latex: String, _ known: String) {
+    #expect(drawable(latex) == known)
+}
+
+@Test(arguments: [
+    #"\text{if $x$}"#, "50% of x", #"\begin{array}{c|c} a & b \end{array}"#, #"\colorbox{red}{x}"#, "a\\",
+    #"\begin{matrix} a \frac{b} \\ c \\ d \end{matrix}"#, #"\begin{matrix} \sqrt[\\]{x} \\ y \end{matrix}"#, #"\cfrac["#, #"\frac{a"#, "a}", #"\begin{matrix} a"#, #"\begin{matrix} a \end{cases}"#,
+    #"\begin{aligned} \sum_{\substack{i \\ j \\ k}} x \end{aligned}"#,
+    String(repeating: "{", count: 500) + String(repeating: "}", count: 500),
+]) func whatWouldNotBeDrawnWholeIsNotDrawn(_ latex: String) {
+    #expect(drawable(latex) == nil)
+}
