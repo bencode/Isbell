@@ -12,6 +12,9 @@ private let backoff: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .secon
 private let readyWait: Duration = .seconds(5)
 /// How long a ping may go unanswered before the socket is taken for dead.
 private let probeWait: Duration = .seconds(2)
+/// How long a dial may take to carry calls before it is given up: on a network that drops what is
+/// sent without a word, URLSession itself waits 60 s.
+public let dialWait: Duration = .seconds(10)
 /// herdr answers with up to 4 MiB; URLSession takes 1 MiB by default.
 private let maxMessage = 16 << 20
 
@@ -41,6 +44,7 @@ public final class RelayConnection {
     private let url: URL
     private let origin: String?
     private let identity: Identity
+    private let dialLimit: Duration
     private let onEvent: @MainActor (ConnectionEvent) -> Void
 
     private var task: URLSessionWebSocketTask?
@@ -60,12 +64,18 @@ public final class RelayConnection {
     private var nextWaiter = 0
     /// The socket whose ping is not answered yet, by its generation: until it is, it may be dead.
     private var unanswered: Int?
+    /// For the timeline: when the socket was dialed, and when the connection was last begun or
+    /// checked, until a machine answers.
+    private var dialedAt = ContinuousClock.now
+    private var checkedAt: ContinuousClock.Instant? = .now
 
     /// Dials at once.
-    public init(url: URL, identity: Identity, onEvent: @escaping @MainActor (ConnectionEvent) -> Void) {
+    public init(url: URL, identity: Identity, dialLimit: Duration = dialWait,
+                onEvent: @escaping @MainActor (ConnectionEvent) -> Void) {
         self.url = url
         self.origin = originOf(url)
         self.identity = identity
+        self.dialLimit = dialLimit
         self.onEvent = onEvent
         dial()
     }
@@ -100,45 +110,65 @@ public final class RelayConnection {
         dial()
     }
 
-    /// After the app was behind, or the network changed: iOS may have cut the socket without a word.
-    /// A ping not answered within `probeWait` drops it and dials at once; with no socket open, as
-    /// reconnectNow.
+    /// After the app was behind for a moment, or the network changed: iOS may have cut the socket
+    /// without a word. A ping not answered within `probeWait` drops it and dials at once; with no
+    /// socket open, as reconnectNow. A dial under way is left to finish.
     public func probe() {
+        checkedAt = .now
         guard let socket = task, ready else { return reconnectNow() }
         let current = generation
+        let asked = ContinuousClock.now
         unanswered = current
         let once = Once()
         socket.sendPing { [weak self] error in
             Task { @MainActor in
                 guard let error else {
-                    if once.settle() { self?.answered() }
+                    if once.settle() { self?.answered(after: asked) }
                     return
                 }
-                self?.abandon(socket, current, once, error)
+                self?.abandon(current, once, error)
             }
         }
         Task { [weak self] in
             guard await pause(probeWait) else { return }
-            self?.abandon(socket, current, once, CallError(code: "timeout", msg: "no answer to a ping"))
+            self?.abandon(current, once, CallError(code: "timeout", msg: "no answer to a ping"))
         }
     }
 
     /// The socket answered its ping: calls held for it go on it.
-    private func answered() {
+    private func answered(after asked: ContinuousClock.Instant) {
+        linkNote("ping: answered in \(msSince(asked)) ms")
         unanswered = nil
         releaseWaiters(true)
     }
 
-    /// Drops a socket that did not answer a ping, unless it answered first or was replaced, and
-    /// dials at once.
-    private func abandon(_ socket: URLSessionWebSocketTask, _ current: Int, _ once: Once, _ error: any Error) {
+    /// Redials for a socket that did not answer a ping, unless it answered first or was replaced.
+    private func abandon(_ current: Int, _ once: Once, _ error: any Error) {
         guard once.settle(), current == generation else { return }
-        logger.info("the relay did not answer a ping in time; dialing again")
-        generation += 1
-        socket.cancel(with: .goingAway, reason: nil)
-        dropped(socket, error)
-        reconnectNow()
+        linkNote("ping: no answer, \(codeOf(error))")
+        restart()
     }
+
+    /// Drops the socket, open or still being dialed, without asking whether it is alive, and dials at
+    /// once: after the app was behind for long, or for a dial begun on another network.
+    public func redial() {
+        checkedAt = .now
+        restart()
+    }
+
+    /// Dials at once in place of the socket or the retry there is. Dropping one says nothing of how
+    /// dialing goes, so the backoff starts over.
+    private func restart() {
+        guard !closed else { return }
+        retry?.cancel()
+        attempt = 0
+        task?.cancel(with: .goingAway, reason: nil)
+        fail(code: "disconnected", msg: "lost the connection to the relay") { _ in true }
+        dial()
+    }
+
+    /// Whether a dial is under way: a socket that does not carry calls yet.
+    public var dialing: Bool { task != nil && !ready }
 
     public func close() {
         closed = true
@@ -164,9 +194,24 @@ public final class RelayConnection {
         onEvent(.status(attempt == 0 ? .connecting : .reconnecting))
         let socket = URLSession.shared.webSocketTask(with: url)
         socket.maximumMessageSize = maxMessage
+        socket.delegate = HandshakeTimes()
         task = socket
+        dialedAt = .now
+        linkNote("dial, \(attempt) failed before")
         socket.resume()
         Task { await receive(socket, current) }
+        Task { [weak self, dialLimit] in
+            guard await pause(dialLimit) else { return }
+            self?.giveUp(socket, current)
+        }
+    }
+
+    /// Takes a dial that does not carry calls by now for failed.
+    private func giveUp(_ socket: URLSessionWebSocketTask, _ current: Int) {
+        guard current == generation, task === socket, !ready else { return }
+        generation += 1
+        socket.cancel(with: .goingAway, reason: nil)
+        dropped(socket, CallError(code: "dial_timeout", msg: "no connection to the relay in time"))
     }
 
     private func receive(_ socket: URLSessionWebSocketTask, _ current: Int) async {
@@ -225,6 +270,7 @@ public final class RelayConnection {
         case .snapshot(let machines):
             attempt = 0
             ready = true
+            linkNote("open: \(msSince(dialedAt)) ms after the dial" + sinceChecked())
             releaseWaiters(true)
             onEvent(.snapshot(machines))
             onEvent(.status(.open))
@@ -234,11 +280,19 @@ public final class RelayConnection {
             if !online { fail(code: "machine_offline", msg: "the machine went offline") { $0 == mid } }
             onEvent(.presence(mid: mid, online: online))
         case .res, .data, .end, .credit:
+            if checkedAt != nil {
+                linkNote("first answer from a machine" + sinceChecked())
+                checkedAt = nil
+            }
             router.handle(frame)
         default:
             // auth_ok needs nothing.
             break
         }
+    }
+
+    private func sinceChecked() -> String {
+        checkedAt.map { ", \(msSince($0)) ms after the check" } ?? ""
     }
 
     private func dropped(_ socket: URLSessionWebSocketTask, _ error: any Error) {
@@ -247,14 +301,15 @@ public final class RelayConnection {
         fail(code: "disconnected", msg: "lost the connection to the relay") { _ in true }
         if socket.closeCode.rawValue == closeAuthFailed {
             closed = true
+            linkNote("dropped: the relay refused the key")
             releaseWaiters(false)
             onEvent(.status(.rejected))
             return
         }
         if closed { return }
-        logger.info("relay connection dropped: \(error)")
         onEvent(.status(.reconnecting))
         let delay = backoff[min(attempt, backoff.count - 1)]
+        linkNote("dropped: \(codeOf(error)), close \(socket.closeCode.rawValue); dialing in \(delay)")
         attempt += 1
         retry = Task { [weak self] in
             guard await pause(delay) else { return }

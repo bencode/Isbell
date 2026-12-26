@@ -9,7 +9,6 @@ import IsbellKit
 import IsbellRTC
 import Network
 import Observation
-import os
 
 /// The kind of network the phone is on; a change between kinds, not within one (LTE to 5G), is a
 /// new network.
@@ -52,6 +51,9 @@ final class SpaceStore {
     /// Where the web app is served, which opens the links of shares.
     static let webURL = URL(string: "https://isbell.fmap.cn")!
     private static let refreshEvery: Duration = .seconds(15)
+    /// Behind for longer than this, the relay connection is taken for cut and dialed anew at once: iOS
+    /// says nothing of a socket it cut, and a ping to one only costs the time it is waited for.
+    private static let keptBehind: Duration = .seconds(10)
     private static let skillsTTL: TimeInterval = 60
 
     let space: Space
@@ -68,6 +70,8 @@ final class SpaceStore {
     @ObservationIgnored private var skillsInflight: Set<String> = []
     @ObservationIgnored private var ticking: Task<Void, Never>?
     @ObservationIgnored private var active = false
+    /// Since when the app is behind; nil once it is in front.
+    @ObservationIgnored private var behindSince: ContinuousClock.Instant?
     @ObservationIgnored private var closed = false
     @ObservationIgnored private let monitor = NWPathMonitor()
     /// The network the phone is on, nil while there is none or none was reported yet.
@@ -210,17 +214,21 @@ final class SpaceStore {
     }
 
     /// In front, the relay connection is checked, which iOS may have cut while the app was
-    /// suspended, and the panes and the books are pulled now and every 15 s; behind, not at all, and
-    /// the direct links, which iOS cuts too, are closed.
-    func setActive(_ on: Bool) {
+    /// suspended, or dialed anew after long `behind`, and the panes and the books are pulled now and
+    /// every 15 s; behind, not at all, and the direct links, which iOS cuts too, are closed.
+    func setActive(_ on: Bool, behind: Bool) {
         active = on
+        if behind, behindSince == nil { behindSince = .now }
         ticking?.cancel()
         ticking = nil
         guard on else {
             space.closeDirect()
             return
         }
-        space.probeRelay()
+        let away = behindSince.map { ContinuousClock.now - $0 } ?? .zero
+        behindSince = nil
+        linkNote("front: behind for \(away.components.seconds) s, network \(netKind?.rawValue ?? "unknown"), relay \(space.status)")
+        if away > Self.keptBehind { space.redialRelay() } else { space.probeRelay() }
         ticking = Task { [weak self] in
             repeat {
                 guard let self else { return }
@@ -263,12 +271,10 @@ final class SpaceStore {
         netKind = kind
         defer { pathKnown = true }
         guard pathKnown, let kind, kind != was else { return }
-        logger.info("network is now \(kind.rawValue)")
+        linkNote("network: now \(kind.rawValue)")
         // Links on the old network no longer carry, and one that failed there may work on this one.
         space.resetDirect()
-        space.probeRelay()
+        space.relayNetworkChanged()
         if active { Task { await space.refreshShells() } }
     }
 }
-
-private let logger = Logger(subsystem: "dev.fmap.isbell", category: "network")

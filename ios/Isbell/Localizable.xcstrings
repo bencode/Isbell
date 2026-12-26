@@ -1690,6 +1690,36 @@
         }
       }
     },
+    "Copy connection log": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝连接日志"
+          }
+        }
+      }
+    },
+    "Could not read the log.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不出日志。"
+          }
+        }
+      }
+    },
+    "Times and error codes since the app started, for an agent to look at.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这次打开 App 以来的用时和错误码，发给 agent 看。"
+          }
+        }
+      }
+    },
     "Copy path": {
       "localizations": {
         "zh-Hans": {
