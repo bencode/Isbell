@@ -40,13 +40,18 @@ export function useMentions() {
   return useMemo(() => {
     if (!known) return null
     const settled = (p: Perhaps) => (able ? decide(p, at => holds(mid, at)) : false)
+    // A file outside the project is read only from a machine that gives its files.
+    const opens = (m: Mention) => able || !('path' in m)
     const ask = (p: Perhaps) =>
       able ? Promise.all(p.places.map(({ dir }) => askFiles(call, mid, dir))) : Promise.resolve([])
     return {
-      find: (text: string) => mentions(text, roots, cwd),
+      find: (text: string) =>
+        mentions(text, roots, cwd).map(piece =>
+          typeof piece === 'string' || isPerhaps(piece) || opens(piece) ? piece : piece.text,
+        ),
       link: (href: string) => {
         const at = linked(href, roots, cwd)
-        return at && 'path' in at && !able ? undefined : at
+        return at && opens(at) ? at : undefined
       },
       href: (m: Mention) => mentionHref(key, m),
       settled,
