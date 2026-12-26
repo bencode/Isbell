@@ -14,7 +14,7 @@ use chrono::{NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
 
 use super::caller::Agent;
-use super::{Book, BookError, Books, Choice, check_choices, check_link, is_line};
+use super::{Book, BookError, Books, Choice, Extra, check_choices, check_link, is_line};
 
 pub const MAX_TITLE: usize = 200;
 pub const MAX_OUTCOME: usize = 500;
@@ -96,13 +96,15 @@ pub struct Goals {
     pub last_task: u64,
     pub goals: Vec<Goal>,
     pub tasks: Vec<Task>,
+    #[serde(flatten)]
+    pub extra: Extra,
     /// The details a book of version 1 held, by task, until they are written out.
     #[serde(skip)]
     legacy: BTreeMap<u64, TaskDetail>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Goal {
     pub id: u64,
     /// The goal it serves; none for a top one.
@@ -125,11 +127,13 @@ pub struct Goal {
     pub created_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<u64>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// What lists show of a task; the rest is its `TaskDetail`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Task {
     pub id: u64,
     pub goal: u64,
@@ -156,11 +160,13 @@ pub struct Task {
     /// Next-step options offered to the user for this task.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<Choice>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// The rest of a task, kept in `tasks/T<id>.json`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct TaskDetail {
     /// What counts as done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,6 +181,8 @@ pub struct TaskDetail {
     /// The agent sessions that added or changed it, in the order they first did.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sessions: Vec<TaskSession>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl TaskDetail {
@@ -184,7 +192,6 @@ impl TaskDetail {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct TaskSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -196,10 +203,14 @@ pub struct TaskSession {
     pub path: Option<String>,
     pub dir: String,
     pub at: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// One thing that happened to a task: when, by whom (an agent's name, or `@user`), in which
-/// session, and what.
+/// session, and what. It has no `Extra`: beside `what`, flattened too, that would take `what`'s own
+/// fields as well and write them twice. A field new to this isbell is read past, and lost once the
+/// task is written.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Activity {
     pub at: u64,
@@ -264,17 +275,19 @@ pub struct Whole {
 
 /// `goals.json` as read: version 1 has each task's detail inside it, version 2 none.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 struct GoalsFile {
     version: u8,
     last_goal: u64,
     last_task: u64,
     goals: Vec<Goal>,
     tasks: Vec<TaskFile>,
+    #[serde(flatten)]
+    extra: Extra,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 struct TaskFile {
     id: u64,
     goal: u64,
@@ -303,6 +316,8 @@ struct TaskFile {
     link: Option<String>,
     #[serde(default)]
     sessions: Vec<TaskSession>,
+    #[serde(flatten)]
+    extra: Extra,
 }
 
 impl TryFrom<GoalsFile> for Goals {
@@ -321,6 +336,7 @@ impl TryFrom<GoalsFile> for Goals {
                 link: t.link,
                 activity: Vec::new(),
                 sessions: t.sessions,
+                extra: Extra::new(),
             };
             if !detail.is_empty() {
                 if f.version != 1 {
@@ -341,6 +357,7 @@ impl TryFrom<GoalsFile> for Goals {
                 started_at: t.started_at,
                 ended_at: t.ended_at,
                 choices: t.choices,
+                extra: t.extra,
             });
         }
         Ok(Goals {
@@ -349,6 +366,7 @@ impl TryFrom<GoalsFile> for Goals {
             last_task: f.last_task,
             goals: f.goals,
             tasks,
+            extra: f.extra,
             legacy,
         })
     }
@@ -978,6 +996,7 @@ mod tests {
             state: GoalState::Open,
             created_at: 0,
             ended_at: None,
+            extra: Extra::new(),
         }
     }
 
@@ -995,6 +1014,7 @@ mod tests {
             started_at: None,
             ended_at: None,
             choices: Vec::new(),
+            extra: Extra::new(),
         }
     }
 
@@ -1218,7 +1238,7 @@ mod tests {
 
     #[test]
     fn task_choices_replace_clear_and_drop_when_ended() {
-        let c = |label: &str| Choice { label: label.into(), prompt: None };
+        let c = |label: &str| Choice { label: label.into(), prompt: None, extra: Extra::new() };
         let mut t = task("with choices", 1);
         t.choices = vec![c("Analyze"), c("Split")];
         let (b, id) = add(book(), t).unwrap();

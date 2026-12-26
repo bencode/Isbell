@@ -8,7 +8,7 @@ use crate::book::caller::{self, Caller};
 use crate::book::goals::Goals;
 use crate::book::messages::{self, Draft, From, Kind, Messages, Reply, Update};
 use crate::book::roles::Roles;
-use crate::book::{BookError, Books, Choice};
+use crate::book::{BookError, Books, Choice, Extra};
 use crate::now_ms;
 
 #[derive(Subcommand)]
@@ -84,7 +84,8 @@ pub fn run(ctx: &Ctx, cmd: MessageCmd) -> Result<(), CliError> {
                 check_task(books, task)?;
                 let roles = books.read::<Roles>()?;
                 let role = caller.as_ref().and_then(|c| role_name(c, &roles));
-                let reply = text.map(|text| Reply { time: now_ms(), text, role });
+                let reply =
+                    text.map(|text| Reply { time: now_ms(), text, role, extra: Extra::new() });
                 Ok((messages::update(book, id, Update { kind, task, reply, choices })?, ()))
             })?;
             Ok(())
@@ -132,5 +133,6 @@ fn from_of(caller: &Caller, roles: &Roles) -> From {
         pane: caller.pane.clone(),
         role: role_name(caller, roles),
         dir: caller.dir.to_string_lossy().into_owned(),
+        extra: Extra::new(),
     }
 }
