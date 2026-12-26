@@ -2,8 +2,8 @@
 // path only when it reads unmistakably as one. One leading into the project, or another of its
 // worktrees, counts as it is: whether the file is there is left to opening it. A whole path leading
 // elsewhere, or a name alone, counts once its machine is known to have the file; but one into the
-// user's own directories on a Mac counts as it is, where its name is a file's. A link's address is already meant as one: any path
-// in it counts.
+// user's own directories on a Mac counts as it is, where its name is a file's. A link's address is
+// already meant as one: any path in it counts.
 
 import { LINE, type Lines, linesAfter } from './lines'
 import {
