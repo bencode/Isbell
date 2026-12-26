@@ -1,5 +1,5 @@
-// Code in Markdown: its language and a button to copy it over its lines, which scroll sideways rather
-// than wrap; colored a moment after it shows.
+// Code in Markdown: its lines, which scroll sideways rather than wrap, colored a moment after they show;
+// in some styles its language and a button to copy it over them.
 
 import SwiftUI
 import UIKit
@@ -14,23 +14,10 @@ struct CodeBlockView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(verbatim: language ?? "").monospaced()
-                Spacer()
-                Button {
-                    UIPasteboard.general.string = code
-                    copied = true
-                } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "square.on.square")
-                        .padding(.vertical, 6 * scale)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+            if style.codeBox.head {
+                head
+                Rectangle().fill(Palette.line).frame(height: 1)
             }
-            .font(.system(size: 11.5 * scale))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            Rectangle().fill(Palette.line).frame(height: 1)
             ScrollView(.horizontal) {
                 WordsView(text: text, wraps: false)
                     .padding(.horizontal, 12)
@@ -38,9 +25,11 @@ struct CodeBlockView: View {
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
-        .background(Palette.raised)
-        .clipShape(.rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line, lineWidth: 1) }
+        .background(style.codeBox.ground)
+        .clipShape(.rect(cornerRadius: style.codeBox.radius))
+        .overlay {
+            if style.codeBox.head { RoundedRectangle(cornerRadius: style.codeBox.radius).strokeBorder(Palette.line, lineWidth: 1) }
+        }
         .task(id: code) {
             if let language { marks = await CodeColors.shared.marks(code, language: language) }
         }
@@ -48,6 +37,25 @@ struct CodeBlockView: View {
             guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             copied = false
         }
+    }
+
+    private var head: some View {
+        HStack {
+            Text(verbatim: language ?? "").monospaced()
+            Spacer()
+            Button {
+                UIPasteboard.general.string = code
+                copied = true
+            } label: {
+                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "square.on.square")
+                    .padding(.vertical, 6 * scale)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .font(.system(size: 11.5 * scale))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
     }
 
     /// Its colors change nothing of its size, so it keeps its height as they come.

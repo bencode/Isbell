@@ -23,8 +23,8 @@ ios/
 
 IsbellKit is a Swift package with no UI and no third-party dependencies, so it builds and tests
 on the Mac alone. WebRTC ([stasel/WebRTC](https://github.com/stasel/WebRTC), pinned by
-`Package.resolved`) is used only by IsbellRTC, which the app hands to IsbellKit. The app renders
-Markdown with [Textual](https://github.com/gonzalezreal/textual), pinned to an exact version.
+`Package.resolved`) is used only by IsbellRTC, which the app hands to IsbellKit. Markdown is read by
+the system's parser and shown by the app's own views, in `Isbell/Components/Markdown`.
 
 ## Requirements
 
