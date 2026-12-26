@@ -1,9 +1,11 @@
 //! Searching files by path, breadth-first under a root: shallow files come first, and a huge tree
 //! (`node_modules`, `target`) ends a search by time, not by its size. A search stays in its own
-//! worktree: the others of a repository may be kept inside it, each a copy of the same files.
+//! worktree: the others of a repository may be kept inside it, each a copy of the same files. On a
+//! Mac, one from the home or above stays out of the user's own directories, which macOS would ask
+//! them about.
 
 use std::collections::{HashSet, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use isbell_proto::frame::RpcError;
@@ -18,6 +20,10 @@ const SEARCH_FOR: Duration = Duration::from_secs(2);
 const MAX_QUERY: usize = 200;
 /// Never entered: object hashes and refs no one reads, and most of the files of a big repository.
 const SKIPPED: &str = ".git";
+/// In a home on a Mac: opening one makes macOS ask the user, in isbell's name; `Library` also holds
+/// more than anyone looks for. Searched when the search starts in them.
+const PRIVATE: [&str; 7] =
+    ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"];
 
 #[derive(Deserialize)]
 struct SearchRequest {
@@ -28,12 +34,24 @@ struct SearchRequest {
 /// The files under the absolute `root` whose root-relative path contains `query`, ignoring case,
 /// and whether the search stopped before the end of the tree.
 pub async fn search(p: Value) -> Result<Value, RpcError> {
+    search_at_home(p, std::env::home_dir()).await
+}
+
+async fn search_at_home(p: Value, home: Option<PathBuf>) -> Result<Value, RpcError> {
     let req: SearchRequest = serde_json::from_value(p).map_err(RpcError::bad_request)?;
     let root = absolute_path(&req.root)?;
     let needle = needle(&req.query)?;
-    let skip = nested(&root).await;
+    let mut skip = nested(&root).await;
     let deadline = Instant::now() + SEARCH_FOR;
-    let (paths, truncated) = blocking(move || walk(&root, &needle, &skip, deadline)).await?;
+    let (paths, truncated) = blocking(move || {
+        if cfg!(target_os = "macos")
+            && let Some(home) = home
+        {
+            skip.extend(private_dirs(&root, &home));
+        }
+        walk(&root, &needle, &skip, deadline)
+    })
+    .await?;
     Ok(json!({"paths": paths, "truncated": truncated}))
 }
 
@@ -44,6 +62,22 @@ fn needle(query: &str) -> Result<String, RpcError> {
         return Err(RpcError::new("bad_request", msg));
     }
     Ok(query.to_lowercase())
+}
+
+/// The '/'-separated paths under `root` of the PRIVATE directories of `home`, when `root` is `home`
+/// or above it.
+fn private_dirs(root: &Path, home: &Path) -> Vec<String> {
+    // As the disk has them: a root may be a link to the home, or spelt in another case.
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let (root, home) = (real(root), real(home));
+    let Ok(below) = home.strip_prefix(&root) else { return Vec::new() };
+    let mut dirs: Vec<_> =
+        PRIVATE.iter().map(|name| below.join(name).to_string_lossy().into_owned()).collect();
+    if root == Path::new("/") {
+        // The same files again, the home among them.
+        dirs.push("System/Volumes/Data".into());
+    }
+    dirs
 }
 
 /// The '/'-separated paths under `root` of the files matching the lower-cased `needle`, and whether
@@ -165,6 +199,53 @@ mod tests {
         let (mut found, _) = walk(dir.path(), "notes", &skip, later()).unwrap();
         found.sort();
         assert_eq!(found, ["notes.md", "worktrees/b/notes.md"]);
+    }
+
+    #[tokio::test]
+    async fn from_a_mac_home_or_above_stays_out_of_the_users_own_directories() {
+        let dir = tree(&[
+            "me/notes.md",
+            "me/work/Documents/notes.md",
+            "me/Desktop/notes.md",
+            "me/Documents/notes.md",
+            "me/Downloads/deep/notes.md",
+            "me/Library/notes.md",
+            "me/Movies/notes.md",
+            "me/Music/notes.md",
+            "me/Pictures/notes.md",
+        ]);
+        let home = dir.path().join("me");
+        let link = dir.path().join("link");
+        symlink(&home, &link).unwrap();
+        let found = async |root: &Path| {
+            let p = json!({"root": root, "query": "notes"});
+            let mut found = search_at_home(p, Some(home.clone())).await.unwrap();
+            let mut paths: Vec<String> = serde_json::from_value(found["paths"].take()).unwrap();
+            paths.sort();
+            paths
+        };
+        if cfg!(target_os = "macos") {
+            assert_eq!(found(&home).await, ["notes.md", "work/Documents/notes.md"]);
+            assert_eq!(found(&link).await, ["notes.md", "work/Documents/notes.md"]);
+            assert_eq!(found(dir.path()).await, ["me/notes.md", "me/work/Documents/notes.md"]);
+        } else {
+            assert_eq!(found(&home).await.len(), 9);
+        }
+        assert_eq!(found(&home.join("Downloads")).await, ["deep/notes.md"]);
+        assert_eq!(found(&home.join("Downloads/deep")).await, ["notes.md"]);
+        assert_eq!(found(&home.join("work")).await, ["Documents/notes.md"]);
+    }
+
+    #[test]
+    fn names_the_private_directories_from_the_root() {
+        let dirs = |root: &str| private_dirs(Path::new(root), Path::new("/no-such/me"));
+        assert_eq!(dirs("/no-such/me/")[..2], ["Desktop", "Documents"]);
+        assert_eq!(dirs("/no-such")[..2], ["me/Desktop", "me/Documents"]);
+        let whole = dirs("/");
+        assert_eq!(whole[0], "no-such/me/Desktop");
+        assert_eq!(whole.last().unwrap(), "System/Volumes/Data");
+        assert!(dirs("/no-such/me/Downloads").is_empty());
+        assert!(dirs("/no-such/meme").is_empty());
     }
 
     #[tokio::test]
