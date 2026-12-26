@@ -26,6 +26,18 @@ public func linkLines() async throws -> [String] {
 /// Whole milliseconds since `start`.
 func msSince(_ start: ContinuousClock.Instant) -> Int { Int((ContinuousClock.now - start) / .milliseconds(1)) }
 
+/// Whole milliseconds since the system started this process, which is before any code of the app runs:
+/// long before the app is opened when iOS started it ahead of that. Nil when the system does not say.
+func msSinceLaunch() -> Int? {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    guard sysctl(&name, UInt32(name.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
+    let began = info.kp_proc.p_starttime
+    let seconds = Date.now.timeIntervalSince1970 - Double(began.tv_sec) - Double(began.tv_usec) / 1e6
+    return Int(seconds * 1000)
+}
+
 /// An error by its code alone: its description may name the address.
 func codeOf(_ error: any Error) -> String {
     if let error = error as? CallError { return error.code }

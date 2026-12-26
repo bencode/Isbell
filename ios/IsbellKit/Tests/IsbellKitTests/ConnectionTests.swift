@@ -210,3 +210,8 @@ private func until(_ limit: Duration = .seconds(8), _ holds: () -> Bool) async -
     connection.close()
     relay.stop()
 }
+
+@Test func theProcessStartedAMomentAgo() throws {
+    let ms = try #require(msSinceLaunch())
+    #expect(ms > 0 && ms < 600_000)
+}

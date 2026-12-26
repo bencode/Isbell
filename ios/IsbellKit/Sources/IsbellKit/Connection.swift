@@ -75,6 +75,7 @@ public final class RelayConnection {
         self.identity = identity
         self.dialLimit = dialLimit
         self.onEvent = onEvent
+        linkNote("start: \(msSinceLaunch().map(String.init) ?? "?") ms after the app was started")
         dial()
     }
 
