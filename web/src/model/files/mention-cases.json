@@ -1,5 +1,5 @@
 {
-  "about": "How the paths an agent writes are found, shared by web/src/model/files/mentions.test.ts and ios/IsbellKit/Tests/IsbellKitTests/MentionsTests.swift. The project is /Users/me/work/app (~/work/app), read from its root unless `cwd` says otherwise. In `found`, a path found is written [rel], [rel/] for a directory, [rel:from-to] with its lines; the words around it as they are.",
+  "about": "How the paths an agent writes are found, shared by web/src/model/files/mentions.test.ts and ios/IsbellKit/Tests/IsbellKitTests/MentionsTests.swift. The project is /Users/me/work/app (~/work/app), read from its root unless `cwd` says otherwise. In `found`, a path found is written [rel], [rel/] for a directory, [rel:from-to] with its lines; the words around it as they are. `outside` is about files the machine may have to be asked for: `asked` gives, for each path, where it is looked for in order, as [directory, name, what it leads to]; `open` those that are links without asking.",
   "words": [
     {
       "text": "Changed `web/src/a.ts`, see docs/setup.md.",
@@ -74,5 +74,65 @@
     { "href": "mailto:a@b.c", "to": null },
     { "href": "#heading", "to": null },
     { "href": "../x.ts", "to": null }
+  ],
+  "outside": [
+    {
+      "text": "路径:/tmp/a.md 和 ~/.rec/plan.md:3, /etc/hosts",
+      "asked": [
+        [["/tmp", "a.md", "/tmp/a.md"]],
+        [["~/.rec", "plan.md", "~/.rec/plan.md"]],
+        [["/etc", "hosts", "/etc/hosts"]]
+      ],
+      "open": []
+    },
+    {
+      "text": "file:///tmp/my%20a.md, /clear",
+      "asked": [[["/tmp", "my a.md", "/tmp/my a.md"]], [["/", "clear", "/clear"]]],
+      "open": []
+    },
+    { "text": "/tmp/ //host/a.md file://host/a.md", "asked": [], "open": [] },
+    {
+      "text": "README.md",
+      "cwd": "/Users/me/work/app/web",
+      "asked": [
+        [
+          ["/Users/me/work/app/web", "README.md", "web/README.md"],
+          ["/Users/me/work/app", "README.md", "README.md"]
+        ]
+      ],
+      "open": []
+    },
+    { "text": "README.md", "cwd": "/elsewhere", "asked": [], "open": [] },
+
+    {
+      "text": "`~/Downloads/a.md`（说明）和 /Users/me/Documents/x/b.md:3, file:///Users/you/Desktop/my%20c.png",
+      "asked": [],
+      "open": ["~/Downloads/a.md", "/Users/me/Documents/x/b.md", "/Users/you/Desktop/my c.png"]
+    },
+    {
+      "text": "~/Library/a.log ~/Movies/a.txt ~/Music/a.txt ~/Pictures/a.png 见/users/me/downloads/a.md",
+      "asked": [],
+      "open": [
+        "~/Library/a.log",
+        "~/Movies/a.txt",
+        "~/Music/a.txt",
+        "~/Pictures/a.png",
+        "/users/me/downloads/a.md"
+      ]
+    },
+    {
+      "text": "~/Downloads/ /Users/me/Documents/x ~/Library/Application Support/x ~/Desktop/Makefile",
+      "asked": [],
+      "open": ["~/Desktop/Makefile"]
+    },
+    {
+      "text": "~/Downloads /Users/me/work/Documents/a.md /tmp/Downloads/a.md",
+      "asked": [
+        [["~", "Downloads", "~/Downloads"]],
+        [["/Users/me/work/Documents", "a.md", "/Users/me/work/Documents/a.md"]],
+        [["/tmp/Downloads", "a.md", "/tmp/Downloads/a.md"]]
+      ],
+      "open": []
+    }
   ]
 }

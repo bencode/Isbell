@@ -11,7 +11,8 @@ struct PageFile: UIViewRepresentable {
     let rel: String
     /// The page itself, read already.
     let first: Data
-    let assets: FileAssets
+    /// nil where it is given nothing but itself.
+    let assets: FileAssets?
 
     func makeCoordinator() -> PageLinks { PageLinks() }
 
@@ -48,11 +49,11 @@ final class PageLinks: NSObject, WKNavigationDelegate {
 private final class FileScheme: NSObject, WKURLSchemeHandler {
     let page: String
     let first: Data
-    let assets: FileAssets
+    let assets: FileAssets?
     /// The asks still to be answered: one stopped is not, WebKit taking that as an error.
     private var asked = Set<ObjectIdentifier>()
 
-    init(page: String, first: Data, assets: FileAssets) {
+    init(page: String, first: Data, assets: FileAssets?) {
         self.page = page
         self.first = first
         self.assets = assets
@@ -82,7 +83,7 @@ private final class FileScheme: NSObject, WKURLSchemeHandler {
 
     private func answer(_ rel: String) async -> (Int, Data) {
         if rel == page { return (200, first) }
-        guard !rel.isEmpty, !rel.split(separator: "/").contains("..") else { return (404, Data()) }
+        guard let assets, !rel.isEmpty, !rel.split(separator: "/").contains("..") else { return (404, Data()) }
         do {
             return (200, try await assets.data(rel))
         } catch where error.code == "not_found" {

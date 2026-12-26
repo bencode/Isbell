@@ -78,7 +78,7 @@ struct SessionView: View {
                             PinnedMessage(mid: route.mid, id: id) { withAnimation { unpinned = true } }
                         }
                     }
-                    .chatPaths(placed.project, cwd: placed.session.cwd)
+                    .chatPaths(placed.project, cwd: placed.session.cwd, held: store.filesHeld(on: route.mid))
                     .toolbar {
                         ToolbarItem(placement: .principal) { heading(placed) }
                         ToolbarItem(placement: .topBarTrailing) {

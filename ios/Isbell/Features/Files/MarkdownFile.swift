@@ -28,7 +28,8 @@ struct MarkdownFile: View {
         .environment(\.openURL, OpenURLAction { url in
             switch resolveLink(route.rel, url.absoluteString) {
             case .file(let rel):
-                open(FileRoute(mid: route.mid, path: joinPath(route.root, rel), rel: rel, branch: route.branch))
+                open(FileRoute(mid: route.mid, path: joinPath(route.root, rel), rel: rel, branch: route.branch,
+                               outside: route.outside))
                 return .handled
             case .external:
                 return .systemAction
