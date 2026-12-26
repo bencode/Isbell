@@ -12,9 +12,6 @@ private let backoff: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .secon
 private let readyWait: Duration = .seconds(5)
 /// How long a ping may go unanswered before the socket is taken for dead.
 private let probeWait: Duration = .seconds(2)
-/// How long a dial may take to carry calls before it is given up: on a network that drops what is
-/// sent without a word, URLSession itself waits 60 s.
-public let dialWait: Duration = .seconds(10)
 /// herdr answers with up to 4 MiB; URLSession takes 1 MiB by default.
 private let maxMessage = 16 << 20
 
@@ -69,8 +66,9 @@ public final class RelayConnection {
     private var dialedAt = ContinuousClock.now
     private var checkedAt: ContinuousClock.Instant? = .now
 
-    /// Dials at once.
-    public init(url: URL, identity: Identity, dialLimit: Duration = dialWait,
+    /// Dials at once. A dial that does not carry calls within `dialLimit` is given up: on a network that
+    /// drops what is sent without a word, URLSession itself waits 60 s.
+    public init(url: URL, identity: Identity, dialLimit: Duration = .seconds(10),
                 onEvent: @escaping @MainActor (ConnectionEvent) -> Void) {
         self.url = url
         self.origin = originOf(url)
@@ -123,7 +121,7 @@ public final class RelayConnection {
         socket.sendPing { [weak self] error in
             Task { @MainActor in
                 guard let error else {
-                    if once.settle() { self?.answered(after: asked) }
+                    if once.settle() { self?.answered(current, after: asked) }
                     return
                 }
                 self?.abandon(current, once, error)
@@ -135,8 +133,9 @@ public final class RelayConnection {
         }
     }
 
-    /// The socket answered its ping: calls held for it go on it.
-    private func answered(after asked: ContinuousClock.Instant) {
+    /// The socket answered its ping: calls held for it go on it, unless it was replaced meanwhile.
+    private func answered(_ current: Int, after asked: ContinuousClock.Instant) {
+        guard current == generation else { return }
         linkNote("ping: answered in \(msSince(asked)) ms")
         unanswered = nil
         releaseWaiters(true)
@@ -168,7 +167,7 @@ public final class RelayConnection {
     }
 
     /// Whether a dial is under way: a socket that does not carry calls yet.
-    public var dialing: Bool { task != nil && !ready }
+    var dialing: Bool { task != nil && !ready }
 
     public func close() {
         closed = true
@@ -312,7 +311,8 @@ public final class RelayConnection {
         linkNote("dropped: \(codeOf(error)), close \(socket.closeCode.rawValue); dialing in \(delay)")
         attempt += 1
         retry = Task { [weak self] in
-            guard await pause(delay) else { return }
+            // Cancelled after its sleep ran out, as when the app was suspended meanwhile, it must not dial.
+            guard await pause(delay), !Task.isCancelled else { return }
             self?.dial()
         }
     }

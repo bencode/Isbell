@@ -1,7 +1,7 @@
 // One space as the screens see it: what IsbellKit's Space knows, made into projects and lanes with
 // what this iPhone remembers. While the app is in front, the machines' panes are pulled again every
 // 15 s, as the web does. Coming back to the front or onto a network of another kind, the relay
-// connection is checked and dialed again if it is gone. Direct links are closed when the app goes
+// connection is checked and dialed again if it is gone; behind for long, it is dialed anew. Direct links are closed when the app goes
 // behind and set up again by the next call; a network of another kind also forgets their failures.
 
 import Foundation

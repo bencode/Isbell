@@ -14,7 +14,7 @@ public func linkNote(_ line: String) {
     logger.notice("\(line, privacy: .public)")
 }
 
-/// The timeline since the app started, oldest first. Reading takes a second or so, off the main actor.
+/// The timeline since the app started, oldest first. Reading can take seconds, off the main actor.
 @concurrent
 public func linkLines() async throws -> [String] {
     let store = try OSLogStore(scope: .currentProcessIdentifier)

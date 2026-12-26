@@ -133,7 +133,8 @@ private struct CopyLinkLog: View {
 
     private var note: LocalizedStringKey {
         switch phase {
-        case .ready, .reading: "Times and error codes since the app started, for an agent to look at."
+        case .reading: "Reading…"
+        case .ready: "Times and error codes since the app started, for an agent to look at."
         case .copied: "Copied"
         case .failed: "Could not read the log."
         }

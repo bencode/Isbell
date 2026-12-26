@@ -15,6 +15,9 @@ private final class FakeRelay {
     private let listener: NWListener
     private var ways: [Way]
     private var open: [NWConnection] = []
+    private var authed: Set<ObjectIdentifier> = []
+    /// Calls that came before the key, for which it cuts the connection, as the relay does.
+    private(set) var early = 0
     /// When each connection came.
     private(set) var dials: [ContinuousClock.Instant] = []
     var url: URL { URL(string: "ws://127.0.0.1:\(listener.port!.rawValue)")! }
@@ -64,8 +67,15 @@ private final class FakeRelay {
     private func answer(_ connection: NWConnection, _ data: Data) {
         guard let frame = try? decode(.text(String(decoding: data, as: UTF8.self))) else { return }
         switch frame.header {
-        case .auth: send(connection, #"{"t":"snapshot","machines":[]}"#)
-        case .call(let id, _, _, _): send(connection, #"{"t":"res","id":\#(id),"ok":true,"r":{},"mid":"m"}"#)
+        case .auth:
+            authed.insert(ObjectIdentifier(connection))
+            send(connection, #"{"t":"snapshot","machines":[]}"#)
+        case .call(let id, _, _, _):
+            guard authed.contains(ObjectIdentifier(connection)) else {
+                early += 1
+                return connection.forceCancel()
+            }
+            send(connection, #"{"t":"res","id":\#(id),"ok":true,"r":{},"mid":"m"}"#)
         default: break
         }
     }
@@ -90,7 +100,7 @@ private final class FakeRelay {
 private let identity = try! parseKey("isbk1-aaaqeayeaudaocajbifqydiob67ek")
 
 @MainActor
-private func connect(_ relay: FakeRelay, dialLimit: Duration = dialWait) -> RelayConnection {
+private func connect(_ relay: FakeRelay, dialLimit: Duration = .seconds(10)) -> RelayConnection {
     RelayConnection(url: relay.url, identity: identity, dialLimit: dialLimit) { _ in }
 }
 
@@ -158,16 +168,30 @@ private func until(_ limit: Duration = .seconds(8), _ holds: () -> Bool) async -
     relay.stop()
 }
 
-@MainActor @Test func aSocketCutAsItIsCheckedIsDialedOnce() async throws {
+@MainActor @Test func aRedialTakesTheRetrysPlace() async throws {
+    let relay = try await FakeRelay()
+    let connection = connect(relay)
+    #expect(await until { connection.live })
+    relay.cut()
+    #expect(await until { !connection.live })
+    connection.redial()
+    _ = await pause(.milliseconds(1_500))
+    #expect(connection.live)
+    #expect(relay.dials.count == 2)
+    connection.close()
+    relay.stop()
+}
+
+@MainActor @Test func anAnswerToAPingOfASocketReplacedLetsNoCallGo() async throws {
     let relay = try await FakeRelay()
     let connection = connect(relay)
     #expect(await until { connection.live })
     connection.probe()
-    relay.cut()
-    #expect(await until { relay.dials.count == 2 && connection.live })
-    // Past the first wait of the backoff, after which a retry left behind would dial over this one.
-    _ = await pause(.milliseconds(1_500))
-    #expect(relay.dials.count == 2)
+    let call = Task { try await connection.call("m", "x", .object([:]), timeout: .seconds(5)) }
+    await Task.yield()
+    connection.redial()
+    _ = try await call.value
+    #expect(relay.early == 0)
     connection.close()
     relay.stop()
 }

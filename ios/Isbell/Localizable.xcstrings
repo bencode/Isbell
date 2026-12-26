@@ -1710,6 +1710,16 @@
         }
       }
     },
+    "Reading…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取…"
+          }
+        }
+      }
+    },
     "Times and error codes since the app started, for an agent to look at.": {
       "localizations": {
         "zh-Hans": {
