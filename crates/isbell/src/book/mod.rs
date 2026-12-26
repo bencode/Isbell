@@ -8,12 +8,15 @@
 
 pub mod archive;
 pub mod caller;
+#[cfg(test)]
+mod compat;
 pub mod goals;
 pub mod live;
 pub mod messages;
 pub mod project;
 pub mod roles;
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -21,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::Private;
 
@@ -60,6 +64,13 @@ impl BookError {
         Self { code: "io", message: format!("{}: {err}", path.display()) }
     }
 }
+
+/// The fields of an object of the books that this isbell does not know: a newer one wrote them
+/// before this machine went back to this one. They are kept and written back as they are, for the
+/// newer one to find. Only fields can be new to an isbell: a value it does not know, as a state or
+/// a version, still leaves the file unreadable, so a release has to read one before another
+/// writes it.
+pub type Extra = BTreeMap<String, Value>;
 
 /// The file format's version: a book of another one is refused, not guessed at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -271,11 +282,12 @@ pub const MAX_CHOICE_PROMPT: usize = 2048;
 
 /// One next-step option offered on a task or a standalone message.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Choice {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// At most `MAX_CHOICES` unique non-blank single-line labels, each with an optional prompt.
@@ -332,7 +344,6 @@ mod tests {
     use serde::Deserialize;
 
     #[derive(Default, Serialize, Deserialize)]
-    #[serde(deny_unknown_fields)]
     struct Tally {
         version: Version,
         items: Vec<u32>,
@@ -412,6 +423,7 @@ mod tests {
         let choice = |label: &str, prompt: Option<&str>| Choice {
             label: label.into(),
             prompt: prompt.map(Into::into),
+            extra: Extra::new(),
         };
         assert!(check_choices(&[]).is_ok());
         assert!(check_choices(&[choice("Run tests", Some("Run vitest"))]).is_ok());

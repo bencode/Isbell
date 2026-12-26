@@ -15,7 +15,7 @@ use crate::book::goals::{
 };
 use crate::book::messages::{self, Kind, Messages};
 use crate::book::roles::{self, Roles};
-use crate::book::{BookError, Books, Choice};
+use crate::book::{BookError, Books, Choice, Extra};
 use crate::now_ms;
 
 #[derive(Subcommand)]
@@ -211,6 +211,7 @@ pub fn run(ctx: &Ctx, cmd: TaskCmd) -> Result<(), CliError> {
                 started_at: None,
                 ended_at: None,
                 choices: fields.choices,
+                extra: Extra::new(),
             };
             let detail = TaskDetail {
                 outcome: fields.outcome.filter(|o| !o.is_empty()),
@@ -354,6 +355,7 @@ fn touched(
         path: s.path,
         dir: s.dir,
         at: s.at,
+        extra: s.extra,
     };
     Ok(goals::touch(detail, session))
 }

@@ -6,7 +6,7 @@ use clap::{Args, Subcommand};
 use super::output::CliError;
 use super::{Ctx, book_link, text_arg};
 use crate::book::goals::{self, Goal, GoalChange, GoalFilter, GoalState, Goals, Shown};
-use crate::book::{Books, archive};
+use crate::book::{Books, Extra, archive};
 use crate::now_ms;
 
 #[derive(Subcommand)]
@@ -102,6 +102,7 @@ pub fn run(ctx: &Ctx, cmd: GoalCmd) -> Result<(), CliError> {
                 state: GoalState::Open,
                 created_at: 0,
                 ended_at: None,
+                extra: Extra::new(),
             };
             let id = books.change(|_, book| goals::add_goal(book, goal, now_ms()))?;
             println!("{id}");
