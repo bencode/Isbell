@@ -48,6 +48,11 @@ func takeFormulas(_ text: String) -> (text: String, formulas: [Formula]) {
             quoted = line.prefix { $0.isWhitespace || $0 == ">" }.contains(">")
         }
         taken += whole.substring(with: NSRange(location: end, length: start - end)) + "⸨\u{E000}\(formulas.count)⸩"
+        // Else a rule right under it makes it a heading.
+        if display, whole.range(of: #"\G[^\S\n]*\n {0,3}(?:-+|=+)[^\S\n]*(?:\n|$)"#, options: .regularExpression,
+                                range: NSRange(location: match.range.upperBound, length: whole.length - match.range.upperBound)).location != NSNotFound {
+            taken += "\n"
+        }
         formulas.append(Formula(latex: inOneLine(latex, quoted: quoted), source: whole.substring(with: match.range), display: display))
         end = match.range.upperBound
     }
@@ -68,7 +73,24 @@ func putFormulas(_ formulas: [Formula], in text: AttributedString) -> Attributed
         if !written { formula[FormulaAttribute.self] = formulas[index] }
         text.replaceSubrange(range, with: formula)
     }
+    // An address with a title or parentheses is not passed over.
+    for (link, range) in text.runs[\.link] {
+        if let address = link.flatMap({ written($0, formulas) }) { text[range].link = address }
+    }
+    for (image, range) in text.runs[\.imageURL] {
+        if let address = image.flatMap({ written($0, formulas) }) { text[range].imageURL = address }
+    }
     return text
+}
+
+/// `address` with what it had for the tokens in it; nil when it has none.
+private func written(_ address: URL, _ formulas: [Formula]) -> URL? {
+    let address = address.absoluteString
+    guard address.contains("%EE%80%80") else { return nil }
+    return URL(string: address.replacing(#/%E2%B8%A8%EE%80%80([0-9]+)%E2%B8%A9/#) { token in
+        guard let index = Int(token.1), formulas.indices.contains(index) else { return String(token.0) }
+        return formulas[index].source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+    })
 }
 
 /// Where the tokens are, and of which formula each is.
@@ -129,156 +151,248 @@ private func inOneLine(_ latex: String, quoted: Bool) -> String {
 /// `latex` in what SwiftUIMath knows; nil where it would leave a part out without a word, or crash, as it
 /// does on some that are not well formed. What it does not know at all it refuses by itself.
 public func drawable(_ latex: String) -> String? {
-    // It draws many lines beside one another only at a `&`.
-    let columns = latex.contains("&")
-    var drawn = ""
-    /// Characters it draws only as text.
-    var foreign = ""
-    var rest = Substring(latex)
-    /// How deep in groups the end of `rest` is, and the outermost one of text there.
-    var depth = 0
-    var text: Int?
-    /// The environments open there, and how deep each is. One with no name is made by a new line or column.
-    var open: [(name: String?, depth: Int)] = []
-    /// How many groups or characters the last command still asks for, in each group around.
-    var asks = [0]
-    /// Takes what is at hand for one, which asks for `more` itself.
-    func give(more: Int = 0) { asks[asks.count - 1] = max(0, asks[asks.count - 1] - 1) + more }
-    /// Whether a new line or column may be here: in a group within an environment, or as what a command
-    /// asks for, it crashes the library.
-    func breaks() -> Bool {
-        if open.isEmpty { open.append((nil, depth)) }
-        return open.last?.depth == depth && asks.last == 0
+    var writer = Writer(rest: Substring(latex))
+    return writer.list(to: .end)
+}
+
+/// Reads LaTeX and writes it anew, each thing a command asks for in a group of its own: the library, left
+/// to find one, may take a new line for it and crash.
+private struct Writer {
+    enum End: Equatable {
+        case end, group, right
+        case environment(String)
     }
-    func enter() {
+
+    var rest: Substring
+    private var depth = 0
+    /// Whether it is within lines or columns, where a group that has its own crashes the library.
+    private var inTable = false
+
+    init(rest: Substring) { self.rest = rest }
+
+    /// All that is there up to `end`, and past it.
+    mutating func list(to end: End) -> String? {
+        // Each is a step deeper on the stack, there too.
         depth += 1
-        asks.append(0)
-    }
-    /// Leaves a group, with the environments of no name in it; whether that is well formed.
-    func leave() -> Bool {
-        depth -= 1
-        if depth < 0 { return false }
-        asks.removeLast()
-        give()
-        while let last = open.last, last.depth > depth {
-            if last.name != nil { return false }
-            open.removeLast()
+        let wasInTable = inTable
+        defer { (depth, inTable) = (depth - 1, wasInTable) }
+        if depth > 60 { return nil }
+        var hasTable = false
+        if case .environment = end { (hasTable, inTable) = (true, true) }
+        var hasColumns = false
+        /// Whether a new line or column may be here.
+        func breaks(_ writer: inout Writer) -> Bool {
+            if hasTable { return true }
+            if writer.inTable || end == .right { return false }
+            (hasTable, writer.inTable) = (true, true)
+            return true
         }
-        return true
+        var written = ""
+        while let next = rest.first {
+            switch next {
+            case "}":
+                rest.removeFirst()
+                return end == .group ? written : nil
+            case "&":
+                rest.removeFirst()
+                guard breaks(&self) else { return nil }
+                hasColumns = true
+                written += "&"
+            case "^", "_":
+                rest.removeFirst()
+                guard let script = argument() else { return nil }
+                written += "\(next){\(script)}"
+            case "\\":
+                var ahead = self
+                switch ahead.command() {
+                case "\\", "cr":
+                    self = ahead
+                    guard breaks(&self) else { return nil }
+                    // The room to the next line.
+                    if let room = rest.prefixMatch(of: #/\s*\[-?[0-9.]+\s*[a-z]+\]/#) { rest = rest[room.range.upperBound...] }
+                    written += "\\\\"
+                case "right":
+                    self = ahead
+                    return end == .right ? written : nil
+                case "end":
+                    self = ahead
+                    guard let name = plainGroup(), end == .environment(name) else { return nil }
+                    return environment(name, written, hasColumns: hasColumns)
+                default:
+                    guard let piece = piece() else { return nil }
+                    written += piece
+                }
+            default:
+                guard let piece = piece() else { return nil }
+                written += piece
+            }
+        }
+        return end == .end ? written : nil
     }
-    func flush() {
-        if !foreign.isEmpty { drawn += "\\text{\(foreign)}" }
-        foreign = ""
+
+    /// One character, group or command with what it asks for; empty for what the library can do without.
+    private mutating func piece() -> String? {
+        if rest.first == "\\" { return command().flatMap { written($0) } }
+        guard let next = rest.popFirst() else { return nil }
+        if let known = signs[next] { return known }
+        if let power = powers[next] {
+            var all = String(power)
+            while let after = rest.first, let power = powers[after], isRaised(after) == isRaised(next) {
+                all.append(power)
+                rest.removeFirst()
+            }
+            return "\(isRaised(next) ? "^" : "_"){\(all)}"
+        }
+        switch next {
+        case "{": return list(to: .group).map { "{\($0)}" }
+        case "~": return "\\ "
+        case "$", "%", "#", "}", "&", "^", "_": return nil
+        default:
+            if next.isWhitespace { return " " }
+            if next.isASCII { return String(next) }
+            return isWord(next) ? "\\text{\(next)}" : nil
+        }
     }
-    /// Takes `{…}`, with no group in it, off the start of `rest`.
-    func group() -> Substring? {
+
+    /// The name of the command `rest` starts with, taken off it.
+    private mutating func command() -> String? {
+        guard rest.popFirst() == "\\", let first = rest.first, first.isASCII else { return nil }
+        let name = rest.prefix { $0.isASCII && $0.isLetter }
+        let taken = name.isEmpty ? rest.prefix(1) : name
+        rest = rest[taken.endIndex...]
+        return String(taken)
+    }
+
+    /// What a command asks for, without the braces around it.
+    private mutating func argument() -> String? {
+        rest = rest.drop(while: \.isWhitespace)
+        if rest.first == "{" {
+            rest.removeFirst()
+            return list(to: .group)
+        }
+        guard let next = rest.first, powers[next] == nil else { return nil }
+        depth += 1
+        defer { depth -= 1 }
+        guard depth <= 60, let piece = piece(), !piece.isEmpty else { return nil }
+        return piece
+    }
+
+    /// The words of `{…}`, with no group or command in it.
+    private mutating func plainGroup() -> String? {
         guard let match = rest.prefixMatch(of: #/\s*\{([^{}\\]*)\}/#) else { return nil }
         rest = rest[match.range.upperBound...]
-        return match.1
+        return String(match.1)
     }
-    // Each may take the library one step deeper.
-    if latex.count(where: { "{\\^_".contains($0) }) > 400 { return nil }
-    while let next = rest.popFirst() {
-        if next != "\\" {
-            if text != nil {
-                if next == "$" { return nil }
-                if next == "{" { enter() }
-                if next == "}" {
-                    if depth == text { text = nil }
-                    if !leave() { return nil }
-                }
-                if next == "&", !breaks() { return nil }
-                drawn.append(next)
-                if !"{}".contains(next) { give() }
-            } else if let known = signs[next] {
-                flush()
-                drawn += known
-                give()
-            } else if let power = powers[next] {
-                flush()
-                var all = String(power)
-                while let after = rest.first, let power = powers[after], isRaised(after) == isRaised(next) {
-                    all.append(power)
-                    rest.removeFirst()
-                }
-                drawn += "\(isRaised(next) ? "^" : "_"){\(all)}"
-                give()
-            } else if next.isWhitespace {
-                flush()
-                drawn += " "
-            } else if !next.isASCII {
-                foreign.append(next)
-                give()
-            } else {
-                flush()
-                if "$%#".contains(next) { return nil }
-                if next == "{" { enter() }
-                if next == "}", !leave() { return nil }
-                if next == "&", !breaks() { return nil }
-                drawn += next == "~" ? "\\ " : String(next)
-                if !"{}&".contains(next) { give(more: "^_".contains(next) ? 1 : 0) }
-            }
-            continue
-        }
-        flush()
-        var name = String(rest.prefix { $0.isASCII && $0.isLetter })
-        if name.isEmpty { name = String(rest.prefix(1)) }
-        rest.removeFirst(name.count)
-        if name.first?.isASCII != true { return nil }
-        if name != "\\" { give(more: arguments[name] ?? 0) }
+
+    private mutating func written(_ name: String) -> String? {
         switch name {
-        case "begin", "end":
-            guard let environment = group() else { return nil }
+        case "begin":
+            guard let name = plainGroup() else { return nil }
             // Its columns: where they are set is left to the library, but a line between them is not known.
-            if name == "begin", environment == "array", group()?.contains("|") != false { return nil }
-            if name == "begin" {
-                open.append((String(environment), depth))
-            } else if let last = open.popLast(), last.name != String(environment) || last.depth != depth {
-                return nil
-            }
-            drawn += "\\\(name){\(environments[String(environment)].map { columns ? $0.columns : $0.one } ?? String(environment))}"
-        case "\\":
-            if !breaks() { return nil }
-            // The room to the next line.
-            if let room = rest.prefixMatch(of: #/\s*\[-?[0-9.]+\s*[a-z]+\]/#) { rest = rest[room.range.upperBound...] }
-            drawn += "\\\\"
-        case "tag":
-            guard let tag = group() else { return nil }
-            drawn += "\\qquad \\text{(\(tag))}"
-        case "cfrac", "sqrt":
-            drawn += "\\\(name)"
+            if name == "array", plainGroup()?.contains("|") != false { return nil }
+            if name.hasSuffix("matrix*"), let side = rest.prefixMatch(of: #/\s*\[[lcr]\]/#) { rest = rest[side.range.upperBound...] }
+            return list(to: .environment(name))
+        case "left":
+            guard let left = delimiter(), let inner = list(to: .right), let right = delimiter() else { return nil }
+            return "\\left\(left)\(inner)\\right\(right)"
+        // Out of their places; or drawn in one colour, a box would hide what is in it.
+        case "right", "end", "\\", "cr", "colorbox": return nil
+        case "tag": return plainGroup().map { "\\qquad \\text{(\($0))}" }
+        case "text", "textrm", "textnormal", "mbox", "textbf", "textit", "textsf", "texttt":
             rest = rest.drop(while: \.isWhitespace)
-            guard rest.first == "[" else { break }
-            // A side to stand at, or a degree.
-            guard let set = rest.prefixMatch(of: #/\[(?:[A-Za-z0-9+\- ]|\\[A-Za-z]+)+\]/#),
-                  name == "sqrt" || ["[l]", "[c]", "[r]"].contains(set.0) else { return nil }
-            drawn += set.0
-            rest = rest[set.range.upperBound...]
-        case "color", "textcolor":
-            guard let color = group() else { return nil }
-            drawn += "\\\(name){\(color)}"
-        // Drawn in one colour, a box would hide what is in it.
-        case "colorbox": return nil
-        case "text", "textbf", "textit", "textrm", "textsf", "texttt", "textnormal", "mbox":
-            rest = rest.drop(while: \.isWhitespace)
-            guard rest.first == "{" else { return nil }
+            guard rest.popFirst() == "{", let words = words() else { return nil }
             // Only plain text keeps its spaces, and has every character.
-            let plain = rest.dropFirst().prefix { $0 != "}" }.contains { !$0.isASCII || !($0.isLetter || $0.isNumber) }
-            if plain || name == "textnormal" || name == "mbox" { name = "text" }
-            drawn += "\\\(name){"
-            rest.removeFirst()
-            enter()
-            if text == nil { text = depth }
+            let keeps = ["textbf", "textit", "textsf", "texttt"].contains(name) && words.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            return "\\\(keeps ? name : "text"){\(words)}"
+        case "color", "textcolor":
+            guard let color = plainGroup(), let inner = argument() else { return nil }
+            return "\\\(name){\(color)}{\(inner)}"
         case "operatorname":
             if rest.first == "*" { rest.removeFirst() }
-            drawn += "\\mathrm"
+            return argument().map { "\\mathrm{\($0)}" }
+        case "not":
+            if let equal = rest.prefixMatch(of: #/\s*=/#) {
+                rest = rest[equal.range.upperBound...]
+                return "\\neq "
+            }
+            return "\\not"
+        case "cfrac", "sqrt":
+            // A side to stand at, or a degree.
+            var set = ""
+            if let match = rest.prefixMatch(of: #/\s*\[([A-Za-z0-9+\- ]+)\]/#) {
+                if name == "cfrac", !["l", "c", "r"].contains(match.1) { return nil }
+                set = "[\(match.1)]"
+                rest = rest[match.range.upperBound...]
+            } else if rest.contains(#/^\s*\[/#) {
+                return nil
+            }
+            return arguments(name).map { "\\\(name)\(set)\($0)" }
         default:
-            // A letter may follow what stands for it.
-            drawn += commands[name] ?? "\\\(name)"
+            let known = commands[name] ?? "\\\(name)"
+            guard asks[name] != nil else { return known }
+            return arguments(name).map { "\(known)\($0)" }
         }
     }
-    flush()
-    return depth == 0 && open.allSatisfy { $0.name == nil } ? drawn : nil
+
+    /// All that the command `name` asks for.
+    private mutating func arguments(_ name: String) -> String? {
+        var all = ""
+        for _ in 0..<(asks[name] ?? 0) {
+            guard var argument = argument() else { return nil }
+            // An accent on an accent goes off the edge, were it the only thing there.
+            if accents.contains(name), accents.contains(where: { argument.contains("\\\($0){") }) { argument += "\\,\\!" }
+            all += "{\(argument)}"
+        }
+        return all
+    }
+
+    /// What `\left` or `\right` puts at a side.
+    private mutating func delimiter() -> String? {
+        rest = rest.drop(while: \.isWhitespace)
+        guard let next = rest.first, next.isASCII, !"{}&^_$%#~".contains(next) else { return nil }
+        if next != "\\" {
+            rest.removeFirst()
+            return String(next)
+        }
+        guard let name = command(), name != "\\" else { return nil }
+        return commands[name] ?? "\\\(name) "
+    }
+
+    /// Text up to the end of its group. In another font within it the library would drop letters.
+    private mutating func words() -> String? {
+        var words = ""
+        while let next = rest.popFirst() {
+            switch next {
+            case "}": return words
+            case "~": words += " "
+            // Else a minus.
+            case "-": words += "\u{2010}"
+            case "\\":
+                guard let next = rest.popFirst(), "{}$%#&_ ,;:!".contains(next) else { return nil }
+                words += next == ":" ? "\\>" : "\\\(next)"
+            case "{", "$", "&", "^", "_": return nil
+            default:
+                guard next.isASCII || next.isWhitespace || isWord(next) else { return nil }
+                words += next.isWhitespace ? " " : String(next)
+            }
+        }
+        return nil
+    }
+
+    private func environment(_ name: String, _ inner: String, hasColumns: Bool) -> String {
+        let known = switch name {
+        case "array": "matrix"
+        case "align", "align*", "aligned", "split": hasColumns ? "aligned" : "gather"
+        case "gathered", "gather*", "equation", "equation*": "gather"
+        default: name.hasSuffix("matrix*") ? String(name.dropLast()) : name
+        }
+        return "\\begin{\(known)}\(inner)\\end{\(known)}"
+    }
+}
+
+/// Whether it can be drawn as text: an emoji in one colour is a blob, and a root is not over its number.
+private func isWord(_ character: Character) -> Bool {
+    character != "√" && !character.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0 == "\u{FE0F}" }
 }
 
 private let commands: [String: String] = {
@@ -286,36 +400,31 @@ private let commands: [String: String] = {
         "lVert": "\\|", "rVert": "\\|", "lvert": "|", "rvert": "|", "lbrack": "[", "rbrack": "]",
         "boldsymbol": "\\bm", "mathscr": "\\mathcal", "bmod": "\\mod", "dots": "\\ldots", "dotsc": "\\ldots",
         "dotsb": "\\cdots", "varnothing": "\\emptyset", "hookrightarrow": "\\text{↪}", "therefore": "\\text{∴}",
-        "because": "\\text{∵}", "nmid": "\\text{∤}", "notag": "", "nonumber": "",
+        "because": "\\text{∵}", "nmid": "\\text{∤}", "varsigma": "\\text{ς}", "leqslant": "\\leq", "geqslant": "\\geq",
+        "lt": "<", "gt": ">", ":": "\\>", "notag": "", "nonumber": "",
     ]
     for size in ["big", "Big", "bigg", "Bigg"] { for side in ["", "l", "r", "m"] { commands[size + side] = "" } }
     return commands
 }()
 
-/// How many groups or characters a command asks for, of those that ask for any.
-private let arguments: [String: Int] = {
-    var arguments: [String: Int] = [:]
-    let one = """
-        sqrt grave acute hat tilde bar breve dot ddot check vec widehat widetilde overline underline substack pmod \
-        color textcolor operatorname boldsymbol bm mathnormal mathrm rm mathbf bf mathcal cal mathscr mathtt mathit mit \
-        mathsf mathfrak frak mathbb mathbfit text textbf textit textrm textsf texttt textnormal mbox
-        """
-    for name in one.split(separator: " ") { arguments[String(name)] = 1 }
-    for name in ["frac", "dfrac", "tfrac", "cfrac", "binom"] { arguments[name] = 2 }
-    return arguments
-}()
+private let accents: Set = ["grave", "acute", "hat", "tilde", "bar", "breve", "dot", "ddot", "check", "vec", "widehat", "widetilde"]
 
-/// What each is named there, with `&` in it and without.
-private let environments: [String: (columns: String, one: String)] = {
-    var environments = ["array": (columns: "matrix", one: "matrix"), "gathered": ("gather", "gather"), "gather*": ("gather", "gather")]
-    for name in ["align", "align*", "aligned", "split"] { environments[name] = ("aligned", "gather") }
-    return environments
+/// How many groups or characters a command asks for, of those that ask for any.
+private let asks: [String: Int] = {
+    var asks = ["sqrt": 1, "frac": 2, "dfrac": 2, "tfrac": 2, "cfrac": 2, "binom": 2]
+    for name in accents { asks[name] = 1 }
+    let more = """
+        overline underline substack pmod boldsymbol bm mathnormal mathrm rm mathbf bf mathcal cal mathscr mathtt \
+        mathit mit mathsf mathfrak frak mathbb mathbfit
+        """
+    for name in more.split(separator: " ") { asks[String(name)] = 1 }
+    return asks
 }()
 
 private let signs: [Character: String] = {
     let names = """
         α alpha β beta γ gamma δ delta ε varepsilon ζ zeta η eta θ theta ι iota κ kappa λ lambda μ mu µ mu ν nu ξ xi π pi \
-        ρ rho σ sigma ς varsigma τ tau υ upsilon φ varphi ϕ phi χ chi ψ psi ω omega Γ Gamma Δ Delta Θ Theta Λ Lambda \
+        ρ rho σ sigma τ tau υ upsilon φ varphi ϕ phi χ chi ψ psi ω omega Γ Gamma Δ Delta Θ Theta Λ Lambda \
         Ξ Xi Π Pi Σ Sigma Φ Phi Ψ Psi Ω Omega ≤ le ≥ ge ≠ ne ≈ approx ≡ equiv ∼ sim ≅ cong ∝ propto ≪ ll ≫ gg × times \
         ÷ div ± pm ∓ mp · cdot ∙ cdot ⋅ cdot ∘ circ − - ∞ infty ∂ partial ∇ nabla ∑ sum ∏ prod ∫ int ∮ oint → to ← gets \
         ↔ leftrightarrow ↦ mapsto ⇒ Rightarrow ⇐ Leftarrow ⇔ Leftrightarrow ∈ in ∉ notin ⊂ subset ⊆ subseteq ⊃ supset \

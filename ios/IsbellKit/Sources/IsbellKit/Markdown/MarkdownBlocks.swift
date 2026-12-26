@@ -97,7 +97,7 @@ public func markdownBlocks(_ text: AttributedString, images: Bool = false) -> [M
                 if language == "math" {
                     let latex = String(block.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
                     if latex.isEmpty { break }
-                    block.kind = .formula(Formula(latex: latex, source: latex, display: true))
+                    block.kind = .formula(Formula(latex: latex, source: "```math\n\(latex)\n```", display: true))
                     block.text = AttributedString()
                 }
             default:

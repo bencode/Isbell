@@ -78,35 +78,59 @@ private func taken(_ text: String) -> String {
 }
 
 @Test(arguments: [
-    (#"\operatorname{rank}(A) \operatorname*{arg\,min}_w"#, #"\mathrm{rank}(A) \mathrm{arg\,min}_w"#),
+    (#"\operatorname{rank}(A) \operatorname*{arg\,min}_w"#, #"\mathrm{rank}(A) \mathrm{arg\,min}_{w}"#),
     (#"\lVert x \rVert \lvert y\rvert"#, #"\| x \| | y|"#),
+    (#"\left\lVert x \right."#, #"\left\| x \right."#),
     (#"\boldsymbol{y} \big( a \Bigr] \bigl\{"#, #"\bm{y} ( a ] \{"#),
     (#"a, \dots, b \varnothing"#, #"a, \ldots, b \emptyset"#),
     (#"\begin{align} a &= 1 \\[4pt] b &= 2 \end{align}"#, #"\begin{aligned} a &= 1 \\ b &= 2 \end{aligned}"#),
     (#"\begin{align*} a \\ b \end{align*}"#, #"\begin{gather} a \\ b \end{gather}"#),
+    (#"\begin{equation}\begin{split} a &= b \end{split}\end{equation}"#, #"\begin{gather}\begin{aligned} a &= b \end{aligned}\end{gather}"#),
     (#"\begin{array}{ll} a & b \end{array}"#, #"\begin{matrix} a & b \end{matrix}"#),
-    (#"E = mc^2 \tag{1}"#, #"E = mc^2 \qquad \text{(1)}"#),
-    (#"速度 = \frac{路程}{时间}"#, #"\text{速度} = \frac{\text{路程}}{\text{时间}}"#),
+    (#"\begin{pmatrix*}[r] -1 \end{pmatrix*}"#, #"\begin{pmatrix} -1 \end{pmatrix}"#),
+    (#"E = mc^2 \tag{1}"#, #"E = mc^{2} \qquad \text{(1)}"#),
+    (#"速 = \frac{路}{时}"#, #"\text{速} = \frac{\text{路}}{\text{时}}"#),
     ("θ ≤ 1", #"\theta  \le  1"#),
     ("x² + y₁₀", "x^{2} + y_{10}"),
     ("x²₁", "x^{2}_{1}"),
     ("x ∈ ℝ", #"x \in  \mathbb{R}"#),
     (#"\text{当 } x"#, #"\text{当 } x"#),
     (#"\textbf{定理} \textbf{two words} \textbf{v}"#, #"\text{定理} \text{two words} \textbf{v}"#),
-    (#"\text{速度 {a} θ} θ"#, #"\text{速度 {a} θ} \theta "#),
-    (#"a~b"#, #"a\ b"#),
+    (#"\text{速度 θ 50\%} θ"#, #"\text{速度 θ 50\%} \theta "#),
+    (#"a~b \text{a~b}"#, #"a\ b \text{a b}"#),
+    (#"\text{half-life}"#, "\\text{half\u{2010}life}"),
+    (#"\sqrt x \sqrt[3]{x} \frac12 x^\prime"#, #"\sqrt{x} \sqrt[3]{x} \frac{1}{2} x^{\prime}"#),
+    (#"\frac中国"#, #"\frac{\text{中}}{\text{国}}"#),
+    (#"\hat{x} \dot{\vec{x}}"#, #"\hat{x} \dot{\vec{x}\,\!}"#),
+    (#"a \leqslant b \not= c \not\in d ς"#, #"a \leq b \neq  c \not\in d \text{ς}"#),
     (#"\sum_{\substack{i \\ j}} x"#, #"\sum_{\substack{i \\ j}} x"#),
-    (#"\begin{matrix} \frac ab \\ x^2 \\ \sqrt[n]{y} \end{matrix}"#, #"\begin{matrix} \frac ab \\ x^2 \\ \sqrt[n]{y} \end{matrix}"#),
     (#"\color{#ff0000}{x} 50\%"#, #"\color{#ff0000}{x} 50\%"#),
 ]) func whatTheLibraryDoesNotKnowIsWrittenAnew(_ latex: String, _ known: String) {
     #expect(drawable(latex) == known)
 }
 
+// It would leave a part of these out, or crash.
 @Test(arguments: [
     #"\text{if $x$}"#, "50% of x", #"\begin{array}{c|c} a & b \end{array}"#, #"\colorbox{red}{x}"#, "a\\",
-    #"\begin{matrix} a \frac{b} \\ c \\ d \end{matrix}"#, #"\begin{matrix} \sqrt[\\]{x} \\ y \end{matrix}"#, #"\cfrac["#, #"\frac{a"#, "a}", #"\begin{matrix} a"#, #"\begin{matrix} a \end{cases}"#,
+    #"\text{最大 \mathrm{速度}}"#, #"\text{✅}"#, "√2", #"\cfrac["#, #"\frac{a"#, #"\frac a"#, "a}", "x^",
+    #"\begin{matrix} a"#, #"\begin{matrix} a \end{cases}"#, #"\left( a"#, #"\left( a \\ b \right)"#,
     #"\begin{aligned} \sum_{\substack{i \\ j \\ k}} x \end{aligned}"#,
+    #"\begin{matrix} a \frac{b} \\ c \\ d \end{matrix}"#,
+    #"\begin{matrix} \sqrt[\\]{x} \\ y \end{matrix}"#,
+    #"\begin{matrix} \sqrt[\cr]{x} \\ y \end{matrix}"#,
+    #"\begin{matrix} \frac a \notag \\ c \\ d \end{matrix}"#,
+    #"\begin{matrix} \frac \left( a \right) \\ c \\ d \end{matrix}"#,
+    #"\begin{matrix} \frac \begin{matrix} b \end{matrix} \\ c \\ d \end{matrix}"#,
+    #"\begin{matrix} \left\{ \mathbf \right\| \\ c \\ d \end{matrix}"#,
+    #"\begin{matrix} \sqrt[3] \\ c \\ d \end{matrix}"#,
     String(repeating: "{", count: 500) + String(repeating: "}", count: 500),
+    "x" + String(repeating: "^\\hat", count: 500) + "x",
 ]) func whatWouldNotBeDrawnWholeIsNotDrawn(_ latex: String) {
     #expect(drawable(latex) == nil)
+}
+
+@Test func anAddressHoldsNoFormula() {
+    let links = markdown("[a](/p/$id$/q \"title\") [b](/w/a_(1)/$x$) ![c](/i/$y$.png \"t\")").runs
+    #expect(links.compactMap(\.link?.absoluteString) == ["/p/$id$/q", "/w/a_(1)/$x$"])
+    #expect(links.compactMap(\.imageURL?.absoluteString) == ["/i/$y$.png"])
 }

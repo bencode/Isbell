@@ -31,7 +31,9 @@ struct FormulaImage {
     var font = Math.Font(name: .latinModern, size: size * 1.12)
     guard bounds(known, font).width > 0 else { return nil }
     // Its width leaves out how far a slanted letter leans over its end, where it would be cut.
-    let latex = "\\text{\u{200A}}\(known)\\text{\u{2009}}"
+    // At its start too, but before a sign, which would stand off from what follows as if between two.
+    let signed = ["-", "+", "\\pm", "\\mp"].contains { known.hasPrefix($0) }
+    let latex = "\(signed ? "" : "\\text{\u{200A}}")\(known)\\text{\u{2009}}"
     // It is laid out again to be drawn, within its width in pixels: found too narrow by a hair, it is
     // broken into lines and loses letters. So it is made as wide as the library rounds a width to, or a
     // little less, as the pixels round up.

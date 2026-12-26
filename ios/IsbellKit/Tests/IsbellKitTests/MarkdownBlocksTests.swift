@@ -117,6 +117,7 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
     #expect(read("So $$a$$ holds") == ["So", "math a", "holds"])
     #expect(read("$$\na\n= b\n$$") == ["math a = b"])
     #expect(read("1. one $$a$$\n2. two") == ["  1. one", "  math a", "  2. two"])
+    #expect(read("$$a$$\n---\nnext") == ["math a", "---", "next"])
     #expect(read("- $$a$$") == ["  • ", "  math a"])
     #expect(read("> so $$a\n> = b$$") == [">so", ">math a = b"])
     #expect(read("$$a$$$$a$$") == ["math a", "math a"])

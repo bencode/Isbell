@@ -99,7 +99,7 @@ private nonisolated final class Box: NSTextAttachment {
 /// not to the one right before it: the system takes two that are equal, side by side, for one.
 private nonisolated final class Picture: NSTextAttachment {
     private let picture: UIImage
-    /// Which it is of the same in a row.
+    /// Where it is in its paragraph.
     private let place: Int
     /// How far it goes below the line the words stand on.
     private let descent: CGFloat
@@ -248,7 +248,7 @@ private struct Setter {
                 if let image = images[url] {
                     looks[.copied] = said
                     looks[.backgroundColor] = nil
-                    for place in 0..<written.count { words.append(set(Picture(image, place: place), said: said, looks)) }
+                    for _ in 0..<written.count { words.append(set(Picture(image, place: words.length), said: said, looks)) }
                     continue
                 }
             }
@@ -258,8 +258,8 @@ private struct Setter {
                 said = String(repeating: formula.source, count: count)
                 if let drawn = formulaImage(formula, size: size) {
                     looks[.copied] = said
-                    for place in 0..<count {
-                        words.append(set(Picture(drawn.image, place: place, descent: drawn.descent), said: formula.source, looks))
+                    for _ in 0..<count {
+                        words.append(set(Picture(drawn.image, place: words.length, descent: drawn.descent), said: formula.source, looks))
                     }
                     continue
                 }
