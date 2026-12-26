@@ -99,7 +99,7 @@ private func taken(_ text: String) -> String {
     (#"\text{速度 θ 50\%} θ"#, #"\text{速度 θ 50\%} \theta "#),
     (#"a~b \text{a~b}"#, #"a\ b \text{a b}"#),
     (#"\text{half-life}"#, "\\text{half\u{2010}life}"),
-    (#"\sqrt x \sqrt[3]{x} \frac12 x^\prime"#, #"\sqrt{x} \sqrt[3]{x} \frac{1}{2} x^{\prime}"#),
+    (#"\sqrt x \sqrt[3]{x} \frac12 x^\prime"#, #"\sqrt{x} \,\!\sqrt[3]{x} \frac{1}{2} x^{\prime}"#),
     (#"\frac中国"#, #"\frac{\text{中}}{\text{国}}"#),
     (#"\hat{x} \dot{\vec{x}}"#, #"\hat{x} \dot{\vec{x}\,\!}"#),
     (#"a \leqslant b \not= c \not\in d ς"#, #"a \leq b \neq  c \not\in d \text{ς}"#),
@@ -122,6 +122,7 @@ private func taken(_ text: String) -> String {
     #"\begin{matrix} \frac \left( a \right) \\ c \\ d \end{matrix}"#,
     #"\begin{matrix} \frac \begin{matrix} b \end{matrix} \\ c \\ d \end{matrix}"#,
     #"\begin{matrix} \left\{ \mathbf \right\| \\ c \\ d \end{matrix}"#,
+    #"\begin{matrix} \sqrt \left. x \right\notag \\ c \\ d \end{matrix}"#, #"x \tag{$a$}"#,
     #"\begin{matrix} \sqrt[3] \\ c \\ d \end{matrix}"#,
     String(repeating: "{", count: 500) + String(repeating: "}", count: 500),
     "x" + String(repeating: "^\\hat", count: 500) + "x",
@@ -130,7 +131,14 @@ private func taken(_ text: String) -> String {
 }
 
 @Test func anAddressHoldsNoFormula() {
-    let links = markdown("[a](/p/$id$/q \"title\") [b](/w/a_(1)/$x$) ![c](/i/$y$.png \"t\")").runs
-    #expect(links.compactMap(\.link?.absoluteString) == ["/p/$id$/q", "/w/a_(1)/$x$"])
+    let links = markdown("[a](/p/$id$/q \"title\") [b](/w/a_(1)/$x%20y$) ![c](/i/$y$.png \"t\")").runs
+    #expect(links.compactMap(\.link?.absoluteString) == ["/p/$id$/q", "/w/a_(1)/$x%20y$"])
     #expect(links.compactMap(\.imageURL?.absoluteString) == ["/i/$y$.png"])
+}
+
+@Test func aLongFileOfFormulasIsReadAtOnce() {
+    let text = String(repeating: "so $x$ and\n\n$$\ny = 1\n$$\n\n", count: 10_000)
+    let start = ContinuousClock.now
+    #expect(takeFormulas(text).formulas.count == 20_000)
+    #expect(ContinuousClock.now - start < .seconds(3))
 }

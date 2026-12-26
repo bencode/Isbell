@@ -89,7 +89,7 @@ private func written(_ address: URL, _ formulas: [Formula]) -> URL? {
     guard address.contains("%EE%80%80") else { return nil }
     return URL(string: address.replacing(#/%E2%B8%A8%EE%80%80([0-9]+)%E2%B8%A9/#) { token in
         guard let index = Int(token.1), formulas.indices.contains(index) else { return String(token.0) }
-        return formulas[index].source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        return formulas[index].source.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.union(["%"])) ?? ""
     })
 }
 
@@ -297,7 +297,10 @@ private struct Writer {
             return "\\left\(left)\(inner)\\right\(right)"
         // Out of their places; or drawn in one colour, a box would hide what is in it.
         case "right", "end", "\\", "cr", "colorbox": return nil
-        case "tag": return plainGroup().map { "\\qquad \\text{(\($0))}" }
+        case "tag":
+            rest = rest.drop(while: \.isWhitespace)
+            guard rest.popFirst() == "{" else { return nil }
+            return words().map { "\\qquad \\text{(\($0))}" }
         case "text", "textrm", "textnormal", "mbox", "textbf", "textit", "textsf", "texttt":
             rest = rest.drop(while: \.isWhitespace)
             guard rest.popFirst() == "{", let words = words() else { return nil }
@@ -326,7 +329,9 @@ private struct Writer {
             } else if rest.contains(#/^\s*\[/#) {
                 return nil
             }
-            return arguments(name).map { "\\\(name)\(set)\($0)" }
+            // It puts a degree over the letters before, unless something parts them.
+            let apart = name == "sqrt" && !set.isEmpty ? "\\,\\!" : ""
+            return arguments(name).map { "\(apart)\\\(name)\(set)\($0)" }
         default:
             let known = commands[name] ?? "\\\(name)"
             guard asks[name] != nil else { return known }
@@ -355,7 +360,9 @@ private struct Writer {
             return String(next)
         }
         guard let name = command(), name != "\\" else { return nil }
-        return commands[name] ?? "\\\(name) "
+        // Left with none, it takes a new line for one and crashes.
+        let known = commands[name] ?? "\\\(name) "
+        return known.isEmpty ? nil : known
     }
 
     /// Text up to the end of its group. In another font within it the library would drop letters.
@@ -382,6 +389,7 @@ private struct Writer {
     private func environment(_ name: String, _ inner: String, hasColumns: Bool) -> String {
         let known = switch name {
         case "array": "matrix"
+        case "dcases": "cases"
         case "align", "align*", "aligned", "split": hasColumns ? "aligned" : "gather"
         case "gathered", "gather*", "equation", "equation*": "gather"
         default: name.hasSuffix("matrix*") ? String(name.dropLast()) : name
@@ -402,6 +410,7 @@ private let commands: [String: String] = {
         "dotsb": "\\cdots", "varnothing": "\\emptyset", "hookrightarrow": "\\text{↪}", "therefore": "\\text{∴}",
         "because": "\\text{∵}", "nmid": "\\text{∤}", "varsigma": "\\text{ς}", "leqslant": "\\leq", "geqslant": "\\geq",
         "lt": "<", "gt": ">", ":": "\\>", "notag": "", "nonumber": "",
+        "pmb": "\\bm", "argmax": "\\arg\\max", "argmin": "\\arg\\min", "triangleq": "\\text{≜}", "checkmark": "\\text{✓}",
     ]
     for size in ["big", "Big", "bigg", "Bigg"] { for side in ["", "l", "r", "m"] { commands[size + side] = "" } }
     return commands
@@ -414,7 +423,7 @@ private let asks: [String: Int] = {
     var asks = ["sqrt": 1, "frac": 2, "dfrac": 2, "tfrac": 2, "cfrac": 2, "binom": 2]
     for name in accents { asks[name] = 1 }
     let more = """
-        overline underline substack pmod boldsymbol bm mathnormal mathrm rm mathbf bf mathcal cal mathscr mathtt \
+        overline underline substack pmod boldsymbol bm pmb mathnormal mathrm rm mathbf bf mathcal cal mathscr mathtt \
         mathit mit mathsf mathfrak frak mathbb mathbfit
         """
     for name in more.split(separator: " ") { asks[String(name)] = 1 }
