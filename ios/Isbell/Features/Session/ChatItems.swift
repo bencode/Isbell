@@ -4,7 +4,6 @@
 
 import IsbellKit
 import SwiftUI
-import Textual
 
 /// The items in order, tool calls that follow one another in one run.
 private enum Run {
@@ -50,11 +49,8 @@ private struct ChatText: View {
     let text: String
 
     var body: some View {
-        Group {
-            if let paths { StructuredText(text, parser: PathsMarkdown(paths: paths)) } else { StructuredText(markdown: text) }
-        }
-        .textual.textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        let read = markdown(text)
+        MarkdownView(blocks: markdownBlocks(paths?.linked(read) ?? read), style: .chat)
     }
 }
 
@@ -102,6 +98,7 @@ private struct Thinking: View {
     let text: String
     let ms: Int64?
     @State private var open = false
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -110,7 +107,7 @@ private struct Thinking: View {
             }
             if open {
                 Text(text)
-                    .font(.callout.italic())
+                    .font(.system(size: 13 * scale).italic())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .padding(.leading, 10)

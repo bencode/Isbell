@@ -1,0 +1,178 @@
+// Markdown read into its blocks, one after another, each knowing the quotes and lists it is in: the
+// system's parser, with what it leaves to the reader settled as GitHub shows it.
+
+import Foundation
+
+public struct MarkdownBlock: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        case paragraph
+        case heading(Int)
+        case rule
+        case code(language: String?)
+        /// Its rows, the head first, each with a cell for every column.
+        case table([[AttributedString]])
+    }
+
+    /// What stands before an item of a list.
+    public enum Mark: Sendable, Equatable {
+        case bullet
+        case number(Int)
+        case task(done: Bool)
+    }
+
+    public var kind: Kind
+    /// Its words, or its code; empty for a rule and a table.
+    public var text = AttributedString()
+    /// How many quotes it is in.
+    public var quote = 0
+    /// The lists it is in, the outermost first: the last number of each, for what is in it to line up, or
+    /// nil where its items have none.
+    public var lists: [Int?] = []
+    /// For the first block of an item; one that is not words has a paragraph of the mark alone before it.
+    public var mark: Mark?
+}
+
+/// `text` as Markdown; as it is written where it cannot be read as such.
+public func markdown(_ text: String) -> AttributedString {
+    (try? AttributedString(markdown: text)) ?? AttributedString(text)
+}
+
+/// The blocks of `text`, read by `markdown`. HTML is left out: a block of it whole, its tags in a line.
+public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
+    var blocks: [MarkdownBlock] = []
+    /// The lists of each block, and the last number of each list that has them.
+    var lists: [[Int]] = []
+    var last: [Int: Int] = [:]
+    var items: Set<Int> = []
+    var table: Int?
+    func add(_ block: MarkdownBlock, _ within: Within) {
+        blocks.append(block)
+        lists.append(within.filter { $0.kind == .unorderedList || $0.kind == .orderedList }.map(\.identity).reversed())
+    }
+    /// The mark of the item `within` is in, when nothing of it came before; those of the items around it,
+    /// when it is the first of them too, are added alone.
+    func newMark(_ within: Within) -> MarkdownBlock.Mark? {
+        var mark: MarkdownBlock.Mark?
+        var around: Within = []
+        for i in within.indices.reversed() {
+            guard case .listItem(let number) = within[i].kind, items.insert(within[i].identity).inserted else { continue }
+            if let mark { add(MarkdownBlock(kind: .paragraph, quote: quotes(around), mark: mark), around) }
+            around = Array(within[i...])
+            // An item is in its list.
+            if let list = around.dropFirst().first, list.kind == .orderedList {
+                last[list.identity] = number
+                mark = .number(number)
+            } else {
+                mark = .bullet
+            }
+        }
+        return mark
+    }
+    for (intent, range) in text.runs[\.presentationIntent] {
+        let within = intent?.components ?? []
+        if let cell = cellOf(within) {
+            if table != cell.table {
+                table = cell.table
+                if let mark = newMark(within) { add(MarkdownBlock(kind: .paragraph, quote: quotes(within), mark: mark), within) }
+                add(MarkdownBlock(kind: .table([]), quote: quotes(within)), within)
+            }
+            blocks[blocks.count - 1].put(words(text[range]), cell)
+            continue
+        }
+        table = nil
+        var block = MarkdownBlock(kind: kindOf(within), quote: quotes(within))
+        switch block.kind {
+        case .rule: break
+        case .code:
+            block.text = AttributedString(text[range])
+            if block.text.characters.last == "\n" { block.text.characters.removeLast() }
+        default:
+            block.text = words(text[range])
+            // Only HTML was there.
+            if block.text.characters.isEmpty { continue }
+        }
+        if let mark = newMark(within) {
+            switch block.kind {
+            case .paragraph, .heading: block.mark = block.takeTask().map { .task(done: $0) } ?? mark
+            default: add(MarkdownBlock(kind: .paragraph, quote: block.quote, mark: mark), within)
+            }
+        }
+        add(block, within)
+    }
+    for i in blocks.indices { blocks[i].lists = lists[i].map { last[$0] } }
+    return blocks
+}
+
+private typealias Within = [PresentationIntent.IntentType]
+
+private func quotes(_ within: Within) -> Int { within.count { $0.kind == .blockQuote } }
+
+private func kindOf(_ within: Within) -> MarkdownBlock.Kind {
+    for part in within {
+        switch part.kind {
+        case .header(let level): return .heading(level)
+        case .thematicBreak: return .rule
+        // The first word after a fence; what the system says where there is none.
+        case .codeBlock(let info): return .code(language: info == "<none>" ? nil : info?.split(separator: " ").first.map(String.init))
+        default: continue
+        }
+    }
+    return .paragraph
+}
+
+private struct Cell {
+    var table: Int
+    var columns: Int
+    var row: Int
+    var column: Int
+}
+
+private func cellOf(_ within: Within) -> Cell? {
+    var cell = Cell(table: 0, columns: 0, row: 0, column: 0)
+    for part in within {
+        switch part.kind {
+        case .tableCell(let column): cell.column = column
+        case .tableRow(let row): cell.row = row
+        case .table(let columns):
+            cell.table = part.identity
+            cell.columns = columns.count
+            return cell
+        default: continue
+        }
+    }
+    return nil
+}
+
+/// Words as they show: without HTML's tags, a break in a line kept in its paragraph.
+private func words(_ text: AttributedSubstring) -> AttributedString {
+    var words = AttributedString()
+    for run in text.runs {
+        let intent = run.inlinePresentationIntent ?? []
+        if !intent.isDisjoint(with: [.inlineHTML, .blockHTML]) { continue }
+        var piece = AttributedString(text[run.range])
+        // An image with no words for it.
+        if run.imageURL != nil, piece.characters.elementsEqual("\u{FFFC}") { continue }
+        if intent.contains(.lineBreak) { piece.characters = .init("\u{2028}") }
+        words += piece
+    }
+    return words
+}
+
+extension MarkdownBlock {
+    /// Takes `[x] ` or `[ ] ` off its start, saying whether it is done.
+    fileprivate mutating func takeTask() -> Bool? {
+        guard kind == .paragraph else { return nil }
+        let head = String(text.characters.prefix(4))
+        guard let done = ["[ ] ": false, "[x] ": true, "[X] ": true][head] else { return nil }
+        text.characters.removeFirst(4)
+        return done
+    }
+
+    /// Puts a cell in its place; the system leaves out the empty ones.
+    fileprivate mutating func put(_ words: AttributedString, _ cell: Cell) {
+        guard case .table(var rows) = kind, cell.column < cell.columns else { return }
+        while rows.count <= cell.row { rows.append(Array(repeating: AttributedString(), count: cell.columns)) }
+        rows[cell.row][cell.column] = words
+        kind = .table(rows)
+    }
+}
