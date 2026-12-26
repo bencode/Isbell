@@ -100,9 +100,11 @@ class PipeHerdr(Herdr):
                 asked = b""
                 while not asked.endswith(b"\n"):
                     asked += win.ReadFile(pipe, 65536)[0]
-                win.WriteFile(pipe, self.answer(json.loads(asked)))
-                # Closed before the client has read it, the pipe would drop the answer.
-                win.ReadFile(pipe, 1)
+                answer = self.answer(json.loads(asked))
+                if answer:
+                    win.WriteFile(pipe, answer)
+                    # Closed before the client has read it, the pipe would drop the answer.
+                    win.ReadFile(pipe, 1)
             except OSError:
                 pass
             finally:
