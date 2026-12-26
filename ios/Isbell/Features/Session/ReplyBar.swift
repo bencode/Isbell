@@ -15,7 +15,7 @@ struct ReplyBar: View {
     @ScaledMetric(relativeTo: .body) private var written = 38
     let session: Session
     /// What is written stays while the agent asks and the bar is away, and after the page is left.
-    @Bindable var draft: Draft
+    let draft: Draft
     /// The page's: what is said still lands while the agent asks.
     let voice: VoiceInput
     let controls: ControlsModel
@@ -91,11 +91,19 @@ struct ReplyBar: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: written, alignment: .leading)
         case .idle:
-            TextField("Reply…", text: $draft.text, axis: .vertical)
+            TextField("Reply…", text: typed, axis: .vertical)
                 .lineLimit(1...6)
                 .padding(.horizontal, 14)
                 .padding(.top, 11)
                 .padding(.bottom, 5)
+        }
+    }
+
+    /// Return on pinyin not chosen from writes the same words again, and @Observable tells no one of an
+    /// equal write. It is told here: else the field keeps showing the words once a send has cleared them.
+    private var typed: Binding<String> {
+        Binding { draft.text } set: { text in
+            if text == draft.text { draft.withMutation(keyPath: \.text) {} } else { draft.text = text }
         }
     }
 
