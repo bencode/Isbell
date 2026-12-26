@@ -22,7 +22,7 @@
 # it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
 # installed again.
 
-ISBELL_HOOK_VERSION=14
+ISBELL_HOOK_VERSION=15
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -76,8 +76,8 @@ def named(tool, i):
 
 @functools.lru_cache(maxsize=None)
 def above():
-    """The commands of the processes above the hook, nearest first, each split into its words, up to
-    herdr's server: what started that says nothing of the agents in its panes."""
+    """The processes above the hook, nearest first, each its id and its command split into words, up
+    to herdr's server: what started that says nothing of the agents in its panes."""
     found, pid = [], os.getppid()
     while pid > 1:
         try:
@@ -89,7 +89,7 @@ def above():
         argv = command.split()
         if not argv or os.path.basename(argv[0]) == "herdr":
             break
-        found.append(argv)
+        found.append((pid, argv))
         pid = int(parent)
     return found
 
@@ -100,14 +100,14 @@ def nested():
     it stays under the codex that first started it."""
     if AGENT == "codex" and in_codex_daemon():
         return False
-    runs = [name for name, _ in itertools.groupby(os.path.basename(argv[0]) for argv in above())]
+    runs = [name for name, _ in itertools.groupby(os.path.basename(argv[0]) for _, argv in above())]
     return len([name for name in runs if name in SESSION_VAR]) > 1
 
 def in_codex_daemon():
     """Whether Codex's shared daemon runs the hook, not the codex in the pane: the daemon serves
     every session, with the env of the terminal that first started it, so its HERDR_PANE_ID, if
     any, names some other pane. The nearest codex above the hook says which."""
-    codex = next((argv for argv in above() if os.path.basename(argv[0]) == "codex"), [])
+    codex = next((argv for _, argv in above() if os.path.basename(argv[0]) == "codex"), [])
     return codex[1:2] == ["app-server"]
 
 def collapse(s):
@@ -166,7 +166,8 @@ def put(path, value):
 
 def in_herdr():
     env = os.environ.get
-    return env("HERDR_ENV") == "1" and bool(env("HERDR_PANE_ID")) and bool(env("HERDR_SOCKET_PATH"))
+    return (env("HERDR_ENV") == "1" and bool(env("HERDR_PANE_ID")) and bool(env("HERDR_SOCKET_PATH"))
+            and not pane_taken())
 
 def herdr(method, params):
     """herdr's answer to a request on its socket, from the pane the agent runs in."""
@@ -182,6 +183,22 @@ def herdr(method, params):
                 break
             answer += chunk
         return json.loads(answer or b"{}")
+
+@functools.lru_cache(maxsize=None)
+def pane_taken():
+    """Whether another agent holds the pane's foreground: it started this one apart (a detached tmux,
+    `setsid`), with the pane in its env but no longer under it, so `nested` cannot tell. When herdr
+    or `ps` cannot say, it is not."""
+    try:
+        answer = herdr("pane.process_info", {"pane_id": os.environ["HERDR_PANE_ID"]})
+    except (OSError, ValueError) as err:
+        print("isbell hook: cannot read what the pane runs: %s" % err, file=sys.stderr)
+        return False
+    info = (answer.get("result") or {}).get("process_info") or {}
+    front = {p.get("pid") for p in info.get("foreground_processes") or []
+             if os.path.basename(p.get("argv0") or "") in SESSION_VAR}
+    own = {pid for pid, _ in above()}
+    return bool(front and own) and front.isdisjoint(own)
 
 # The variable each agent gives its commands its session's id in (crates/isbell/src/book/caller.rs).
 SESSION_VAR = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID",
