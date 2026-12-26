@@ -1,8 +1,10 @@
 // Settings, a sheet from the projects tab: the look, and the space: how to add a machine, its key,
-// and leaving it.
+// the log of its connection, and leaving it.
 
+import IsbellKit
 import SwiftUI
 import UIKit
+import os
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
@@ -43,6 +45,7 @@ struct SettingsView: View {
                     NavigationLink { SpaceKey() } label: {
                         SettingRow(icon: "key", title: "Space key", note: "The key is kept only on this iPhone.")
                     }
+                    CopyLinkLog(version: version)
                     Button(role: .destructive) { confirmingLeave = true } label: {
                         SettingRow(icon: "rectangle.portrait.and.arrow.right", tone: .danger, title: "Leave Space")
                     }
@@ -67,12 +70,14 @@ struct SettingsView: View {
         }
     }
 
-    private var footer: String {
+    private var version: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "Isbell \(version) (\(build)) · relay \(SpaceStore.relayURL.host() ?? "")"
+        return "Isbell \(version) (\(build))"
     }
+
+    private var footer: String { "\(version) · relay \(SpaceStore.relayURL.host() ?? "")" }
 }
 
 /// A row of settings: its icon in a tile, its title, and what it is under it.
@@ -95,6 +100,43 @@ private struct SettingRow: View {
                 Text(title).foregroundStyle(tone == .danger ? Palette.danger : .primary)
                 if let note { Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
             }
+        }
+    }
+}
+
+/// Copies how the connection went since the app started, under the app's `version`.
+private struct CopyLinkLog: View {
+    private enum Phase { case ready, reading, copied, failed }
+
+    let version: String
+    @State private var phase = Phase.ready
+
+    var body: some View {
+        Button {
+            phase = .reading
+            Task {
+                do {
+                    let lines = try await linkLines()
+                    UIPasteboard.general.string = ([version] + lines).joined(separator: "\n")
+                    phase = .copied
+                } catch {
+                    logger.error("could not read the connection log: \(error)")
+                    phase = .failed
+                }
+            }
+        } label: {
+            SettingRow(icon: phase == .copied ? "checkmark" : "waveform.path.ecg", title: "Copy connection log", note: note)
+        }
+        .tint(.primary)
+        .disabled(phase == .reading)
+    }
+
+    private var note: LocalizedStringKey {
+        switch phase {
+        case .reading: "Reading…"
+        case .ready: "Times and error codes since the app started, for an agent to look at."
+        case .copied: "Copied"
+        case .failed: "Could not read the log."
         }
     }
 }
@@ -150,3 +192,5 @@ private struct CommandRow: View {
         }
     }
 }
+
+private let logger = Logger(subsystem: "dev.fmap.isbell", category: "settings")
