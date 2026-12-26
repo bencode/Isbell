@@ -49,7 +49,7 @@ func takeFormulas(_ text: String) -> (text: String, formulas: [Formula]) {
         }
         taken += whole.substring(with: NSRange(location: end, length: start - end)) + "⸨\u{E000}\(formulas.count)⸩"
         // Else a rule right under it makes it a heading.
-        if display, whole.range(of: #"\G[^\S\n]*\n {0,3}(?:-+|=+)[^\S\n]*(?:\n|$)"#, options: .regularExpression,
+        if display, whole.range(of: #"[^\S\n]*\n {0,3}(?:-+|=+)[^\S\n]*(?:\n|$)"#, options: [.regularExpression, .anchored],
                                 range: NSRange(location: match.range.upperBound, length: whole.length - match.range.upperBound)).location != NSNotFound {
             taken += "\n"
         }
