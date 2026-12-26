@@ -20,8 +20,8 @@ const SEARCH_FOR: Duration = Duration::from_secs(2);
 const MAX_QUERY: usize = 200;
 /// Never entered: object hashes and refs no one reads, and most of the files of a big repository.
 const SKIPPED: &str = ".git";
-/// In a home on a Mac: opening one has macOS ask the user, in isbell's name, or holds more than
-/// anyone looks for (`Library`). Searched when the search starts in them.
+/// In a home on a Mac: opening one makes macOS ask the user, in isbell's name; `Library` also holds
+/// more than anyone looks for. Searched when the search starts in them.
 const PRIVATE: [&str; 7] =
     ["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"];
 

@@ -16,8 +16,8 @@ description: "Work with Isbell on this Mac - name yourself (a role, whose past s
 | Goals: splitting, ending, archiving; a reminder of open tasks | [goals.md](goals.md) |
 
 **Look for files** only in the project and in places you know, never down from `~` or `/`: on a Mac
-that has macOS ask the user, again and again, for leave in Isbell's name. For a file in their
-Downloads, Desktop, Documents or Photos, ask them first.
+that pops up permission dialogs in Isbell's name. Before you use a file in the user's Downloads,
+Desktop, Documents or Photos, ask them.
 
 # Tools
 
