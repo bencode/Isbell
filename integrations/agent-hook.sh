@@ -188,17 +188,17 @@ def herdr(method, params):
 def pane_taken():
     """Whether another agent holds the pane's foreground: it started this one apart (a detached tmux,
     `setsid`), with the pane in its env but no longer under it, so `nested` cannot tell. When herdr
-    or `ps` cannot say, it is not."""
+    cannot say, or this agent is not found above the hook, it is not."""
     try:
         answer = herdr("pane.process_info", {"pane_id": os.environ["HERDR_PANE_ID"]})
-    except (OSError, ValueError) as err:
+        info = (answer.get("result") or {}).get("process_info") or {}
+        front = {p.get("pid") for p in info.get("foreground_processes") or []
+                 if os.path.basename(p.get("argv0") or "") in SESSION_VAR}
+    except Exception as err:
         print("isbell hook: cannot read what the pane runs: %s" % err, file=sys.stderr)
         return False
-    info = (answer.get("result") or {}).get("process_info") or {}
-    front = {p.get("pid") for p in info.get("foreground_processes") or []
-             if os.path.basename(p.get("argv0") or "") in SESSION_VAR}
-    own = {pid for pid, _ in above()}
-    return bool(front and own) and front.isdisjoint(own)
+    own = {pid: os.path.basename(argv[0]) for pid, argv in above()}
+    return bool(front) and AGENT in own.values() and front.isdisjoint(own)
 
 # The variable each agent gives its commands its session's id in (crates/isbell/src/book/caller.rs).
 SESSION_VAR = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID",

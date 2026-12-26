@@ -455,9 +455,10 @@ class PaneTaken(Case):
             f.write('@echo taken>"%s"\n' % self.took if os.name == "nt" else '#!/bin/sh\necho taken > "%s"\n' % self.took)
         os.chmod(path, 0o755)
 
-    def fire(self, agent, event, front):
-        """Runs the hook under an agent that nothing is above, in a pane that runs `front`: given the
-        agent's process id, when it is a function."""
+    def fire(self, agent, event, front, under=None):
+        """Runs the hook under an agent (or the program `under`) that nothing is above, in a pane that
+        runs `front`: given the agent's process id, when it is a function."""
+        under = under or agent
         env = {**os.environ, "HOME": self.home(self.HOOK), "USERPROFILE": self.home(self.HOOK), "HERDR_ENV": "1",
                "HERDR_PANE_ID": "w1:p2", "HERDR_SOCKET_PATH": self.socket_path,
                "PATH": self.bin + os.pathsep + os.environ["PATH"]}
@@ -470,7 +471,7 @@ class PaneTaken(Case):
         hook = [*self.HOOK, "report", agent]
         # The agent is cmd.exe, or bash, by its name.
         if os.name == "nt":
-            exe = os.path.join(self.tmp, agent + ".exe")
+            exe = os.path.join(self.tmp, under + ".exe")
             if not os.path.exists(exe):
                 shutil.copy(os.environ["COMSPEC"], exe)
             with open(given) as stdin:
@@ -486,7 +487,7 @@ class PaneTaken(Case):
         started = os.path.join(self.tmp, "pid")
         apart = """(while kill -0 $$ 2>/dev/null; do sleep 0.02; done
                     (exec -a "$0" bash -c "$RUN" "$0" "$@") > "$OUT.part" 2>&1; mv "$OUT.part" "$OUT") &"""
-        subprocess.run(["bash", "-c", apart, agent, *hook], check=True, timeout=60, stdin=subprocess.DEVNULL,
+        subprocess.run(["bash", "-c", apart, under, *hook], check=True, timeout=60, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        env={**env, "RUN": run, "PID": started, "GO": go, "EVENT": given, "OUT": out})
         with open(self.wait_for(started)) as f:
@@ -507,11 +508,11 @@ class PaneTaken(Case):
             time.sleep(0.02)
         return path
 
-    def turn(self, agent, front):
+    def turn(self, agent, front, under=None):
         """The sessions told to herdr over a turn, and the session kept of it."""
         self.herdr.reports.clear()
         for event in ("UserPromptSubmit", "Stop"):
-            self.fire(agent, {"hook_event_name": event, "session_id": "s", "prompt": "hi"}, front)
+            self.fire(agent, {"hook_event_name": event, "session_id": "s", "prompt": "hi"}, front, under)
         kept = [v for k, v in store_of(self.home(self.HOOK)).items() if k.endswith("/sessions/%s-s.json" % agent)]
         self.assertEqual(len(kept), 1)
         return [r["params"]["tokens"]["isbell_session"] for r in self.herdr.reports], kept[0].get("title")
@@ -550,9 +551,13 @@ class PaneTaken(Case):
         self.assertEqual(self.turn("claude", front), (["s", "s"], "the pane's"))
 
     def test_herdr_cannot_say(self):
-        for front in (None, b"", b"odd\n"):
+        for front in (None, b"", b"odd\n", b"[]\n", b'{"result": [1]}\n'):
             with self.subTest(front):
                 self.assertEqual(self.turn("claude", front), (["s", "s"], "the pane's"))
+
+    def test_the_hook_cut_off_from_its_agent(self):
+        # The agent in front may be its own: it cannot tell.
+        self.assertEqual(self.turn("claude", self.OTHER, "shell"), (["s", "s"], "the pane's"))
 
 
 @unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")

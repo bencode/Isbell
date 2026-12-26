@@ -429,15 +429,15 @@ function Test-InCodexDaemon {
 function Test-InHerdr { $env:HERDR_ENV -eq '1' -and $env:HERDR_PANE_ID -and $env:HERDR_SOCKET_PATH -and -not (Test-PaneTaken) }
 
 # Whether another agent holds the pane's foreground: it started this one apart (`Start-Process`), with
-# the pane in its env but no longer under it, so Test-Nested cannot tell. When herdr or WMI cannot say,
-# it is not. Looked up once for the hook's run.
+# the pane in its env but no longer under it, so Test-Nested cannot tell. When herdr cannot say, or this
+# agent is not found above the hook, it is not. Looked up once for the hook's run.
 function Test-PaneTaken {
     if ($null -ne $script:taken) { return $script:taken }
     $script:taken = $false
     try { $answer = Invoke-Herdr 'pane.process_info' ([ordered]@{ pane_id = $env:HERDR_PANE_ID }) }
     catch { Say "cannot read what the pane runs: $($_.Exception.Message)"; return $false }
     $own = @(foreach ($p in (Get-Above)) { [long]$p.ProcessId })
-    if (-not $own.Count) { return $false }
+    if (@(foreach ($p in (Get-Above)) { Get-AgentOf $p }) -cnotcontains $Agent) { return $false }
     $front = @(foreach ($p in (Get-Field (Get-Field (Get-Field $answer 'result') 'process_info') 'foreground_processes')) {
             $run = @{ Name = Get-BaseName ([string](Get-Field $p 'argv0')); CommandLine = [string](Get-Field $p 'cmdline') }
             if (Get-AgentOf $run) { [long](Get-Field $p 'pid') }
