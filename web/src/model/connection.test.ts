@@ -79,3 +79,66 @@ test('a call on a closed connection fails at once and dials nothing, even mid-ba
   )
   expect(FakeSocket.last).toBe(ws)
 })
+
+const signedIn = (ws: FakeSocket) => {
+  ws.open()
+  ws.receive({ t: 'snapshot', machines: [] })
+}
+
+test('a dial that hangs is given up after ten seconds and tried again, its late end ignored', () => {
+  vi.useFakeTimers()
+  try {
+    const conn = connect(URL, parseKey(vectors.identity.key), silent)
+    const hung = FakeSocket.last
+    vi.advanceTimersByTime(10_999)
+    expect(FakeSocket.last).toBe(hung)
+    vi.advanceTimersByTime(1)
+    const next = FakeSocket.last
+    expect(next).not.toBe(hung)
+    hung.onclose?.({ code: 1006 })
+    signedIn(next)
+    vi.advanceTimersByTime(60_000)
+    expect(FakeSocket.last).toBe(next)
+    conn.close()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('dialing anew drops a connection that looks fine, and what was in flight on it', async () => {
+  const conn = connect(URL, parseKey(vectors.identity.key), silent)
+  const dead = FakeSocket.last
+  signedIn(dead)
+  const lost = conn.call('m1', 'herdr', {}, 60_000)
+  await vi.waitFor(() => expect(dead.sent.map(h => h.t)).toEqual(['call']))
+  conn.redial()
+  await expect(lost).rejects.toEqual(new CallError('disconnected', 'lost the connection to the relay'))
+  const next = FakeSocket.last
+  expect(next).not.toBe(dead)
+
+  const result = conn.call('m1', 'herdr', {}, 1000)
+  signedIn(next)
+  dead.onclose?.({ code: 1006 })
+  await vi.waitFor(() => expect(next.sent.map(h => h.t)).toEqual(['call']))
+  next.receive({ t: 'res', id: 2, ok: true, r: 'done' })
+  await expect(result).resolves.toBe('done')
+  conn.close()
+})
+
+test('dialing anew while a retry waits dials once', () => {
+  vi.useFakeTimers()
+  try {
+    const conn = connect(URL, parseKey(vectors.identity.key), silent)
+    FakeSocket.last.onclose?.({ code: 1006 })
+    conn.redial()
+    const next = FakeSocket.last
+    signedIn(next)
+    vi.advanceTimersByTime(60_000)
+    expect(FakeSocket.last).toBe(next)
+    conn.close()
+    conn.redial()
+    expect(FakeSocket.last).toBe(next)
+  } finally {
+    vi.useRealTimers()
+  }
+})

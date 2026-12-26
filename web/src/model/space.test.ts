@@ -54,6 +54,7 @@ vi.mock('./connection', () => ({
       openThenEnd: async () => ({}),
       failMachine: () => {},
       reconnectNow: () => {},
+      redial: () => {},
       close: () => {},
     }
   },

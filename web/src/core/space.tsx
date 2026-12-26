@@ -16,12 +16,15 @@ import { deriveProjects, type Project } from '../model/projects'
 import { bookRoles } from '../model/roles'
 import { siteOf } from '../model/site'
 import { createSpace, projectsSettled, type Space, type SpaceView } from '../model/space'
+import { PHONE } from '../utils/phone'
 import { useRoleBooks } from './books-store'
 import { updateLocal, useLocal } from './prefs'
 
 export const RELAY_URL: string = import.meta.env.VITE_RELAY_URL ?? siteOf(location.hostname).relay
 /** State lists agents only; shells are pulled this often while the page is visible. */
 const SHELLS_EVERY_MS = 15_000
+/** A phone cuts the connection of a page left this long, often without the page being told. */
+const KEPT_HIDDEN_MS = 10_000
 
 const SpaceContext = createContext<Space | null>(null)
 
@@ -31,9 +34,18 @@ export function SpaceProvider({ spaceKey, children }: { spaceKey: string; childr
   useEffect(() => {
     const s = createSpace(RELAY_URL, parseKey(spaceKey))
     setSpace(s)
+    let hiddenAt: number | undefined
     const wake = () => {
-      if (document.visibilityState !== 'visible') return
-      s.reconnectNow()
+      if (document.visibilityState !== 'visible') {
+        hiddenAt ??= Date.now()
+        return
+      }
+      const hidden = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
+      hiddenAt = undefined
+      // Not on a computer: a tab in the background keeps its connection there, and dialing anew
+      // would end the terminals and uploads on it.
+      if (PHONE && hidden > KEPT_HIDDEN_MS) s.redial()
+      else s.reconnectNow()
       void s.refreshShells()
       s.refreshUnreadLists()
     }
