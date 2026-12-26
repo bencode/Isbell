@@ -71,6 +71,7 @@ struct ReplyBar: View {
             }
             .padding(4)
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .gesture(SlideKeyboardAway())
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

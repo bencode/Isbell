@@ -197,6 +197,9 @@ struct SessionView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
+        // Beside what it taps: a link still opens, a fold still folds.
+        .simultaneousGesture(TapGesture().onEnded { putKeyboardAway() })
         .safeAreaInset(edge: .bottom) {
             if asks, let looking {
                 AskingDock(session: session, model: asking, looking: looking, height: height) { terminal = true }
