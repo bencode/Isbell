@@ -37,12 +37,14 @@ SETTINGS = {
 class Herdr:
     """A herdr that takes reports on a socket, as herdr does, and keeps them; asked for its pane, it
     answers with `title` for the terminal's, or with an error when that is None; asked for the agent
-    in it, with `agent`."""
+    in it, with `agent`; asked what the pane runs, with the processes `front`, with an error when that
+    is None, or, when it is bytes, with those."""
 
     def __init__(self, path):
         self.reports = []
         self.title = ""
         self.agent = {}
+        self.front = []
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(path)
         self.server.listen()
@@ -55,18 +57,58 @@ class Herdr:
             except OSError:
                 return
             with client:
-                request = json.loads(client.makefile().readline())
-                answer = {"id": request["id"], "result": {}}
-                if request["method"] == "pane.get":
-                    if self.title is None:
-                        answer = {"id": request["id"], "error": {"code": "pane_not_found", "message": "no pane"}}
-                    else:
-                        answer["result"] = {"pane": {"pane_id": request["params"]["pane_id"], "terminal_title_stripped": self.title}}
-                elif request["method"] == "agent.get":
-                    answer["result"] = {"agent": self.agent}
-                else:
-                    self.reports.append(request)
-                client.sendall((json.dumps(answer) + "\n").encode())
+                client.sendall(self.answer(json.loads(client.makefile().readline())))
+
+    def answer(self, request):
+        answer = {"id": request["id"], "result": {}}
+        asked = {"pane.get": self.title, "pane.process_info": self.front}
+        if request["method"] in asked and asked[request["method"]] is None:
+            answer = {"id": request["id"], "error": {"code": "pane_not_found", "message": "no pane"}}
+        elif request["method"] == "pane.get":
+            answer["result"] = {"pane": {"pane_id": request["params"]["pane_id"], "terminal_title_stripped": self.title}}
+        elif request["method"] == "pane.process_info":
+            if isinstance(self.front, bytes):
+                return self.front
+            answer["result"] = {"process_info": {"foreground_processes": self.front}}
+        elif request["method"] == "agent.get":
+            answer["result"] = {"agent": self.agent}
+        else:
+            self.reports.append(request)
+        return (json.dumps(answer) + "\n").encode()
+
+
+class PipeHerdr(Herdr):
+    """The same on Windows, where herdr listens on a named pipe."""
+
+    def __init__(self, name):
+        self.reports, self.title, self.agent, self.front = [], "", {}, []
+        self.name = "\\\\.\\pipe\\" + name
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        import _winapi as win
+
+        while True:
+            pipe = win.CreateNamedPipe(self.name, win.PIPE_ACCESS_DUPLEX, win.PIPE_WAIT,
+                                       win.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, win.NULL)
+            try:
+                try:
+                    win.ConnectNamedPipe(pipe)
+                except OSError as err:
+                    if err.winerror != 535:  # ERROR_PIPE_CONNECTED: the client came first.
+                        raise
+                asked = b""
+                while not asked.endswith(b"\n"):
+                    asked += win.ReadFile(pipe, 65536)[0]
+                answer = self.answer(json.loads(asked))
+                if answer:
+                    win.WriteFile(pipe, answer)
+                    # Closed before the client has read it, the pipe would drop the answer.
+                    win.ReadFile(pipe, 1)
+            except OSError:
+                pass
+            finally:
+                win.CloseHandle(pipe)
 
 
 def untimed(value):
@@ -386,6 +428,136 @@ class Nested(Case):
         for processes, spoke in cases.items():
             with self.subTest(" > ".join(processes)):
                 self.assertEqual(self.speaks(processes), spoke)
+
+
+class PaneTaken(Case):
+    """An agent another agent starts apart (a detached tmux, `setsid`, `Start-Process`) has that
+    agent's pane in its env with nothing above it to say so: what the pane runs in front tells."""
+
+    HOOK = WINDOWS_PS if os.name == "nt" else SH
+
+    def setUp(self):
+        super().setUp()
+        if os.name == "nt":
+            self.socket_path = "isbell-" + os.path.basename(self.tmp)
+            self.herdr = PipeHerdr(self.socket_path)
+        else:
+            self.socket_path = os.path.join(self.tmp, "s")
+            self.herdr = Herdr(self.socket_path)
+            self.addCleanup(self.herdr.server.close)
+        self.herdr.title = "the pane's"
+        # An isbell that notes a role taken.
+        self.took = os.path.join(self.tmp, "took")
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        path = os.path.join(self.bin, "isbell.cmd" if os.name == "nt" else "isbell")
+        with open(path, "w") as f:
+            f.write('@echo taken>"%s"\n' % self.took if os.name == "nt" else '#!/bin/sh\necho taken > "%s"\n' % self.took)
+        os.chmod(path, 0o755)
+
+    def fire(self, agent, event, front, under=None):
+        """Runs the hook under an agent (or the program `under`) that nothing is above, in a pane that
+        runs `front`: given the agent's process id, when it is a function."""
+        under = under or agent
+        env = {**os.environ, "HOME": self.home(self.HOOK), "USERPROFILE": self.home(self.HOOK), "HERDR_ENV": "1",
+               "HERDR_PANE_ID": "w1:p2", "HERDR_SOCKET_PATH": self.socket_path,
+               "PATH": self.bin + os.pathsep + os.environ["PATH"]}
+        event = {**event, "cwd": self.tmp, "hookEventName": {"UserPromptSubmit": "PreInvocation"}.get(
+            event["hook_event_name"], event["hook_event_name"]), "conversationId": event["session_id"],
+            "lastUserInput": event.get("prompt", "")}
+        given, go, out = (os.path.join(self.tmp, name) for name in ("event", "go", "out"))
+        with open(given, "w") as f:
+            json.dump(event, f)
+        hook = [*self.HOOK, "report", agent]
+        # The agent is cmd.exe, or bash, by its name.
+        if os.name == "nt":
+            exe = os.path.join(self.tmp, under + ".exe")
+            if not os.path.exists(exe):
+                shutil.copy(os.environ["COMSPEC"], exe)
+            with open(given) as stdin:
+                ran = subprocess.Popen([exe, "/d", "/c", *hook], stdin=stdin, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.PIPE, env=env)
+            # Long before Windows PowerShell is up.
+            self.herdr.front = front(ran.pid) if callable(front) else front
+            said = ran.communicate(timeout=60)[1]
+            self.assertEqual(ran.returncode, 0, said)
+            return said.decode()
+        # Left by the shell that starts it, once that has ended; it says its id, and waits for `go`.
+        run = 'echo $$ > "$PID"; while [ ! -e "$GO" ]; do sleep 0.02; done; "$@" < "$EVENT"; exit $?'
+        started = os.path.join(self.tmp, "pid")
+        apart = """(while kill -0 $$ 2>/dev/null; do sleep 0.02; done
+                    (exec -a "$0" bash -c "$RUN" "$0" "$@") > "$OUT.part" 2>&1; mv "$OUT.part" "$OUT") &"""
+        subprocess.run(["bash", "-c", apart, under, *hook], check=True, timeout=60, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       env={**env, "RUN": run, "PID": started, "GO": go, "EVENT": given, "OUT": out})
+        with open(self.wait_for(started)) as f:
+            pid = int(f.read())
+        self.herdr.front = front(pid) if callable(front) else front
+        open(go, "w").close()
+        with open(self.wait_for(out)) as f:
+            said = f.read()
+        for path in (started, go, out):
+            os.remove(path)
+        return said
+
+    def wait_for(self, path):
+        """`path`, once something is written there."""
+        deadline = time.monotonic() + 30
+        while not (os.path.exists(path) and (os.path.getsize(path) or path.endswith("out"))):
+            self.assertLess(time.monotonic(), deadline, "no " + path)
+            time.sleep(0.02)
+        return path
+
+    def turn(self, agent, front, under=None):
+        """The sessions told to herdr over a turn, and the session kept of it."""
+        self.herdr.reports.clear()
+        for event in ("UserPromptSubmit", "Stop"):
+            self.fire(agent, {"hook_event_name": event, "session_id": "s", "prompt": "hi"}, front, under)
+        kept = [v for k, v in store_of(self.home(self.HOOK)).items() if k.endswith("/sessions/%s-s.json" % agent)]
+        self.assertEqual(len(kept), 1)
+        return [r["params"]["tokens"]["isbell_session"] for r in self.herdr.reports], kept[0].get("title")
+
+    # Another agent, whose id none above the hook has.
+    OTHER = [{"pid": 4, "argv0": "claude", "name": "2.1.356", "cmdline": "claude"}]
+
+    def test_another_agent_in_front(self):
+        # Kept as a session, but neither the pane nor its title is its own.
+        for agent in ("agy", "claude"):
+            with self.subTest(agent):
+                self.assertEqual(self.turn(agent, self.OTHER), ([], None))
+
+    def test_no_role_from_the_agent_in_front(self):
+        # agy tells its start and a clear alike.
+        self.herdr.agent = {"tokens": {"isbell_agent": "agy", "isbell_session": "old", "isbell_role": "Hertz",
+                                       "isbell_role_session": "old"},
+                            "agent_session": {"agent": "agy", "kind": "id", "value": "old"}}
+        start = {"hook_event_name": "SessionStart", "session_id": "new"}
+        self.fire("agy", start, [{**self.OTHER[0], "argv0": "agy", "cmdline": "agy"}])
+        # Taken aside, for the agent not to wait.
+        time.sleep(2)
+        self.assertFalse(os.path.exists(self.took))
+        # Its own start, after a clear, takes it.
+        self.fire("agy", start, lambda pid: [{"pid": pid, "argv0": "agy", "cmdline": "agy"}])
+        self.wait_for(self.took)
+
+    def test_a_multiplexer_in_front(self):
+        # The user's own tmux, with the agent in it.
+        front = [{"pid": 4, "argv0": "tmux", "name": "tmux", "cmdline": "tmux new"}]
+        self.assertEqual(self.turn("claude", front), (["s", "s"], "the pane's"))
+
+    def test_itself_in_front(self):
+        # With herdr no longer above it, as after a live handoff; beside another it runs.
+        front = lambda pid: [*self.OTHER, {"pid": pid, "argv0": "claude", "cmdline": "claude"}]
+        self.assertEqual(self.turn("claude", front), (["s", "s"], "the pane's"))
+
+    def test_herdr_cannot_say(self):
+        for front in (None, b"", b"odd\n", b"[]\n", b'{"result": [1]}\n'):
+            with self.subTest(front):
+                self.assertEqual(self.turn("claude", front), (["s", "s"], "the pane's"))
+
+    def test_the_hook_cut_off_from_its_agent(self):
+        # The agent in front may be its own: it cannot tell.
+        self.assertEqual(self.turn("claude", self.OTHER, "shell"), (["s", "s"], "the pane's"))
 
 
 @unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
