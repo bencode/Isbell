@@ -1,7 +1,8 @@
 // The paths an agent mentions in what it says, found in the text so they can be opened. A word is a
 // path only when it reads unmistakably as one. One leading into the project, or another of its
 // worktrees, counts as it is: whether the file is there is left to opening it. A whole path leading
-// elsewhere, or a name alone, counts once its machine is known to have the file. A link's address is
+// elsewhere, or a name alone, counts once its machine is known to have the file; but one into the
+// user's own directories on a Mac counts as it is, where its name is a file's. A link's address is
 // already meant as one: any path in it counts.
 
 import { LINE, type Lines, linesAfter } from './lines'
@@ -57,6 +58,9 @@ const NAMED =
   /^(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Justfile|Rakefile|Gemfile|Procfile|Brewfile|Vagrantfile|Jenkinsfile|LICENSE|CODEOWNERS)$/
 // Library names such as Node.js read as files otherwise.
 const LIBRARY = /^[A-Z][a-z]+\.js$/
+// The user's own directories in a Mac's home: to list one has macOS ask the user for leave, which
+// words that only name a file in it must not do.
+const PRIVATE = /^(?:~|\/Users\/[^/]+)\/(?:Desktop|Documents|Downloads|Library|Movies|Music|Pictures)\//i
 // A Windows drive, which reads as a label but starts a path: `C:/x`, `C:\x`.
 const DRIVE_LABEL = /(?:^|[^A-Za-z])[A-Za-z]:$/
 
@@ -111,6 +115,8 @@ function mentionOf(text: string, roots: FilesRoot[], cwd: string): Mention | Per
   if (at) return at.rel ? { text, root: at.root.key, rel: at.rel, dir, ...withLine(text) } : undefined
   if (dir || !isWhole(path, cwd)) return undefined
   const to = { text, path, ...withLine(text) }
+  // Not asked for, one that may be a directory, or cut short at a space, stays words.
+  if (PRIVATE.test(path)) return namesFile(nameOf(path)) ? to : undefined
   return { text, places: [{ dir: trimSlash(dirOf(path)), name: nameOf(path), to }] }
 }
 
@@ -157,13 +163,13 @@ function withLine(text: string): { line?: Lines } {
   return line ? { line } : {}
 }
 
+const namesFile = (name: string) => EXTENSION.test(name) || NAMED.test(name)
+
 function looksLikePath(path: string) {
   if (!path || path.includes('://')) return false
   if (!path.includes('/')) return (KNOWN.test(path) && !LIBRARY.test(path)) || NAMED.test(path)
   const name = path.slice(path.lastIndexOf('/') + 1)
-  return (
-    EXTENSION.test(name) || NAMED.test(name) || path.endsWith('/') || /^(?:\.{1,2}|~|[A-Z]:)?\//.test(path)
-  )
+  return namesFile(name) || path.endsWith('/') || /^(?:\.{1,2}|~|[A-Z]:)?\//.test(path)
 }
 
 /** The root `path` leads into and where in it, or undefined when it leads outside them all. */
