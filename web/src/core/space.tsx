@@ -18,6 +18,7 @@ import { siteOf } from '../model/site'
 import { createSpace, projectsSettled, type Space, type SpaceView } from '../model/space'
 import { useRoleBooks } from './books-store'
 import { updateLocal, useLocal } from './prefs'
+import { reconnectOnReturn } from './wake'
 
 export const RELAY_URL: string = import.meta.env.VITE_RELAY_URL ?? siteOf(location.hostname).relay
 /** State lists agents only; shells are pulled this often while the page is visible. */
@@ -31,23 +32,18 @@ export function SpaceProvider({ spaceKey, children }: { spaceKey: string; childr
   useEffect(() => {
     const s = createSpace(RELAY_URL, parseKey(spaceKey))
     setSpace(s)
-    const wake = () => {
-      if (document.visibilityState !== 'visible') return
-      s.reconnectNow()
+    const stop = reconnectOnReturn(s, () => {
       void s.refreshShells()
       s.refreshUnreadLists()
-    }
+    })
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return
       void s.refreshShells()
       s.refreshUnreadLists()
     }, SHELLS_EVERY_MS)
-    window.addEventListener('online', wake)
-    document.addEventListener('visibilitychange', wake)
     return () => {
       clearInterval(timer)
-      window.removeEventListener('online', wake)
-      document.removeEventListener('visibilitychange', wake)
+      stop()
       s.close()
     }
   }, [spaceKey])
