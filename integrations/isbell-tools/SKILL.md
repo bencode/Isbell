@@ -15,6 +15,10 @@ description: "Work with Isbell on this Mac - name yourself (a role, whose past s
 | Files and agents on the user's other machines | [machines.md](machines.md) |
 | Goals: splitting, ending, archiving; a reminder of open tasks | [goals.md](goals.md) |
 
+**Look for files** only in the project and in places you know, never down from `~` or `/`: on a Mac
+that has macOS ask the user, again and again, for leave in Isbell's name. For a file in their
+Downloads, Desktop, Documents or Photos, ask them first.
+
 # Tools
 
 ```sh
