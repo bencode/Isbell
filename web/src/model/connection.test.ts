@@ -22,7 +22,10 @@ class FakeSocket {
   send(data: string | Uint8Array) {
     this.sent.push(decode(data).header)
   }
-  close() {}
+  closed = false
+  close() {
+    this.closed = true
+  }
   open() {
     this.readyState = FakeSocket.OPEN
   }
@@ -95,6 +98,7 @@ test('a dial that hangs is given up after ten seconds and tried again, its late 
     vi.advanceTimersByTime(1)
     const next = FakeSocket.last
     expect(next).not.toBe(hung)
+    expect(hung.closed).toBe(true)
     hung.onclose?.({ code: 1006 })
     signedIn(next)
     vi.advanceTimersByTime(60_000)
@@ -115,6 +119,7 @@ test('dialing anew drops a connection that looks fine, and what was in flight on
   await expect(lost).rejects.toEqual(new CallError('disconnected', 'lost the connection to the relay'))
   const next = FakeSocket.last
   expect(next).not.toBe(dead)
+  expect(dead.closed).toBe(true)
 
   const result = conn.call('m1', 'herdr', {}, 1000)
   signedIn(next)
@@ -138,6 +143,19 @@ test('dialing anew while a retry waits dials once', () => {
     conn.close()
     conn.redial()
     expect(FakeSocket.last).toBe(next)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('closed while dialing, it does not dial again once the limit passes', () => {
+  vi.useFakeTimers()
+  try {
+    const conn = connect(URL, parseKey(vectors.identity.key), silent)
+    const only = FakeSocket.last
+    conn.close()
+    vi.advanceTimersByTime(60_000)
+    expect(FakeSocket.last).toBe(only)
   } finally {
     vi.useRealTimers()
   }
