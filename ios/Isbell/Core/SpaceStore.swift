@@ -58,6 +58,8 @@ final class SpaceStore {
     let prefs: Prefs
     let identity: Identity
 
+    /// The files the paths in chats may lead to.
+    @ObservationIgnored private let held: FilesHeld
     /// The replies written and not sent, by `Session.id`; one read by a page is held from then on.
     @ObservationIgnored private var drafts: [String: Draft] = [:]
     /// What the agents are set to, by `Session.id`.
@@ -81,8 +83,15 @@ final class SpaceStore {
         space = Space(url: Self.relayURL, identity: identity, openDirect: { call, mid async throws(CallError) in
             try await openDirect(call, mid: mid)
         }, onRejected: onRejected)
+        held = FilesHeld(space.call)
         keepListed()
         watchNetwork()
+    }
+
+    /// What tells the files of machine `mid`; nil while it cannot be asked: it is offline, or only its
+    /// agents are shared with the user.
+    func filesHeld(on mid: String) -> FilesHeld? {
+        space.machines.contains { $0.id == mid && $0.online && $0.state.caps.methods.contains("isbell.file.list") } ? held : nil
     }
 
     var projects: [Project] {

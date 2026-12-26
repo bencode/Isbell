@@ -154,7 +154,9 @@ struct You: View {
         VStack(alignment: .trailing, spacing: 6) {
             if !asked.images.isEmpty || !asked.data.isEmpty { PromptImages(mid: mid, paths: asked.images, data: asked.data) }
             if !asked.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(paths?.linked(AttributedString(asked.text)) ?? AttributedString(asked.text))
+                let linked = paths?.linked(AttributedString(asked.text))
+                Text(linked?.value ?? AttributedString(asked.text))
+                    .task(id: linked?.asks) { paths?.ask(linked?.asks ?? []) }
                     .font(.system(size: 15 * scale))
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
