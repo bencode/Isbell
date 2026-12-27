@@ -1,0 +1,31 @@
+# The last release reads and changes the books and config.toml that this isbell writes, so a machine
+# can go back to it (crates/isbell/tests/book_compat.sh).
+name: Compat
+
+on:
+  pull_request:
+    paths: ["crates/**", "Cargo.toml", "Cargo.lock", ".github/workflows/compat.yml"]
+  push:
+    branches: [main]
+    paths: ["crates/**", "Cargo.toml", "Cargo.lock", ".github/workflows/compat.yml"]
+
+jobs:
+  books:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The release before this commit: on the commit a release is tagged at, the one before it.
+      # Built from its tag, as a release may not have its files, and in a target of its own: in one
+      # shared, cargo takes the same version for the same crate and never builds this one.
+      - name: Build the last release
+        run: |
+          tag=$(git describe --tags --abbrev=0 --match 'v*' HEAD^)
+          echo "The last release: $tag"
+          git worktree add ../last "$tag"
+          cargo build --locked -p isbell --manifest-path ../last/Cargo.toml
+          cp ../last/target/debug/isbell ../isbell-last
+      - run: cargo build --locked -p isbell
+      - run: 'cargo test --locked -p isbell --lib book::'
+      - run: crates/isbell/tests/book_compat.sh ../isbell-last target/debug/isbell

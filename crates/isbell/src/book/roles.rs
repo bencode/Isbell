@@ -9,21 +9,21 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use super::caller::{Agent, Caller};
-use super::{Book, BookError, Version, is_line};
+use super::{Book, BookError, Extra, Version, is_line};
 
 pub const MAX_NAME: usize = 64;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Roles {
     pub version: Version,
     pub roles: Vec<Role>,
     /// Each in the order it took its role.
     pub sessions: Vec<Session>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Role {
     pub id: u64,
     pub name: String,
@@ -32,10 +32,11 @@ pub struct Role {
     /// Taken by an agent that has not ended since; see the module.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Session {
     pub role: u64,
     pub agent: Agent,
@@ -49,6 +50,8 @@ pub struct Session {
     pub dir: String,
     /// When it took the role, in milliseconds since the epoch.
     pub at: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// An agent session running now, as herdr reports it.
@@ -110,6 +113,7 @@ pub fn session_of(caller: &Caller, now: u64) -> Session {
         path: caller.path.as_ref().map(path),
         dir: path(&caller.dir),
         at: now,
+        extra: Extra::new(),
     }
 }
 
@@ -160,15 +164,18 @@ pub fn take(book: Roles, name: &str, session: Session, live: &[Live]) -> Result<
         });
         return Ok(book);
     }
+    // Of the fields of a newer isbell, the session keeps its own.
+    let was = book.sessions.iter().find(|s| s.agent == session.agent && s.id == session.id);
+    let extra = was.map_or_else(Extra::new, |s| s.extra.clone());
     let mut book = leave(book, session.agent, &session.id);
     let role = existing.unwrap_or_else(|| {
         let id = book.roles.iter().map(|r| r.id).max().unwrap_or(0) + 1;
-        let role = Role { id, name: name.to_owned(), lead: None, open: true };
+        let role = Role { id, name: name.to_owned(), lead: None, open: true, extra: Extra::new() };
         book.roles.push(role.clone());
         role
     });
     book.roles.iter_mut().filter(|r| r.id == role.id).for_each(|r| r.open = true);
-    book.sessions.push(Session { role: role.id, ..session });
+    book.sessions.push(Session { role: role.id, extra, ..session });
     Ok(book)
 }
 
@@ -307,6 +314,7 @@ mod tests {
             path: None,
             dir: "/w".into(),
             at: 1,
+            extra: Extra::new(),
         }
     }
 

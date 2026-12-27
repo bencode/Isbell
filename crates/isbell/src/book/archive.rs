@@ -8,12 +8,12 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::goals::{self, Goal, Goals, Task, TaskDetail};
-use super::{Book, BookError, Books, Version};
+use super::{Book, BookError, Books, Extra, Version};
 
 pub const DIR: &str = "archive";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Archive {
     pub version: Version,
     pub archived_at: u64,
@@ -21,14 +21,17 @@ pub struct Archive {
     pub goals: Vec<Goal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<Archived>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Archived {
     pub task: Task,
     #[serde(default)]
     pub detail: TaskDetail,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl Archive {
@@ -80,7 +83,7 @@ pub fn archive(
         .iter()
         .map(|id| {
             let task = book.task(*id).cloned().expect("archived tasks are in the book");
-            Ok(Archived { task, detail: goals::detail(books, &book, *id)? })
+            Ok(Archived { task, detail: goals::detail(books, &book, *id)?, extra: Extra::new() })
         })
         .collect::<Result<Vec<_>, BookError>>()?;
     let archive = Archive {
@@ -88,6 +91,7 @@ pub fn archive(
         archived_at: now,
         goals: goals.iter().filter_map(|id| book.goal(*id).cloned()).collect(),
         tasks: archived,
+        extra: Extra::new(),
     };
     let ids = archive.ids();
     let name = match list(books)?.into_iter().find(|(_, a)| a.ids() == ids) {
@@ -103,7 +107,8 @@ pub fn archive(
 }
 
 /// Restores an archive, inside `Books::change`: writes the details first, and gives the book with
-/// the goals and tasks back. Its file is to be taken out once the book is written.
+/// the goals and tasks back. Its file is to be taken out once the book is written, and with it the
+/// `Extra` of the archive itself: only the goals', the tasks' and their details' come back.
 pub fn restore(books: &Books, book: Goals, name: &str) -> Result<Goals, BookError> {
     let archive = read(books, name)?;
     let mut next = book;
@@ -215,6 +220,7 @@ mod tests {
             state: GoalState::Open,
             created_at: 0,
             ended_at: None,
+            extra: Extra::new(),
         }
     }
 
@@ -232,6 +238,7 @@ mod tests {
             started_at: None,
             ended_at: None,
             choices: Vec::new(),
+            extra: Extra::new(),
         }
     }
 

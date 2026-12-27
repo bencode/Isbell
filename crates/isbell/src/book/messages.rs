@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::caller::Agent;
-use super::{Book, BookError, Choice, Version, check_choices, check_link, is_line};
+use super::{Book, BookError, Choice, Extra, Version, check_choices, check_link, is_line};
 
 pub const KEPT: usize = 500;
 pub const REPLIES_KEPT: usize = 50;
@@ -23,16 +23,17 @@ pub enum Kind {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Messages {
     pub version: Version,
     /// The last id given; ids never come back.
     pub last: u64,
     pub messages: Vec<Message>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Message {
     pub id: u64,
     /// Milliseconds since the epoch.
@@ -54,11 +55,12 @@ pub struct Message {
     /// Next-step options for a standalone message (messages with a `task` use the task's choices).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<Choice>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// The agent session that sent a message.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct From {
     pub agent: Agent,
     pub session: String,
@@ -67,15 +69,18 @@ pub struct From {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     pub dir: String,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Reply {
     pub time: u64,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// A message to send: all of it but its id.
@@ -170,10 +175,11 @@ pub fn send(book: Messages, draft: Draft, now: u64) -> Result<(Messages, u64), B
         from: draft.from,
         replies: Vec::new(),
         choices: draft.choices,
+        extra: Extra::new(),
     };
     check_message(&message)?;
     let messages = std::iter::once(message).chain(book.messages).take(KEPT).collect();
-    Ok((Messages { version: book.version, last: id, messages }, id))
+    Ok((Messages { last: id, messages, ..book }, id))
 }
 
 /// The book with the asks about the task made done, once the user has nothing more to do on it;
@@ -244,7 +250,7 @@ mod tests {
 
     fn reply(text: &str) -> Update {
         Update {
-            reply: Some(Reply { time: 9, text: text.into(), role: None }),
+            reply: Some(Reply { time: 9, text: text.into(), role: None, extra: Extra::new() }),
             ..Update::default()
         }
     }
@@ -303,7 +309,7 @@ mod tests {
 
     #[test]
     fn message_choices_enforce_ssot_and_clear_when_done() {
-        let c = |label: &str| Choice { label: label.into(), prompt: None };
+        let c = |label: &str| Choice { label: label.into(), prompt: None, extra: Extra::new() };
         // Task-linked messages refuse their own choices.
         let with_task = Draft { task: Some(8), choices: vec![c("Go")], ..draft("t") };
         assert_eq!(send(Messages::default(), with_task, 1).unwrap_err().code, "invalid");

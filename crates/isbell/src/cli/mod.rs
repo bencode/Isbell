@@ -20,7 +20,7 @@ use clap::{Parser, Subcommand};
 use isbell_proto::identity::Identity;
 use isbell_proto::state::MachineState;
 
-use crate::book::{BookError, Choice};
+use crate::book::{BookError, Choice, Extra};
 use crate::client::Session;
 use crate::config::{Config, Paths, resolve_relay};
 use output::{CliError, Output};
@@ -248,7 +248,7 @@ fn parse_choice(s: &str) -> Result<Choice, String> {
     if label.is_empty() {
         return Err("choice label cannot be empty".into());
     }
-    Ok(Choice { label: label.to_owned(), prompt })
+    Ok(Choice { label: label.to_owned(), prompt, extra: Extra::new() })
 }
 
 #[cfg(test)]
@@ -259,13 +259,14 @@ mod tests {
     fn choice_spec_splits_optional_prompt_on_first_double_colon() {
         assert_eq!(
             parse_choice("  Analyze first  ").unwrap(),
-            Choice { label: "Analyze first".into(), prompt: None }
+            Choice { label: "Analyze first".into(), prompt: None, extra: Extra::new() }
         );
         assert_eq!(
             parse_choice("Plan :: Read code::module and write a design").unwrap(),
             Choice {
                 label: "Plan".into(),
                 prompt: Some("Read code::module and write a design".into()),
+                extra: Extra::new(),
             }
         );
         assert!(parse_choice("").is_err());

@@ -102,6 +102,7 @@ mod tests {
 
     use super::super::tests::{agent, state};
     use super::*;
+    use crate::book::Extra;
     use crate::book::caller::Agent;
     use crate::book::messages::From as Sender;
 
@@ -120,9 +121,11 @@ mod tests {
                 pane: pane.map(Into::into),
                 role: Some("达芬奇".into()),
                 dir: "/Users/me/work/goat".into(),
+                extra: Extra::new(),
             }),
             replies: vec![],
             choices: vec![],
+            extra: Extra::new(),
         }
     }
 
