@@ -21,8 +21,7 @@ const worktree = (path: string, branch: string): FilesRoot => ({
 /** A mention as the cases write it: [rel], [rel/] for a directory, [rel:from-to] with its lines. */
 const inside = (m: Inside) => `[${m.rel}${m.dir ? '/' : ''}${m.line ? `:${m.line.from}-${m.line.to}` : ''}]`
 
-/** One outside the project is written as it stood, for it counts only once its machine is asked; a
- * name alone, as where it is looked for first. */
+/** One outside the project is written as it stood; a name alone, as where it is looked for first. */
 const written = (p: Piece): string => {
   if (typeof p === 'string') return p
   if ('places' in p) return p.places[0] && 'rel' in p.places[0].to ? inside(p.places[0].to) : p.text
@@ -73,35 +72,20 @@ const asked = (text: string, roots: FilesRoot[], cwd: string) =>
   )
 
 describe('paths the machine is asked for', () => {
-  it('are whole ones outside the project, whatever they are named', () => {
-    const at = (text: string) => asked(text, [project], project.path)
-    expect(at('路径:/tmp/a.md 和 ~/.rec/plan.md:3, /etc/hosts')).toEqual([
-      [['/tmp', 'a.md', '/tmp/a.md']],
-      [['~/.rec', 'plan.md', '~/.rec/plan.md']],
-      [['/etc', 'hosts', '/etc/hosts']],
-    ])
-    expect(at('file:///tmp/my%20a.md, /clear')).toEqual([
-      [['/tmp', 'my a.md', '/tmp/my a.md']],
-      [['/', 'clear', '/clear']],
-    ])
+  it.each(cases.outside)('in $text are as the cases say', ({ text, cwd, asked: places, open }) => {
+    const at = cwd ?? project.path
+    expect(asked(text, [project], at)).toEqual(places)
+    const direct = mentions(text, [project], at).flatMap(p =>
+      typeof p === 'object' && 'path' in p ? [p.path] : [],
+    )
+    expect(direct).toEqual(open)
   })
 
-  it('are never directories, nor on another host', () => {
-    expect(asked('/tmp/ //host/a.md file://host/a.md', [project], project.path)).toEqual([])
+  it('are none on another host, for a Windows machine too', () => {
     const windows = { ...project, path: 'C:/work/app', display: '~/work/app' }
     expect(
       asked('\\\\host\\share\\a.md /tmp/a.md D:\\x\\a.md C:\\work\\app\\b.md', [windows], windows.path),
     ).toEqual([[['D:/x', 'a.md', 'D:/x/a.md']]])
-  })
-
-  it("are names alone, in the agent's directory before the top of its root", () => {
-    expect(asked('README.md', [project], `${project.path}/web`)).toEqual([
-      [
-        [`${project.path}/web`, 'README.md', 'web/README.md'],
-        [project.path, 'README.md', 'README.md'],
-      ],
-    ])
-    expect(asked('README.md', [project], '/elsewhere')).toEqual([])
   })
 
   it('lead to the first place that has the file, once those before it are known not to', () => {
