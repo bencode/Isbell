@@ -115,6 +115,8 @@ export type Space = {
     change: (paths: string[] | undefined) => string[] | undefined,
   ) => Promise<void>
   reconnectNow: () => void
+  /** Drops the connection to the relay and dials anew, failing what is in flight on it. */
+  redial: () => void
   close: () => void
 }
 
@@ -493,6 +495,7 @@ export function createSpace(url: string, id: Identity): Space {
       changed()
     },
     reconnectNow: conn.reconnectNow,
+    redial: conn.redial,
     close: () => {
       for (const link of direct.values()) link.close()
       conn.close()

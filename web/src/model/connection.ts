@@ -8,6 +8,8 @@ import { CallError, createRouter, type Router } from './streams'
 
 /** Close code the relay uses when the key does not verify. */
 const CLOSE_AUTH_FAILED = 4003
+/** How long a dial may take, sign-in included: a browser would wait minutes for one that hangs. */
+const DIAL_LIMIT_MS = 10_000
 const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 /** How long a call made while the connection is down waits for it, as when the page comes back
  * from the background and dials again. */
@@ -33,6 +35,9 @@ export type Connection = {
   failMachine: (mid: string) => void
   /** Skips the remaining backoff when the network or the page comes back. */
   reconnectNow: () => void
+  /** Drops the connection, whatever it looks like, and dials anew: a browser does not tell of one
+   * that died without a word. What was in flight fails. */
+  redial: () => void
   close: () => void
 }
 
@@ -43,6 +48,7 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
   let ready = false
   let attempt = 0
   let retry: ReturnType<typeof setTimeout> | undefined
+  let limit: ReturnType<typeof setTimeout> | undefined
   // Closed here, or refused by the relay: it does not dial again, and a call fails at once.
   let closed = false
   // Calls waiting for the connection, let go once the snapshot arrives.
@@ -63,24 +69,40 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
     const ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
     socket = ws
+    limit = setTimeout(() => {
+      drop()
+      redialLater()
+    }, DIAL_LIMIT_MS)
     ws.onmessage = event => {
       if (socket !== ws) return
       handle(ws, decode(event.data as string | ArrayBuffer))
     }
     ws.onclose = event => {
       if (socket !== ws) return
-      socket = undefined
-      router.fail(() => true, 'disconnected', 'lost the connection to the relay')
+      drop()
       if (event.code === CLOSE_AUTH_FAILED) {
         closed = true
         on.status('rejected')
         return
       }
       if (closed) return
-      on.status('reconnecting')
-      retry = setTimeout(dial, BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)])
-      attempt += 1
+      redialLater()
     }
+  }
+
+  /** Lets go of the socket, not waiting for its close, which a dead one tells of late or never. */
+  const drop = () => {
+    clearTimeout(limit)
+    const old = socket
+    socket = undefined
+    old?.close()
+    router.fail(() => true, 'disconnected', 'lost the connection to the relay')
+  }
+
+  const redialLater = () => {
+    on.status('reconnecting')
+    retry = setTimeout(dial, BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)])
+    attempt += 1
   }
 
   const handle = (ws: WebSocket, frame: Frame) => {
@@ -96,6 +118,7 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
         header: { t: 'auth', role: 'client', pk: id.pk, sig: signAuth(id, 'client', h.origin, h.nonce) },
       })
     } else if (h.t === 'snapshot') {
+      clearTimeout(limit)
       attempt = 0
       ready = true
       for (const go of waiters) go()
@@ -116,6 +139,15 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
   const reconnectNow = () => {
     if (retry === undefined) return
     clearTimeout(retry)
+    dial()
+  }
+
+  const redial = () => {
+    if (closed) return
+    clearTimeout(retry)
+    retry = undefined
+    attempt = 0
+    drop()
     dial()
   }
 
@@ -156,11 +188,13 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
     },
     failMachine: mid => router.fail(m => m === mid, 'machine_offline', 'the machine restarted'),
     reconnectNow,
+    redial,
     close: () => {
       closed = true
       pacer.reset()
       clearTimeout(retry)
       retry = undefined
+      clearTimeout(limit)
       socket?.close()
     },
   }
