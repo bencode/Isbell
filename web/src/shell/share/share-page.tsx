@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useI18n } from '../../core/i18n'
 import { ProvideSpace, RELAY_URL, useSpaceView } from '../../core/space'
+import { reconnectOnReturn } from '../../core/wake'
 import { ScrollScope } from '../../features/files/file-page'
 import { Preview } from '../../features/files/preview'
 import { nameOf } from '../../model/files/paths'
@@ -62,7 +63,11 @@ export function useShareSpace(key: string | undefined) {
       return
     }
     setSpace(made)
-    return () => made.close()
+    const stop = reconnectOnReturn(made)
+    return () => {
+      stop()
+      made.close()
+    }
   }, [key])
   return key ? space : null
 }
