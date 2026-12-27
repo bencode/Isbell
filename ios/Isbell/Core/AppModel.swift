@@ -36,10 +36,11 @@ final class AppModel {
         phase = .join(rejected: false)
     }
 
-    /// Whether the app is in front, for the space to keep up with its machines.
-    func setActive(_ on: Bool) {
+    /// Whether the app is in front, for the space to keep up with its machines, or `behind`: neither
+    /// under a system panel, where it goes on running.
+    func setActive(_ on: Bool, behind: Bool) {
         active = on
-        if case .joined(let store) = phase { store.setActive(on) }
+        if case .joined(let store) = phase { store.setActive(on, behind: behind) }
     }
 
     private func open(_ identity: Identity) -> SpaceStore {
@@ -48,7 +49,7 @@ final class AppModel {
             drop()
             phase = .join(rejected: true)
         }
-        store.setActive(active)
+        store.setActive(active, behind: false)
         return store
     }
 

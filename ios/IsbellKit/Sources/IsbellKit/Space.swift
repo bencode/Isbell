@@ -148,6 +148,16 @@ public final class Space {
         connection?.probe()
     }
 
+    /// Dials the relay anew, whatever the connection's state: see RelayConnection.redial.
+    public func redialRelay() {
+        connection?.redial()
+    }
+
+    /// For a network of another kind: a dial begun on the one before is not waited for.
+    public func relayNetworkChanged() {
+        if connection?.dialing == true { redialRelay() } else { probeRelay() }
+    }
+
     public func close() {
         links.closeAll()
         connection?.close()
