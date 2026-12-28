@@ -187,6 +187,25 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
     #expect(one.machines[0].shut == false)
 }
 
+@Test func theFirstThatAsksIsTheFirstListedWithTheFoldsItIsOutOfSightIn() {
+    let roles = ["lead": RoleOf(name: "Ada"), "bob": RoleOf(name: "Bob", lead: "Ada")]
+    let first = { (lead: AgentStatus, bob: AgentStatus, alone: AgentStatus, folds: Set<String>) in
+        agentListing(
+            lanes([project("mac", [agent("alone", alone, nth: 0), agent("bob", bob, nth: 1), agent("lead", lead, nth: 2)]),
+                   project("mini", [agent("m1", .idle, on: "mini")])]),
+            online: [(id: "mini", name: "Mini"), (id: "mac", name: "Mac")],
+            roleFor: { roles[$0.session.paneId] }, folds: folds
+        ).firstAsk
+    }
+    let both: Set = ["machine:mac", "team:mac:ada"]
+    #expect(first(.idle, .blocked, .blocked, []) == Ask(mid: "mac", key: "mac/bob", folds: []), "in the list's order")
+    #expect(first(.idle, .blocked, .idle, both) == Ask(mid: "mac", key: "mac/bob", folds: ["machine:mac", "team:mac:ada"]))
+    #expect(first(.blocked, .blocked, .idle, both) == Ask(mid: "mac", key: "mac/lead", folds: ["machine:mac"]),
+            "a lead shows whether its team is folded or not")
+    #expect(first(.idle, .idle, .blocked, both) == Ask(mid: "mac", key: "mac/alone", folds: ["machine:mac"]))
+    #expect(first(.idle, .working, .idle, both) == nil)
+}
+
 @Test func newTaskIncludesOptionalSkillDirective() {
     #expect(newTask("  Ship it  ") == """
     New task: Ship it

@@ -19,6 +19,8 @@ public struct Session: Sendable, Equatable, Identifiable {
     public var statusSince: UInt64
     /// The task its terminal's title names, as last pulled.
     public var title: String?
+    /// What it is on now, in a line, as it or its lead put it (`isbell agent label`).
+    public var label: String?
     public var unread: Bool
     /// Where the agent works, when it said.
     public var cwd: String?
@@ -154,6 +156,7 @@ private func session(_ a: Agent, nth: Int, mid: String, seen: Seen, title: Strin
         status: a.status,
         statusSince: a.statusSince,
         title: title,
+        label: a.label,
         unread: a.status == .done && a.statusSince > (seen[paneKey(mid, a.paneId)] ?? 0),
         cwd: cwd.isEmpty ? nil : cwd,
         nth: nth)

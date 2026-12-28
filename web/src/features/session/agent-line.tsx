@@ -21,7 +21,7 @@ import { useAgentNote } from './use-agent-note'
 export type Team = { count: number; open: boolean; asking: boolean; onToggle: () => void }
 
 /** Its project and agent; its machine is the list's heading, and named again on pointing. */
-export type Where = { name: string; agent: string | undefined; text: string; title: string }
+export type Where = { name: string; agent: string | undefined; title: string }
 
 export type AgentLine = {
   status: AgentStatus
@@ -53,8 +53,7 @@ type LineOf = {
 function whereOf({ project, session }: Placed): Where {
   const shown = project.configured ? project.name : project.display
   const agent = AGENT_NAMES[session.kind ?? ''] ?? session.kind
-  const text = [shown, agent].filter(Boolean).join(' · ')
-  return { name: project.name, agent, text, title: [text, project.machine].filter(Boolean).join(' · ') }
+  return { name: project.name, agent, title: [shown, agent, project.machine].filter(Boolean).join(' · ') }
 }
 
 export function useAgentLine({ placed, role, sharedTo, now, toolsEvery }: LineOf) {
@@ -86,7 +85,7 @@ export function useAgentLine({ placed, role, sharedTo, now, toolsEvery }: LineOf
   return line
 }
 
-/** That a role leads others: beside its name on a phone, and where a role is picked. */
+/** That a role leads others, where a role is picked. */
 export function LeadBadge() {
   const t = useI18n()
   return (

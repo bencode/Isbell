@@ -27,7 +27,7 @@ import { MoreMenu } from './more-menu'
 import { usePlaceKept } from './page-place'
 import { TabBar, TabTitle, UNDER_TABS } from './tab-bar'
 
-type RowOf = { team?: Team | undefined; lead?: boolean; led?: boolean; rule?: boolean }
+type RowOf = { team?: Team | undefined; led?: boolean; rule?: boolean }
 
 export function Home() {
   usePlaceKept('home')
@@ -63,7 +63,7 @@ export function Home() {
   }
 
   // Each row after a card's first draws the line above it; one led is set in under its lead's face.
-  const row = (key: string, { team, lead = false, led = false, rule = true }: RowOf = {}) => {
+  const row = (key: string, { team, led = false, rule = true }: RowOf = {}) => {
     const placed = placedBy.get(key)
     if (!placed) return null
     const role = roles.get(key)
@@ -76,7 +76,6 @@ export function Home() {
         reportsTo={list.reportsTo(key)}
         sharedTo={list.sharedTo.get(key)}
         team={team}
-        lead={lead}
         led={led}
         rule={rule}
         anchor={key}
@@ -89,7 +88,7 @@ export function Home() {
     const toggle = list.teamOf(block)
     return (
       <div key={lead ?? members[0] ?? team} className="flex flex-col">
-        {lead ? row(lead, { team: toggle, lead: members.length > 0, rule: i > 0 }) : null}
+        {lead ? row(lead, { team: toggle, rule: i > 0 }) : null}
         {shut ? null : members.map((key, j) => row(key, { led: !!lead, rule: !!lead || i > 0 || j > 0 }))}
       </div>
     )

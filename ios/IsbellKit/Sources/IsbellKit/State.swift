@@ -47,6 +47,8 @@ public struct Agent: Sendable, Equatable, Decodable {
     public var statusSince: UInt64
     public var cwd: String?
     public var title: String?
+    /// What it is on now, in a line, as it or its lead put it (`isbell agent label`).
+    public var label: String?
 }
 
 /// A file shared by link, as the gateway reports it.
