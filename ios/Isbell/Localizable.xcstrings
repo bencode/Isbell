@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "<task>": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<任务>"
+          }
+        }
+      }
+    },
+    "<level>": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<档位>"
+          }
+        }
+      }
+    },
+    "[provider/model]": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[提供商/模型]"
+          }
+        }
+      }
+    },
+    "[model] [--reasoning=<level>]": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[模型] [--reasoning=<档位>]"
+          }
+        }
+      }
+    },
+    "<name>": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<名称>"
+          }
+        }
+      }
+    },
+    "[instructions]": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[说明]"
+          }
+        }
+      }
+    },
     "%@ %@": {
       "shouldTranslate": false
     },
@@ -452,12 +518,34 @@
         }
       }
     },
+    "Choose the model and reasoning effort for this session": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为当前会话选择模型与推理档位"
+          }
+        }
+      }
+    },
     "Folder: pick to go into it": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "目录：选中后进入"
+          }
+        }
+      }
+    },
+    "Free up context by summarizing the conversation so far": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总结当前对话以释放上下文"
           }
         }
       }
@@ -582,6 +670,17 @@
         }
       }
     },
+    "Name this session": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给当前会话命名"
+          }
+        }
+      }
+    },
     "No matching file or folder": {
       "localizations": {
         "zh-Hans": {
@@ -682,6 +781,17 @@
         }
       }
     },
+    "Plan carefully before executing a task": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行任务前先制定详细计划"
+          }
+        }
+      }
+    },
     "Previous question": {
       "localizations": {
         "zh-Hans": {
@@ -708,6 +818,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在读取终端提问…"
+          }
+        }
+      }
+    },
+    "Rename the current conversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名当前对话"
+          }
+        }
+      }
+    },
+    "Rename the current thread": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名当前会话"
           }
         }
       }
@@ -748,6 +880,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在搜文件…"
+          }
+        }
+      }
+    },
+    "Select model for this session": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为当前会话选择模型"
+          }
+        }
+      }
+    },
+    "Set a model; it stays the default": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置模型（会同时成为默认模型）"
+          }
+        }
+      }
+    },
+    "Set the model's effort level, for this session": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为当前会话设置思考档位"
+          }
+        }
+      }
+    },
+    "Set thinking level": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置思考档位"
           }
         }
       }
@@ -1312,6 +1488,50 @@
         }
       }
     },
+    "Start a new chat during a conversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在当前对话中开启新会话"
+          }
+        }
+      }
+    },
+    "Start a new conversation": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始新对话"
+          }
+        }
+      }
+    },
+    "Start a new session": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始新会话"
+          }
+        }
+      }
+    },
+    "Start a new session with empty context": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空上下文，开始新会话"
+          }
+        }
+      }
+    },
     "Submit": {
       "localizations": {
         "zh-Hans": {
@@ -1332,12 +1552,45 @@
         }
       }
     },
+    "Summarize conversation to prevent hitting the context limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总结对话以避免超出上下文上限"
+          }
+        }
+      }
+    },
+    "Summarize the conversation to free up context": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总结当前对话以释放上下文"
+          }
+        }
+      }
+    },
     "Switch": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "切换"
+          }
+        }
+      }
+    },
+    "Switch model, for this session": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为当前会话切换模型"
           }
         }
       }

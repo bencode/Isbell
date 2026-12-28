@@ -213,8 +213,8 @@ struct SessionView: View {
             if asks, let looking {
                 AskingDock(session: session, model: asking, looking: looking, height: height) { terminal = true }
             } else {
-                ReplyBar(session: session, about: pinned?.id, draft: store.draft(session), voice: voice, controls: controls,
-                         model: model.turns?.last { $0.model != nil }?.model, front: { asking.front }, top: top,
+                ReplyBar(session: session, about: pinned?.id, project: placed.project.path, draft: store.draft(session),
+                         voice: voice, controls: controls, model: model.turns?.last { $0.model != nil }?.model, front: { asking.front }, top: top,
                          openTerminal: { terminal = true }) { model.didSend($0) }
             }
         }
