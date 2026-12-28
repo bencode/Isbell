@@ -68,9 +68,13 @@ pub async fn prepare(place: &Place, wanted: Option<&str>) -> Result<Option<Prepa
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(30))
         .build()?;
-    let sig = fetch(&http, &format!("{RELEASES}/{from}/{ASSET}.sig")).await.with_context(|| {
-        format!("release {from} has no signature here: use install.sh for one that old")
-    })?;
+    let sig = fetch(&http, &format!("{RELEASES}/{from}/{ASSET}.sig")).await;
+    let sig = match wanted {
+        Some(_) => sig.context(
+            "cannot get its signature; a release from before 0.23.0 has none, and takes install.sh",
+        )?,
+        None => sig?,
+    };
     let signed = Signed::parse(&String::from_utf8_lossy(&sig))?;
     if let Some(wanted) = from.strip_prefix('v') {
         ensure!(signed.version == wanted, "asked for {wanted}, offered {}", signed.version);

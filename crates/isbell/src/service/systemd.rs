@@ -35,7 +35,11 @@ pub(super) fn install(
     restart()
 }
 
+/// Asked for by hand, it is not held to how often the service started of late: past 5 times in 10 s,
+/// as a version that crashed leaves it, systemd would refuse, and leave it stopped.
 pub(super) fn restart() -> Result<()> {
+    // Fails for a unit systemd has not loaded, which has no count either.
+    let _ = systemctl(&["reset-failed", UNIT]);
     systemctl(&["restart", UNIT])
 }
 
