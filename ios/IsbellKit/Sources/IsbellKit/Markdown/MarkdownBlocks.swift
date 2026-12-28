@@ -11,6 +11,8 @@ public struct MarkdownBlock: Sendable, Equatable {
         case code(language: String?)
         /// Its rows, the head first, each with a cell for every column.
         case table([[AttributedString]])
+        /// On a line of its own; one in a line is among the words.
+        case formula(Formula)
     }
 
     /// What stands before an item of a list.
@@ -21,7 +23,7 @@ public struct MarkdownBlock: Sendable, Equatable {
     }
 
     public var kind: Kind
-    /// Its words, or its code; empty for a rule and a table.
+    /// Its words, or its code; empty for the rest.
     public var text = AttributedString()
     /// How many quotes it is in.
     public var quote = 0
@@ -32,9 +34,11 @@ public struct MarkdownBlock: Sendable, Equatable {
     public var mark: Mark?
 }
 
-/// `text` as Markdown; as it is written where it cannot be read as such.
+/// `text` as Markdown, with its formulas; as it is written where it cannot be read as such.
 public func markdown(_ text: String) -> AttributedString {
-    (try? AttributedString(markdown: text)) ?? AttributedString(text)
+    let (taken, formulas) = takeFormulas(text)
+    guard let read = try? AttributedString(markdown: taken) else { return AttributedString(text) }
+    return putFormulas(formulas, in: read)
 }
 
 /// The blocks of `text`, read by `markdown`. HTML is left out: a block of it whole, its tags in a line. An
@@ -69,7 +73,7 @@ public func markdownBlocks(_ text: AttributedString, images: Bool = false) -> [M
         }
         return mark
     }
-    for (intent, range) in text.runs[\.presentationIntent] {
+    for (intent, whole) in text.runs[\.presentationIntent] {
         let within = intent?.components ?? []
         if let cell = cellOf(within) {
             if table != cell.table {
@@ -77,28 +81,38 @@ public func markdownBlocks(_ text: AttributedString, images: Bool = false) -> [M
                 if let mark = newMark(within) { add(MarkdownBlock(kind: .paragraph, quote: quotes(within), mark: mark), within) }
                 add(MarkdownBlock(kind: .table([]), quote: quotes(within)), within)
             }
-            blocks[blocks.count - 1].put(words(text[range], images: images), cell)
+            blocks[blocks.count - 1].put(words(text[whole], images: images), cell)
             continue
         }
         table = nil
-        var block = MarkdownBlock(kind: kindOf(within), quote: quotes(within))
-        switch block.kind {
-        case .rule: break
-        case .code:
-            block.text = AttributedString(text[range])
-            if block.text.characters.last == "\n" { block.text.characters.removeLast() }
-        default:
-            block.text = words(text[range], images: images)
-            // Only HTML was there.
-            if block.text.characters.isEmpty { continue }
-        }
-        if let mark = newMark(within) {
+        let kind = kindOf(within)
+        for block in kind == .paragraph ? apart(text[whole]) : [MarkdownBlock(kind: kind, text: AttributedString(text[whole]))] {
+            var block = block
+            block.quote = quotes(within)
             switch block.kind {
-            case .paragraph, .heading: block.mark = block.takeTask().map { .task(done: $0) } ?? mark
-            default: add(MarkdownBlock(kind: .paragraph, quote: block.quote, mark: mark), within)
+            case .rule: block.text = AttributedString()
+            case .formula: break
+            case .code(let language):
+                if block.text.characters.last == "\n" { block.text.characters.removeLast() }
+                if language == "math" {
+                    let latex = String(block.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if latex.isEmpty { break }
+                    block.kind = .formula(Formula(latex: latex, source: "```math\n\(latex)\n```", display: true))
+                    block.text = AttributedString()
+                }
+            default:
+                block.text = words(block.text, images: images)
+                // Only HTML was there.
+                if block.text.characters.isEmpty { continue }
             }
+            if let mark = newMark(within) {
+                switch block.kind {
+                case .paragraph, .heading: block.mark = block.takeTask().map { .task(done: $0) } ?? mark
+                default: add(MarkdownBlock(kind: .paragraph, quote: block.quote, mark: mark), within)
+                }
+            }
+            add(block, within)
         }
-        add(block, within)
     }
     for i in blocks.indices { blocks[i].lists = lists[i].map { last[$0] } }
     return blocks
@@ -119,6 +133,7 @@ public func markdownSections(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
         // Counted for its room too: a short item takes a line.
         length += 20 + block.text.utf8.count
         if case .table(let rows) = block.kind { length += 40 * rows.count }
+        if case .formula = block.kind { length += 100 }
     }
     return sections
 }
@@ -163,8 +178,30 @@ private func cellOf(_ within: Within) -> Cell? {
     return nil
 }
 
+/// The words of a paragraph, and the formulas on a line of their own between them.
+private func apart(_ text: AttributedSubstring) -> [MarkdownBlock] {
+    var blocks: [MarkdownBlock] = []
+    var start = text.startIndex
+    func addWords(to end: AttributedString.Index) {
+        var words = text[start..<end]
+        while words.characters.first?.isWhitespace == true { words = words[words.index(afterCharacter: words.startIndex)...] }
+        while words.characters.last?.isWhitespace == true { words = words[..<words.index(beforeCharacter: words.endIndex)] }
+        if !words.characters.isEmpty { blocks.append(MarkdownBlock(kind: .paragraph, text: AttributedString(words))) }
+    }
+    for (formula, range) in text.runs[FormulaAttribute.self] {
+        guard let formula, formula.display else { continue }
+        addWords(to: range.lowerBound)
+        // The same one more than once, side by side.
+        for _ in text[range].characters { blocks.append(MarkdownBlock(kind: .formula(formula))) }
+        start = range.upperBound
+    }
+    if blocks.isEmpty { return [MarkdownBlock(kind: .paragraph, text: AttributedString(text))] }
+    addWords(to: text.endIndex)
+    return blocks
+}
+
 /// Words as they show: without HTML's tags, a break in a line kept in its paragraph.
-private func words(_ text: AttributedSubstring, images: Bool) -> AttributedString {
+private func words(_ text: some AttributedStringProtocol, images: Bool) -> AttributedString {
     var words = AttributedString()
     for run in text.runs {
         let intent = run.inlinePresentationIntent ?? []

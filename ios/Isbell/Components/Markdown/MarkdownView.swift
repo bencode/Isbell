@@ -21,7 +21,7 @@ struct MarkdownView: View {
                 let part = parts[i]
                 // The bars of a quote go on through the room between two parts of it.
                 let joined = part.quote > 0 && (i > 0 ? parts[i - 1].quote : after?.quote) == part.quote
-                show(part.content)
+                show(part)
                     .padding(.top, joined ? part.above : 0)
                     .padding(.leading, part.indent + CGFloat(part.quote) * style.quoteIndent)
                     .overlay(alignment: .leading) { bars(part.quote) }
@@ -31,11 +31,13 @@ struct MarkdownView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func show(_ content: MarkdownPart.Content) -> some View {
-        switch content {
+    @ViewBuilder private func show(_ part: MarkdownPart) -> some View {
+        switch part.content {
         case .words(let text): WordsView(text: text)
         case .code(let code, let language): CodeBlockView(code: code, language: language, style: style, scale: scale)
         case .table(let rows): MarkdownTableView(rows: rows, style: style, scale: scale, images: images)
+        case .formula(let formula):
+            FormulaView(formula: formula, size: style.size * scale, color: part.quote > 0 ? .secondary : .primary)
         case .rule: Rectangle().fill(Palette.line).frame(height: 1)
         }
     }

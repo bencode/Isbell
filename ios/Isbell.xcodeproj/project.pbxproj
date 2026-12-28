@@ -11,6 +11,7 @@
 		1B0A00000000000000000020 /* IsbellRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0A00000000000000000021 /* IsbellRTC */; };
 		1B0A00000000000000000040 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0A00000000000000000041 /* SwiftTerm */; };
 		1B0A00000000000000000050 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0A00000000000000000051 /* Highlightr */; };
+		1B0A00000000000000000060 /* SwiftUIMath in Frameworks */ = {isa = PBXBuildFile; productRef = 1B0A00000000000000000061 /* SwiftUIMath */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +31,7 @@
 				1B0A00000000000000000020 /* IsbellRTC in Frameworks */,
 				1B0A00000000000000000040 /* SwiftTerm in Frameworks */,
 				1B0A00000000000000000050 /* Highlightr in Frameworks */,
+				1B0A00000000000000000060 /* SwiftUIMath in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -76,6 +78,7 @@
 				1B0A00000000000000000021 /* IsbellRTC */,
 				1B0A00000000000000000041 /* SwiftTerm */,
 				1B0A00000000000000000051 /* Highlightr */,
+				1B0A00000000000000000061 /* SwiftUIMath */,
 			);
 			productName = Isbell;
 			productReference = 1B0A00000000000000000003 /* Isbell.app */;
@@ -111,6 +114,7 @@
 				1B0A00000000000000000022 /* XCLocalSwiftPackageReference "IsbellRTC" */,
 				1B0A00000000000000000042 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
 				1B0A00000000000000000052 /* XCRemoteSwiftPackageReference "Highlightr" */,
+				1B0A00000000000000000062 /* XCRemoteSwiftPackageReference "swiftui-math" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1B0A00000000000000000007 /* Products */;
@@ -298,6 +302,14 @@
 				version = 2.3.0;
 			};
 		};
+		1B0A00000000000000000062 /* XCRemoteSwiftPackageReference "swiftui-math" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/swiftui-math.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.1.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -318,6 +330,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1B0A00000000000000000052 /* XCRemoteSwiftPackageReference "Highlightr" */;
 			productName = Highlightr;
+		};
+		1B0A00000000000000000061 /* SwiftUIMath */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1B0A00000000000000000062 /* XCRemoteSwiftPackageReference "swiftui-math" */;
+			productName = SwiftUIMath;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

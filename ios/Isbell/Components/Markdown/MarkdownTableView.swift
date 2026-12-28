@@ -1,6 +1,7 @@
 // A table in Markdown, each column as wide as its words up to a width they wrap at; wider than the
 // page, it scrolls sideways. Its cells are SwiftUI's Text: a UITextView for each is slow to open.
 
+import IsbellKit
 import SwiftUI
 
 struct MarkdownTableView: View {
@@ -42,9 +43,9 @@ struct MarkdownTableView: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
 
-    /// The words of a cell, with those of its images that are there.
+    /// The words of a cell, with its formulas and those of its images that are there.
     private func words(_ text: AttributedString) -> Text {
-        guard text.runs.contains(where: { $0.imageURL != nil }) else { return Text(set(text)) }
+        guard text.runs.contains(where: { $0.imageURL != nil || $0[FormulaAttribute.self] != nil }) else { return Text(set(text)) }
         var words = Text(verbatim: "")
         for run in text.runs {
             var piece = AttributedString(text[run.range])
@@ -57,6 +58,18 @@ struct MarkdownTableView: View {
                 }
                 piece.characters = .init(written.words)
             }
+            if let formula = run[FormulaAttribute.self] {
+                let count = piece.characters.count
+                if let drawn = formulaImage(formula, size: style.table * scale) {
+                    // Shrunk to a column's width, it goes as much less below the line.
+                    let image = narrowed(drawn.image)
+                    let below = drawn.descent * image.size.width / drawn.image.size.width
+                    let picture = Text(Image(uiImage: image)).baselineOffset(-below).accessibilityLabel(Text(verbatim: formula.source))
+                    for _ in 0..<count { words = Text("\(words)\(picture)") }
+                    continue
+                }
+                piece.characters = .init(String(repeating: formula.source, count: count))
+            }
             words = Text("\(words)\(Text(set(piece)))")
         }
         return words
@@ -67,6 +80,7 @@ struct MarkdownTableView: View {
         let most = 240 * scale
         guard image.size.width > most, let pixels = image.cgImage else { return image }
         return UIImage(cgImage: pixels, scale: image.scale * image.size.width / most, orientation: image.imageOrientation)
+            .withRenderingMode(image.renderingMode)
     }
 
     /// `text` with the looks SwiftUI does not give its code and links by itself.

@@ -11,6 +11,7 @@ struct MarkdownPart {
         case words(NSAttributedString)
         case code(String, language: String?)
         case table([[AttributedString]])
+        case formula(Formula)
         case rule
     }
 
@@ -39,6 +40,7 @@ func markdownParts(_ blocks: [MarkdownBlock], after: MarkdownBlock?, style: Mark
         case .rule: content = .rule
         case .code(let language): content = .code(String(block.text.characters), language: language)
         case .table(let rows): content = .table(rows)
+        case .formula(let formula): content = .formula(formula)
         case .paragraph, .heading:
             let paragraph = setter.paragraph(block)
             // An image that is not there, with no words for it.
@@ -93,16 +95,19 @@ private nonisolated final class Box: NSTextAttachment {
     override var hash: Int { done.hashValue }
 }
 
-/// An image among words, as wide as it is or as a line is; equal, as a box is, to another of the same, but
+/// An image or a formula among words, as wide as it is or as a line is; equal, as a box is, to another of the same, but
 /// not to the one right before it: the system takes two that are equal, side by side, for one.
 private nonisolated final class Picture: NSTextAttachment {
     private let picture: UIImage
-    /// Which it is of the same in a row.
+    /// Where it is in its paragraph.
     private let place: Int
+    /// How far it goes below the line the words stand on.
+    private let descent: CGFloat
 
-    init(_ picture: UIImage, place: Int) {
+    init(_ picture: UIImage, place: Int, descent: CGFloat = 0) {
         self.picture = picture
         self.place = place
+        self.descent = descent
         super.init(data: nil, ofType: nil)
         image = picture
     }
@@ -115,7 +120,8 @@ private nonisolated final class Picture: NSTextAttachment {
                                    position: CGPoint) -> CGRect {
         let size = picture.size
         let width = min(size.width, proposedLineFragment.width)
-        return CGRect(x: 0, y: 0, width: width, height: size.width > 0 ? width * size.height / size.width : 0)
+        let shrunk = size.width > 0 ? width / size.width : 0
+        return CGRect(x: 0, y: -descent * shrunk, width: width, height: size.height * shrunk)
     }
 
     override func isEqual(_ object: Any?) -> Bool {
@@ -242,12 +248,18 @@ private struct Setter {
                 if let image = images[url] {
                     looks[.copied] = said
                     looks[.backgroundColor] = nil
-                    for place in 0..<written.count {
-                        let picture = Picture(image, place: place)
-                        picture.accessibilityLabel = said
-                        let sign = NSMutableAttributedString(attachment: picture)
-                        sign.addAttributes(looks, range: NSRange(location: 0, length: sign.length))
-                        words.append(sign)
+                    for _ in 0..<written.count { words.append(set(Picture(image, place: words.length), said: said, looks)) }
+                    continue
+                }
+            }
+            if let formula = run[FormulaAttribute.self] {
+                // The same one more than once, side by side, is one run.
+                let count = said.count
+                said = String(repeating: formula.source, count: count)
+                if let drawn = formulaImage(formula, size: size) {
+                    looks[.copied] = said
+                    for _ in 0..<count {
+                        words.append(set(Picture(drawn.image, place: words.length, descent: drawn.descent), said: formula.source, looks))
                     }
                     continue
                 }
@@ -255,6 +267,13 @@ private struct Setter {
             words.append(NSAttributedString(string: said, attributes: looks))
         }
         return words
+    }
+
+    private func set(_ picture: Picture, said: String, _ looks: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        picture.accessibilityLabel = said
+        let sign = NSMutableAttributedString(attachment: picture)
+        sign.addAttributes(looks, range: NSRange(location: 0, length: sign.length))
+        return sign
     }
 
     /// An item's mark as it shows, and as it is copied.
