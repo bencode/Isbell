@@ -1,26 +1,26 @@
 // A phone's first tab, Agents: the list a computer's right column has (features/session/agent-list),
 // each agent in two lines a finger's size: a role once, under its machine once there is more than
 // one, each machine's in a card, each keeping its place whatever it does, each team
-// together, the others on a line down from the lead's face. All of them, always: no filter, but a
-// line saying how many machines are online and how many agents ask, which goes to the first of them.
-// With none online, it says what brings the agents back. The page itself scrolls.
+// together, the others on a line down from the lead's face. Over it, how many stand in each state; a tap
+// on one lists those alone. With no machine online, it says what brings the agents back. The page
+// itself scrolls.
 
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import { openAgentFolds, toggleAgentFold } from '../../core/prefs'
+import { toggleAgentFold } from '../../core/prefs'
 import { useRecordLookup } from '../../core/session-records'
 import { useProjects, useSpaceView } from '../../core/space'
 import { MachineHeading } from '../../features/machine/machine-heading'
 import type { Team } from '../../features/session/agent-line'
-import { useAgentList } from '../../features/session/agent-list'
+import { type Filter, useAgentList } from '../../features/session/agent-list'
 import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
 import { agentKindName } from '../../model/agent-name'
 import { endedHref } from '../../utils/hrefs'
 import { since, useNow } from '../../utils/time'
+import { AgentFilters } from './agent-filters'
 import { PhoneAgentRow } from './agent-row'
 import { PhoneBar, TAP } from './bar'
 import { MoreMenu } from './more-menu'
@@ -29,6 +29,9 @@ import { TabBar, TabTitle, UNDER_TABS } from './tab-bar'
 
 type RowOf = { team?: Team | undefined; led?: boolean; rule?: boolean }
 
+/** The filter it was left with, for coming back to it; opened anew, the page lists all. */
+let leftFilter: Filter = 'all'
+
 export function Home() {
   usePlaceKept('home')
   const t = useI18n()
@@ -36,8 +39,9 @@ export function Home() {
   const { loaded, machines: entries } = useSpaceView()
   const projects = useProjects()
   const lookup = useRecordLookup()
-  const list = useAgentList({ all: true })
-  const { named, machines, roles, placedBy, doingOf, asks, away } = list
+  const [filter, setFilter] = useState(leftFilter)
+  const list = useAgentList({ filter })
+  const { all, named, machines, roles, placedBy, doingOf, asks, works, away } = list
   const [offlineOpen, setOfflineOpen] = useState(false)
 
   const onlineMachines = useMemo(
@@ -49,17 +53,13 @@ export function Home() {
     [away, projects, onlineMachines, lookup],
   )
   const online = onlineMachines.length
-  const asking = machines.flatMap(m => m.keys).filter(asks).length
+  const none = list.countOf('all') === 0
+  // With none running there is no filter to take off.
+  const offlineShown = (all || none) && offline.length > 0
 
-  // Unfolded first, for its row to be there.
-  const goToFirstAsking = () => {
-    const [first] = list.waiting
-    if (!first) return
-    flushSync(() => openAgentFolds(first.folds))
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const row = document.querySelector(`[data-agent="${CSS.escape(first.key)}"]`)
-    row?.querySelector('a')?.focus({ preventScroll: true })
-    row?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+  const pick = (value: Filter) => {
+    leftFilter = value
+    setFilter(value)
   }
 
   // Each row after a card's first draws the line above it; one led is set in under its lead's face.
@@ -78,7 +78,6 @@ export function Home() {
         team={team}
         led={led}
         rule={rule}
-        anchor={key}
         now={now}
       />
     )
@@ -109,19 +108,7 @@ export function Home() {
         {!loaded ? (
           <p className="m-0 px-2 py-2 text-muted">{t('board.loading')}</p>
         ) : online ? (
-          <p className="m-0 flex items-center gap-1.5 px-2 text-[13px] text-muted">
-            <span aria-hidden className="size-2 rounded-full bg-ok" />
-            {t('mobile.machinesOnline', { n: online })}
-            {asking ? (
-              <button
-                type="button"
-                onClick={goToFirstAsking}
-                className="-my-2 h-9 cursor-pointer border-0 bg-transparent py-0 pr-3 pl-0 text-[13px] font-semibold text-warn active:opacity-60"
-              >
-                · {t('mobile.askingYou', { n: asking })}
-              </button>
-            ) : null}
-          </p>
+          !none && <AgentFilters filter={filter} countOf={list.countOf} onPick={pick} />
         ) : (
           <p className="m-0 px-2 py-2 text-muted">{t('mobile.noMachine')}</p>
         )}
@@ -132,8 +119,9 @@ export function Home() {
                 name={name}
                 count={keys.length}
                 asking={keys.filter(asks).length}
+                running={keys.filter(works).length}
                 open={!shut}
-                onToggle={() => toggleAgentFold(`machine:${mid}`)}
+                {...(all ? { onToggle: () => toggleAgentFold(`machine:${mid}`) } : {})}
               />
             ) : null}
             {shut ? null : (
@@ -141,15 +129,14 @@ export function Home() {
             )}
           </section>
         ))}
-        {online > 0 && !machines.length && !offline.length ? (
+        {online > 0 && !machines.length && !offlineShown ? (
           <p className="m-0 px-2 py-2 text-muted">{t('active.none')}</p>
         ) : null}
-        {offline.length ? (
+        {offlineShown ? (
           <section className="flex flex-col gap-1">
             <MachineHeading
               name={t('active.offline')}
               count={offline.length}
-              asking={0}
               open={offlineOpen}
               onToggle={() => setOfflineOpen(v => !v)}
             />

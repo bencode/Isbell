@@ -1,8 +1,9 @@
-// The Agents list (model/agent-listing) as this browser has it: with the filter the right column has,
-// which shows the agents of one lane, and the machines and teams folded away, which stay so, while all
-// are shown.
+// The Agents list (model/agent-listing) as this browser has it: with a filter, the right column's or a
+// phone's own, which shows the agents of one lane, and the machines and teams folded away, which stay
+// so, while all are shown.
 
 import { useAgentShares } from '../../core/agent-shares'
+import type { Key } from '../../core/i18n'
 import { type Layout, toggleAgentFold, useLocal } from '../../core/prefs'
 import { type Roster, useRoster } from '../../core/roster'
 import { useSpaceView } from '../../core/space'
@@ -21,6 +22,23 @@ export const FILTER_OF: Readonly<Record<Lane, Exclude<Filter, 'all'>>> = {
   standing: 'idle',
 }
 
+/** The filters, in the order both lists have them. */
+export const FILTERS: readonly { value: Filter; label: Key }[] = [
+  { value: 'all', label: 'active.all' },
+  { value: 'blocked', label: 'active.waiting' },
+  { value: 'working', label: 'active.running' },
+  { value: 'finished', label: 'active.finished' },
+  { value: 'idle', label: 'active.idle' },
+]
+
+/** Each state's dot, as its agents' rows have it, without the ring a working one's has there. */
+export const FILTER_DOTS: Readonly<Record<Exclude<Filter, 'all'>, string>> = {
+  blocked: 'bg-warn',
+  working: 'bg-accent',
+  finished: 'bg-ok',
+  idle: 'shadow-[inset_0_0_0_1.5px_var(--faint)]',
+}
+
 export type AgentList = Roster &
   Listing & {
     filter: Filter
@@ -30,6 +48,7 @@ export type AgentList = Roster &
     /** How many the filter shows. */
     countOf: (filter: Filter) => number
     asks: (key: string) => boolean
+    works: (key: string) => boolean
     /** Those listed that ask, with the folds they are in. */
     waiting: Ask[]
     /** The role an agent reports to, unless that is its team's lead and listed, which the line down
@@ -39,10 +58,10 @@ export type AgentList = Roster &
     teamOf: (block: ListedBlock) => Team | undefined
   }
 
-/** The list. `all`: every agent, whatever filter the right column has, for a phone, which has none. */
-export function useAgentList({ all: everyone = false }: { all?: boolean } = {}): AgentList {
+/** The list. `filter`: a phone's own; without one, the right column's. */
+export function useAgentList({ filter: own }: { filter?: Filter } = {}): AgentList {
   const { activeFilter, agentFolds } = useLocal().layout
-  const filter: Filter = everyone ? 'all' : activeFilter
+  const filter: Filter = own ?? activeFilter
   const all = filter === 'all'
   const roster = useRoster()
   const { mids, members, placings, roles, laneOf, placedBy } = roster
@@ -59,6 +78,7 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
   })
   const shown = new Set(listing.machines.flatMap(m => m.keys))
   const asks = (key: string) => placedBy.get(key)?.session.status === 'blocked'
+  const works = (key: string) => laneOf.get(key) === 'running'
 
   return {
     ...roster,
@@ -71,6 +91,7 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
         ? members.length
         : members.filter(m => FILTER_OF[laneOf.get(m.key) ?? 'standing'] === value).length,
     asks,
+    works,
     waiting: asksIn(listing, asks),
     reportsTo: key => {
       const placing = placings.get(key)
@@ -78,12 +99,14 @@ export function useAgentList({ all: everyone = false }: { all?: boolean } = {}):
       const drawn = placing?.under === placing?.team && !!placing && shown.has(placing.team)
       return placing?.under && !drawn ? roles.get(placing.under) : undefined
     },
-    teamOf: ({ members: led, foldKey, shut }) =>
+    teamOf: ({ lead, members: led, foldKey, shut }) =>
       all && foldKey && led.length
         ? {
             count: led.length,
             open: !shut,
             asking: shut && led.some(asks),
+            // Not beside a lead that asks: its row has no room to spare.
+            running: shut && !(lead && asks(lead)) ? led.filter(works).length : 0,
             onToggle: () => toggleAgentFold(foldKey),
           }
         : undefined,
