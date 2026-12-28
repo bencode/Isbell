@@ -17,6 +17,8 @@ export type TerminalPromptOption = {
   writeIn?: boolean
   /** The words in the free-text row, where some are typed. */
   typed?: string
+  /** Only the end of those words shows: Codex keeps to `CODEX_WORD_ROWS`. */
+  typedEnd?: boolean
 }
 
 export type TerminalPromptMultiOption = TerminalPromptOption & {
@@ -59,6 +61,8 @@ export type TerminalPrompt = { more?: number; closed?: boolean } & (
       kind: 'raw'
       /** Trimmed bottom visible-screen excerpt (capped to 24 lines). */
       excerpt: string
+      /** Codex's input box is there: nothing is asked in its place. */
+      box?: boolean
       canCancel: boolean
       fingerprint: string
     }
@@ -129,6 +133,7 @@ const CODEX_CHOICE = /^ {2}•(?= |$)/
 /** One of the options once open, from this column on: what wraps goes further in. */
 const CODEX_OPTION = /^ {2}([› ]) (\d+)\.(?: (.*))?$/
 const CODEX_NO_ANSWER = 'Type your answer'
+const CODEX_WORD_ROWS = 8
 /** The first line of a paragraph of key hints. */
 const HINT_START = /^(?:press\s+)?(?:enter|tab|esc|space|[⌃⌥⇧←→↑↓]\S*)\s/i
 
@@ -330,11 +335,17 @@ function codexMenu(
   }
 }
 
+/** Whether the first thing in `lines` is Codex's input box. */
+function codexBox(lines: string[]): boolean {
+  const at = lines.findIndex(l => l.trim())
+  return DIALOG_RULE.test(lines[at] ?? '') && /^›(?: |$)/.test(lines[at + 1] ?? '')
+}
+
 /** Codex's questions not opened yet: the first, from the conversation, where all of them show. */
 function codexClosed(lines: string[]): TerminalPrompt | undefined {
   const at = lastIndex(lines, l => CODEX_ASKED.test(l))
   if (at < 0 || !CODEX_OPEN_HINT.test(lines[at + 1] ?? '')) return undefined
-  if (!DIALOG_RULE.test(lines.slice(at + 2).find(l => l.trim()) ?? '')) return undefined
+  if (!codexBox(lines.slice(at + 2))) return undefined
 
   const waiting = Number(CODEX_ASKED.exec(lines[at] ?? '')?.[1])
   const turn = lines.slice(lastIndex(lines.slice(0, at), l => l.startsWith('› ')) + 1, at)
@@ -408,7 +419,8 @@ function codexOpened(lines: string[]): TerminalPrompt | undefined {
   const options = taken.map(({ number, selected, lines }, i): TerminalPromptOption => {
     const label = joined(lines)
     if (i < taken.length - 1) return { number, label, selected }
-    return { number, label, selected, writeIn: true, ...(label === empty ? {} : { typed: label }) }
+    const typed = label === empty ? {} : { typed: label, typedEnd: lines.length >= CODEX_WORD_ROWS }
+    return { number, label, selected, writeIn: true, ...typed }
   })
   return codexMenu(false, Number(count?.[1] ?? 1), question, options)
 }
@@ -443,6 +455,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
       kind: 'raw',
       ...above,
       excerpt,
+      ...(shown.some((_, i) => codexBox(shown.slice(i))) ? { box: true } : {}),
       canCancel: footerCancel,
       fingerprint: `raw\0${more ?? ''}\0${timeless(excerpt)}`,
     }

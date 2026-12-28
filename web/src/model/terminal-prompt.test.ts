@@ -581,6 +581,22 @@ describe("Codex's questions while it works on", () => {
     expect(menu(closed(['? What should it be called?'], '1 question')).options).toHaveLength(1)
   })
 
+  it("is none where another agent's dialog follows the same lines in what it said", () => {
+    const rows = [' Bash command', '   make', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No']
+    const said = [
+      '⏺ Codex shows:',
+      '  ? 1 question',
+      '    ⇧← to answer',
+      '',
+      rule,
+      ...rows,
+      '',
+      ' Esc to cancel',
+    ]
+    expect(menu(said.join('\n'))).toMatchObject({ options: [{ label: 'Yes' }, { label: 'No' }] })
+    expect(menu(said.join('\n')).closed).toBeUndefined()
+  })
+
   it('is only to be opened where the screen has not as many questions as wait', () => {
     for (const asked of [three, color, []]) {
       const parsed = parseTerminalPrompt(closed(asked, '2 questions'))

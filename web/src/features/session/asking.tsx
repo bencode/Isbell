@@ -4,7 +4,7 @@
 // excerpt plus the link to the terminal for any non-menu interaction. Claude Code's AskUserQuestion
 // takes its questions from the record and is answered a step at a time (model/claude-ask), words
 // typed in the card included. Codex's question is opened on its screen once answered here, not when
-// only looked at, and gets its keys if it is the one shown here.
+// only looked at (model/menu-keys).
 
 import { Check, RotateCw, SquareTerminal } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -13,10 +13,16 @@ import { useSpace } from '../../core/space'
 import { toolLine } from '../../model/agent-note'
 import { type ClaudeAsk, type ClaudeGoal, claudePrompt, driveClaude } from '../../model/claude-ask'
 import { agentScreenVisible, sendKeys } from '../../model/herdr'
-import { type MenuIo, nextShown, pressEach, stillUp } from '../../model/menu-keys'
+import {
+  answerCodex,
+  type CodexAnswer,
+  type MenuIo,
+  nextShown,
+  pressEach,
+  stillUp,
+} from '../../model/menu-keys'
 import {
   answerKeySteps,
-  CODEX_OPEN,
   multiSelectKeySteps,
   parseTerminalPrompt,
   type TerminalPrompt,
@@ -29,7 +35,6 @@ import { MenuOption, OptionText } from './menu-options'
 import { useAgentNote } from './use-agent-note'
 
 const POST_READS_MS = [350, 700]
-const OPEN_READS_MS = [150, 350, 700]
 const DRIVE_PAUSE_MS = 120
 
 const BANNER_ACTION =
@@ -176,7 +181,8 @@ export function AskingBanner({
 
   const dispatchKeys = async (
     keyId: string,
-    resolve?: (fresh: TerminalPrompt) => string[] | ClaudeGoal | undefined,
+    resolve: (fresh: TerminalPrompt) => string[] | ClaudeGoal | undefined,
+    codex?: CodexAnswer,
   ) => {
     const current = screen.prompt
     if (!current || sendingRef.current) return
@@ -196,27 +202,28 @@ export function AskingBanner({
     }
 
     try {
+      if (current.closed !== undefined) {
+        try {
+          const { end, now } = await answerCodex(io, parse, current, codex)
+          if (end === 'gone') return
+          // Its input box, back in the place of its question, is nothing to show.
+          const box = now?.kind === 'raw' && now.box
+          setScreen({ status: 'ready', ...(now && !box ? { prompt: now } : {}) })
+          if (end === 'changed') setStaleNotice(t('ask.stale'))
+          if (end === 'stuck') setActionError(t('ask.stuck'))
+          if (end === 'taken') setWordsByFp(undefined)
+        } catch (err) {
+          if (live()) setActionError(errorText(t, err))
+        }
+        return
+      }
       try {
         // Pre-send freshness check: never send navigation/enter to a prompt that already changed.
-        let { same, now: fresh } = await stillUp(io, parse, current)
+        const { same, now: fresh } = await stillUp(io, parse, current)
         if (!live()) return
-        if (fresh?.closed) {
-          await io.send([CODEX_OPEN])
-          for (const wait of OPEN_READS_MS) {
-            await io.pause(wait)
-            if (!live()) return
-            ;({ same, now: fresh } = await stillUp(io, parse, current))
-            if (!live()) return
-            if (!fresh?.closed) break
-          }
-          if (fresh?.closed) {
-            setActionError(t('ask.stuck'))
-            return
-          }
-        }
-        if (!same || !fresh || !resolve) {
+        if (!same || !fresh) {
           setScreen({ status: 'ready', ...(fresh ? { prompt: fresh } : {}) })
-          if (resolve) setStaleNotice(t('ask.stale'))
+          setStaleNotice(t('ask.stale'))
           return
         }
 
@@ -239,15 +246,7 @@ export function AskingBanner({
       // successful dispatch never misleads the user into re-submitting.
       try {
         const after = await nextShown(io, parse, current, POST_READS_MS)
-        if (!after.live) return
-        // Codex's input box, back in the place of its question, is nothing to show.
-        const box =
-          current.closed !== undefined && after.now?.kind === 'raw' && after.now.closed === undefined
-        setScreen({ status: 'ready', ...(after.now && !box ? { prompt: after.now } : {}) })
-        if (current.closed === undefined) return
-        // Codex took the answer once it asks something else, or nothing.
-        if (after.now?.fingerprint === current.fingerprint) setActionError(t('ask.stuck'))
-        else setWordsByFp(undefined)
+        if (after.live) setScreen({ status: 'ready', ...(after.now ? { prompt: after.now } : {}) })
       } catch (err) {
         if (!live()) return
         setScreen(prev => ({
@@ -358,12 +357,15 @@ export function AskingBanner({
     )
 
   const submitWords = () =>
-    void dispatchKeys('writeIn', fresh =>
-      fresh.kind !== 'menu' || !words.trim()
-        ? undefined
-        : askRef.current
-          ? { kind: 'writeIn', typed: words, ...writeInOf(fresh) }
-          : generalWriteIn(fresh, words),
+    void dispatchKeys(
+      'writeIn',
+      fresh =>
+        fresh.kind !== 'menu' || !words.trim()
+          ? undefined
+          : askRef.current
+            ? { kind: 'writeIn', typed: words, ...writeInOf(fresh) }
+            : generalWriteIn(fresh, words),
+      { words },
     )
 
   const typed = words.trim()
@@ -478,12 +480,15 @@ export function AskingBanner({
                 disabled={sending}
                 large={isDock}
                 onClick={() =>
-                  void dispatchKeys(keyId, fresh =>
-                    fresh.kind !== 'menu'
-                      ? undefined
-                      : askRef.current
-                        ? { kind: 'pick', n: option.number, ...writeInOf(fresh) }
-                        : answerKeySteps(fresh.selectedIndex, idx),
+                  void dispatchKeys(
+                    keyId,
+                    fresh =>
+                      fresh.kind !== 'menu'
+                        ? undefined
+                        : askRef.current
+                          ? { kind: 'pick', n: option.number, ...writeInOf(fresh) }
+                          : answerKeySteps(fresh.selectedIndex, idx),
+                    { option: idx },
                   )
                 }
               />
@@ -497,7 +502,7 @@ export function AskingBanner({
           <button
             type="button"
             disabled={sending}
-            onClick={() => void dispatchKeys('open')}
+            onClick={() => void dispatchKeys('open', () => undefined)}
             className={isDock ? DOCK_ACTION : BANNER_ACTION}
           >
             {sendingKey === 'open' ? t('ask.sending') : t('ask.open')}
