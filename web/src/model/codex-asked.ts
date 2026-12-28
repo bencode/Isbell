@@ -6,8 +6,9 @@ import { agentScreenVisible, type Caller, prompt, sendKeys } from './herdr'
 import type { AgentStatus } from './state'
 import { CallError } from './streams'
 
-/** Its input box, with what is typed there. A dialog of its own, as to run a command, takes its place. */
-const BOX = /^─{8,} *\n[›!]([\s\S]*?)\n─{8,} *$/m
+/** Its input box, with what is typed there, under blank lines where that has an image. A dialog of its
+ * own, as to run a command, takes its place. */
+const BOX = /^─{8,} *\n(?:(?: *\n)+(?=›.*\[Image #))?[›!]([\s\S]*?)\n─{8,} *$/m
 /** The same, its questions waiting over it. */
 const WAITING = new RegExp(`^ *\\? \\d+ questions?\\b.*\\n *⇧← to answer *$[\\s\\S]*${BOX.source}`, 'm')
 
@@ -37,10 +38,22 @@ export const codexTakesReply = (
 const TYPED_WAITS_MS = [100, 150, 250, 500, 1_000, 1_000]
 const squash = (text: string) => text.replace(/\s+/g, '')
 
-/** Whether the words are all in the box: their end is. Codex may take off the start, as a `?`. */
-function arrived(box: string, words: string) {
-  const n = Math.min(10, box.length, words.length)
-  return n > 0 && box.slice(-n) === words.slice(-n)
+/** What the box shows in place of the words last typed: how many it folded, or the image their last
+ * line is the path of. */
+const FOLDED = /\[(?:PastedContent(\d+)chars\](?:#\d+)?|Image#\d+\])$/
+
+/** Whether the words are all in the box: their end is, with what comes before any it folded. Codex may
+ * take off the start, as a `?`. */
+function arrived(box: string, words: string[]): boolean {
+  const text = squash(words.join(''))
+  const folded = FOLDED.exec(box)
+  if (folded) {
+    const from = folded[1] ? words.length - Number(folded[1]) : words.lastIndexOf('\n') + 1
+    const rest = words.slice(0, Math.max(0, from))
+    return from >= 0 && (/^\??$/.test(squash(rest.join(''))) || arrived(box.slice(0, folded.index), rest))
+  }
+  const n = Math.min(10, box.length, text.length)
+  return n > 0 && box.slice(-n) === text.slice(-n)
 }
 
 /** Types the reply at once, and sends it once it is seen there, for its keys not to answer a dialog
@@ -63,7 +76,7 @@ async function replyCodex(call: Caller, mid: string, paneId: string, text: strin
       // over end alike half way.
       const still = typed !== undefined && typed === last && typed !== before
       last = typed
-      if (still && arrived(squash(typed), squash(text))) return sendKeys(call, mid, paneId, ['enter'])
+      if (still && arrived(squash(typed), [...text])) return sendKeys(call, mid, paneId, ['enter'])
     }
     throw refused
   }
