@@ -1,5 +1,5 @@
 // An agent on the phone's Agents tab, as the right column has it in two lines, a finger's size: its
-// face with where it stands at its corner, its name (a lead marked so) and the task it does, over
+// face with where it stands at its corner, its name and its label, else the task it does, over
 // where it runs and the rest (features/session/agent-line). On the right, how long it has stood as it
 // does; one that asks stands out and can be answered in its terminal; a lead folds its team. The row
 // opens its session. Rows sit in their machine's card, a line between them.
@@ -8,14 +8,7 @@ import { SquareTerminal } from 'lucide-react'
 import { Link } from 'react-router'
 import { RoleAvatar } from '../../components/role-avatar'
 import { useI18n } from '../../core/i18n'
-import {
-  AgentMeta,
-  AgentTask,
-  LeadBadge,
-  type Team,
-  TeamToggle,
-  useAgentLine,
-} from '../../features/session/agent-line'
+import { AgentMeta, AgentTask, type Team, TeamToggle, useAgentLine } from '../../features/session/agent-line'
 import { StateTime } from '../../features/session/session-time'
 import type { Doing } from '../../model/goals'
 import type { Placed } from '../../model/projects'
@@ -31,8 +24,6 @@ type Props = {
   reportsTo?: string | undefined
   sharedTo?: string[] | undefined
   team?: Team | undefined
-  /** It leads others, who show under it. */
-  lead?: boolean
   /** Led by the row above it: set in under its lead's face, on the line down from it. */
   led?: boolean
   /** Its key, for the list to find its row by. */
@@ -49,7 +40,6 @@ export function PhoneAgentRow({
   reportsTo,
   sharedTo,
   team,
-  lead = false,
   led = false,
   rule = false,
   anchor,
@@ -88,13 +78,14 @@ export function PhoneAgentRow({
           >
             {name}
           </Link>
-          {lead ? <LeadBadge /> : null}
           <span className="min-w-0 flex-1 truncate text-[13.5px] text-muted">
             <AgentTask blocked={blocked} label={label} doing={doing} />
           </span>
         </div>
         <div className="flex min-w-0 items-center gap-[7px] overflow-hidden text-[12px] leading-[17px] whitespace-nowrap text-faint">
-          <span className="flex-none">{where.text}</span>
+          {/* For want of room the tool goes first, then the end of the project. */}
+          <span className="min-w-0 truncate text-[12.5px] font-[450] text-text">{where.name}</span>
+          {where.agent ? <span className="flex-none">{where.agent}</span> : null}
           <AgentMeta line={line} reportsTo={reportsTo} sharedTo={sharedTo} tips={false} />
         </div>
       </div>

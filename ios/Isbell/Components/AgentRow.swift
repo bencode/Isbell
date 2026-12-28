@@ -1,5 +1,5 @@
 // An agent on the Agents tab, as a computer's right column has it in two lines, a finger's size: its
-// face with where it stands at its corner, its name (a lead marked so) and the task it does, over
+// face with where it stands at its corner, its name and its label, else the task it does, over
 // where it runs, the role it reports to and the tool it runs. On the right, how long it has stood as it
 // does; one that asks stands out and can be answered in its terminal; a lead folds its team. The row
 // opens its session. Rows sit in their machine's card, a line between them.
@@ -28,8 +28,6 @@ struct AgentRow: View {
     /// The role it reports to, where that is not its team's lead.
     var reportsTo: String? = nil
     var team: TeamFold? = nil
-    /// It leads others, who show under it.
-    var lead = false
     /// Led by the row above it: set in under its lead's face, on the line down from it.
     var led = false
     /// A line above it, from its face on: every row of a card but its first.
@@ -97,14 +95,15 @@ struct AgentRow: View {
                        ground: blocked ? Palette.ask : Palette.raised, muted: role == nil)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text(verbatim: name)
-                        .font(.system(size: 15, weight: role == nil ? .medium : .semibold))
-                        .foregroundStyle(role == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                        .lineLimit(1)
-                        // Beside a task, at most about half the row, for the task to show too.
-                        .frame(maxWidth: blocked || doing != nil ? 170 : nil, alignment: .leading)
-                        .layoutPriority(1)
-                    if lead { LeadMark().fixedSize() }
+                    // Beside what it does, at most about half the row, for that to show too.
+                    AtMost(width: blocked || session.label != nil || doing != nil ? 170 : .infinity) {
+                        Text(verbatim: name)
+                            .font(.system(size: 15, weight: role == nil ? .medium : .semibold))
+                            .foregroundStyle(role == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                            .lineLimit(1)
+                    }
+                    // Beside the answer button a long name gives way, for the row to say that it waits.
+                    .layoutPriority(blocked ? 0 : 1)
                     task.lineLimit(1)
                 }
                 meta
@@ -119,10 +118,12 @@ struct AgentRow: View {
         .contentShape(.rect)
     }
 
-    /// What it does beside its name: that it waits for you, else its task.
+    /// What it does beside its name: that it waits for you, else its label, else its task.
     @ViewBuilder private var task: some View {
         if blocked {
             Text("Waiting for your answer").font(.footnote.weight(.medium)).foregroundStyle(Palette.warn)
+        } else if let label = session.label {
+            Text(verbatim: label).font(.footnote).foregroundStyle(.secondary)
         } else if let doing {
             Text("\(Text(verbatim: "T\(doing.task.id) ").font(.caption2.monospaced()).foregroundStyle(.tertiary))\(Text(verbatim: doing.task.title))\(Text(verbatim: doing.more > 0 ? " +\(doing.more)" : "").font(.caption2.monospaced()).foregroundStyle(.tertiary))")
                 .font(.footnote)
@@ -131,12 +132,13 @@ struct AgentRow: View {
     }
 
     /// Where it runs, short of its machine, which heads its card; who it reports to; the tool it runs.
+    /// For want of room the tool goes first, then the end of the project.
     private var meta: some View {
-        let shown = placed.project.configured ? placed.project.name : placed.project.display
-        let place = [shown, agentName(session.kind)].filter { !$0.isEmpty }.joined(separator: " · ")
+        let agent = agentName(session.kind)
         return HStack(spacing: 7) {
-            Text(verbatim: place).layoutPriority(2)
-            if let reportsTo { Text(verbatim: "↳ \(reportsTo)").layoutPriority(1) }
+            Text(verbatim: placed.project.name).foregroundStyle(.primary).layoutPriority(1)
+            if !agent.isEmpty { Text(verbatim: agent).layoutPriority(2) }
+            if let reportsTo { Text(verbatim: "↳ \(reportsTo)").layoutPriority(2) }
             if working, let tool = note?.doing {
                 Text(verbatim: toolLine(tool)).font(.caption.monospaced()).lineLimit(1)
             }
@@ -158,6 +160,23 @@ struct AgentRow: View {
             }
             guard target.status == .working, await pause(.seconds(5)) else { return }
         }
+    }
+}
+
+/// Its content at its own width, up to `width`; a frame's `maxWidth` would fill up to it.
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    private func fitted(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? .infinity, width), height: proposal.height)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(fitted(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

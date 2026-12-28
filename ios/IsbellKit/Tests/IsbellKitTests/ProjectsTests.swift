@@ -7,12 +7,13 @@ import Testing
 private let mid = "0123456789abcdef"
 
 private func agent(_ paneId: String, _ cwd: String, _ status: String = "working", _ since: Int64 = 10,
-                   named: Bool = true, kind: String? = nil) -> JSON {
+                   named: Bool = true, kind: String? = nil, label: String? = nil) -> JSON {
     var fields: [String: JSON] = [
         "paneId": .string(paneId), "status": .string(status), "statusSince": .int(since), "cwd": .string(cwd),
     ]
     if named { fields["name"] = .string(paneId) }
     if let kind { fields["kind"] = .string(kind) }
+    if let label { fields["label"] = .string(label) }
     return .object(fields)
 }
 
@@ -69,6 +70,11 @@ private func derive(_ entries: [MachineEntry], shells: [Shell] = [], seen: Seen 
     let sessions = projects.first?.sessions ?? []
     #expect(sessions.map(\.name) == ["w2:p1", "codex · 1A"])
     #expect(sessions.map(\.herdrName) == ["w2:p1", nil])
+}
+
+@Test func aSessionHasTheLabelOfItsAgentNoneFromAGatewayWithoutLabels() {
+    let projects = derive([machine([agent("p1", "/srv/a", label: "画列表的稿子"), agent("p2", "/srv/a")])])
+    #expect(projects.first?.sessions.map(\.label) == ["画列表的稿子", nil])
 }
 
 @Test func aFinishedSessionIsUnreadUntilLookedAt() {

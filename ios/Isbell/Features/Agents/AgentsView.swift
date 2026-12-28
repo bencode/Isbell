@@ -11,6 +11,9 @@ struct AgentsView: View {
     @Environment(SpaceStore.self) private var store
     @State private var path = NavigationPath()
     @State private var creating = false
+    /// The agent to scroll to, until there.
+    @State private var jump: Ask?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let space = store.space
@@ -18,19 +21,22 @@ struct AgentsView: View {
         let listing = agentListing(store.lanes, online: online, roleFor: { space.roleOf($0) },
                                    folds: Set(store.prefs.agentFolds))
         NavigationStack(path: $path) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    // In the page, not the subtitle, which drops its colors.
-                    statusLine(online: online.count, asking: listing.asking).font(.footnote).foregroundStyle(.secondary)
-                    ForEach(listing.machines) { machine in
-                        if listing.named { MachineHeading(machine: machine) }
-                        if !machine.shut {
-                            MachineCard(machine: machine, reportsTo: listing.reportsTo)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        // In the page, not the subtitle, which drops its colors.
+                        statusLine(online: online.count, listing).font(.footnote).foregroundStyle(.secondary)
+                        ForEach(listing.machines) { machine in
+                            if listing.named { MachineHeading(machine: machine) }
+                            if !machine.shut {
+                                MachineCard(machine: machine, reportsTo: listing.reportsTo)
+                            }
                         }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .onChange(of: jump) { if let jump { go(to: jump, scroll) } }
             }
             .background(Palette.bg)
             .sessionActions()
@@ -62,13 +68,42 @@ struct AgentsView: View {
         }
     }
 
-    /// The link while it is down, else how many machines are online and how many agents ask.
-    private func statusLine(online: Int, asking: Int) -> Text {
-        if let line = linkLine(store.space.status) { return line }
-        let dot = Text(verbatim: "● ").foregroundStyle(online > 0 ? Palette.ok : Palette.lineStrong)
-        let machines = Text("Machines online · \(online)")
-        guard asking > 0 else { return Text("\(dot)\(machines)") }
-        return Text("\(dot)\(machines)\(Text(verbatim: " · "))\(Text("\(asking) asking you").foregroundStyle(Palette.warn))")
+    /// The link while it is down, else how many machines are online and how many agents ask, which
+    /// goes to the first of them.
+    @ViewBuilder private func statusLine(online: Int, _ listing: AgentListing) -> some View {
+        if let line = linkLine(store.space.status) {
+            line
+        } else {
+            let dot = Text(verbatim: "● ").foregroundStyle(online > 0 ? Palette.ok : Palette.lineStrong)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text("\(dot)\(Text("Machines online · \(online)"))")
+                if let ask = listing.firstAsk {
+                    Button {
+                        store.prefs.openAgentFolds(ask.folds)
+                        jump = ask
+                    } label: {
+                        Text("\(Text(verbatim: " · "))\(Text("\(listing.asking) asking you"))")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Palette.warn)
+                            // A finger's size, in a line that stays as low as its words.
+                            .padding(.vertical, 14)
+                            .padding(.trailing, 12)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -14)
+                }
+            }
+        }
+    }
+
+    /// Its machine first: a row in a card not drawn yet cannot be scrolled to.
+    private func go(to ask: Ask, _ scroll: ScrollViewProxy) {
+        scroll.scrollTo(ask.mid, anchor: .top)
+        Task {
+            withAnimation(reduceMotion ? nil : .default) { scroll.scrollTo(ask.key, anchor: .center) }
+            jump = nil
+        }
     }
 }
 
@@ -115,28 +150,32 @@ private struct MachineCard: View {
     let machine: ListedMachine
     let reportsTo: [String: String]
 
+    private struct Row {
+        let named: Named
+        var team: TeamFold? = nil
+        var led = false
+    }
+
+    /// In one ForEach for the whole card: with one in each team too, `scrollTo` does not find the rows.
+    private var rows: [Row] {
+        machine.blocks.flatMap { block in
+            (block.lead.map { [Row(named: $0, team: fold(block))] } ?? [])
+                + (block.shut ? [] : block.members.map { Row(named: $0, led: block.lead != nil) })
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(machine.blocks.enumerated()), id: \.element.id) { i, block in
-                if let lead = block.lead {
-                    row(lead, team: fold(block), lead: !block.members.isEmpty, rule: i > 0)
-                }
-                if !block.shut {
-                    ForEach(Array(block.members.enumerated()), id: \.element.id) { j, member in
-                        row(member, led: block.lead != nil, rule: block.lead != nil || i > 0 || j > 0)
-                    }
-                }
+            ForEach(Array(rows.enumerated()), id: \.element.named.id) { i, row in
+                let named = row.named
+                AgentRow(placed: named.placed, role: named.role,
+                         doing: named.role.flatMap { doingFor(store.space.goals[machine.mid], role: $0) },
+                         reportsTo: reportsTo[named.id], team: row.team, led: row.led, rule: i > 0)
+                    .id(named.id)
             }
         }
         .background(Palette.raised, in: .rect(cornerRadius: 14))
         .clipShape(.rect(cornerRadius: 14))
-    }
-
-    private func row(_ named: Named, team: TeamFold? = nil, lead: Bool = false, led: Bool = false,
-                     rule: Bool) -> some View {
-        AgentRow(placed: named.placed, role: named.role,
-                 doing: named.role.flatMap { doingFor(store.space.goals[machine.mid], role: $0) },
-                 reportsTo: reportsTo[named.id], team: team, lead: lead, led: led, rule: rule)
     }
 
     /// A team's fold, on its lead, while it leads others and has a role to keep the fold by.

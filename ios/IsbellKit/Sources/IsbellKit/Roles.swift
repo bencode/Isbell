@@ -242,6 +242,30 @@ public struct AgentListing: Sendable, Equatable {
     public var reportsTo: [String: String]
 }
 
+/// An agent that asks, and the folds it is out of sight in, none when its row is there.
+public struct Ask: Sendable, Equatable {
+    public var mid: String
+    public var key: String
+    public var folds: [String]
+}
+
+extension AgentListing {
+    /// The first agent listed that asks. As web/src/model/agent-listing.ts `asksIn`.
+    public var firstAsk: Ask? {
+        let asks = { (named: Named) in named.placed.session.status == .blocked }
+        for machine in machines {
+            let shut = machine.shut ? ["machine:\(machine.mid)"] : []
+            for block in machine.blocks {
+                if let lead = block.lead, asks(lead) { return Ask(mid: machine.mid, key: lead.id, folds: shut) }
+                guard let member = block.members.first(where: asks) else { continue }
+                let team = block.shut ? [block.foldKey].compactMap(\.self) : []
+                return Ask(mid: machine.mid, key: member.id, folds: shut + team)
+            }
+        }
+        return nil
+    }
+}
+
 /// `list` cut where its teams change.
 func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [ListedBlock] {
     list.reduce(into: [ListedBlock]()) { cut, named in
