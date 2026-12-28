@@ -160,3 +160,76 @@ test('closed while dialing, it does not dial again once the limit passes', () =>
     vi.useRealTimers()
   }
 })
+
+const noted = () => {
+  const lines: string[] = []
+  const conn = connect(URL, parseKey(vectors.identity.key), { ...silent, note: line => lines.push(line) })
+  // What there is since the last look.
+  return { conn, taken: () => lines.splice(0) }
+}
+
+test('what becomes of the connection is noted, by times, counts and codes', () => {
+  vi.useFakeTimers()
+  try {
+    const { conn, taken } = noted()
+    expect(taken()).toEqual([
+      expect.stringMatching(/^start: \d+ ms after the page was opened$/),
+      'dial, 0 failed before',
+    ])
+    vi.advanceTimersByTime(275)
+    signedIn(FakeSocket.last)
+    expect(taken()).toEqual(['open: 275 ms after the dial'])
+
+    FakeSocket.last.onclose?.({ code: 1006 })
+    vi.advanceTimersByTime(11_000)
+    expect(taken()).toEqual([
+      'dropped: close 1006; dialing in 1.0 seconds',
+      'dial, 1 failed before',
+      'dropped: dial_timeout; dialing in 2.0 seconds',
+    ])
+    conn.close()
+    vi.advanceTimersByTime(60_000)
+    expect(taken()).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('after the page or the network came back, the first answer of a machine is noted, once', () => {
+  vi.useFakeTimers()
+  try {
+    const { conn, taken } = noted()
+    signedIn(FakeSocket.last)
+    // One already open: no dial.
+    conn.reconnectNow()
+    taken()
+    vi.advanceTimersByTime(40)
+    FakeSocket.last.receive({ t: 'res', id: 1, ok: true, r: '/home/me/secret' })
+    FakeSocket.last.receive({ t: 'res', id: 2, ok: true, r: '' })
+    expect(taken()).toEqual(['first answer from a machine, 40 ms after the check'])
+
+    conn.redial()
+    vi.advanceTimersByTime(100)
+    FakeSocket.last.open()
+    FakeSocket.last.receive({ t: 'challenge', nonce: 'n', origin: 'wss://relay.test' })
+    FakeSocket.last.receive({ t: 'auth_ok', sid: 's', conn: 'c' })
+    signedIn(FakeSocket.last)
+    vi.advanceTimersByTime(20)
+    FakeSocket.last.receive({ t: 'res', id: 3, ok: true, r: '' })
+    expect(taken()).toEqual([
+      'dial, 0 failed before',
+      'open: 100 ms after the dial, 100 ms after the check',
+      'first answer from a machine, 120 ms after the check',
+    ])
+    conn.close()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a refused key is noted, without the key', () => {
+  const { taken } = noted()
+  taken()
+  FakeSocket.last.onclose?.({ code: 4003 })
+  expect(taken()).toEqual(['dropped: the relay refused the key'])
+})

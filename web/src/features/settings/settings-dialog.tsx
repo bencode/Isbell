@@ -11,6 +11,8 @@ import { errorText, uiLabels, useI18n } from '../../core/i18n'
 import { applyTheme, clearLocal, type Prefs, updateLocal, useLocal } from '../../core/prefs'
 import { pushMachines, pushSupport, pushTexts, turnOffPush, turnOnPush } from '../../core/push'
 import { useSpace, useSpaceView } from '../../core/space'
+import { linkLog } from '../../model/link-log'
+import { NEWEST } from '../../model/upgrade'
 import { PHONE } from '../../utils/phone'
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void }
@@ -38,6 +40,28 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
       </span>
       {children}
     </div>
+  )
+}
+
+/** Copies how the connection went since the page was opened. */
+function CopyLinkLog() {
+  const t = useI18n()
+  const [phase, setPhase] = useState<'ready' | 'copied' | 'failed'>('ready')
+  const copy = () =>
+    navigator.clipboard.writeText(linkLog(NEWEST)).then(
+      () => setPhase('copied'),
+      err => {
+        console.error('could not copy the connection log', err)
+        setPhase('failed')
+      },
+    )
+  return (
+    <>
+      <Row label={t('settings.linkLog')} hint={t('settings.linkLogHint')}>
+        <Button onClick={copy}>{t(phase === 'copied' ? 'copied' : 'copy')}</Button>
+      </Row>
+      {phase === 'failed' ? <p className="m-0 text-danger">{t('settings.linkLogFailed')}</p> : null}
+    </>
   )
 }
 
@@ -154,6 +178,7 @@ export function Settings({ open, onOpenChange, onLeave }: Props & { onLeave: () 
       <Section title={t('settings.space')}>
         <Row label={t('settings.addMachine')} hint={t('settings.addMachineHint')} />
         {key ? <JoinCommands spaceKey={key} labels={uiLabels(t)} /> : null}
+        <CopyLinkLog />
         <Row label={t('settings.leave')} hint={t('settings.leaveHint')}>
           <Button variant="end" onClick={onLeave}>
             {t('settings.leaveButton')}

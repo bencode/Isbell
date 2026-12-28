@@ -3,6 +3,7 @@
 
 import { decode, encode, type Frame } from './frame'
 import { type Identity, originOf, signAuth } from './identity'
+import type { LinkNote } from './link-log'
 import { createPacer } from './pace'
 import { CallError, createRouter, type Router } from './streams'
 
@@ -22,6 +23,8 @@ export type ConnectionEvents = {
   snapshot: (machines: { state: unknown; online: boolean }[]) => void
   state: (state: unknown) => void
   presence: (mid: string, online: boolean) => void
+  /** How the connection goes, a line at a time. */
+  note?: LinkNote | undefined
 }
 
 export type Connection = {
@@ -41,6 +44,8 @@ export type Connection = {
   close: () => void
 }
 
+const msSince = (start: number) => Math.round(performance.now() - start)
+
 export function connect(url: string, id: Identity, on: ConnectionEvents): Connection {
   const origin = originOf(url)
   let socket: WebSocket | undefined
@@ -51,6 +56,9 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
   let limit: ReturnType<typeof setTimeout> | undefined
   // Closed here, or refused by the relay: it does not dial again, and a call fails at once.
   let closed = false
+  let dialedAt = 0
+  // When the page or the network came back, until a machine answers.
+  let checkedAt: number | undefined
   // Calls waiting for the connection, let go once the snapshot arrives.
   const waiters = new Set<() => void>()
 
@@ -66,12 +74,14 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
     ready = false
     pacer.reset()
     on.status(attempt === 0 ? 'connecting' : 'reconnecting')
+    on.note?.(`dial, ${attempt} failed before`)
+    dialedAt = performance.now()
     const ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
     socket = ws
     limit = setTimeout(() => {
       drop()
-      redialLater()
+      redialLater('dial_timeout')
     }, DIAL_LIMIT_MS)
     ws.onmessage = event => {
       if (socket !== ws) return
@@ -82,11 +92,12 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
       drop()
       if (event.code === CLOSE_AUTH_FAILED) {
         closed = true
+        on.note?.('dropped: the relay refused the key')
         on.status('rejected')
         return
       }
       if (closed) return
-      redialLater()
+      redialLater(`close ${event.code}`)
     }
   }
 
@@ -99,11 +110,15 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
     router.fail(() => true, 'disconnected', 'lost the connection to the relay')
   }
 
-  const redialLater = () => {
+  const redialLater = (why: string) => {
     on.status('reconnecting')
-    retry = setTimeout(dial, BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)])
+    const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)] as number
+    on.note?.(`dropped: ${why}; dialing in ${(delay / 1000).toFixed(1)} seconds`)
+    retry = setTimeout(dial, delay)
     attempt += 1
   }
+
+  const sinceChecked = () => (checkedAt === undefined ? '' : `, ${msSince(checkedAt)} ms after the check`)
 
   const handle = (ws: WebSocket, frame: Frame) => {
     const h = frame.header
@@ -121,6 +136,7 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
       clearTimeout(limit)
       attempt = 0
       ready = true
+      on.note?.(`open: ${msSince(dialedAt)} ms after the dial${sinceChecked()}`)
       for (const go of waiters) go()
       waiters.clear()
       on.snapshot(h.machines)
@@ -131,6 +147,10 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
       if (!h.online) router.fail(mid => mid === h.mid, 'machine_offline', 'the machine went offline')
       on.presence(h.mid, h.online)
     } else {
+      if (checkedAt !== undefined && h.t !== 'auth_ok') {
+        on.note?.(`first answer from a machine${sinceChecked()}`)
+        checkedAt = undefined
+      }
       router.handle(frame)
     }
     // auth_ok needs nothing; the router ignores what is not for a call or stream.
@@ -169,6 +189,7 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
     })
   }
 
+  on.note?.(`start: ${msSince(0)} ms after the page was opened`)
   dial()
 
   return {
@@ -187,8 +208,14 @@ export function connect(url: string, id: Identity, on: ConnectionEvents): Connec
       return result
     },
     failMachine: mid => router.fail(m => m === mid, 'machine_offline', 'the machine restarted'),
-    reconnectNow,
-    redial,
+    reconnectNow: () => {
+      checkedAt = performance.now()
+      reconnectNow()
+    },
+    redial: () => {
+      checkedAt = performance.now()
+      redial()
+    },
     close: () => {
       closed = true
       pacer.reset()

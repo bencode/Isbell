@@ -66,3 +66,27 @@ test('online again: reconnects at once, but not while hidden', () => {
   window.dispatchEvent(new Event('online'))
   expect(done).toEqual(['reconnectNow', 'woken'])
 })
+
+test('coming back and the network changing are noted, before what they lead to', () => {
+  stop()
+  const net = { onLine: true }
+  vi.stubGlobal('navigator', net)
+  const said: string[] = []
+  stop = reconnectOnReturn(
+    { redial: () => said.push('redial'), reconnectNow: () => said.push('reconnectNow') },
+    undefined,
+    { note: line => said.push(line), relay: () => 'open' },
+  )
+  away(95_400)
+  net.onLine = false
+  window.dispatchEvent(new Event('offline'))
+  net.onLine = true
+  window.dispatchEvent(new Event('online'))
+  expect(said).toEqual([
+    'front: behind for 95 s, network online, relay open',
+    'redial',
+    'network: now offline',
+    'network: now online',
+    'reconnectNow',
+  ])
+})
