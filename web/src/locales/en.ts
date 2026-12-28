@@ -463,6 +463,12 @@ export const en = {
   'settings.space': 'Space',
   'settings.addMachine': 'Add a machine',
   'settings.addMachineHint': 'Run these on the machine that has herdr.',
+  'settings.linkLog': 'Copy connection log',
+  'settings.linkLogHint':
+    'Times and error codes since the page was opened, gone once it is reloaded. For an agent to look at.',
+  'settings.linkLogCopy': 'Copy',
+  'settings.linkLogCopied': 'Copied',
+  'settings.linkLogFailed': 'Could not copy. Allow this site to use the clipboard.',
   'settings.leave': 'Leave this space',
   'settings.leaveHint':
     'Removes the key and everything Isbell keeps in this browser. Your machines are not touched.',

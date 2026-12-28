@@ -11,6 +11,7 @@ import { read, writeText } from './files/remote'
 import { repoRootOf } from './files/repo'
 import { type Caller, panes as fetchPanes, type Run, type Shell } from './herdr'
 import type { Identity } from './identity'
+import type { LinkNote } from './link-log'
 import { type ProjectConfig, projectsPath, readProjects, serializeProjects } from './project-config'
 import { dirKey, type Repos } from './projects'
 import { parseRoots, type Roots, rootsPath } from './sessions'
@@ -120,7 +121,8 @@ export type Space = {
   close: () => void
 }
 
-export function createSpace(url: string, id: Identity): Space {
+/** `note` is told how its connection to the relay goes. */
+export function createSpace(url: string, id: Identity, note?: LinkNote): Space {
   const machines = new Map<string, MachineEntry>()
   const shells = new Map<string, Shell[]>()
   const titles = new Map<string, Record<string, string>>()
@@ -385,6 +387,7 @@ export function createSpace(url: string, id: Identity): Space {
   }
 
   const conn = connect(url, id, {
+    note,
     status: s => {
       status = s
       changed()

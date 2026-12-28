@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { parseKey } from '../model/identity'
+import { linkNote } from '../model/link-log'
 import { listedPaths, projectActions } from '../model/project-config'
 import { deriveProjects, type Project } from '../model/projects'
 import { bookRoles } from '../model/roles'
@@ -30,12 +31,16 @@ export function SpaceProvider({ spaceKey, children }: { spaceKey: string; childr
   const [space, setSpace] = useState<Space | null>(null)
 
   useEffect(() => {
-    const s = createSpace(RELAY_URL, parseKey(spaceKey))
+    const s = createSpace(RELAY_URL, parseKey(spaceKey), linkNote)
     setSpace(s)
-    const stop = reconnectOnReturn(s, () => {
-      void s.refreshShells()
-      s.refreshUnreadLists()
-    })
+    const stop = reconnectOnReturn(
+      s,
+      () => {
+        void s.refreshShells()
+        s.refreshUnreadLists()
+      },
+      { note: linkNote, relay: () => s.getSnapshot().status },
+    )
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return
       void s.refreshShells()
