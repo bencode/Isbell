@@ -55,7 +55,7 @@ struct ComposerMenu<Head: View, Rows: View, Foot: View>: View {
     }
 
     private var list: some View {
-        VStack(alignment: .leading, spacing: 0) { rows }.padding(4)
+        VStack(alignment: .leading, spacing: 0) { rows }.padding(4).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
