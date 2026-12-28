@@ -10,11 +10,12 @@ import { UPGRADE_METHOD } from '../../model/upgrade'
 /** How long a machine has to come back upgraded. */
 const WAIT_MS = 180_000
 
+/** `from`: the version the machine had when it was asked to upgrade. */
 export type Upgrade =
   | { phase: 'idle' }
-  | { phase: 'upgrading'; boot: number; since: number }
-  | { phase: 'done'; version: string }
-  | { phase: 'failed'; why: 'failed' | 'notRestarted' | 'timeout'; log?: string }
+  | { phase: 'upgrading'; from: string; boot: number; since: number }
+  | { phase: 'done'; from: string; version: string }
+  | { phase: 'failed'; from: string; why: 'failed' | 'notRestarted' | 'timeout'; log?: string }
 
 export function useUpgrade(entry: MachineEntry) {
   const space = useSpace()
@@ -25,13 +26,14 @@ export function useUpgrade(entry: MachineEntry) {
 
   useEffect(() => {
     if (upgrade.phase === 'upgrading' && entry.online && boot > upgrade.boot)
-      setUpgrade({ phase: 'done', version })
+      setUpgrade({ phase: 'done', from: upgrade.from, version })
   }, [upgrade, entry.online, boot, version])
 
   useEffect(() => {
     if (upgrade.phase !== 'upgrading') return
     const timer = setTimeout(
-      () => setUpgrade(now => (now === upgrade ? { phase: 'failed', why: 'timeout' } : now)),
+      () =>
+        setUpgrade(now => (now === upgrade ? { phase: 'failed', from: upgrade.from, why: 'timeout' } : now)),
       upgrade.since + WAIT_MS - Date.now(),
     )
     return () => clearTimeout(timer)
@@ -39,18 +41,23 @@ export function useUpgrade(entry: MachineEntry) {
 
   const start = () => {
     if (upgrade.phase === 'upgrading') return
-    const at: Upgrade = { phase: 'upgrading', boot, since: Date.now() }
+    const at: Upgrade = { phase: 'upgrading', from: version, boot, since: Date.now() }
     setUpgrade(at)
     // What comes after the machine is back, or the wait ran out, changes nothing.
     const settle = (next: Upgrade) => setUpgrade(now => (now === at ? next : now))
     space.call(mid, UPGRADE_METHOD, {}, WAIT_MS).then(
       reply => {
         const log = typeof reply === 'object' && reply !== null && 'log' in reply ? reply.log : undefined
-        settle({ phase: 'failed', why: 'notRestarted', ...(typeof log === 'string' && log ? { log } : {}) })
+        settle({
+          phase: 'failed',
+          from: version,
+          why: 'notRestarted',
+          ...(typeof log === 'string' && log ? { log } : {}),
+        })
       },
       (err: unknown) => {
         if (err instanceof CallError && err.code === 'upgrade_failed')
-          return settle({ phase: 'failed', why: 'failed', log: err.message })
+          return settle({ phase: 'failed', from: version, why: 'failed', log: err.message })
         // The restart ends the call: the machine coming back says how it went.
         console.warn('the upgrade call ended unanswered', mid, err)
       },

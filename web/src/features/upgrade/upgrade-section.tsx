@@ -79,7 +79,12 @@ export function UpgradeSection({
   }
   return (
     <section className="flex flex-col gap-2.5 border-b border-line pb-4">
-      <p className="m-0 font-semibold">{t('upgrade.from', { from: version, to: NEWEST })}</p>
+      <p className="m-0 font-semibold">
+        {t('upgrade.from', {
+          from: upgrade.phase === 'idle' ? version : upgrade.from,
+          to: upgrade.phase === 'done' ? upgrade.version : NEWEST,
+        })}
+      </p>
       {body()}
     </section>
   )
