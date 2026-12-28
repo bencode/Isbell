@@ -61,6 +61,7 @@ pub(super) fn install(
 
 /// Loaded anew rather than kickstarted: launchd can hold the old program's code hash for the
 /// service, and then refuses to start another.
+#[cfg(unix)]
 pub(super) fn restart(plist: &Path) -> Result<()> {
     stop()?;
     load(plist)
@@ -70,6 +71,7 @@ fn load(plist: &Path) -> Result<()> {
     launchctl(&["bootstrap", &domain(), &plist.to_string_lossy()])
 }
 
+#[cfg(unix)]
 pub(super) fn runs(plist: &Path, exe: &Path) -> Result<bool> {
     let agent = plist::Value::from_file(plist).context("cannot read the service file")?;
     let program =

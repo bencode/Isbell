@@ -80,13 +80,19 @@ pub async fn prepare(place: &Place, wanted: Option<&str>) -> Result<Option<Prepa
     } else if numbers(&signed.version) <= numbers(VERSION) {
         return Ok(None);
     }
-    tracing::info!(version = %signed.version, "downloading isbell");
+    tracing::debug!(version = %signed.version, "downloading isbell");
     // By its version, should `latest` move on meanwhile.
     let archive = fetch(&http, &format!("{RELEASES}/v{}/{ASSET}", signed.version)).await?;
     signed.check(KEY, ASSET, &archive)?;
     let program = place.beside(".isbell.new");
-    unpack(&archive, &program).await.context("cannot unpack the release")?;
-    try_out(&program, &signed.version).await?;
+    let ready = async {
+        unpack(&archive, &program).await.context("cannot unpack the release")?;
+        try_out(&program, &signed.version).await
+    };
+    if let Err(err) = ready.await {
+        let _ = std::fs::remove_file(&program);
+        return Err(err);
+    }
     Ok(Some(Prepared { version: signed.version, program, _lock: lock }))
 }
 

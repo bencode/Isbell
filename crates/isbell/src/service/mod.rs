@@ -72,6 +72,7 @@ pub fn status() -> Result<Status> {
 }
 
 /// Whether the installed service runs `exe`.
+#[cfg(unix)]
 pub fn runs(exe: &Path) -> Result<bool> {
     let file = file(&home()?);
     match file.exists() {
@@ -82,6 +83,7 @@ pub fn runs(exe: &Path) -> Result<bool> {
 }
 
 /// Stops the service and starts it again as it is installed.
+#[cfg(unix)]
 pub fn restart() -> Result<()> {
     match LINUX {
         true => systemd::restart(),

@@ -39,6 +39,7 @@ pub(super) fn restart() -> Result<()> {
     systemctl(&["restart", UNIT])
 }
 
+#[cfg(unix)]
 pub(super) fn runs(file: &Path, exe: &Path) -> Result<bool> {
     let unit =
         std::fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
