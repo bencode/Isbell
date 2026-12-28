@@ -21,6 +21,7 @@ import {
 } from '../../core/space'
 import { MachineFacts } from '../../features/machine/machine-facts'
 import { AddProjectDialog } from '../../features/projects/add-project-dialog'
+import { AutoUpgrade } from '../../features/upgrade/auto-upgrade'
 import { flagged, UpgradeSection } from '../../features/upgrade/upgrade-section'
 import { type Upgrade, useUpgrade } from '../../features/upgrade/use-upgrade'
 import { type ProjectActions, type ProjectConfig, projectActions } from '../../model/project-config'
@@ -139,6 +140,7 @@ function MachineDetails({ entry, upgrading }: { entry: MachineEntry; upgrading: 
           <Popover.Popup className="flex max-h-[70vh] w-[340px] flex-col gap-3.5 overflow-auto rounded-[10px] border border-line-strong bg-raised p-4 text-[13px] shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
             <MachineFacts entry={entry}>
               {lit ? <UpgradeSection entry={entry} upgrade={upgrade} start={start} /> : null}
+              <AutoUpgrade entry={entry} newer={lit} />
             </MachineFacts>
           </Popover.Popup>
         </Popover.Positioner>

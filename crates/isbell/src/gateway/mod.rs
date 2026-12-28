@@ -1,6 +1,8 @@
 //! `isbell gateway run`: keeps this machine's herdr state reported to the relay and serves requests.
 
 mod agent_share;
+#[cfg(unix)]
+mod auto_upgrade;
 mod calls;
 mod direct;
 mod file;
@@ -120,6 +122,9 @@ pub async fn run(opts: GatewayOptions) -> Result<After, GatewayError> {
     let _hook = (!trial).then(|| AbortOnDrop(tokio::spawn(hook::refresh())));
     let (ready, mut after) = mpsc::channel(1);
     let upgrader = Upgrader { trial, ready };
+    #[cfg(unix)]
+    let _auto_upgrade =
+        (!trial).then(|| AbortOnDrop(tokio::spawn(auto_upgrade::run(upgrader.clone()))));
     let reporter = Reporter {
         machine: opts.machine.clone(),
         caps,
