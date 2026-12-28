@@ -17,6 +17,8 @@ test('Codex takes a reply while its questions wait, not while a dialog is up', (
   // Answered, before herdr sees it work.
   expect(at(waiting().replace(/.*question[\s\S]*answer/, ''))).toMatchObject({ reply: true })
   expect(at(approval)).toEqual({ reply: false })
+  // Its screen could not be read.
+  expect(at('')).toEqual({ reply: false })
   expect(codexAsked('codex', 'working', waiting())).toBeUndefined()
   const takes = [undefined, at(waiting()), at(approval)].map(a => codexTakesReply('codex', 'blocked', a))
   expect(takes).toEqual([true, true, false])
@@ -52,6 +54,19 @@ test('the reply is typed at once, after a draft too, and sent once all there', a
   })
 })
 
+test('what Codex folds as it is typed counts by how much it folded', async () => {
+  const long = 'word '.repeat(240)
+  const sent = async (text: string, box: string) => (await reply('codex', text, [box])).sent.length === 3
+  expect(await sent(long, waiting('[Pasted Content 1200 chars] #2'))).toBe(true)
+  expect(await sent(`看：\n${long}`, waiting('a draft看：\n  [Pasted Content 1200 chars]'))).toBe(true)
+  // Not all there yet, or not what was typed.
+  expect(await sent(long, waiting('[Pasted Content 1100 chars]'))).toBe(false)
+  expect(await sent(long, waiting('[Pasted Content 1300 chars]'))).toBe(false)
+  const image = waiting('[Image #1]').replace('\n›', '\n\n\n\n\n›')
+  expect(await sent('/w/a.png', image)).toBe(true)
+  expect(codexAsked('codex', 'blocked', image)?.reply).toBe(true)
+})
+
 test('a dialog come up meanwhile gets no Enter; what else fails is left at that', async () => {
   const typed = ['agent.prompt', 'y e s']
   expect(await reply('codex', 'yes', [approval])).toEqual({ failed: 'agent_blocked', sent: typed })
@@ -61,5 +76,6 @@ test('a dialog come up meanwhile gets no Enter; what else fails is left at that'
 test.each(['claude', 'agy', 'pi'])('%s is replied to as ever, whatever its screen has', async kind => {
   expect(await reply(kind, 'yes', [])).toEqual({ failed: 'agent_blocked', sent: ['agent.prompt'] })
   expect(codexAsked(kind, 'blocked', waiting())).toBeUndefined()
+  expect(codexAsked(kind, 'blocked', '')).toBeUndefined()
   expect(codexTakesReply(kind, 'blocked', undefined)).toBe(false)
 })
