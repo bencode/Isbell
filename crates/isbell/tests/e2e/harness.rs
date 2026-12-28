@@ -14,6 +14,8 @@ use tokio::task::JoinHandle;
 
 use crate::fake_herdr::{FakeHerdr, fake_herdr};
 
+pub const OLD_HOOK: &str = "ISBELL_HOOK_VERSION=0\n";
+
 /// The relay, the fake herdr, and the space and machine the test uses.
 pub struct Harness {
     pub relay: isbell_relay::RelayHandle,
@@ -21,6 +23,8 @@ pub struct Harness {
     pub url: String,
     pub herdr: FakeHerdr,
     pub terminal_log: PathBuf,
+    /// The agent hook in the gateway's home, older than the one it brings.
+    pub hook: PathBuf,
     pub id: Identity,
     pub machine: MachineInfo,
     dir: tempfile::TempDir,
@@ -47,8 +51,14 @@ impl Harness {
         let socket = dir.path().join("herdr.sock");
         let herdr = fake_herdr(&socket);
         let terminal_log = dir.path().join("terminal.log");
+        // The gateway writes in its home (`~/.isbell`), which must not be that of whoever runs this.
+        let home = dir.path().join("home");
+        let hook = home.join(".isbell/hooks/agent-hook.sh");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, OLD_HOOK).unwrap();
         // The only test in this binary, so these process-wide variables cannot race.
         unsafe {
+            std::env::set_var("HOME", &home);
             std::env::set_var("ISBELL_HERDR_SOCKET", &socket);
             std::env::set_var(
                 "ISBELL_HERDR_BIN",
@@ -64,7 +74,7 @@ impl Harness {
             version: "0".into(),
         };
         let id = Identity::generate();
-        Harness { relay, forwarder, url, herdr, terminal_log, id, machine, dir }
+        Harness { relay, forwarder, url, herdr, terminal_log, hook, id, machine, dir }
     }
 
     /// Starts a gateway process for the test machine.
