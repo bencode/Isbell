@@ -35,23 +35,33 @@ export function ProjectSheet({ current, onPick }: Props) {
       const listed = here.filter(p => p.configured)
       const others = here.filter(p => !p.configured)
       const online = here[0]?.online
+      const machine = (
+        <>
+          <span className={`size-[7px] flex-none rounded-full ${online ? 'bg-ok' : 'bg-line-strong'}`} />
+          {here[0]?.machine}
+          {online ? null : ` · ${t('side.offline')}`}
+        </>
+      )
       return [
         listed.length ? (
-          <PickGroup
-            key={mid}
-            title={
-              <>
-                <span className={`size-[7px] rounded-full ${online ? 'bg-ok' : 'bg-line-strong'}`} />
-                {here[0]?.machine}
-                {online ? null : ` · ${t('side.offline')}`}
-              </>
-            }
-          >
+          <PickGroup key={mid} title={machine}>
             {listed.map(row)}
           </PickGroup>
         ) : null,
         others.length ? (
-          <PickGroup key={`${mid}:others`} title={t('mobile.unlisted')}>
+          <PickGroup
+            key={`${mid}:others`}
+            // Under its machine's group it needs no name; without one, the same path may be on several.
+            title={
+              listed.length ? (
+                t('mobile.unlisted')
+              ) : (
+                <>
+                  {machine} · {t('mobile.unlisted')}
+                </>
+              )
+            }
+          >
             {others.map(row)}
           </PickGroup>
         ) : null,
