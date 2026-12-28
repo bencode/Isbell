@@ -11,9 +11,25 @@ export type InfoGroup = {
 
 type HandCommand = { label: string; text: string; note?: string; copy: CopyLabels }
 
-/** Facts in groups, each a titled list of label and value; `command`, how to reach it by hand. A
- * value breaks anywhere: the list is a grid, which a word longer than its column would widen past
- * the panel. */
+/** Labels and their values. A value breaks anywhere: the list is a grid, which a word longer than its
+ * column would widen past the panel. */
+export function FactList({ rows }: { rows: InfoGroup['rows'] }) {
+  return (
+    <dl className="m-0 grid grid-cols-[86px_1fr] gap-x-3 gap-y-2">
+      {rows.map(row => (
+        <div key={row.label} className="contents">
+          <dt className="text-muted">{row.label}</dt>
+          <dd className={`m-0 min-w-0 ${row.mono ? 'font-mono break-all' : 'wrap-anywhere'}`}>
+            {row.value}
+            {row.note ? <span className="font-sans text-muted"> · {row.note}</span> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Facts in groups, each a titled list; `command`, how to reach it by hand. */
 export function InfoFacts({ groups, command }: { groups: InfoGroup[]; command?: HandCommand }) {
   return (
     <>
@@ -22,17 +38,7 @@ export function InfoFacts({ groups, command }: { groups: InfoGroup[]; command?: 
           <h2 className="m-0 text-[11px] font-semibold tracking-[0.04em] text-faint uppercase">
             {group.title}
           </h2>
-          <dl className="m-0 grid grid-cols-[86px_1fr] gap-x-3 gap-y-2">
-            {group.rows.map(row => (
-              <div key={row.label} className="contents">
-                <dt className="text-muted">{row.label}</dt>
-                <dd className={`m-0 min-w-0 ${row.mono ? 'font-mono break-all' : 'wrap-anywhere'}`}>
-                  {row.value}
-                  {row.note ? <span className="font-sans text-muted"> · {row.note}</span> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <FactList rows={group.rows} />
         </section>
       ))}
       {command ? <CommandSection command={command} /> : null}

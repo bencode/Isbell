@@ -4,6 +4,7 @@ import {
   evaluateSkill,
   HOOK_SPEC,
   type HookSpec,
+  hookNeedsWork,
   hookScriptOf,
   parseHookScript,
   SKILL_INSTALL_COMMAND,
@@ -236,4 +237,16 @@ test('evaluateSkill returns PowerShell commands for Windows and keeps sh command
     latest: '0.20.1',
     command: SKILL_UPDATE_COMMAND,
   })
+})
+
+test('a hook needs work when it was set up and is behind, unreadable, or without its herdr part', () => {
+  const hook = (state: 'current' | 'missing' | 'unreadable', herdrMissing = false) =>
+    hookNeedsWork({ agent: 'pi', hook: { state }, herdrMissing })
+  const outdated = { state: 'outdated' as const, scriptOutdated: true, missingEvents: [] }
+  expect(hookNeedsWork({ agent: 'pi', hook: outdated, herdrMissing: false })).toBe(true)
+  expect(hook('unreadable')).toBe(true)
+  expect(hook('current', true)).toBe(true)
+  expect(hook('current')).toBe(false)
+  expect(hook('missing')).toBe(false)
+  expect(hook('missing', true)).toBe(false)
 })

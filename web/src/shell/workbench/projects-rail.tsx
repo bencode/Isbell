@@ -8,13 +8,11 @@ import { Info, MoreHorizontal, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { ICON, IconButton } from '../../components/icon-button'
-import { InfoFacts } from '../../components/info-panel'
 import { DropdownMenu } from '../../components/menu'
 import { Tip } from '../../components/tip'
 import { errorText, type Key, useI18n } from '../../core/i18n'
 import { useLocal } from '../../core/prefs'
 import {
-  RELAY_URL,
   useKeepListedPaths,
   useProjects,
   useSpace,
@@ -23,8 +21,6 @@ import {
 } from '../../core/space'
 import { MachineFacts } from '../../features/machine/machine-facts'
 import { AddProjectDialog } from '../../features/projects/add-project-dialog'
-import { connectionFacts } from '../../features/session/facts'
-import { useLink } from '../../features/session/use-link'
 import { flagged, UpgradeSection } from '../../features/upgrade/upgrade-section'
 import { type Upgrade, useUpgrade } from '../../features/upgrade/use-upgrade'
 import { type ProjectActions, type ProjectConfig, projectActions } from '../../model/project-config'
@@ -116,19 +112,6 @@ function ProjectRow({
   )
 }
 
-/** The path this page's calls take to the machine, as a session's panel shows it; read while shown. */
-function MachineConnection({ mid }: { mid: string }) {
-  const t = useI18n()
-  const view = useSpaceView()
-  const { via, ...link } = useLink(mid, 'calls')
-  if (!via) return null
-  return (
-    <InfoFacts
-      groups={[connectionFacts(t, { via, relay: { url: RELAY_URL, status: view.status }, ...link })]}
-    />
-  )
-}
-
 type Upgrading = { upgrade: Upgrade; start: () => void; clear: () => void }
 
 function MachineDetails({ entry, upgrading }: { entry: MachineEntry; upgrading: Upgrading }) {
@@ -153,10 +136,10 @@ function MachineDetails({ entry, upgrading }: { entry: MachineEntry; upgrading: 
       />
       <Popover.Portal>
         <Popover.Positioner side="right" align="start" sideOffset={8} className="z-50 outline-none">
-          <Popover.Popup className="flex max-h-[70vh] w-[340px] flex-col gap-5 overflow-auto rounded-[10px] border border-line-strong bg-raised p-4 text-[13px] shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
-            {lit ? <UpgradeSection entry={entry} upgrade={upgrade} start={start} /> : null}
-            <MachineFacts entry={entry} />
-            {entry.online ? <MachineConnection mid={entry.state.machine.id} /> : null}
+          <Popover.Popup className="flex max-h-[70vh] w-[340px] flex-col gap-3.5 overflow-auto rounded-[10px] border border-line-strong bg-raised p-4 text-[13px] shadow-[0_8px_28px_rgb(0_0_0/0.2)] outline-none">
+            <MachineFacts entry={entry}>
+              {lit ? <UpgradeSection entry={entry} upgrade={upgrade} start={start} /> : null}
+            </MachineFacts>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

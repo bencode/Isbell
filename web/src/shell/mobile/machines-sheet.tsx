@@ -5,17 +5,8 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { useState } from 'react'
 import { useI18n } from '../../core/i18n'
-import { MachineFacts } from '../../features/machine/machine-facts'
+import { MachineFacts, OnlineDot } from '../../features/machine/machine-facts'
 import type { MachineEntry } from '../../model/space'
-
-function OnlineDot({ online }: { online: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={`size-2 flex-none rounded-full ${online ? 'bg-ok' : 'shadow-[inset_0_0_0_1.5px_var(--faint)]'}`}
-    />
-  )
-}
 
 function MachineChoices({
   machines,
@@ -81,9 +72,11 @@ function MachineView({ machines }: { machines: MachineEntry[] }) {
       {choosing ? (
         <MachineChoices machines={machines} current={current} onPick={pick} />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto border-t border-line px-2.5 pt-3.5 pb-4 text-[13.5px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-auto border-t border-line px-2.5 pt-3.5 pb-4 text-[13.5px]">
           {/* Keyed, so that one machine's last reading is not shown as another's. */}
-          {current ? <MachineFacts key={current.state.machine.id} entry={current} /> : null}
+          {current ? (
+            <MachineFacts key={current.state.machine.id} entry={current} named={machines.length === 1} />
+          ) : null}
         </div>
       )}
     </>
