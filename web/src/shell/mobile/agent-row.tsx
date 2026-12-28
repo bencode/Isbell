@@ -26,8 +26,6 @@ type Props = {
   team?: Team | undefined
   /** Led by the row above it: set in under its lead's face, on the line down from it. */
   led?: boolean
-  /** Its key, for the list to find its row by. */
-  anchor?: string
   /** A line above it, from its face on: every row of a card but its first. */
   rule?: boolean
   now: number
@@ -42,7 +40,6 @@ export function PhoneAgentRow({
   team,
   led = false,
   rule = false,
-  anchor,
   now,
 }: Props) {
   const t = useI18n()
@@ -52,7 +49,6 @@ export function PhoneAgentRow({
   const { status, blocked, name, where } = line
   return (
     <div
-      data-agent={anchor}
       className={`relative flex min-h-14 items-center gap-2.5 py-2 pr-3 active:bg-press ${led ? 'pl-[42px]' : 'pl-3'} ${blocked ? 'bg-ask' : ''}`}
     >
       {led ? (

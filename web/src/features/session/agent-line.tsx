@@ -17,8 +17,9 @@ import { clock } from '../../utils/time'
 import { AGENT_NAMES } from './session-row'
 import { useAgentNote } from './use-agent-note'
 
-/** The team a lead leads: how many are in it, whether they show, and whether one hidden asks. */
-export type Team = { count: number; open: boolean; asking: boolean; onToggle: () => void }
+/** The team a lead leads: how many are in it, whether they show, whether one hidden asks, and how many
+ * hidden work, 0 where that is not said. */
+export type Team = { count: number; open: boolean; asking: boolean; running: number; onToggle: () => void }
 
 /** Its project and agent; its machine is the list's heading, and named again on pointing. */
 export type Where = { name: string; agent: string | undefined; title: string }
@@ -187,18 +188,27 @@ export function TaskText({ doing: { task, more } }: { doing: Doing }) {
   )
 }
 
-/** The fold of the team a lead leads, saying how many are in it; on a phone, a finger's size. */
+/** The fold of the team a lead leads, saying how many are in it; on a phone, a finger's size,
+ * and how many of those hidden work. */
 export function TeamToggle({ team, touch = false }: { team: Team; touch?: boolean }) {
   const t = useI18n()
+  const label = t('active.team', { n: team.count })
+  const running = touch ? team.running : 0
   return (
     <button
       type="button"
       aria-expanded={team.open}
-      aria-label={t('active.team', { n: team.count })}
-      title={t('active.team', { n: team.count })}
+      aria-label={running ? `${label} · ${t('active.running')} ${running}` : label}
+      title={label}
       onClick={team.onToggle}
       className={`relative z-[1] inline-flex cursor-pointer items-center gap-px border-0 bg-transparent font-mono hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent ${touch ? 'h-8 rounded-md px-1.5 text-[12.5px] active:bg-press' : 'h-7 min-w-6 justify-center rounded-[5px] px-1 text-xs'} ${team.asking ? 'font-semibold text-warn' : 'text-faint'}`}
     >
+      {running ? (
+        <span className="mr-1.5 inline-flex items-center gap-[3px] font-semibold text-accent">
+          <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+          {running}
+        </span>
+      ) : null}
       {team.open ? <ChevronDown size={touch ? 13 : 11} /> : <ChevronRight size={touch ? 13 : 11} />}
       {team.count}
     </button>
