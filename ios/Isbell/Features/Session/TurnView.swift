@@ -1,6 +1,7 @@
 // A turn of the conversation: what was asked on the right, what the agent said and did under it,
-// then when it ended and how long it took; the last turn shows the agent at work instead. The day
-// shows between turns on different days. As the Turn part of web/src/features/session/conversation.tsx.
+// then when it ended, how long it took and a button to copy what was said; the last turn shows the
+// agent at work instead. The day shows between turns on different days. As the Turn part of
+// web/src/features/session/conversation.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -48,14 +49,33 @@ struct TurnView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 } else if !asking {
-                    foot
+                    Foot(turn: turn)
                 }
             }
         }
         .padding(.bottom, 16)
     }
+}
 
-    @ViewBuilder private var foot: some View {
+/// When the turn was and how long it took, and a button to copy what the agent said, if it said anything.
+private struct Foot: View {
+    let turn: ChatTurn
+    @State private var copied = false
+
+    var body: some View {
+        // Large, they do not fit in a line.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { parts }
+            VStack(alignment: .leading, spacing: 10) { parts }
+        }
+        .font(.caption2)
+        .task(id: copied) {
+            guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            copied = false
+        }
+    }
+
+    @ViewBuilder private var parts: some View {
         let at = turn.at > 0 ? Text(Date(milliseconds: turn.at), format: .dateTime.hour().minute()) : nil
         let took = turn.took.map { Text("took \(duration($0))") }
         if at != nil || took != nil {
@@ -64,8 +84,25 @@ struct TurnView: View {
                 if at != nil && took != nil { Text(verbatim: "·") }
                 took
             }
-            .font(.caption2.monospaced())
+            .monospaced()
             .foregroundStyle(.tertiary)
+        }
+        let said = turn.items.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n")
+        if !said.isEmpty {
+            Button {
+                UIPasteboard.general.string = said
+                copied = true
+            } label: {
+                Label(copied ? "Copied" : "Copy reply", systemImage: copied ? "checkmark" : "square.on.square")
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 16)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            // Its target is larger than the words.
+            .padding(.horizontal, -12)
+            .padding(.vertical, -16)
         }
     }
 }

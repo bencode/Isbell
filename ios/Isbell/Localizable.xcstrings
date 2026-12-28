@@ -1750,6 +1750,16 @@
         }
       }
     },
+    "Copy reply": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝回复"
+          }
+        }
+      }
+    },
     "Could not save the key on this iPhone.": {
       "localizations": {
         "zh-Hans": {
