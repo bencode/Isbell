@@ -109,7 +109,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   environment `release`, open to tags `v*` alone; its public half is
   `crates/isbell/src/upgrade/release-key.pub`, built into isbell. The owner makes the pair once, in a
   terminal of their own that no agent reads. The private key is shown nowhere: it goes to GitHub, and
-  to the clipboard for the password manager, which is emptied on Enter:
+  to the clipboard for the password manager, which is emptied on Enter. Quit any clipboard history
+  first (Raycast, Paste and the like): it would keep a copy.
 
   ```sh
   (set -e; k=$(openssl genpkey -algorithm ed25519)
@@ -124,6 +125,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   everyone has to run the install command again.
 - To try an upgrade with a build of your own: `ISBELL_BUILD_RELEASES=<url>` and
   `ISBELL_BUILD_RELEASE_KEY=<public key>`, set as it is built, take the place of ours.
+  No automated test goes through a whole upgrade: a change to it is tried by hand, on launchd and on
+  systemd, with a version that works, one that crashes and one that cannot connect.
 - Isbell runs on machine y at isbell.fmap.cn; isbell.fmap.dev, on machine i, passes everything on
   to it, voice too. isbell-next.fmap.dev is on machine i, with a voice service of its own.
 - Mirror the release to machine y, which serves `/root/isbell-releases` at `/releases` of both
@@ -137,7 +140,7 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
     for f in isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-unknown-linux-musl.tar.gz \
       isbell-x86_64-unknown-linux-musl.tar.gz isbell-x86_64-pc-windows-msvc.zip isbell-tools.tar.gz; do
       for x in '' .sha256 .sig; do
-        case $f$x in *.zip.sig | isbell-tools*.sig) continue ;; esac
+        case \$f\$x in *.zip.sig | isbell-tools*.sig) continue ;; esac
         curl -sSfL --retry 3 -o \$f\$x https://github.com/bencode/Isbell/releases/download/$v/\$f\$x
       done
     done
@@ -146,7 +149,7 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
     for f in isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-unknown-linux-musl.tar.gz \
       isbell-x86_64-unknown-linux-musl.tar.gz isbell-x86_64-pc-windows-msvc.zip isbell-tools.tar.gz; do
       for x in '' .sha256 .sig; do
-        case $f$x in *.zip.sig | isbell-tools*.sig) continue ;; esac
+        case \$f\$x in *.zip.sig | isbell-tools*.sig) continue ;; esac
         curl -sSfL --retry 3 -o \$f\$x https://isbell-next.fmap.dev/releases/$v/\$f\$x
       done
     done

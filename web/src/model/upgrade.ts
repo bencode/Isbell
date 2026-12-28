@@ -47,9 +47,14 @@ export function outcomeOf({ boot, machine, upgrade }: MachineState, before: numb
   }
 }
 
-/** What a machine's last upgrade left to say to a page that did not ask for it. */
-export function standing({ upgrade }: MachineState): Exclude<Outcome, { phase: 'done' }> | undefined {
+/** What a machine's last upgrade left to say to a page that did not ask for it. Nothing once another
+ * isbell was installed since by other means. */
+export function standing({
+  machine,
+  upgrade,
+}: MachineState): Exclude<Outcome, { phase: 'done' }> | undefined {
   if (upgrade?.phase === 'trial') return { phase: 'trial', to: upgrade.to }
-  if (upgrade?.phase === 'back') return { phase: 'failed', why: upgrade.why ?? 'failed', to: upgrade.to }
+  if (upgrade?.phase === 'back' && machine.version === upgrade.from)
+    return { phase: 'failed', why: upgrade.why ?? 'failed', to: upgrade.to }
   return undefined
 }

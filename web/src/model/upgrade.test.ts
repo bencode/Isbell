@@ -39,3 +39,9 @@ test('a machine back on its old isbell says why', () => {
   expect(standing(cut)).toBeUndefined()
   expect(standing(machine('0.24.0', 3, { phase: 'done' }))).toBeUndefined()
 })
+
+test('a machine that went back has nothing more to say once another isbell was installed', () => {
+  const back = { phase: 'back', why: 'crashed' } as const
+  expect(standing(machine('0.24.0', 4, back))).toBeUndefined()
+  expect(standing(machine('0.25.0', 4, back))).toBeUndefined()
+})
