@@ -1,7 +1,7 @@
 // The turns read, from where they begin, then what was sent that the record does not have yet: it
 // opens at the end and stays there as the agent adds to it, or as the keyboard or a taller reply box
 // covers more of it, unless scrolled up, when a pill says
-// there is more below; what is sent goes to the end. Reading earlier turns keeps the turn in view
+// there is more below; what is sent goes to the end. Reading earlier turns leaves what is in view
 // where it was. Dragging the turns down takes the keyboard with them. As
 // web/src/features/session/use-chat-follow.ts and conversation.tsx.
 
@@ -18,15 +18,15 @@ struct ChatList: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var atEnd = true
     @State private var more = false
-    /// The turn in view as earlier ones are read, to keep in view after.
-    @State private var kept: String?
+    /// Where what was read began as earlier turns were asked for, until they are in.
+    @State private var before: Int?
 
     var body: some View {
         let turns = model.turns ?? []
         ScrollView {
             // Not lazy: opening at the end of estimated heights can land past the content.
             VStack(alignment: .leading, spacing: 0) {
-                top(turns)
+                top
                 ForEach(Array(turns.enumerated()), id: \.element.id) { i, turn in
                     let last = i == turns.count - 1
                     TurnView(turn: turn, before: i > 0 ? turns[i - 1].at : 0, mid: mid, kind: kind,
@@ -48,13 +48,17 @@ struct ChatList: View {
             .padding(16)
             // As wide as the screen: a code block or a long line scrolls on its own.
             .containerRelativeFrame(.horizontal)
-            .scrollTargetLayout()
         }
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .onScrollGeometryChange(for: Place.self, of: Place.init) { was, now in
+            if let before, let start = model.start, start < before, now.height != was.height {
+                self.before = nil
+                position.scrollTo(y: now.top + now.height - was.height)
+                return
+            }
             // The anchor holds the end as more is covered, but loses it when a question takes the place of
             // a tall reply box.
             if was.end, !now.end, now.covered > was.covered || now.room < was.room {
@@ -80,11 +84,6 @@ struct ChatList: View {
             // Just sent: to see it go in.
             if now > was { withAnimation { position.scrollTo(edge: .bottom) } }
         }
-        .onChange(of: turns.first?.id) {
-            guard let kept else { return }
-            position.scrollTo(id: kept, anchor: .top)
-            self.kept = nil
-        }
         .overlay(alignment: .bottom) {
             if more {
                 Button {
@@ -100,14 +99,13 @@ struct ChatList: View {
     }
 
     /// Where the turns read begin: the session's start, or a button reading the turns before.
-    @ViewBuilder private func top(_ turns: [ChatTurn]) -> some View {
+    private var top: some View {
         Group {
             if model.atStart {
                 Divided { Text("Start of the session") }
             } else {
                 Button {
-                    // A turn cut at its start is read whole with the part before, under another id.
-                    kept = turns.first { $0.you != nil }?.id
+                    before = model.start
                     earlier()
                 } label: {
                     Text(model.paging ? "Reading earlier turns…" : "Show earlier turns")

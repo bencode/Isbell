@@ -26,7 +26,9 @@ final class ChatModel {
     private(set) var turns: [ChatTurn]?
     /// How far into the record it is read: it grows as the agent adds to it, not as earlier turns are read.
     private(set) var end = 0
-    private(set) var atStart = false
+    /// Where in the record what is read begins: nil until read.
+    private(set) var start: Int?
+    var atStart: Bool { start == 0 }
     private(set) var paging = false
     /// Its reader scrolled: what comes in above then moves what they look at, even back at the end, so
     /// earlier turns are read only as asked.
@@ -154,7 +156,7 @@ final class ChatModel {
             part = nil
             turns = nil
             end = 0
-            atStart = false
+            start = nil
             scrolled = false
         }
         await readOn(space, kind: kind)
@@ -223,7 +225,7 @@ final class ChatModel {
         part = next
         turns = turnsOf(kind: kind, lines: next.lines)
         end = next.end
-        atStart = next.start == 0
+        start = next.start
     }
 
     private func failed(_ error: CallError) {
