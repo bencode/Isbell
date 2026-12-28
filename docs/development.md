@@ -164,7 +164,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
     there too) at machine i, and pull skylab there (`/root/skylab`) and restart its Caddy
     (`docker compose restart caddy` in `machines/i`): the Caddyfile is mounted as a file, which a
     pull replaces, so a reload would read the old one.
-  - Each tester upgrades to it, macOS and Linux: `ISBELL_VERSION=v<version> isbell upgrade`.
+  - Each tester installs it, macOS and Linux:
+    `curl -fsSL https://isbell.fmap.cn/install.sh | ISBELL_VERSION=v<version> sh`.
     Windows, from isbell-next, whose install.ps1 isbell.fmap.dev may not have yet:
     `$env:ISBELL_VERSION='v<version>'; irm https://isbell-next.fmap.dev/install.ps1 | iex`, then
     its agents' hooks as the next page's machine setup says.
@@ -176,7 +177,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   - Meanwhile, the update the page offers a machine on the last release installs `latest`: that
     release again.
 - Then move everyone: point `latest` at the release (`ssh y "ln -sfn $v /root/isbell-releases/latest"`),
-  and deploy the tag's web app on machine y (`/root/repos/Isbell`, on main;
+  then run `isbell upgrade` on a machine of ours still on the last release, as only `latest` can be
+  upgraded to that way. Once that holds, deploy the tag's web app on machine y (`/root/repos/Isbell`, on main;
   `docker compose -f deploy/compose.yml up -d --build web`, the relay left running unless it changed). The app is
   built with the version in `Cargo.toml` and tells every machine on an older one to upgrade, so it
   goes after `latest`.

@@ -1,87 +1,122 @@
-//! Upgrading the isbell install.sh installed (macOS and Linux): the new release is downloaded, its
-//! signature checked and the program tried beside the one in use, then takes its place. The gateway
-//! becomes it without quitting (`become_program`), and goes back to the old one when the new one
-//! keeps crashing or does not reach the relay (`state`, `watch`).
+//! Upgrading the isbell install.sh installed (macOS and Linux). The new release is downloaded and its
+//! signature checked, beside the one in use. The gateway then disconnects and runs it as its child, a
+//! gateway in its stead. Once that has proved itself, this one puts it in its place and becomes it;
+//! else it stops it and goes on as it was. The isbell in place is thus always one that works.
 
 mod release;
-mod state;
 
-use std::fs;
+use std::fs::{self, File};
+use std::io;
 use std::os::fd::BorrowedFd;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
-use std::process::Command;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
-use isbell_proto::state::{Upgrade, UpgradePhase, UpgradeWhy};
-use tokio::sync::watch;
+use isbell_proto::state::{Upgrade, UpgradePhase};
 
 pub use self::release::{Prepared, prepare};
-pub use self::state::{Place, Start};
-use crate::now_ms;
+use crate::cli::PROVED;
+use crate::env_path;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// How long the new version stays connected to the relay to have proved itself, and how long after
-/// it starts it has for that.
-const STEADY: Duration = Duration::from_secs(60);
+/// How long the new version has to prove itself.
 const WITHIN: Duration = Duration::from_secs(300);
 /// EX_TEMPFAIL: a failure, for the service manager to start the program again.
 const FAILED: i32 = 75;
 
-/// Puts what was prepared in the place of this program. `trial`: a gateway starts as it next, and
-/// has to prove itself.
-pub fn swap(place: &Place, prepared: &Prepared, trial: bool) -> std::io::Result<()> {
-    let upgrade = Upgrade {
-        from: VERSION.into(),
-        to: prepared.version.clone(),
-        phase: UpgradePhase::Trial,
-        tries: 0,
-        why: None,
-        at: now_ms(),
-    };
-    if trial {
-        place.write(&upgrade)?;
-    }
-    let swapped = keep_old(place).and_then(|()| fs::rename(&prepared.program, &place.exe));
-    if swapped.is_err() && trial {
-        place.settle(&upgrade, UpgradePhase::NotSwapped)?;
-    }
-    swapped
+/// The isbell install.sh installs, the only one that upgrades itself.
+#[derive(Clone)]
+pub struct Place {
+    exe: PathBuf,
+    lock: PathBuf,
 }
 
-/// A second name for the program in use, which a rename then takes the first from.
-fn keep_old(place: &Place) -> std::io::Result<()> {
-    match fs::remove_file(place.old()) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
-        _ => {}
-    }
-    fs::hard_link(&place.exe, place.old())
-}
-
-/// Watches a version on trial, `online` telling whether it is connected to the relay: true once it
-/// was so for long enough, false when its time ran out. The clock stops while the machine sleeps.
-pub async fn proves_itself(mut online: watch::Receiver<bool>) -> bool {
-    let steady = async {
-        loop {
-            if online.wait_for(|on| *on).await.is_err() {
-                return std::future::pending().await;
-            }
-            tokio::select! {
-                () = tokio::time::sleep(STEADY) => return,
-                _ = online.wait_for(|on| !*on) => {}
-            }
+impl Place {
+    /// Where this program is, if install.sh put it there.
+    pub fn of_this_program() -> Result<Place, String> {
+        let home = env_path("HOME").ok_or("HOME is not set")?;
+        let exe = home.join(".local/bin/isbell");
+        let this = std::env::current_exe().map_err(|err| err.to_string())?;
+        let linked = fs::symlink_metadata(&exe).is_ok_and(|m| m.is_symlink());
+        let same = matches!((this.canonicalize(), exe.canonicalize()), (Ok(a), Ok(b)) if a == b);
+        match same && !linked {
+            true => Ok(Place { exe, lock: home.join(".isbell/upgrade.lock") }),
+            false => Err(format!(
+                "this isbell is {}, not one install.sh put in {}: update it the way it got there",
+                this.display(),
+                exe.display()
+            )),
         }
-    };
-    tokio::time::timeout(WITHIN, steady).await.is_ok()
+    }
+
+    /// Where a release is unpacked and tried. Not install.sh's `.isbell.new`: run meanwhile, it would
+    /// put another program there than the one that proves itself.
+    fn next(&self) -> PathBuf {
+        self.exe.with_file_name(".isbell.next")
+    }
+
+    /// One upgrade at a time; let go when dropped, or by the kernel with the process.
+    fn lock(&self) -> io::Result<Option<File>> {
+        let file = File::options().create(true).truncate(false).write(true).open(&self.lock)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(file)),
+            Err(fs::TryLockError::WouldBlock) => Ok(None),
+            Err(fs::TryLockError::Error(err)) => Err(err),
+        }
+    }
 }
 
-/// Gives the version on trial up, for the caller to become the old one; false when there is none to
-/// go back to, and it stays.
-pub fn give_up(place: &Place, upgrade: &Upgrade) -> bool {
-    place
-        .go_back(upgrade, UpgradeWhy::Offline)
-        .inspect_err(|err| tracing::error!(%err, "cannot go back to the old isbell"))
-        .is_ok()
+/// Runs what was prepared as the gateway in this one's stead, this one being disconnected, and puts
+/// it in this one's place once it has proved itself: the program to become. Else how it went.
+pub fn try_out(prepared: Prepared) -> Result<PathBuf, Upgrade> {
+    try_within(prepared, WITHIN)
+}
+
+fn try_within(prepared: Prepared, within: Duration) -> Result<PathBuf, Upgrade> {
+    let Prepared { version, place, .. } = &prepared;
+    let next = place.next();
+    let placed = prove(&next, within).and_then(|()| {
+        fs::rename(&next, &place.exe).map_err(|err| {
+            tracing::error!(%err, "cannot put the new isbell in place");
+            UpgradePhase::Failed
+        })
+    });
+    match placed {
+        Ok(()) => Ok(place.exe.clone()),
+        Err(phase) => {
+            let _ = fs::remove_file(&next);
+            Err(Upgrade { from: VERSION.into(), to: version.clone(), phase })
+        }
+    }
+}
+
+/// The clock stops while the machine sleeps.
+fn prove(program: &Path, within: Duration) -> Result<(), UpgradePhase> {
+    let started = Instant::now();
+    let mut command = Command::new(program);
+    // Its standard input ends with this process, and it with that (`cli::gateway`).
+    command.args(std::env::args_os().skip(1)).args(["--trial-of", VERSION]).stdin(Stdio::piped());
+    let mut child = command.spawn().map_err(|err| {
+        tracing::error!(%err, "cannot start the new isbell");
+        UpgradePhase::Crashed
+    })?;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.code() == Some(PROVED) => return Ok(()),
+            Ok(Some(status)) => {
+                tracing::error!(%status, "the new isbell quit");
+                return Err(UpgradePhase::Crashed);
+            }
+            _ if started.elapsed() > within => {
+                tracing::error!("the new isbell did not stay connected; stopping it");
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(UpgradePhase::Offline);
+            }
+            _ => std::thread::sleep(Duration::from_millis(100)),
+        }
+    }
 }
 
 /// Turns this process into the program at `exe`, run with the same arguments. Not by quitting for
@@ -107,47 +142,79 @@ pub fn become_program(exe: &Path) -> ! {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
-    #[tokio::test(start_paused = true)]
-    async fn a_minute_online_proves_it() {
-        let (tx, rx) = watch::channel(false);
-        let watched = tokio::spawn(proves_itself(rx));
-        let start = tokio::time::Instant::now();
-        // On and off within the minute, then on for good.
-        for on in [true, false, true] {
-            tokio::time::sleep(Duration::from_secs(40)).await;
-            tx.send(on).unwrap();
-        }
-        assert!(watched.await.unwrap());
-        assert_eq!(start.elapsed().as_secs(), 180);
+    /// How trying a new isbell goes that is this script, and what is then in place, if the program
+    /// still is.
+    fn try_script(
+        script: &str,
+        spoil: impl Fn(&Place),
+    ) -> (Result<PathBuf, Upgrade>, Option<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let place = Place { exe: dir.path().join("isbell"), lock: dir.path().join("lock") };
+        fs::write(&place.exe, "old").unwrap();
+        fs::write(place.next(), format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(place.next(), fs::Permissions::from_mode(0o755)).unwrap();
+        spoil(&place);
+        let prepared = Prepared::for_test("9.0.0", &place);
+        let went = try_within(prepared, Duration::from_millis(1500));
+        assert!(!place.next().exists(), "nothing is left beside it");
+        (went, fs::read_to_string(&place.exe).ok())
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn five_minutes_without_one_do_not() {
-        let (tx, rx) = watch::channel(false);
-        let start = tokio::time::Instant::now();
-        assert!(!proves_itself(rx).await);
-        assert_eq!(start.elapsed().as_secs(), 300);
-        drop(tx);
+    fn phase(went: Result<PathBuf, Upgrade>) -> UpgradePhase {
+        let upgrade = went.unwrap_err();
+        assert_eq!((upgrade.from.as_str(), upgrade.to.as_str()), (VERSION, "9.0.0"));
+        upgrade.phase
     }
 
     #[test]
-    fn a_swap_keeps_the_old_program_beside() {
-        let home = tempfile::tempdir().unwrap();
-        let place = Place::at(home.path());
-        fs::create_dir_all(place.exe.parent().unwrap()).unwrap();
-        fs::write(&place.exe, "old").unwrap();
-        let program = place.beside(".isbell.new");
-        fs::write(&program, "new").unwrap();
-        let prepared = Prepared::for_test("9.0.0", program, place.lock().unwrap().unwrap());
-        swap(&place, &prepared, true).unwrap();
-        let read = |path: &Path| fs::read_to_string(path).unwrap();
-        assert_eq!((read(&place.exe), read(&place.old())), ("new".into(), "old".into()));
-        assert_eq!(place.read().unwrap().to, "9.0.0");
-        // The new program gone, as after a disk error: nothing changes, and that is told.
-        assert!(swap(&place, &prepared, true).is_err());
-        assert_eq!(read(&place.exe), "new");
-        assert_eq!(place.read().unwrap().phase, UpgradePhase::NotSwapped);
+    fn one_that_proves_itself_takes_the_place() {
+        let (went, placed) = try_script(&format!("exit {PROVED}"), |_| {});
+        assert!(went.unwrap().ends_with("isbell"));
+        assert!(placed.unwrap().starts_with("#!/bin/sh"));
+    }
+
+    #[test]
+    fn one_that_quits_does_not() {
+        for script in ["exit 1", "exit 0", "kill -9 $$"] {
+            let (went, placed) = try_script(script, |_| {});
+            assert_eq!((phase(went), placed.as_deref()), (UpgradePhase::Crashed, Some("old")));
+        }
+    }
+
+    #[test]
+    fn one_that_does_not_start_does_not() {
+        let (went, placed) = try_script("", |place| fs::remove_file(place.next()).unwrap());
+        assert_eq!((phase(went), placed.as_deref()), (UpgradePhase::Crashed, Some("old")));
+    }
+
+    #[test]
+    fn one_that_hangs_is_stopped() {
+        let start = Instant::now();
+        let (went, placed) = try_script("trap '' TERM; exec sleep 60", |_| {});
+        assert_eq!((phase(went), placed.as_deref()), (UpgradePhase::Offline, Some("old")));
+        assert!(start.elapsed() < Duration::from_secs(20), "it was killed, not waited for");
+    }
+
+    #[test]
+    fn one_that_cannot_be_put_in_place_did_not_crash() {
+        let (went, _) = try_script(&format!("exit {PROVED}"), |place| {
+            fs::remove_file(&place.exe).unwrap();
+            fs::create_dir(&place.exe).unwrap();
+        });
+        assert_eq!(phase(went), UpgradePhase::Failed);
+    }
+
+    #[test]
+    fn one_upgrade_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let place = Place { exe: dir.path().join("isbell"), lock: dir.path().join("lock") };
+        let held = place.lock().unwrap();
+        assert!(held.is_some() && place.lock().unwrap().is_none());
+        drop(held);
+        assert!(place.lock().unwrap().is_some());
     }
 }

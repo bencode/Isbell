@@ -8,7 +8,6 @@ use isbell_proto::state::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::sync::watch;
 
 use crate::book::live;
 
@@ -120,7 +119,7 @@ pub struct Reporter {
     pub machine: MachineInfo,
     pub caps: Caps,
     pub boot: u64,
-    pub upgrade: watch::Receiver<Option<Upgrade>>,
+    pub upgrade: Option<Upgrade>,
 }
 
 /// The state to report after `prev`, or `None` when nothing changed; `rev` counts the changes.
@@ -131,10 +130,7 @@ pub fn next_state(
     agents: Vec<Agent>,
     shares: Vec<ShareInfo>,
 ) -> Option<MachineState> {
-    let upgrade = reporter.upgrade.borrow().clone();
-    if prev.is_some_and(|s| {
-        s.herdr == herdr && s.agents == agents && s.shares == shares && s.upgrade == upgrade
-    }) {
+    if prev.is_some_and(|s| s.herdr == herdr && s.agents == agents && s.shares == shares) {
         return None;
     }
     Some(MachineState {
@@ -145,7 +141,7 @@ pub fn next_state(
         caps: reporter.caps.clone(),
         agents,
         shares,
-        upgrade,
+        upgrade: reporter.upgrade.clone(),
     })
 }
 
@@ -212,8 +208,7 @@ mod tests {
             os: "macos".into(),
             version: "0".into(),
         };
-        let reporter =
-            Reporter { machine, caps: Caps::default(), boot: 7, upgrade: watch::channel(None).1 };
+        let reporter = Reporter { machine, caps: Caps::default(), boot: 7, upgrade: None };
         let ready = || HerdrState { status: HerdrStatus::Ready, version: None, protocol: None };
         let agents = derive_agents(fixture(), &[], 1);
         let first = next_state(&reporter, None, ready(), agents.clone(), Vec::new()).unwrap();

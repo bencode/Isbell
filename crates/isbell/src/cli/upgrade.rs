@@ -1,6 +1,5 @@
-//! `isbell upgrade`: puts the latest release in this one's place and restarts the gateway service
-//! with it, watching until the new gateway has proved itself (`crate::upgrade`). On Windows it runs
-//! the install script, as the gateway there does when a client asks it to upgrade.
+//! `isbell upgrade`: has this machine's gateway upgrade isbell to the latest release, as a client does
+//! from afar (`crate::upgrade`). On Windows it runs the install script, as the gateway there does.
 
 use super::Ctx;
 use super::output::CliError;
@@ -39,67 +38,42 @@ fn see_that_it_runs() -> Result<(), CliError> {
     Ok(())
 }
 
+/// Has this machine's gateway do it, which runs the new version to try it out.
 #[cfg(unix)]
 async fn upgrade(ctx: &Ctx) -> Result<(), CliError> {
-    use isbell_proto::state::{UpgradePhase as Phase, UpgradeWhy as Why};
-
-    use crate::service;
-    use crate::upgrade::{self, Place, VERSION};
-
-    let failed = |message: String| CliError::new("upgrade_failed", message);
-    let say = |text: String| match ctx.out.json {
-        true => eprintln!("{text}"),
-        false => println!("{text}"),
-    };
-    let place = Place::of_this_program().map_err(failed)?;
-    if place.read().is_some_and(|u| u.phase == Phase::Trial) && service::status()?.running {
-        return Err(failed(format!(
-            "isbell {VERSION} is still proving itself; try again in a while"
-        )));
+    const SCRIPT: &str = "curl -fsSL https://isbell.fmap.cn/install.sh |";
+    let failed = |message: String| Err(CliError::new("upgrade_failed", message));
+    if let Some(wanted) = std::env::var("ISBELL_VERSION").ok().filter(|v| !v.is_empty()) {
+        return failed(format!(
+            "this installs the latest release only; for {wanted}, run: {SCRIPT} ISBELL_VERSION={wanted} sh"
+        ));
     }
-    let wanted = std::env::var("ISBELL_VERSION").ok().filter(|v| !v.is_empty());
-    say("Downloading isbell and checking its signature…".into());
-    let prepared = upgrade::prepare(&place, wanted.as_deref())
-        .await
-        .map_err(|err| failed(format!("{err:#}")))?;
-    let Some(prepared) = prepared else {
-        say(format!("isbell {VERSION} is already the one to run"));
-        return Ok(());
-    };
-    let to = &prepared.version;
-    let serves = service::SUPPORTED && service::runs(&place.exe)? && service::status()?.running;
-    upgrade::swap(&place, &prepared, serves)
-        .map_err(|err| failed(format!("cannot put the new isbell in place: {err}")))?;
-    say(format!("Installed isbell {VERSION} -> {to}"));
-    if !serves {
-        say("No gateway service runs it: if you run `isbell gateway run`, start that again.".into());
-        return Ok(());
-    }
-    service::restart().map_err(|err| {
-        failed(format!("cannot restart the gateway ({err:#}); run: isbell gateway install"))
-    })?;
-    say("Restarted the gateway. Watching that it stays connected for a minute; Ctrl+C stops only the watching…".into());
-    let mut left = 8 * 60;
-    let ended = loop {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        left -= 1;
-        match place.read() {
-            Some(u) if u.phase != Phase::Trial => break u,
-            _ if left == 0 => {
-                return Err(failed("the gateway did not say how it went; see its log".into()));
-            }
-            _ => {}
+    let session = match ctx.session().await {
+        Ok(session) => session,
+        Err(err) => {
+            return failed(format!("{}; to upgrade without it, run: {SCRIPT} sh", err.message));
         }
     };
-    match (ended.phase, ended.why) {
-        (Phase::Done, _) => {
-            say(format!("isbell {to} works"));
+    let own = ctx.config.machine.as_ref().map(|machine| &machine.id);
+    let machines = session.machines();
+    let Some((machine, _)) = machines.iter().find(|(m, on)| *on && Some(&m.machine.id) == own)
+    else {
+        return failed(format!(
+            "this machine's gateway, which upgrades isbell, is not connected; run: {SCRIPT} sh"
+        ));
+    };
+    eprintln!("Downloading isbell and checking its signature…");
+    match session.call(&machine.machine.id, "isbell.upgrade", serde_json::json!({}), None).await {
+        // It was there: it made way for the new version.
+        Err(err) if err.code == "machine_offline" => {
+            eprintln!(
+                "The gateway is trying the new isbell out, for about a minute. If it does not hold, isbell {} goes on; the web page shows how it went.",
+                env!("CARGO_PKG_VERSION")
+            );
             Ok(())
         }
-        (_, Some(Why::Crashed)) => {
-            Err(failed(format!("isbell {to} kept failing; {VERSION} runs again")))
-        }
-        _ => Err(failed(format!("isbell {to} did not stay connected; {VERSION} runs again"))),
+        Err(err) => Err(err.into()),
+        Ok(answer) => failed(answer.to_string()),
     }
 }
 

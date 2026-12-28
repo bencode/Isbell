@@ -51,8 +51,9 @@ irm https://isbell.fmap.cn/install.ps1 | iex
 
 ## Upgrade and uninstall
 
-- `isbell upgrade` installs the latest release and restarts the gateway. The web app marks a machine
-  on an older version in the sidebar.
+- `isbell upgrade`, or Update in the web app, which marks a machine on an older version in the
+  sidebar, has the gateway try the latest release out for a minute. It takes the old one's place only
+  if it stays connected; else the old one goes on.
 - `ISBELL_VERSION=v0.1.0` before `sh` in the install command installs that release instead; on
   Windows, `$env:ISBELL_VERSION = 'v<version>'` before it, for a release with a Windows build.
 - The install command upgrades too; on Windows it restarts the gateway's task.

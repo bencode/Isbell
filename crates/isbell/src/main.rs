@@ -1,5 +1,3 @@
-use clap::Parser;
-use isbell::cli::{self, After, Cli};
 use tracing_subscriber::EnvFilter;
 
 fn main() {
@@ -10,13 +8,5 @@ fn main() {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("isbell=info")),
         )
         .init();
-    let runtime = tokio::runtime::Runtime::new().expect("an async runtime");
-    match runtime.block_on(cli::run(Cli::parse())) {
-        Ok(After::Quit) => {}
-        Ok(After::Become(program)) => {
-            runtime.shutdown_timeout(std::time::Duration::from_secs(5));
-            cli::become_program(&program);
-        }
-        Err(err) => err.exit(),
-    }
+    isbell::cli::main()
 }

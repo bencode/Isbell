@@ -32,26 +32,7 @@ pub(super) fn install(
         .with_context(|| format!("cannot write {}", file.display()))?;
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", UNIT])?;
-    restart()
-}
-
-/// Asked for by hand, it is not held to how often the service started of late: past 5 times in 10 s,
-/// as a version that crashed leaves it, systemd would refuse, and leave it stopped.
-pub(super) fn restart() -> Result<()> {
-    // Fails for a unit systemd has not loaded, which has no count either.
-    let _ = systemctl(&["reset-failed", UNIT]);
     systemctl(&["restart", UNIT])
-}
-
-#[cfg(unix)]
-pub(super) fn runs(file: &Path, exe: &Path) -> Result<bool> {
-    let unit =
-        std::fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
-    Ok(unit.lines().any(|line| line == exec_start(exe)))
-}
-
-fn exec_start(exe: &Path) -> String {
-    format!("ExecStart={} gateway run", quoted(&exe.to_string_lossy()).replace('$', "$$"))
 }
 
 /// Stops the service and disables it, when its unit is there.
@@ -96,7 +77,7 @@ pub(super) fn lingers() -> Result<bool> {
 /// The unit; see systemd.service(5). `%` starts a specifier everywhere, and `$` a variable in
 /// ExecStart, so both are doubled; the quoted values escape `\` and `"`.
 fn unit(exe: &Path, path_env: &OsStr, home: &Path, log: &Path) -> String {
-    let exec_start = exec_start(exe);
+    let exe = quoted(&exe.to_string_lossy()).replace('$', "$$");
     let path = quoted(&format!("PATH={}", path_env.to_string_lossy()));
     let home = plain(&home.to_string_lossy());
     let log = plain(&log.to_string_lossy());
@@ -105,14 +86,14 @@ fn unit(exe: &Path, path_env: &OsStr, home: &Path, log: &Path) -> String {
 Description=Isbell gateway
 
 [Service]
-{exec_start}
+ExecStart={exe} gateway run
 # systemd's own PATH would find neither herdr nor the agents.
 Environment={path}
 WorkingDirectory={home}
 # Not after a clean exit: another gateway took the machine over.
 Restart=on-failure
 # The herdr server the gateway started outlives the service, and so does the install script that
-# restarts it.
+# restarts it after an upgrade.
 KillMode=process
 StandardOutput=append:{log}
 StandardError=append:{log}

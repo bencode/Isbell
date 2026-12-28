@@ -50,20 +50,13 @@ export type MachineState = {
   agents: Agent[]
   /** Absent from gateways that share nothing, or cannot. */
   shares?: Share[]
-  /** The upgrade under way, or how the last one went; absent where there was none, and from gateways
-   * that do not tell: before 0.23, and on Windows. */
+  /** The upgrade being tried out, or why the last one did not hold; from the gateway's memory. */
   upgrade?: MachineUpgrade
 }
 
-/** A gateway replacing its isbell. `trial`: `to` is in place and has yet to prove itself; `back`: it
- * did not, and `from` runs again; `notSwapped`: cut short before `to` was in place. */
-export type MachineUpgrade = {
-  from: string
-  to: string
-  phase: 'trial' | 'done' | 'back' | 'notSwapped'
-  /** Why `to` was given up: it kept quitting, or did not stay connected. */
-  why?: 'crashed' | 'offline'
-}
+/** `trial`: the machine runs `to`, which has yet to prove itself. Else it is back on `from`: `to` quit,
+ * did not stay connected, or could not be put in place. */
+export type MachineUpgrade = { from: string; to: string; phase: 'trial' | 'crashed' | 'offline' | 'failed' }
 
 export const isNewer = (a: MachineState, b: MachineState): boolean =>
   a.boot > b.boot || (a.boot === b.boot && a.rev > b.rev)

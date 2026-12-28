@@ -18,7 +18,7 @@ mod watch;
 
 use clap::{Parser, Subcommand};
 use isbell_proto::identity::Identity;
-use isbell_proto::state::MachineState;
+use isbell_proto::state::{MachineState, Upgrade};
 
 use crate::book::{BookError, Choice, Extra};
 use crate::client::Session;
@@ -85,7 +85,7 @@ enum Command {
     /// Upgrade isbell to the latest release and restart its gateway service.
     Upgrade {
         /// Only see that this isbell runs here, and say its version: what an upgrade asks of a
-        /// release before it takes this one's place.
+        /// release before trying it out.
         #[arg(long, hide = true)]
         check: bool,
     },
@@ -158,31 +158,40 @@ impl Ctx {
     }
 }
 
+/// What a gateway on trial quits with once it has proved itself.
+pub const PROVED: i32 = 10;
+
 /// What the process does once the command is done.
 pub enum After {
     Quit,
-    /// Turn into this program, the other version of an upgrade.
-    Become(std::path::PathBuf),
+    /// Try this release out in this gateway's stead.
+    #[cfg(unix)]
+    Try(crate::upgrade::Prepared),
+    /// This gateway, on trial, proved itself.
+    Proved,
 }
 
-/// See `upgrade::become_program`; never asked for on Windows.
-pub fn become_program(program: &std::path::Path) -> ! {
-    #[cfg(unix)]
-    crate::upgrade::become_program(program);
-    #[cfg(windows)]
-    unreachable!("cannot become {}", program.display())
-}
-
-pub async fn run(cli: Cli) -> Result<After, CliError> {
-    // Before anything that could fail: a new version failing there has to be counted too.
-    #[cfg(unix)]
-    if matches!(cli.command, Command::Gateway(gateway::GatewayCmd::Run))
-        && let Ok(place) = crate::upgrade::Place::of_this_program()
-        && place.start(crate::upgrade::VERSION) == crate::upgrade::Start::Back
-    {
-        tracing::error!("this version kept failing; going back to the old one");
-        return Ok(After::Become(place.exe));
+/// Runs the command; the gateway again, told how it went, after a release that did not hold.
+pub fn main() {
+    let mut upgrade = None;
+    loop {
+        let runtime = tokio::runtime::Runtime::new().expect("an async runtime");
+        let after = runtime.block_on(run(Cli::parse(), upgrade.take()));
+        runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+        match after {
+            Ok(After::Quit) => return,
+            Ok(After::Proved) => std::process::exit(PROVED),
+            #[cfg(unix)]
+            Ok(After::Try(prepared)) => match crate::upgrade::try_out(prepared) {
+                Ok(program) => crate::upgrade::become_program(&program),
+                Err(went) => upgrade = Some(went),
+            },
+            Err(err) => err.exit(),
+        }
     }
+}
+
+pub async fn run(cli: Cli, upgrade: Option<Upgrade>) -> Result<After, CliError> {
     let paths = Paths::resolve()?;
     let config = paths.load()?;
     let ctx = Ctx {
@@ -195,7 +204,7 @@ pub async fn run(cli: Cli) -> Result<After, CliError> {
     };
     let done = match cli.command {
         Command::Space(cmd) => space::run(&ctx, cmd),
-        Command::Gateway(cmd) => return gateway::run(ctx, cmd).await,
+        Command::Gateway(cmd) => return gateway::run(ctx, cmd, upgrade).await,
         Command::Machine(cmd) => machine::run(&ctx, cmd).await,
         Command::Agent(cmd) => agent::run(&ctx, cmd).await,
         Command::File(cmd) => file::run(&ctx, cmd).await,

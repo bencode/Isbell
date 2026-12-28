@@ -1,6 +1,9 @@
 //! `isbell gateway …`: the gateway in the foreground, or as a login service.
 
+use std::io::Read;
+
 use clap::Subcommand;
+use isbell_proto::state::{Upgrade, UpgradePhase};
 use serde_json::json;
 
 use super::output::CliError;
@@ -13,7 +16,11 @@ use crate::service;
 #[derive(Subcommand)]
 pub enum GatewayCmd {
     /// Run the gateway in the foreground.
-    Run,
+    Run {
+        /// Run on trial, for the gateway of this version, which started this one.
+        #[arg(long, hide = true)]
+        trial_of: Option<String>,
+    },
     /// Run the gateway as a login service (launchd on macOS, systemd on Linux): now, at every login,
     /// and again after a failure.
     Install,
@@ -23,15 +30,15 @@ pub enum GatewayCmd {
     Status,
 }
 
-pub async fn run(ctx: Ctx, cmd: GatewayCmd) -> Result<After, CliError> {
-    if !matches!(cmd, GatewayCmd::Run) && !service::SUPPORTED {
+pub async fn run(ctx: Ctx, cmd: GatewayCmd, upgrade: Option<Upgrade>) -> Result<After, CliError> {
+    if !matches!(cmd, GatewayCmd::Run { .. }) && !service::SUPPORTED {
         return Err(CliError::new(
             "unsupported",
             "the gateway service needs macOS (launchd) or Linux (systemd); elsewhere, run `isbell gateway run` under a supervisor of your own",
         ));
     }
     match cmd {
-        GatewayCmd::Run => return run_gateway(ctx).await,
+        GatewayCmd::Run { trial_of } => return run_gateway(ctx, trial_of, upgrade).await,
         GatewayCmd::Install => install(&ctx)?,
         GatewayCmd::Uninstall => uninstall(&ctx)?,
         GatewayCmd::Status => status(&ctx)?,
@@ -39,7 +46,16 @@ pub async fn run(ctx: Ctx, cmd: GatewayCmd) -> Result<After, CliError> {
     Ok(After::Quit)
 }
 
-async fn run_gateway(mut ctx: Ctx) -> Result<After, CliError> {
+async fn run_gateway(
+    mut ctx: Ctx,
+    trial_of: Option<String>,
+    upgrade: Option<Upgrade>,
+) -> Result<After, CliError> {
+    if trial_of.is_some() {
+        end_with_parent();
+    }
+    let trial =
+        |from| Upgrade { from, to: env!("CARGO_PKG_VERSION").into(), phase: UpgradePhase::Trial };
     let identity = ctx.identity()?;
     let machine = match ctx.config.machine.clone() {
         Some(machine) => machine,
@@ -58,6 +74,7 @@ async fn run_gateway(mut ctx: Ctx) -> Result<After, CliError> {
         ice: ctx.config.stun(),
         uploads: ctx.config.uploads(),
         push: ctx.paths.push_file(),
+        upgrade: trial_of.map(trial).or(upgrade),
     };
     match gateway::run(opts).await {
         // A clean exit, so a service manager leaves the machine to the other gateway.
@@ -69,8 +86,17 @@ async fn run_gateway(mut ctx: Ctx) -> Result<After, CliError> {
         Err(err @ GatewayError::MonitorStopped) => {
             Err(CliError::new("gateway_failed", err.to_string()))
         }
-        Ok(program) => Ok(After::Become(program)),
+        Ok(after) => Ok(after),
     }
+}
+
+/// Ends this process with the one that tries it out: that one started again, the two would take the
+/// machine from each other. A thread, as the runtime may hang.
+fn end_with_parent() {
+    std::thread::spawn(|| {
+        let _ = std::io::stdin().read(&mut [0]);
+        std::process::exit(1);
+    });
 }
 
 /// Records this shell's PATH for the service, so it finds herdr and the agents.

@@ -1,30 +1,22 @@
-// Upgrading a machine from here: its gateway goes on as the new isbell, which ends the call
-// unanswered. The machine coming back tells how it stands: on trial for a minute or so, then done, or
-// back on the old one.
+// Upgrading a machine from here: its gateway tries the new isbell out, on Windows restarts with it,
+// which ends the call unanswered. The machine coming back is what says how it went.
 
 import { useEffect, useState } from 'react'
 import { useSpace } from '../../core/space'
 import type { MachineEntry } from '../../model/space'
 import { CallError } from '../../model/streams'
-import { outcomeOf, UPGRADE_METHOD } from '../../model/upgrade'
+import { UPGRADE_METHOD, upgradeOver } from '../../model/upgrade'
 
-/** How long a machine has to come back and say how it went: its new isbell has 5 minutes to prove
+/** How long a machine has to come back upgraded, or as it was: a new isbell has 5 minutes to prove
  * itself, after the download. */
 const WAIT_MS = 420_000
 
-/** `from`: the version the machine had when it was asked to upgrade. `trial`: the one now proving
- * itself there. */
+/** `from`: the version the machine had when it was asked to upgrade. */
 export type Upgrade =
   | { phase: 'idle' }
-  | { phase: 'upgrading'; from: string; boot: number; since: number; trial?: string }
+  | { phase: 'upgrading'; from: string; boot: number; since: number }
   | { phase: 'done'; from: string; version: string }
-  | {
-      phase: 'failed'
-      from: string
-      why: 'failed' | 'notRestarted' | 'timeout' | 'crashed' | 'offline'
-      to?: string
-      log?: string
-    }
+  | { phase: 'failed'; from: string; why: 'failed' | 'notRestarted' | 'timeout'; log?: string }
 
 export function useUpgrade(entry: MachineEntry) {
   const space = useSpace()
@@ -35,11 +27,13 @@ export function useUpgrade(entry: MachineEntry) {
   const { version } = state.machine
 
   useEffect(() => {
-    if (upgrade.phase !== 'upgrading' || !entry.online) return
-    const outcome = outcomeOf(state, upgrade.boot)
-    if (!outcome) return
-    if (outcome.phase !== 'trial') setUpgrade({ ...outcome, from: upgrade.from })
-    else if (upgrade.trial !== outcome.to) setUpgrade({ ...upgrade, trial: outcome.to })
+    if (upgrade.phase !== 'upgrading' || !entry.online || !upgradeOver(state, upgrade.boot)) return
+    // One that did not hold, the machine tells of itself.
+    setUpgrade(
+      state.upgrade
+        ? { phase: 'idle' }
+        : { phase: 'done', from: upgrade.from, version: state.machine.version },
+    )
   }, [upgrade, entry.online, state])
 
   useEffect(() => {
@@ -54,11 +48,10 @@ export function useUpgrade(entry: MachineEntry) {
 
   const start = () => {
     if (upgrade.phase === 'upgrading') return
-    const at = { phase: 'upgrading', from: version, boot, since: Date.now() } as const
+    const at: Upgrade = { phase: 'upgrading', from: version, boot, since: Date.now() }
     setUpgrade(at)
     // What comes after the machine is back, or the wait ran out, changes nothing.
-    const settle = (next: Upgrade) =>
-      setUpgrade(now => (now.phase === 'upgrading' && now.since === at.since ? next : now))
+    const settle = (next: Upgrade) => setUpgrade(now => (now === at ? next : now))
     space.call(mid, UPGRADE_METHOD, {}, WAIT_MS).then(
       reply => {
         const log = typeof reply === 'object' && reply !== null && 'log' in reply ? reply.log : undefined

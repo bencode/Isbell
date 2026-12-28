@@ -10,6 +10,7 @@ mod failover;
 mod fake_herdr;
 mod files;
 mod harness;
+mod upgrade;
 
 use std::sync::Arc;
 
@@ -38,6 +39,7 @@ async fn gateway_serves_cli_through_relay() {
     files::list_and_search(&session, mid).await;
     direct::serves_streams(&harness).await;
     agent_share::guests_reach_only_what_is_shared(&session, mid, &harness.url).await;
+    upgrade::on_trial(&session, &mut events, &harness).await;
 
     failover::reconnect(&session, &mut events, &harness).await;
     let second_gateway = failover::takeover(&session, &mut events, &harness, first_gateway).await;

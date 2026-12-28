@@ -6,7 +6,7 @@
 use std::fs::File;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -42,62 +42,44 @@ const CHECK_WITHIN: Duration = Duration::from_secs(30);
 /// held.
 pub struct Prepared {
     pub version: String,
-    pub(super) program: PathBuf,
+    pub(super) place: Place,
     _lock: File,
 }
 
+#[cfg(test)]
 impl Prepared {
-    #[cfg(test)]
-    pub(super) fn for_test(version: &str, program: PathBuf, lock: File) -> Prepared {
-        Prepared { version: version.into(), program, _lock: lock }
+    pub(super) fn for_test(version: &str, place: &Place) -> Prepared {
+        let lock = place.lock().unwrap().unwrap();
+        Prepared { version: version.into(), place: place.clone(), _lock: lock }
     }
 }
 
-/// Prepares release `wanted`, or the latest when that is newer than this one; `None` when it is not.
-pub async fn prepare(place: &Place, wanted: Option<&str>) -> Result<Option<Prepared>> {
+/// Prepares the latest release; `None` when it is not newer than this one.
+pub async fn prepare(place: &Place) -> Result<Option<Prepared>> {
     let lock = place.lock().context("cannot take upgrade.lock")?;
     let lock = lock.context("another upgrade is under way")?;
-    let from = match wanted.map(|w| w.strip_prefix('v').unwrap_or(w)) {
-        Some(wanted) => {
-            ensure!(numbers(wanted).is_some(), "{wanted:?} is not a version, as 0.23.0 is");
-            format!("v{wanted}")
-        }
-        None => "latest".into(),
-    };
     let http = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(30))
         .build()?;
-    let sig = fetch(&http, &format!("{RELEASES}/{from}/{ASSET}.sig")).await;
-    let sig = match wanted {
-        Some(_) => sig.context(
-            "cannot get its signature; a release from before 0.23.0 has none, and takes install.sh",
-        )?,
-        None => sig?,
-    };
+    let sig = fetch(&http, &format!("{RELEASES}/latest/{ASSET}.sig")).await?;
     let signed = Signed::parse(&String::from_utf8_lossy(&sig))?;
-    if let Some(wanted) = from.strip_prefix('v') {
-        ensure!(signed.version == wanted, "asked for {wanted}, offered {}", signed.version);
-        if wanted == VERSION {
-            return Ok(None);
-        }
-    } else if numbers(&signed.version) <= numbers(VERSION) {
+    if numbers(&signed.version) <= numbers(VERSION) {
         return Ok(None);
     }
-    tracing::debug!(version = %signed.version, "downloading isbell");
     // By its version, should `latest` move on meanwhile.
     let archive = fetch(&http, &format!("{RELEASES}/v{}/{ASSET}", signed.version)).await?;
     signed.check(KEY, ASSET, &archive)?;
-    let program = place.beside(".isbell.new");
+    let program = place.next();
     let ready = async {
         unpack(&archive, &program).await.context("cannot unpack the release")?;
-        try_out(&program, &signed.version).await
+        see_that_it_runs(&program, &signed.version).await
     };
     if let Err(err) = ready.await {
         let _ = std::fs::remove_file(&program);
         return Err(err);
     }
-    Ok(Some(Prepared { version: signed.version, program, _lock: lock }))
+    Ok(Some(Prepared { version: signed.version, place: place.clone(), _lock: lock }))
 }
 
 /// `x.y.z` as numbers, which order versions.
@@ -171,7 +153,7 @@ async fn unpack(archive: &[u8], to: &Path) -> Result<()> {
 
 /// Runs the new program's own check: it starts here, is the version it should be, and reads this
 /// machine's configuration and books.
-async fn try_out(program: &Path, version: &str) -> Result<()> {
+async fn see_that_it_runs(program: &Path, version: &str) -> Result<()> {
     let run = Command::new(program).args(["upgrade", "--check"]).kill_on_drop(true).output();
     let output = tokio::time::timeout(CHECK_WITHIN, run)
         .await

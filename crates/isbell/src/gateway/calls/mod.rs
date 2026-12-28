@@ -67,7 +67,7 @@ pub struct Calls {
     uploads: PathBuf,
     push: Arc<Push>,
     shares: Sharing,
-    upgrader: Arc<Upgrader>,
+    upgrader: Upgrader,
     system: Arc<Sampler>,
     /// The calls' own inbox, for the frames of direct links.
     inbox: mpsc::UnboundedSender<ToCalls>,
@@ -85,7 +85,7 @@ impl Calls {
         uploads: PathBuf,
         push: Arc<Push>,
         shares: Sharing,
-        upgrader: Arc<Upgrader>,
+        upgrader: Upgrader,
         inbox: mpsc::UnboundedSender<ToCalls>,
     ) -> Calls {
         Calls {
@@ -218,7 +218,7 @@ impl Calls {
             Method::AgentShareLink => link.send(response_frame(id, self.shares.agents.link(p))),
             Method::AgentShareStop => link.send(response_frame(id, self.shares.agents.stop(p))),
             Method::Upgrade => {
-                let upgrader = Arc::clone(&self.upgrader);
+                let upgrader = self.upgrader.clone();
                 self.tasks
                     .spawn(async move { link.send(response_frame(id, upgrader.upgrade().await)) });
             }
@@ -288,17 +288,9 @@ mod tests {
             uploads.clone(),
         );
         let shares = Sharing { files: shares, agents };
-        let (upgrader, _replaced) = Upgrader::new(refresh.clone());
-        let calls = Calls::new(
-            slot,
-            refresh,
-            vec![],
-            uploads,
-            push,
-            shares,
-            Arc::new(upgrader),
-            inbox.clone(),
-        );
+        let upgrader = Upgrader { trial: false, ready: mpsc::channel(1).0 };
+        let calls =
+            Calls::new(slot, refresh, vec![], uploads, push, shares, upgrader, inbox.clone());
         let streams = Arc::clone(&calls.streams);
         let _calls = crate::AbortOnDrop(tokio::spawn(run(calls, inbox_rx)));
 

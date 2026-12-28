@@ -71,26 +71,6 @@ pub fn status() -> Result<Status> {
     }
 }
 
-/// Whether the installed service runs `exe`.
-#[cfg(unix)]
-pub fn runs(exe: &Path) -> Result<bool> {
-    let file = file(&home()?);
-    match file.exists() {
-        true if LINUX => systemd::runs(&file, exe),
-        true => launchd::runs(&file, exe),
-        false => Ok(false),
-    }
-}
-
-/// Stops the service and starts it again as it is installed.
-#[cfg(unix)]
-pub fn restart() -> Result<()> {
-    match LINUX {
-        true => systemd::restart(),
-        false => launchd::restart(&file(&home()?)),
-    }
-}
-
 /// Whether the service stops when the user logs out, and waits for them to log in after a boot:
 /// a systemd user unit does unless the user lingers.
 pub fn stops_at_logout() -> Result<bool> {
