@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { DropdownMenu, type MenuItem } from '../../../components/menu'
 import type { CodeRendererHandle } from '../../../components/renderers/code'
 import { HtmlRenderer } from '../../../components/renderers/html'
@@ -130,13 +130,15 @@ function Read({ project, root, rel, outside = false, again }: Props & { again: (
   const View = VIEWS[kind]
   const navigate = useNavigate()
   const isDir = error instanceof CallError && error.code === 'not_a_file'
+  // A project's folder shows in its tree; one outside, which has none, by itself.
+  if (isDir && !outside) return <Navigate to={projectFilesHref(key, `${rel}/`)} replace />
 
   return (
     <div className="flex min-h-dvh flex-col">
       <PhoneBar>
         <BackButton />
         <BarTitle title={name} where={where} />
-        {outside || isDir ? null : <PhoneShare mid={mid} root={root} rel={rel} name={name} />}
+        {outside ? null : <PhoneShare mid={mid} root={root} rel={rel} name={name} />}
         <DropdownMenu
           trigger={
             <button type="button" aria-label={t('mobile.more')} className={TAP}>

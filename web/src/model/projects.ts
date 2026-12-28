@@ -200,6 +200,10 @@ export const needs = (projects: Project[]): Session[] =>
         Number(b.status === 'blocked') - Number(a.status === 'blocked') || b.statusSince - a.statusSince,
     )
 
+/** Those whose files can be browsed: the ones listed, and the other directories agents run in. */
+export const browsable = (projects: Project[]): Project[] =>
+  projects.filter(p => p.path && (p.configured || p.sessions.length > 0))
+
 /** Of the projects online, the one last active. */
 export const latestOnline = (projects: Project[]): Project | undefined =>
   projects.filter(p => p.online).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0]

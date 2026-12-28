@@ -39,7 +39,7 @@ export type Layout = {
   wrap: boolean
   /** The same on a phone, where they wrap unless told otherwise. */
   wrapOnPhone: boolean
-  /** The root whose files the phone's Files tab last showed, by its key. */
+  /** The project whose files a phone last browsed, by its key: its Files tab shows them. */
   filesTab: string | null
   /** Which sessions the right column shows. */
   activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
@@ -295,7 +295,14 @@ export const toggleWrap = () => updateLocal(l => ({ layout: { ...l.layout, wrap:
 export const toggleWrapOnPhone = () =>
   updateLocal(l => ({ layout: { ...l.layout, wrapOnPhone: !l.layout.wrapOnPhone } }))
 
-export const setFilesTab = (filesTab: string) => updateLocal(l => ({ layout: { ...l.layout, filesTab } }))
+/** The root a project's files were last browsed in, by its key, or its own directory. */
+export const filesRootOf = (project: string) => current.layout.filesAt[project]?.root ?? project
+
+/** Notes the project whose files a phone browses, and in which root. */
+export function browseFiles(project: string, root: string) {
+  rememberFilesAt(project, root, '')
+  if (current.layout.filesTab !== project) updateLocal(l => ({ layout: { ...l.layout, filesTab: project } }))
+}
 
 export const setReader = (change: Partial<Reader>) =>
   updateLocal(l => ({ reader: { ...l.reader, ...change } }))

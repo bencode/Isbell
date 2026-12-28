@@ -346,6 +346,7 @@ export const zh: Record<Key, string> = {
   'mobile.resumeIn': '在 {path} 新开一个窗格继续',
   'mobile.findProject': '搜索项目',
   'mobile.switchProject': '切换项目',
+  'mobile.unlisted': '没加进 Isbell，有 agent 在跑',
   'peek.label': '查看会话',
   'peek.open': '在工作区打开',
   'peek.addProject': '加为项目',

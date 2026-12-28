@@ -20,6 +20,7 @@ import { RoleAvatar } from '../../components/role-avatar'
 import { Segmented } from '../../components/segmented'
 import { StatusDot } from '../../components/status-dot'
 import { useI18n } from '../../core/i18n'
+import { filesRootOf } from '../../core/prefs'
 import { usePaneSession } from '../../core/session-records'
 import { useFilesRoots } from '../../core/worktrees'
 import { PathRoot, ShowTerminal } from '../../features/session/context'
@@ -95,7 +96,6 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   const cwd = ('session' in pane ? pane.session.cwd : pane.shell.cwd) ?? project.path
   const heldRoot = rootHolding(roots, cwd)?.root
   const branch = roots.length ? (heldRoot?.branch ?? null) : undefined
-  const filesHref = projectFilesHref(heldRoot?.key ?? project.key)
   const [info, setInfo] = useState(false)
   const [ending, setEnding] = useState(false)
   const [via, setVia] = useState<Via>()
@@ -144,7 +144,10 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
           </button>
         }
         items={[
-          { label: t('workbench.files'), onClick: () => navigate(filesHref) },
+          {
+            label: t('workbench.files'),
+            onClick: () => navigate(projectFilesHref(filesRootOf(project.key))),
+          },
           { label: t('session.info'), onClick: () => setInfo(true) },
           {
             label: t(agent ? 'end.confirm' : 'terminal.endConfirm'),

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Shell } from './herdr'
 import {
+  browsable,
   deriveProjects,
   judgeDir,
   lanes,
@@ -308,5 +309,28 @@ test('a machine that lists nothing counts only what runs as configured', () => {
   expect(projects.map(p => [p.path, p.configured])).toEqual([
     ['/w/a', true],
     ['/w/old', false],
+  ])
+})
+
+test('files are browsed in what a machine lists, and where agents run besides', () => {
+  const projects = deriveProjects(
+    [
+      machine([
+        agent('p1', '/w/app'),
+        agent('p2', '/w/loose'),
+        { paneId: 'p3', name: 'p3', status: 'idle', statusSince: 1 },
+      ]),
+    ],
+    [shell('s1', '/w/shell')],
+    {},
+    {},
+    {},
+    { [MID]: ['/w/app', '/w/idle'] },
+  )
+  expect(projects.map(p => p.path)).toContain('/w/shell')
+  expect(browsable(projects).map(p => [p.path, p.configured])).toEqual([
+    ['/w/app', true],
+    ['/w/idle', true],
+    ['/w/loose', false],
   ])
 })
