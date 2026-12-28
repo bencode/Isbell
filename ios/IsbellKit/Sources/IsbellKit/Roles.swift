@@ -217,13 +217,14 @@ public struct ListedBlock: Sendable, Equatable, Identifiable {
     public var id: String { team }
 }
 
-/// A machine's agents as listed: their keys in order, how many of them ask, its teams, and whether it
-/// is folded away.
+/// A machine's agents as listed: their keys in order, how many of them ask and how many work, its teams,
+/// and whether it is folded away.
 public struct ListedMachine: Sendable, Equatable, Identifiable {
     public var mid: String
     public var name: String
     public var keys: [String]
     public var asking: Int
+    public var running: Int
     public var blocks: [ListedBlock]
     public var shut: Bool
     public var id: String { mid }
@@ -231,39 +232,15 @@ public struct ListedMachine: Sendable, Equatable, Identifiable {
 
 /// The Agents list, as a computer's right column has it: the agents running on the machines online, a
 /// role once, under their machine, each machine's the last opened first, however they stand, each team
-/// together where its lead goes. As web/src/features/session/agent-list.ts, with every agent shown.
+/// together where its lead goes. As web/src/features/session/agent-list.ts.
 public struct AgentListing: Sendable, Equatable {
     /// Agents run on more than one machine, so each machine's name is shown, with its fold.
     public var named: Bool
     public var machines: [ListedMachine]
-    /// How many agents ask, on every machine.
-    public var asking: Int
-    /// The role each agent reports to, by its key, where that is not its team's lead.
+    /// How many agents each lane has, on every machine, whichever are listed.
+    public var counts: [Lane: Int]
+    /// The role each agent reports to, by its key, where that is not its team's lead, listed too.
     public var reportsTo: [String: String]
-}
-
-/// An agent that asks, and the folds it is out of sight in, none when its row is there.
-public struct Ask: Sendable, Equatable {
-    public var mid: String
-    public var key: String
-    public var folds: [String]
-}
-
-extension AgentListing {
-    /// The first agent listed that asks. As web/src/model/agent-listing.ts `asksIn`.
-    public var firstAsk: Ask? {
-        let asks = { (named: Named) in named.placed.session.status == .blocked }
-        for machine in machines {
-            let shut = machine.shut ? ["machine:\(machine.mid)"] : []
-            for block in machine.blocks {
-                if let lead = block.lead, asks(lead) { return Ask(mid: machine.mid, key: lead.id, folds: shut) }
-                guard let member = block.members.first(where: asks) else { continue }
-                let team = block.shut ? [block.foldKey].compactMap(\.self) : []
-                return Ask(mid: machine.mid, key: member.id, folds: shut + team)
-            }
-        }
-        return nil
-    }
 }
 
 /// `list` cut where its teams change.
@@ -281,9 +258,10 @@ func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [ListedBlock]
 }
 
 /// The agents of `lanes` on the machines `online`, the last opened first, placed by the roles
-/// `roleFor` finds them in; `folds` the machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded away.
+/// `roleFor` finds them in; `folds` the machines (`machine:<mid>`) and teams (`team:<mid>:<lead>`) folded
+/// away. With a `lane`, those in it alone, in their places, with no folds.
 public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], roleFor: (Placed) -> RoleOf?,
-                         folds: Set<String>) -> AgentListing {
+                         folds: Set<String>, only lane: Lane? = nil) -> AgentListing {
     let byLane: [Lane: [Placed]] = [
         .asking: lanes.asking,
         .running: lanes.running,
@@ -296,29 +274,33 @@ public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], r
     let placings = Dictionary(teams(members).map { ($0.key, $0) }) { first, _ in first }
     let placed = Dictionary(byLane.values.flatMap { $0 }.map { ($0.id, $0) }) { first, _ in first }
     let roles = Dictionary(members.compactMap { m in m.role.map { (m.key, $0.name) } }) { first, _ in first }
-    let asks = { (key: String) in placed[key]?.session.status == .blocked }
+    let laneOf = Dictionary(members.map { ($0.key, $0.lane) }) { first, _ in first }
+    let folds = lane == nil ? folds : []
     // With agents on one machine only, as most have, its name says nothing: it is left out, with its fold.
     let named = Set(members.map(\.machine)).count > 1
     let nthOf = { (m: Member) in placed[m.key]?.session.nth ?? 0 }
     let opened = openedKeys(running.sorted { nthOf($0) > nthOf($1) }, members)
     let machines = online.compactMap { machine -> ListedMachine? in
         let keys = listOrder(opened.filter { placed[$0]?.session.mid == machine.id }, placings)
+            .filter { lane == nil || laneOf[$0] == lane }
         guard !keys.isEmpty else { return nil }
         let list = keys.compactMap { key in placed[key].map { Named(placed: $0, role: roles[key]) } }
         let blocks = teamBlocks(list, placings).map { block -> ListedBlock in
             var block = block
-            block.foldKey = block.lead.flatMap(\.role).map { "team:\(machine.id):\($0.lowercased())" }
+            block.foldKey = lane != nil ? nil : block.lead.flatMap(\.role).map { "team:\(machine.id):\($0.lowercased())" }
             block.shut = block.foldKey.map(folds.contains) ?? false
             return block
         }
-        return ListedMachine(mid: machine.id, name: machine.name, keys: keys, asking: keys.filter(asks).count,
-                             blocks: blocks, shut: named && folds.contains("machine:\(machine.id)"))
+        return ListedMachine(mid: machine.id, name: machine.name, keys: keys, asking: keys.count { laneOf[$0] == .asking },
+                             running: keys.count { laneOf[$0] == .running }, blocks: blocks,
+                             shut: named && folds.contains("machine:\(machine.id)"))
     }
+    let shown = Set(machines.flatMap(\.keys))
     let reportsTo = Dictionary(members.compactMap { m -> (String, String)? in
-        guard let placing = placings[m.key], let under = placing.under, under != placing.team,
-              let role = roles[under] else { return nil }
+        guard let placing = placings[m.key], let under = placing.under,
+              under != placing.team || !shown.contains(under), let role = roles[under] else { return nil }
         return (m.key, role)
     }) { first, _ in first }
-    return AgentListing(named: named, machines: machines, asking: machines.reduce(0) { $0 + $1.asking },
+    return AgentListing(named: named, machines: machines, counts: Dictionary(grouping: members, by: \.lane).mapValues(\.count),
                         reportsTo: reportsTo)
 }

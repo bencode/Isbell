@@ -9,11 +9,13 @@ import IsbellKit
 import SwiftUI
 import os
 
-/// The team a lead leads: how many are in it, whether they show, and whether one hidden asks.
+/// The team a lead leads: how many are in it, whether they show, whether one hidden asks, and how many
+/// hidden work, 0 where that is not said.
 struct TeamFold {
     let count: Int
     let open: Bool
     let asking: Bool
+    let running: Int
     let toggle: () -> Void
 }
 
@@ -25,7 +27,7 @@ struct AgentRow: View {
     var role: String? = nil
     /// What its role does, by the tasks it follows.
     var doing: Doing? = nil
-    /// The role it reports to, where that is not its team's lead.
+    /// The role it reports to, where that is not its team's lead, listed too.
     var reportsTo: String? = nil
     var team: TeamFold? = nil
     /// Led by the row above it: set in under its lead's face, on the line down from it.
@@ -109,7 +111,7 @@ struct AgentRow: View {
                 meta
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Elapsed(since: session.statusSince).font(.caption.monospaced()).foregroundStyle(.tertiary)
+            StateTime(session: session).font(.caption.monospaced()).fixedSize()
         }
         // The whole row but its buttons opens it, the line down a team too.
         .padding(.leading, led ? 42 : 12)
@@ -180,16 +182,25 @@ private struct AtMost: Layout {
     }
 }
 
-/// The fold of the team a lead leads, saying how many are in it, a finger's size.
+/// The fold of the team a lead leads, saying how many are in it, and how many of those hidden work, a
+/// finger's size.
 private struct TeamToggle: View {
     let team: TeamFold
 
     var body: some View {
         Button(action: { withAnimation { team.toggle() } }) {
             HStack(spacing: 1) {
+                if team.running > 0 {
+                    HStack(spacing: 3) {
+                        Circle().fill(Palette.accent).frame(width: 6, height: 6)
+                        Text(verbatim: "\(team.running)").fontWeight(.semibold).foregroundStyle(Palette.accent)
+                    }
+                    .padding(.trailing, 6)
+                }
                 Image(systemName: team.open ? "chevron.down" : "chevron.right").font(.system(size: 11, weight: .semibold))
                 Text(verbatim: "\(team.count)")
             }
+            .fixedSize()
             .font(.system(size: 12.5, weight: team.asking ? .semibold : .regular, design: .monospaced))
             .foregroundStyle(team.asking ? AnyShapeStyle(Palette.warn) : AnyShapeStyle(.tertiary))
             .padding(.horizontal, 6)
@@ -197,7 +208,9 @@ private struct TeamToggle: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(team.count) in the team"))
+        .accessibilityLabel(team.running > 0
+            ? Text("\(Text("\(team.count) in the team")) · \(Text("\(Text("Running")) \(Text(verbatim: "\(team.running)"))"))")
+            : Text("\(team.count) in the team"))
     }
 }
 

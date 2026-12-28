@@ -139,11 +139,6 @@ final class Prefs {
         if let i = agentFolds.firstIndex(of: key) { agentFolds.remove(at: i) } else { agentFolds.append(key) }
     }
 
-    /// Opens these machines and teams of the Agents tab.
-    func openAgentFolds(_ keys: [String]) {
-        agentFolds.removeAll { keys.contains($0) }
-    }
-
     /// Forgets what belonged to the space left; how the screens look, and the agent liked, stay.
     func clearSpace() {
         seen = [:]
