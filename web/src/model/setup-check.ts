@@ -251,6 +251,11 @@ export function evaluateAgentHook(
   return command ? { agent, hook, herdrMissing, command } : { agent, hook, herdrMissing }
 }
 
+/** Whether an agent's hook, or herdr's own part of it, was set up and no longer works as it should. One
+ * never set up may be left so on purpose. */
+export const hookNeedsWork = ({ hook, herdrMissing }: AgentSetup): boolean =>
+  hook.state === 'outdated' || hook.state === 'unreadable' || (hook.state === 'current' && herdrMissing)
+
 /** Evaluates `~/.isbell/skills/isbell-tools` against the machine's installed `isbell` version. */
 export function evaluateSkill(
   versionText: string | null,
