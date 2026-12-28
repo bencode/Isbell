@@ -14,6 +14,7 @@ import { cellAt, isClick, modifiersOf, type Position, turnWheel } from '../../mo
 import { openTerminal, type Terminal } from '../../model/terminal'
 import { type ResolvedTerminalTheme, TERMINAL_FONT_SIZE, terminalLook } from '../../model/terminal-appearance'
 import { COARSE } from '../../utils/phone'
+import { sendLateInput } from './late-input'
 import { useMentions } from './mention-text'
 
 type TerminalState = {
@@ -269,6 +270,7 @@ export function useTerminal(
     )
 
     const typed = term.onData(s => live?.input(utf8.encode(s)))
+    const stopLateInput = sendLateInput(term)
     const binary = term.onBinary(s => live?.input(Uint8Array.from(s, c => c.charCodeAt(0))))
     // Clicks and the wheel go to herdr, which knows what the program in the pane takes. A gateway
     // that does not take them leaves the wheel to the page, and a click to xterm, as before. The
@@ -352,6 +354,7 @@ export function useTerminal(
       host.removeEventListener('mousedown', press, true)
       window.removeEventListener('mouseup', release, true)
       typed.dispose()
+      stopLateInput()
       binary.dispose()
       linking.dispose()
       void attached.then(t => t?.close())
