@@ -140,6 +140,13 @@ private let polls = 16
 private let lastPolls = 25
 private let maxSteps = 40
 
+/// The same question as it stands: its words may have the time left to answer, and `key` tells them.
+private func alike(_ a: TerminalPrompt?, _ b: TerminalPrompt?) -> Bool {
+    guard var a, let b else { return a == b }
+    a.body = b.body
+    return a == b
+}
+
 /// Answers `shown`, as the user saw it; `claude` for one of Claude Code's own questions.
 @MainActor
 public func answerPrompt(_ io: MenuIo, shown: TerminalPrompt, claude: Bool, _ answer: Answer)
@@ -174,7 +181,7 @@ public func answerPrompt(_ io: MenuIo, shown: TerminalPrompt, claude: Bool, _ an
             await io.pause(every)
             guard io.live() else { return .left }
             now = try await io.read()
-            settled = now != up && now == seen
+            settled = !alike(now, up) && alike(now, seen)
             seen = now
         }
         guard settled else { return .stuck }
