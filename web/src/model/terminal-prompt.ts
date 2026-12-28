@@ -103,6 +103,14 @@ const MULTI_SELECT_HINT = /\bspace\s+(?:to\s+)?(?:toggle|select)\b/i
 const STATUS_TRAILING_LINE =
   /(?:^\s*\d+\s+tasks?\s+\(|^\s*[◻◼✔]\s+\S|^\s*…\s+\+\d+\s+pending\s*$|·\s*(?:low|medium|high|max|auto)\s*$)/i
 
+/** What Claude Code says over the options in a session no one watches, wrapped anywhere: its time runs
+ * down each second. */
+const COUNTDOWN =
+  /^[ \t]*⚠\S?\s+Claude\s+Code\s+will\s+automatically\s+block\s+this\s+request\s+in\s+\d+(?::\d\d)+,\s+to\s+avoid\s+holding\s+up\s+an\s+unattended\s+session\b/m
+
+/** What is asked, the same while the time left to answer it runs down. */
+const timeless = (asked: string) => asked.replace(COUNTDOWN, '⚠')
+
 function trimTrailingBlank(lines: string[]): string[] {
   let end = lines.length
   while (end > 0 && !lines[end - 1]?.trim()) end -= 1
@@ -294,7 +302,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
       ...above,
       excerpt,
       canCancel: footerCancel,
-      fingerprint: `raw\0${more ?? ''}\0${excerpt}`,
+      fingerprint: `raw\0${more ?? ''}\0${timeless(excerpt)}`,
     }
   }
 
@@ -396,7 +404,8 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
   const canCancel = footerCancel || rawOptions.some(o => CANCEL_HINT.test(o.label))
   // All that is asked, to tell it from the next: a plan too, though the body leaves it to the chat.
   const plan = content.findIndex((l, i) => i < firstOptionLine && PLAN_TOP.test(l))
-  const asked = `${more ?? ''}\n${plan < 0 ? body : content.slice(plan, firstOptionLine).join('\n')}`
+  const whole = plan < 0 ? body : content.slice(plan, firstOptionLine).join('\n')
+  const asked = `${more ?? ''}\n${timeless(whole)}`
 
   const hasCheckboxes = rawOptions.some(o => CHECKBOX_PREFIX.test(o.label))
   if (hasCheckboxes) {
