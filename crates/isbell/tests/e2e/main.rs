@@ -26,6 +26,7 @@ async fn gateway_serves_cli_through_relay() {
     let first_gateway = harness.spawn_gateway(); // link 1
 
     checks::comes_online(&session, &mut events, mid).await;
+    checks::hook_replaced(&harness.hook);
     checks::herdr_calls(&session, mid).await;
     checks::agent_start(&session, mid, calls).await;
     checks::terminal_control(&session, mid, log).await;

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
 use crate::fake_herdr::Calls;
+use crate::harness::OLD_HOOK;
 
 pub type Events = broadcast::Receiver<SessionEvent>;
 
@@ -24,6 +25,12 @@ pub async fn comes_online(session: &Session, events: &mut Events, mid: &str) {
         }
     }
     assert!(session.machines().iter().any(|(s, online)| s.machine.id == mid && *online));
+}
+
+/// The gateway replaces an older agent hook as it starts: the one in the test's home, so that is the
+/// home it writes in.
+pub fn hook_replaced(hook: &Path) {
+    assert_ne!(std::fs::read_to_string(hook).unwrap(), OLD_HOOK, "{} is as it was", hook.display());
 }
 
 /// Allowlisted herdr methods pass through; others are refused.
