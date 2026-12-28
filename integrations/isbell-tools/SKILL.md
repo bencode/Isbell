@@ -95,7 +95,7 @@ any     --[given up: update <id> --state dropped]--> dropped
 
 - Only what they must decide or would miss: `ask`, with your advice, to have an answer; else `warn`, `done`.
 - One matter, one message: go on with `message update <id>`. Asking again takes a new `ask`.
-- Do not poll: an answer is your next turn, a choice `Re M12: …`. Act, then `message update 12 --kind done`.
+- Do not poll: what they answer is your next turn, `Re M12: …`. Act; once it is settled, `message update 12 --kind done`.
 - What they should read goes in `--link file:<path>`; for several files, their directory.
 
 ## When a message starts with [agent-talk]

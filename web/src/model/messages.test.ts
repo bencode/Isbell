@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { feed, type Message, parseLink, parseMessages } from './messages'
+import { aboutMessage, feed, type Message, parseLink, parseMessages } from './messages'
 
 const message = (id: number, time: number, replies: number[] = []): Message => ({
   id,
@@ -94,6 +94,17 @@ test('questions first, then warnings, then the rest, each the latest active firs
     ] as const
   ).map(([id, kind, time]) => ({ message: { ...message(id, time), kind } }))
   expect(feed(items).map(({ message }) => message.id)).toEqual([5, 3, 6, 2, 1, 4])
+})
+
+test.each([
+  ['Go on', 'Re M12: Go on'],
+  ['one\ntwo', 'Re M12: one\ntwo'],
+  ['1/2 of it', 'Re M12: 1/2 of it'],
+  ['', 'Re M12:'],
+  ['/clear', '/clear'],
+  ['!ls', '!ls'],
+])('%j in answer to a message', (words, told) => {
+  expect(aboutMessage(12, words)).toBe(told)
 })
 
 test.each([

@@ -98,6 +98,12 @@ export const lastActive = (m: Message) => m.replies.at(-1)?.time ?? m.time
 /** Whether it waits on the user: a question, or a warning. */
 export const asksYou = (m: Message) => m.kind === 'ask' || m.kind === 'warn'
 
+/** The words written in answer to message `id`, none with files alone, as the agent is told them:
+ * after its number, as a choice picked on it is; an agent's own command (`/`, `!`) as it is, which it
+ * knows by how it starts. */
+export const aboutMessage = (id: number, words: string) =>
+  /^[/!]/.test(words) ? words : `Re M${id}: ${words}`.trimEnd()
+
 /** How soon the user should see it: a question, then a warning, then the rest. */
 const URGENCY: Record<MessageKind, number> = { ask: 0, warn: 1, info: 2, done: 2 }
 
