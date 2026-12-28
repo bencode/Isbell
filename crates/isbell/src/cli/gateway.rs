@@ -3,8 +3,8 @@
 use clap::Subcommand;
 use serde_json::json;
 
-use super::Ctx;
 use super::output::CliError;
+use super::{After, Ctx};
 use crate::config::MachineConfig;
 use crate::gateway::{self, GatewayError, GatewayOptions};
 use crate::relay::RelayError;
@@ -23,7 +23,7 @@ pub enum GatewayCmd {
     Status,
 }
 
-pub async fn run(ctx: Ctx, cmd: GatewayCmd) -> Result<(), CliError> {
+pub async fn run(ctx: Ctx, cmd: GatewayCmd) -> Result<After, CliError> {
     if !matches!(cmd, GatewayCmd::Run) && !service::SUPPORTED {
         return Err(CliError::new(
             "unsupported",
@@ -31,14 +31,15 @@ pub async fn run(ctx: Ctx, cmd: GatewayCmd) -> Result<(), CliError> {
         ));
     }
     match cmd {
-        GatewayCmd::Run => run_gateway(ctx).await,
-        GatewayCmd::Install => install(&ctx),
-        GatewayCmd::Uninstall => uninstall(&ctx),
-        GatewayCmd::Status => status(&ctx),
+        GatewayCmd::Run => return run_gateway(ctx).await,
+        GatewayCmd::Install => install(&ctx)?,
+        GatewayCmd::Uninstall => uninstall(&ctx)?,
+        GatewayCmd::Status => status(&ctx)?,
     }
+    Ok(After::Quit)
 }
 
-async fn run_gateway(mut ctx: Ctx) -> Result<(), CliError> {
+async fn run_gateway(mut ctx: Ctx) -> Result<After, CliError> {
     let identity = ctx.identity()?;
     let machine = match ctx.config.machine.clone() {
         Some(machine) => machine,
@@ -62,13 +63,13 @@ async fn run_gateway(mut ctx: Ctx) -> Result<(), CliError> {
         // A clean exit, so a service manager leaves the machine to the other gateway.
         Err(GatewayError::Relay(RelayError::Replaced)) => {
             tracing::warn!("another gateway took over this machine; exiting");
-            Ok(())
+            Ok(After::Quit)
         }
         Err(err @ GatewayError::Relay(_)) => Err(CliError::new("relay_error", err.to_string())),
         Err(err @ GatewayError::MonitorStopped) => {
             Err(CliError::new("gateway_failed", err.to_string()))
         }
-        Ok(()) => Ok(()),
+        Ok(program) => Ok(After::Become(program)),
     }
 }
 

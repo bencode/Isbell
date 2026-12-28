@@ -83,7 +83,12 @@ enum Command {
     /// Stream presence and agent status changes as NDJSON.
     Watch,
     /// Upgrade isbell to the latest release and restart its gateway service.
-    Upgrade,
+    Upgrade {
+        /// Only see that this isbell runs here, and say its version: what an upgrade asks of a
+        /// release before it takes this one's place.
+        #[arg(long, hide = true)]
+        check: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -153,7 +158,31 @@ impl Ctx {
     }
 }
 
-pub async fn run(cli: Cli) -> Result<(), CliError> {
+/// What the process does once the command is done.
+pub enum After {
+    Quit,
+    /// Turn into this program, the other version of an upgrade.
+    Become(std::path::PathBuf),
+}
+
+/// See `upgrade::become_program`; never asked for on Windows.
+pub fn become_program(program: &std::path::Path) -> ! {
+    #[cfg(unix)]
+    crate::upgrade::become_program(program);
+    #[cfg(windows)]
+    unreachable!("cannot become {}", program.display())
+}
+
+pub async fn run(cli: Cli) -> Result<After, CliError> {
+    // Before anything that could fail: a new version failing there has to be counted too.
+    #[cfg(unix)]
+    if matches!(cli.command, Command::Gateway(gateway::GatewayCmd::Run))
+        && let Ok(place) = crate::upgrade::Place::of_this_program()
+        && place.start(crate::upgrade::VERSION) == crate::upgrade::Start::Back
+    {
+        tracing::error!("this version kept failing; going back to the old one");
+        return Ok(After::Become(place.exe));
+    }
     let paths = Paths::resolve()?;
     let config = paths.load()?;
     let ctx = Ctx {
@@ -164,9 +193,9 @@ pub async fn run(cli: Cli) -> Result<(), CliError> {
         key: cli.key,
         transport: cli.transport,
     };
-    match cli.command {
+    let done = match cli.command {
         Command::Space(cmd) => space::run(&ctx, cmd),
-        Command::Gateway(cmd) => gateway::run(ctx, cmd).await,
+        Command::Gateway(cmd) => return gateway::run(ctx, cmd).await,
         Command::Machine(cmd) => machine::run(&ctx, cmd).await,
         Command::Agent(cmd) => agent::run(&ctx, cmd).await,
         Command::File(cmd) => file::run(&ctx, cmd).await,
@@ -177,8 +206,9 @@ pub async fn run(cli: Cli) -> Result<(), CliError> {
         Command::Task(cmd) => task::run(&ctx, cmd),
         Command::Archive(cmd) => archive::run(&ctx, cmd),
         Command::Watch => watch::run(&ctx).await,
-        Command::Upgrade => upgrade::run(),
-    }
+        Command::Upgrade { check } => upgrade::run(&ctx, check).await,
+    };
+    done.map(|()| After::Quit)
 }
 
 impl From<BookError> for CliError {

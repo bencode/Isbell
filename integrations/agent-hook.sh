@@ -10,6 +10,7 @@
 #   sh agent-hook.sh install   claude|codex|pi|agy [--config-dir DIR]   register it with the agent
 #   sh agent-hook.sh uninstall claude|codex|pi|agy [--config-dir DIR]   remove it
 #   sh agent-hook.sh status    claude|codex|pi|agy [--config-dir DIR]   say whether it is registered and current
+#   sh agent-hook.sh update                                             register this version anew where an older one is
 #
 # Claude Code: DIR/settings.json, DIR being CLAUDE_CONFIG_DIR, else ~/.claude.
 # Codex: DIR/hooks.json, DIR being CODEX_HOME, else ~/.codex.
@@ -19,10 +20,10 @@
 # as Claude Code tells its hooks, and agy's camelCase payloads are normalized here.
 #
 # Every agent runs the one installed copy, which a newer isbell's gateway replaces with its own when
-# it starts, registrations untouched. A version that changes EVENTS or pi's extension must be
-# installed again.
+# it starts. A version that changes EVENTS or pi's extension must be registered again: `update`, which
+# an upgrade of isbell runs.
 
-ISBELL_HOOK_VERSION=15
+ISBELL_HOOK_VERSION=16
 INSTALLED="$HOME/.isbell/hooks/agent-hook.sh"
 
 # The events registered, and what each reports.
@@ -760,8 +761,27 @@ case "$action" in
       python3 -c "$SETTINGS" status "$path" "$INSTALLED" "$agent" "$EVENTS"
     fi
     ;;
+  update)
+    # Only where the user had it registered; what fails is said, and never ends the upgrade it is part of.
+    command -v python3 >/dev/null 2>&1 || exit 0
+    for agent in claude codex pi agy; do
+      path=$(config_file "$agent")
+      [ -f "$path" ] || continue
+      if [ "$agent" = pi ]; then
+        pi_extension | cmp -s - "$path" && continue
+      else
+        grep -q '/.isbell/hooks/agent-hook.sh' "$path" 2>/dev/null || continue
+        sh "$0" status "$agent" >/dev/null 2>&1 && continue
+      fi
+      if sh "$0" install "$agent" >/dev/null 2>&1; then
+        echo "Updated $agent hook"
+      else
+        echo "Could not update $agent hook; run: sh $0 install $agent"
+      fi
+    done
+    ;;
   *)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     [ -n "$action" ] && exit 1
     ;;
 esac

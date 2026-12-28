@@ -37,6 +37,7 @@ use self::herdr::Herdr;
 use self::push::Push;
 use self::share::Shares;
 use self::state::Reporter;
+use self::upgrade::Upgrader;
 use crate::relay::RelayError;
 use crate::{AbortOnDrop, now_ms};
 
@@ -101,18 +102,27 @@ fn stop_inheriting_stdio() {
 }
 
 /// Runs until another gateway takes over this machine, the relay URL / origin is unusable, or the
-/// monitor dies.
-pub async fn run(opts: GatewayOptions) -> Result<(), GatewayError> {
+/// monitor dies; or until an upgrade has put another isbell in this one's place: the program this
+/// process is then to become.
+pub async fn run(opts: GatewayOptions) -> Result<PathBuf, GatewayError> {
     #[cfg(windows)]
     stop_inheriting_stdio();
     make_state_dir();
-    hook::refresh();
     let slot: HerdrSlot = Arc::default();
     let (states, states_rx) = watch::channel(None);
     let (refresh, refresh_rx) = mpsc::channel(1);
     let path = std::env::var_os("PATH");
     let caps = Caps { methods: calls::methods(), agent_kinds: state::agent_kinds(path.as_deref()) };
-    let reporter = Reporter { machine: opts.machine.clone(), caps, boot: now_ms() };
+    let (upgrader, mut replaced) = Upgrader::new(refresh.clone());
+    let upgrader = Arc::new(upgrader);
+    let reporter = Reporter {
+        machine: opts.machine.clone(),
+        caps,
+        boot: now_ms(),
+        upgrade: upgrader.report(),
+    };
+    let (online, online_rx) = watch::channel(false);
+    let _trial = AbortOnDrop(tokio::spawn(Arc::clone(&upgrader).settle(online_rx)));
     let shares = Shares::new(
         refresh.clone(),
         opts.relay.clone(),
@@ -151,11 +161,15 @@ pub async fn run(opts: GatewayOptions) -> Result<(), GatewayError> {
         opts.uploads.clone(),
         push,
         Sharing { files: shares, agents: agent_shares },
+        upgrader,
         inbox.clone(),
     );
     let _calls = AbortOnDrop(tokio::spawn(calls::run(calls, inbox_rx)));
     tokio::select! {
-        result = uplink::run(&opts.relay, &opts.identity, &opts.machine, inbox, states_rx) => Ok(result?),
+        result = uplink::run(&opts.relay, &opts.identity, &opts.machine, inbox, states_rx, &online) => {
+            Err(result.expect_err("the uplink runs until it is refused").into())
+        }
+        Some(program) = replaced.recv() => Ok(program),
         joined = &mut monitor.0 => {
             if let Err(err) = joined {
                 tracing::error!(%err, "herdr monitor failed");

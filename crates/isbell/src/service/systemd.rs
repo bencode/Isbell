@@ -32,7 +32,21 @@ pub(super) fn install(
         .with_context(|| format!("cannot write {}", file.display()))?;
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", UNIT])?;
+    restart()
+}
+
+pub(super) fn restart() -> Result<()> {
     systemctl(&["restart", UNIT])
+}
+
+pub(super) fn runs(file: &Path, exe: &Path) -> Result<bool> {
+    let unit =
+        std::fs::read_to_string(file).with_context(|| format!("cannot read {}", file.display()))?;
+    Ok(unit.lines().any(|line| line == exec_start(exe)))
+}
+
+fn exec_start(exe: &Path) -> String {
+    format!("ExecStart={} gateway run", quoted(&exe.to_string_lossy()).replace('$', "$$"))
 }
 
 /// Stops the service and disables it, when its unit is there.
@@ -77,7 +91,7 @@ pub(super) fn lingers() -> Result<bool> {
 /// The unit; see systemd.service(5). `%` starts a specifier everywhere, and `$` a variable in
 /// ExecStart, so both are doubled; the quoted values escape `\` and `"`.
 fn unit(exe: &Path, path_env: &OsStr, home: &Path, log: &Path) -> String {
-    let exe = quoted(&exe.to_string_lossy()).replace('$', "$$");
+    let exec_start = exec_start(exe);
     let path = quoted(&format!("PATH={}", path_env.to_string_lossy()));
     let home = plain(&home.to_string_lossy());
     let log = plain(&log.to_string_lossy());
@@ -86,14 +100,14 @@ fn unit(exe: &Path, path_env: &OsStr, home: &Path, log: &Path) -> String {
 Description=Isbell gateway
 
 [Service]
-ExecStart={exe} gateway run
+{exec_start}
 # systemd's own PATH would find neither herdr nor the agents.
 Environment={path}
 WorkingDirectory={home}
 # Not after a clean exit: another gateway took the machine over.
 Restart=on-failure
 # The herdr server the gateway started outlives the service, and so does the install script that
-# restarts it after an upgrade.
+# restarts it.
 KillMode=process
 StandardOutput=append:{log}
 StandardError=append:{log}

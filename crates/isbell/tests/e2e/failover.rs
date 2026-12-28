@@ -32,8 +32,8 @@ pub async fn takeover(
     session: &Arc<Session>,
     events: &mut Events,
     harness: &Harness,
-    old: JoinHandle<Result<(), GatewayError>>,
-) -> JoinHandle<Result<(), GatewayError>> {
+    old: JoinHandle<Result<std::path::PathBuf, GatewayError>>,
+) -> JoinHandle<Result<std::path::PathBuf, GatewayError>> {
     let mid = &harness.machine.id;
     let waiting = start_wait(session, mid);
     wait_for_calls(&harness.herdr.calls, "agent.wait", 2).await;
@@ -51,7 +51,7 @@ pub async fn offline(
     session: &Arc<Session>,
     events: &mut Events,
     harness: &Harness,
-    gateway: JoinHandle<Result<(), GatewayError>>,
+    gateway: JoinHandle<Result<std::path::PathBuf, GatewayError>>,
 ) {
     let mid = &harness.machine.id;
     let waiting = start_wait(session, mid);

@@ -1,6 +1,8 @@
 // Which machines run an older isbell than this app was built with, and the command that upgrades
 // one.
 
+import type { MachineState } from './state'
+
 /** The version of isbell this web app was built with: the newest a machine should run. */
 export const NEWEST: string = __ISBELL_VERSION__
 
@@ -25,3 +27,29 @@ export function behind(version: string, latest: string = NEWEST): boolean {
 
 /** What a gateway serves to upgrade its machine from afar. */
 export const UPGRADE_METHOD = 'isbell.upgrade'
+
+/** How an upgrade asked for while the gateway was `boot` stands, once that gateway is gone:
+ * `undefined` until another runs. */
+export type Outcome =
+  | { phase: 'trial'; to: string }
+  | { phase: 'done'; version: string }
+  | { phase: 'failed'; why: 'failed' | 'crashed' | 'offline'; to: string }
+
+export function outcomeOf({ boot, machine, upgrade }: MachineState, before: number): Outcome | undefined {
+  if (boot <= before) return undefined
+  // One that does not tell is upgraded by being back.
+  if (!upgrade || upgrade.phase === 'done') return { phase: 'done', version: machine.version }
+  if (upgrade.phase === 'trial') return { phase: 'trial', to: upgrade.to }
+  return {
+    phase: 'failed',
+    why: upgrade.phase === 'back' ? (upgrade.why ?? 'failed') : 'failed',
+    to: upgrade.to,
+  }
+}
+
+/** What a machine's last upgrade left to say to a page that did not ask for it. */
+export function standing({ upgrade }: MachineState): Exclude<Outcome, { phase: 'done' }> | undefined {
+  if (upgrade?.phase === 'trial') return { phase: 'trial', to: upgrade.to }
+  if (upgrade?.phase === 'back') return { phase: 'failed', why: upgrade.why ?? 'failed', to: upgrade.to }
+  return undefined
+}

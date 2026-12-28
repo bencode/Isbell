@@ -1717,6 +1717,7 @@ dependencies = [
  "chrono",
  "clap",
  "crossterm",
+ "ed25519-dalek",
  "futures-util",
  "gethostname",
  "hkdf 0.13.0",

@@ -56,7 +56,25 @@ pub(super) fn install(
     stop()?;
     plist::to_file_xml(plist, &agent(exe, path_env, home, log))
         .context("cannot write the service file")?;
+    load(plist)
+}
+
+/// Loaded anew rather than kickstarted: launchd can hold the old program's code hash for the
+/// service, and then refuses to start another.
+pub(super) fn restart(plist: &Path) -> Result<()> {
+    stop()?;
+    load(plist)
+}
+
+fn load(plist: &Path) -> Result<()> {
     launchctl(&["bootstrap", &domain(), &plist.to_string_lossy()])
+}
+
+pub(super) fn runs(plist: &Path, exe: &Path) -> Result<bool> {
+    let agent = plist::Value::from_file(plist).context("cannot read the service file")?;
+    let program =
+        agent.as_dictionary().and_then(|d| d.get("ProgramArguments")?.as_array()?.first());
+    Ok(program.and_then(plist::Value::as_string) == exe.to_str())
 }
 
 /// Stops the service, when it is loaded, and waits for it to be gone: bootout returns before that,

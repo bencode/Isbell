@@ -46,6 +46,27 @@ fn replace(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Brings what the agents registered of the hook up to it, as the installed copy knows how to.
+#[cfg(unix)]
+pub async fn register() {
+    let Some(path) = env_path("HOME").map(|home| home.join(".isbell/hooks/agent-hook.sh")) else {
+        return;
+    };
+    if !path.is_file() {
+        return;
+    }
+    let mut command = tokio::process::Command::new("sh");
+    command.arg(&path).arg("update").stdin(std::process::Stdio::null()).kill_on_drop(true);
+    match tokio::time::timeout(std::time::Duration::from_secs(60), command.output()).await {
+        Ok(Ok(output)) => {
+            let said = String::from_utf8_lossy(&output.stdout);
+            tracing::info!(status = %output.status, said = %said.trim(), "agents' hooks brought up to date");
+        }
+        Ok(Err(err)) => tracing::warn!(%err, "cannot run the agent hook"),
+        Err(_) => tracing::warn!("bringing the agents' hooks up to date took too long"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

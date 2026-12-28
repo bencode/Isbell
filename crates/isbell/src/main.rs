@@ -1,9 +1,8 @@
 use clap::Parser;
-use isbell::cli::{self, Cli};
+use isbell::cli::{self, After, Cli};
 use tracing_subscriber::EnvFilter;
 
-#[tokio::main]
-async fn main() {
+fn main() {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         // Only our own logs by default: libraries (webrtc above all) are noisy at info.
@@ -11,7 +10,13 @@ async fn main() {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("isbell=info")),
         )
         .init();
-    if let Err(err) = cli::run(Cli::parse()).await {
-        err.exit();
+    let runtime = tokio::runtime::Runtime::new().expect("an async runtime");
+    match runtime.block_on(cli::run(Cli::parse())) {
+        Ok(After::Quit) => {}
+        Ok(After::Become(program)) => {
+            runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+            cli::become_program(&program);
+        }
+        Err(err) => err.exit(),
     }
 }

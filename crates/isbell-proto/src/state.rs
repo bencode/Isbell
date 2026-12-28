@@ -40,6 +40,48 @@ pub struct MachineState {
     /// Files shared by link; absent from gateways that do not share.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<ShareInfo>,
+    /// The upgrade under way, or how the last one went; absent from gateways that never had one, or
+    /// do not tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade: Option<Upgrade>,
+}
+
+/// A gateway replacing its isbell with another version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Upgrade {
+    pub from: String,
+    pub to: String,
+    pub phase: UpgradePhase,
+    /// How often `to` was started while on trial.
+    pub tries: u32,
+    /// Why `to` was given up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<UpgradeWhy>,
+    /// When it came to this phase: milliseconds on the gateway's clock.
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpgradePhase {
+    /// `to` is in place and has yet to prove itself.
+    Trial,
+    /// `to` works, and stays.
+    Done,
+    /// `to` did not work; `from` runs again.
+    Back,
+    /// It was cut short before `to` was in place.
+    NotSwapped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpgradeWhy {
+    /// It kept quitting soon after it started.
+    Crashed,
+    /// It ran, and did not stay connected to the relay.
+    Offline,
 }
 
 /// A file being shared. The link's key is not here: this state is cached by the relay.
