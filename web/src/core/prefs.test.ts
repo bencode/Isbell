@@ -26,3 +26,16 @@ test('takes in the shares another tab joined, and leaves its layout alone', asyn
   updateLocal(l => ({ layout: l.layout }))
   expect(rail()).toBe(was)
 })
+
+test('each project comes back to the worktree its files were last browsed in', async () => {
+  const { browseFiles, filesRootOf } = await import('./prefs')
+  const tab = () => JSON.parse(localStorage.getItem('isbell.layout') ?? '{}').filesTab
+  expect(filesRootOf('app')).toBe('app')
+  browseFiles('app', 'app@feat')
+  browseFiles('notes', 'notes')
+  expect(tab()).toBe('notes')
+  expect(filesRootOf('app')).toBe('app@feat')
+  browseFiles('app', 'app')
+  expect(tab()).toBe('app')
+  expect(filesRootOf('app')).toBe('app')
+})

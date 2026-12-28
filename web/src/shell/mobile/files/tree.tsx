@@ -15,8 +15,9 @@ import { ancestors, join } from '../../../model/files/paths'
 import type { FilesRoot } from '../../../model/files/worktrees'
 import type { Project } from '../../../model/projects'
 import { projectFilesHref } from '../../../utils/hrefs'
-import { BackButton, BarTitle, PhoneBar, TAP } from '../bar'
-import { UNDER_TABS } from '../tab-bar'
+import { BackButton, PhoneBar, TAP } from '../bar'
+import { MoreMenu } from '../more-menu'
+import { TabTitle, UNDER_TABS } from '../tab-bar'
 import { SearchField, SearchResults } from './search'
 import { WorktreeSheet } from './worktree-sheet'
 
@@ -25,6 +26,41 @@ const ROW =
 /** A file's name lines up with a folder's, past the chevron. */
 const CHEVRON = 15 + 7
 
+/** The bar over a project's files: the way back to where they were opened from, or the tab's name;
+ * under it, what is picked. */
+export function FilesBar({
+  asTab,
+  refresh,
+  children,
+}: {
+  asTab: boolean
+  refresh?: () => void
+  children?: ReactNode
+}) {
+  const t = useI18n()
+  const under = children ? (
+    <div className="flex min-w-0 items-center gap-2 px-2.5 pt-0.5 pb-2">{children}</div>
+  ) : null
+  return (
+    <PhoneBar under={under}>
+      {asTab ? (
+        <TabTitle>{t('workbench.files')}</TabTitle>
+      ) : (
+        <>
+          <BackButton />
+          <b className="min-w-0 flex-1 truncate text-base font-semibold">{t('workbench.files')}</b>
+        </>
+      )}
+      {refresh ? (
+        <button type="button" onClick={refresh} aria-label={t('files.refresh')} className={TAP}>
+          <RotateCw size={19} />
+        </button>
+      ) : null}
+      {asTab ? <MoreMenu /> : null}
+    </PhoneBar>
+  )
+}
+
 type Props = {
   project: Project
   /** The project's own directory, then its other worktrees. */
@@ -32,19 +68,14 @@ type Props = {
   root: FilesRoot
   /** A directory to open down to, relative to `root` ('' for none). */
   dir: string
-  /** The bar's start, in place of the way back and the title. */
-  start?: ReactNode
-  /** What follows the refresh, at the bar's end. */
-  end?: ReactNode
-  /** Another project to browse, on a line of its own with the worktrees above the search. */
-  picker?: ReactNode
-  /** Where another worktree is taken, in place of going to its address. */
-  onRoot?: (root: FilesRoot) => void
-  /** Over the tabs, which its foot leaves room for. */
-  underTabs?: boolean
+  /** Another project to browse. */
+  picker: ReactNode
+  /** Another worktree is picked. */
+  onRoot: (root: FilesRoot) => void
+  asTab: boolean
 }
 
-export function FilesTree({ project, roots, root, dir, start, end, picker, onRoot, underTabs }: Props) {
+export function FilesTree({ project, roots, root, dir, picker, onRoot, asTab }: Props) {
   const t = useI18n()
   const { call } = useSpace()
   const open = useLocal().layout.files[root.key] ?? []
@@ -80,70 +111,43 @@ export function FilesTree({ project, roots, root, dir, start, end, picker, onRoo
     void refreshWorktrees(call, project)
     setRound(r => r + 1)
   }
-  const worktrees =
-    roots.length > 1 ? (
-      <WorktreeSheet project={project} roots={roots} root={root} {...(onRoot ? { onPick: onRoot } : {})} />
-    ) : null
-  // With a project and a worktree to pick as well, the search waits behind a button until it is wanted.
-  const folded = Boolean(picker && worktrees)
-  const finding = searching || text !== ''
-  const search = (
-    <SearchField value={text} onChange={setText} placeholder={t('files.search')} autoFocus={folded} />
-  )
-  const under = (
-    <div className="flex min-w-0 items-center gap-1.5 border-t border-line px-2.5 py-2">
-      {!folded ? (
-        <>
-          {picker}
-          {worktrees}
-          {search}
-        </>
-      ) : finding ? (
-        <>
-          {search}
-          <button
-            type="button"
-            onClick={() => {
-              setText('')
-              setSearching(false)
-            }}
-            className="h-11 flex-none cursor-pointer border-0 bg-transparent px-1.5 text-[15px] text-accent"
-          >
-            {t('cancel')}
-          </button>
-        </>
-      ) : (
-        <>
-          {picker}
-          {worktrees}
-          <button
-            type="button"
-            onClick={() => setSearching(true)}
-            aria-label={t('files.search')}
-            className={`${TAP} ml-auto`}
-          >
-            <Search size={19} />
-          </button>
-        </>
-      )}
-    </div>
-  )
   return (
     <div className="flex min-h-dvh flex-col">
-      <PhoneBar under={under}>
-        {start ?? (
+      <FilesBar asTab={asTab} refresh={refresh}>
+        {searching ? (
           <>
-            <BackButton />
-            <BarTitle title={t('workbench.files')} where={`${project.name} · ${project.machine}`} />
+            <SearchField value={text} onChange={setText} placeholder={t('files.search')} autoFocus />
+            <button
+              type="button"
+              onClick={() => {
+                setText('')
+                setQuery('')
+                setSearching(false)
+              }}
+              className="h-11 flex-none cursor-pointer border-0 bg-transparent px-1.5 text-[15px] text-accent"
+            >
+              {t('cancel')}
+            </button>
+          </>
+        ) : (
+          <>
+            {picker}
+            {roots.length > 1 ? (
+              <WorktreeSheet project={project} roots={roots} root={root} onPick={onRoot} />
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSearching(true)}
+              aria-label={t('files.search')}
+              className={`${TAP} ml-auto`}
+            >
+              <Search size={20} className="text-accent" />
+            </button>
           </>
         )}
-        <button type="button" onClick={refresh} aria-label={t('files.refresh')} className={TAP}>
-          <RotateCw size={19} />
-        </button>
-        {end}
-      </PhoneBar>
+      </FilesBar>
       {/* A new round lists every open folder again. */}
-      <main key={round} className={`min-w-0 flex-1 px-2 pt-1.5 ${underTabs ? UNDER_TABS : 'pb-4'}`}>
+      <main key={round} className={`min-w-0 flex-1 px-2 pt-1.5 ${asTab ? UNDER_TABS : 'pb-4'}`}>
         {query ? (
           <SearchResults mid={project.mid} root={root} query={query} />
         ) : (

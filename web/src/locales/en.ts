@@ -346,6 +346,7 @@ export const en = {
   'mobile.resumeIn': 'Continues in a new pane in {path}',
   'mobile.findProject': 'Find a project',
   'mobile.switchProject': 'Switch project',
+  'mobile.unlisted': 'Not added to Isbell, with agents running',
   'peek.label': 'Look at a session',
   'peek.open': 'Open in workspace',
   'peek.addProject': 'Add as project',
