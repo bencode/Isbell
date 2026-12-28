@@ -1,7 +1,7 @@
 // The keys a touch keyboard lacks, under the terminal on a phone or a tablet. Those that answer an
 // agent's menu and the one that brings up the keyboard stay in sight, Enter at the right edge under
-// the thumb; the rest scroll beside them where they do not fit, files to send first, ^C last, as a
-// second press quits an agent.
+// the thumb; the rest scroll beside them where they do not fit: first ⇧←, which opens what Codex asks,
+// ^C last, as a second press quits an agent.
 
 import { Keyboard } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
@@ -12,14 +12,13 @@ import { VOICE_LABEL, VoiceIcon, type VoiceState } from './voice'
 
 type Key = { key: BarKey; label: ReactNode; ariaKey?: I18nKey }
 
-const SCROLLED: Key[] = [
+// Files to send stand between these two.
+const FIRST: Key[] = [
+  { key: 'shiftLeft', label: '⇧←', ariaKey: 'terminal.key.shiftLeft' },
   { key: 'esc', label: 'Esc' },
-  { key: '1', label: '1' },
-  { key: '2', label: '2' },
-  { key: '3', label: '3' },
   { key: 'backTab', label: '⇧Tab', ariaKey: 'terminal.key.backTab' },
-  { key: 'pageUp', label: 'PgUp', ariaKey: 'terminal.key.pageUp' },
-  { key: 'pageDown', label: 'PgDn', ariaKey: 'terminal.key.pageDown' },
+]
+const LAST: Key[] = [
   { key: 'tab', label: 'Tab' },
   { key: 'interrupt', label: '^C', ariaKey: 'terminal.key.interrupt' },
 ]
@@ -77,8 +76,9 @@ export function KeyBar({
   return (
     <div role="toolbar" aria-label={t('terminal.keys')} className="flex px-2 pt-[7px] pb-1">
       <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+        {FIRST.map(k => button(k))}
         {onFiles ? <PickFiles onPick={onFiles} disabled={!live} size={18} className={KEY} /> : null}
-        {SCROLLED.map(k => button(k))}
+        {LAST.map(k => button(k))}
       </div>
       <div className="ml-1.5 flex flex-none gap-1 border-l border-[#2c3546] pl-1.5">
         {voice ? (
