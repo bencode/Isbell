@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -12,6 +13,8 @@ use serde::Serialize;
 use super::Status;
 
 const LABEL: &str = "dev.fmap.isbell.gateway";
+/// How long a stopped service has to be gone. launchd kills it after 5 s at the latest.
+const GONE_WITHIN: Duration = Duration::from_secs(30);
 
 /// What launchd runs; see launchd.plist(5).
 #[derive(Serialize)]
@@ -50,18 +53,22 @@ pub(super) fn install(
     plist: &Path,
     log: &Path,
 ) -> Result<()> {
-    if loaded()? {
-        launchctl(&["bootout", &target()])?;
-    }
+    stop()?;
     plist::to_file_xml(plist, &agent(exe, path_env, home, log))
         .context("cannot write the service file")?;
     launchctl(&["bootstrap", &domain(), &plist.to_string_lossy()])
 }
 
-/// Stops the service, when it is loaded.
+/// Stops the service, when it is loaded, and waits for it to be gone: bootout returns before that,
+/// and to load the service again by then fails ("Bootstrap failed: 5").
 pub(super) fn stop() -> Result<()> {
-    if loaded()? {
-        launchctl(&["bootout", &target()])?;
+    if !loaded()? {
+        return Ok(());
+    }
+    launchctl(&["bootout", &target()])?;
+    let asked = Instant::now();
+    while loaded()? && asked.elapsed() < GONE_WITHIN {
+        std::thread::sleep(Duration::from_millis(200));
     }
     Ok(())
 }
