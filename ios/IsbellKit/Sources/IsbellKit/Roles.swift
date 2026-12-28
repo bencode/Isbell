@@ -22,11 +22,14 @@ public struct RoleEntry: Sendable, Equatable {
     public var lead: Int64?
 }
 
-/// A session that took a role.
+/// A session that took a role: where it ran, and when it took the role, in milliseconds, where the
+/// book says.
 public struct RoleSession: Sendable, Equatable {
     public var role: Int64
     public var agent: String
     public var id: String
+    public var dir: String?
+    public var at: Int64?
 }
 
 /// One machine's roles; what else the CLI writes in it is left unread.
@@ -62,7 +65,8 @@ public func parseRoles(_ text: String) -> Roles? {
     let sessions = sessionEntries.compactMap { entry -> RoleSession? in
         guard case .int(let role)? = entry["role"], let agent = entry["agent"]?.string,
               let id = entry["id"]?.string else { return nil }
-        return RoleSession(role: role, agent: agent, id: id)
+        let at: Int64? = if case .int(let at)? = entry["at"] { at } else { nil }
+        return RoleSession(role: role, agent: agent, id: id, dir: entry["dir"]?.string, at: at)
     }
     guard roles.count == roleEntries.count, sessions.count == sessionEntries.count else { return nil }
     return Roles(roles: roles, sessions: sessions)
@@ -74,6 +78,24 @@ public func roleOf(_ book: Roles, run: Run) -> RoleOf? {
           let role = book.roles.first(where: { $0.id == session.role }) else { return nil }
     let lead = role.lead.flatMap { id in book.roles.first { $0.id == id }?.name }
     return RoleOf(name: role.name, lead: lead)
+}
+
+/// A role no agent runs, and the last session that took it, if any.
+public struct Away: Sendable, Equatable {
+    public var name: String
+    public var last: RoleSession?
+}
+
+/// The roles in `book` whose names, in lower case, are not among the `running`, in its order.
+/// As web/src/model/roles.ts `awayRoles`.
+public func awayRoles(_ book: Roles, running: Set<String>) -> [Away] {
+    book.roles.filter { !running.contains($0.name.lowercased()) }.map { role in
+        let last = book.sessions.filter { $0.role == role.id }.reduce(nil as RoleSession?) { a, s in
+            guard let a else { return s }
+            return a.at ?? 0 >= s.at ?? 0 ? a : s
+        }
+        return Away(name: role.name, last: last)
+    }
 }
 
 /// What a new agent is told first: to name itself, `name` if given, and join `lead`'s team if given.
