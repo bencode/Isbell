@@ -191,8 +191,9 @@ struct You: View {
         VStack(alignment: .trailing, spacing: 6) {
             if !asked.images.isEmpty || !asked.data.isEmpty { PromptImages(mid: mid, paths: asked.images, data: asked.data) }
             if !asked.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let linked = paths?.linked(AttributedString(asked.text))
-                Text(linked?.value ?? AttributedString(asked.text))
+                let words = said(asked.text)
+                let linked = paths?.linked(words)
+                Text(linked?.value ?? words)
                     .task(id: linked?.asks) { paths?.ask(linked?.asks ?? []) }
                     .font(.system(size: 15 * scale))
                     .padding(.horizontal, 13)
@@ -209,6 +210,22 @@ struct You: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 48)
+    }
+
+    /// The words as sent, each role named in them as a tag. Its ground is square: round, it would be a
+    /// view of its own, and long words would not wrap around it.
+    private func said(_ text: String) -> AttributedString {
+        splitRoleRefs(text).reduce(into: AttributedString()) { words, piece in
+            switch piece {
+            case .text(let text): words += AttributedString(text)
+            case .role(let name):
+                var tag = AttributedString("@\(name)")
+                tag.foregroundColor = Palette.accent
+                tag.backgroundColor = Palette.accentSoft
+                tag.inlinePresentationIntent = .stronglyEmphasized
+                words += tag
+            }
+        }
     }
 
     private var bubble: UnevenRoundedRectangle {

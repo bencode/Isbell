@@ -302,6 +302,36 @@
         }
       }
     },
+    "All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
+    "All %lld files →": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部 %lld 项 →"
+          }
+        }
+      }
+    },
+    "All %lld roles →": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部 %lld 个 →"
+          }
+        }
+      }
+    },
     "Answer": {
       "localizations": {
         "zh-Hans": {
@@ -382,6 +412,16 @@
         }
       }
     },
+    "Browse all →": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览全部 →"
+          }
+        }
+      }
+    },
     "Bypass permissions": {
       "localizations": {
         "zh-Hans": {
@@ -412,6 +452,16 @@
         }
       }
     },
+    "Folder: pick to go into it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录：选中后进入"
+          }
+        }
+      }
+    },
     "high": {
       "localizations": {
         "zh-Hans": {
@@ -428,6 +478,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择思考档位"
+          }
+        }
+      }
+    },
+    "last %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次 %@"
           }
         }
       }
@@ -518,6 +578,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "提高思考档位"
+          }
+        }
+      }
+    },
+    "No matching file or folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的文件或目录"
+          }
+        }
+      }
+    },
+    "No matching role": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的角色"
+          }
+        }
+      }
+    },
+    "No role or file matches": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的角色或文件"
           }
         }
       }
@@ -622,12 +712,42 @@
         }
       }
     },
+    "Roles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "角色"
+          }
+        }
+      }
+    },
+    "running": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在跑"
+          }
+        }
+      }
+    },
     "Search models": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "搜索模型"
+          }
+        }
+      }
+    },
+    "Searching files…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜文件…"
           }
         }
       }
@@ -1412,6 +1532,16 @@
         }
       }
     },
+    "this project": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同项目"
+          }
+        }
+      }
+    },
     "This task is no longer in the book": {
       "localizations": {
         "zh-Hans": {
@@ -1478,6 +1608,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "去终端"
+          }
+        }
+      }
+    },
+    "Type to filter · tap a folder to open it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入关键词过滤 · 点目录继续进入"
           }
         }
       }

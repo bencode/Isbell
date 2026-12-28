@@ -25,9 +25,17 @@ struct ReplyBar: View {
     let model: String?
     /// The page is in front.
     let front: @MainActor () -> Bool
+    /// Where the page's bar ends, on the screen: a menu above the box goes no higher.
+    let top: CGFloat
     let openTerminal: () -> Void
     let onSent: (String) -> Void
     @State private var stopping = false
+    /// Where the caret is, which says what is being typed.
+    @State private var selection: TextSelection?
+    @FocusState private var writing: Bool
+    @State private var files = MentionFiles()
+    /// Where the box begins, on the screen.
+    @State private var boxTop: CGFloat = 0
     @State private var error: CallError?
 
     var body: some View {
@@ -74,6 +82,8 @@ struct ReplyBar: View {
             .padding(4)
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
             .gesture(SlideKeyboardAway())
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { boxTop = $0 }
+            .menuAbove(height: min(384, max(0, boxTop - top - 12))) { menu }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -93,7 +103,8 @@ struct ReplyBar: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: written, alignment: .leading)
         case .idle:
-            TextField(hint, text: typed, axis: .vertical)
+            TextField(hint, text: typed, selection: $selection, axis: .vertical)
+                .focused($writing)
                 .lineLimit(1...6)
                 .padding(.horizontal, 14)
                 .padding(.top, 11)
@@ -112,6 +123,26 @@ struct ReplyBar: View {
         Binding { draft.text } set: { text in
             if text == draft.text { draft.withMutation(keyPath: \.text) {} } else { draft.text = text }
         }
+    }
+
+    /// What `@` offers while it is being typed, with the keyboard up.
+    @ViewBuilder private var menu: some View {
+        if writing, voice.state == .idle, let typing = caret.flatMap({ typingMention(draft.text, caret: $0) }) {
+            MentionList(session: session, query: typing.query, files: files) { item in
+                let put = applyMention(draft.text, at: typing, item: item)
+                draft.text = put.text
+                selection = TextSelection(insertionPoint: String.Index(utf16Offset: put.caret, in: put.text))
+            }
+            .id(typing.start)
+        }
+    }
+
+    /// Where the caret is, in UTF-16 units; nil while words are selected. One of words since replaced
+    /// may lie past their end.
+    private var caret: Int? {
+        guard case .selection(let range)? = selection?.indices, range.isEmpty,
+              range.lowerBound <= draft.text.endIndex else { return nil }
+        return range.lowerBound.utf16Offset(in: draft.text)
     }
 
     private var settings: some View {
