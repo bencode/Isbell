@@ -15,10 +15,13 @@ export function PhoneChat({
   project,
   session,
   ran,
+  about,
 }: {
   project: Project
   session: Session
   ran: Ran | undefined
+  /** The message pinned over it, by its number. */
+  about: number | undefined
 }) {
   const { mid, paneId } = session
   const state = useSession(mid, paneId, session, project, ran)
@@ -70,6 +73,7 @@ export function PhoneChat({
             onSent={follow.onSent}
             onModel={models.open}
             held={models.holds}
+            about={about}
             status={
               footer || unread || model ? (
                 <>

@@ -87,6 +87,14 @@ public func lastActive(_ m: MessageEntry) -> Int64 { m.replies.last?.time ?? m.t
 /// Whether it waits on the user: a question, or a warning.
 public func asksYou(_ m: MessageEntry) -> Bool { m.kind == .ask || m.kind == .warn }
 
+/// The words written in answer to message `id`, none with files alone, as the agent is told them: after
+/// its number, as a choice picked on it is; an agent's own command (`/`, `!`) as it is, which it knows by
+/// how it starts. As the web's aboutMessage.
+public func aboutMessage(_ id: Int64, _ words: String) -> String {
+    if words.hasPrefix("/") || words.hasPrefix("!") { return words }
+    return words.isEmpty ? "Re M\(id):" : "Re M\(id): \(words)"
+}
+
 /// A message from one machine's book.
 public struct Posted: Sendable, Equatable, Identifiable {
     public var mid: String

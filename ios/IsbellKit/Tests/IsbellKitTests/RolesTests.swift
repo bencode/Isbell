@@ -165,7 +165,8 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
     #expect(mac.blocks[1].members.map(\.role) == ["Bob", "Cy"])
     #expect(mac.blocks[1].foldKey == "team:mac:ada")
     #expect(mac.asking == 1)
-    #expect(listing.asking == 1)
+    #expect(mac.running == 1)
+    #expect(listing.counts == [.asking: 1, .running: 1, .finished: 2, .standing: 2])
     #expect(listing.reportsTo == ["mac/cy": "Bob"], "Cy reports to Bob, not to the lead")
 }
 
@@ -187,23 +188,37 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
     #expect(one.machines[0].shut == false)
 }
 
-@Test func theFirstThatAsksIsTheFirstListedWithTheFoldsItIsOutOfSightIn() {
-    let roles = ["lead": RoleOf(name: "Ada"), "bob": RoleOf(name: "Bob", lead: "Ada")]
-    let first = { (lead: AgentStatus, bob: AgentStatus, alone: AgentStatus, folds: Set<String>) in
+@Test func aLaneListsItsAgentsAloneInTheirPlacesWithNothingFolded() {
+    let roles = ["lead": RoleOf(name: "Ada"), "bob": RoleOf(name: "Bob", lead: "Ada"), "cy": RoleOf(name: "Cy", lead: "Bob")]
+    let list = { (lead: AgentStatus, lane: Lane?) in
         agentListing(
-            lanes([project("mac", [agent("alone", alone, nth: 0), agent("bob", bob, nth: 1), agent("lead", lead, nth: 2)]),
+            lanes([project("mac", [agent("alone", .working, nth: 0), agent("bob", .blocked, nth: 1), agent("cy", .working, nth: 2),
+                                   agent("seen", .done, nth: 3), agent("lead", lead, unread: true, nth: 4)]),
                    project("mini", [agent("m1", .idle, on: "mini")])]),
             online: [(id: "mini", name: "Mini"), (id: "mac", name: "Mac")],
-            roleFor: { roles[$0.session.paneId] }, folds: folds
-        ).firstAsk
+            roleFor: { roles[$0.session.paneId] }, folds: ["machine:mac", "machine:mini", "team:mac:ada"], only: lane)
     }
-    let both: Set = ["machine:mac", "team:mac:ada"]
-    #expect(first(.idle, .blocked, .blocked, []) == Ask(mid: "mac", key: "mac/bob", folds: []), "in the list's order")
-    #expect(first(.idle, .blocked, .idle, both) == Ask(mid: "mac", key: "mac/bob", folds: ["machine:mac", "team:mac:ada"]))
-    #expect(first(.blocked, .blocked, .idle, both) == Ask(mid: "mac", key: "mac/lead", folds: ["machine:mac"]),
-            "a lead shows whether its team is folded or not")
-    #expect(first(.idle, .idle, .blocked, both) == Ask(mid: "mac", key: "mac/alone", folds: ["machine:mac"]))
-    #expect(first(.idle, .working, .idle, both) == nil)
+    let all = list(.done, nil)
+    let counts: [Lane: Int] = [.asking: 1, .running: 2, .finished: 1, .standing: 2]
+    #expect(all.counts == counts)
+    #expect(all.machines.map(\.shut) == [true, true])
+    #expect(all.machines.map(\.running) == [0, 2])
+    #expect(all.reportsTo == ["mac/cy": "Bob"])
+
+    let running = list(.done, .running)
+    #expect(running.machines.map(\.keys) == [["mac/cy", "mac/alone"]], "in their places, a machine with none left out")
+    #expect(!running.machines[0].shut)
+    #expect(running.machines[0].blocks.allSatisfy { $0.lead?.role == nil && !$0.shut })
+    #expect(running.named, "agents run on two machines, whichever are listed")
+    #expect(running.counts == counts, "as when all are listed")
+    #expect(list(.done, .asking).reportsTo["mac/bob"] == "Ada", "its lead is not listed")
+    let withLead = list(.blocked, .asking)
+    #expect(withLead.machines.map(\.keys) == [["mac/lead", "mac/bob"]])
+    #expect(withLead.reportsTo["mac/bob"] == nil, "its lead is right above it")
+    #expect(withLead.machines[0].blocks[0].foldKey == nil, "a team is not folded from here")
+
+    let each = Lane.allCases.flatMap { list(.done, $0).machines.flatMap(\.keys) }
+    #expect(each.count == 6 && Set(each) == Set(all.machines.flatMap(\.keys)), "each agent in one lane")
 }
 
 @Test func newTaskIncludesOptionalSkillDirective() {

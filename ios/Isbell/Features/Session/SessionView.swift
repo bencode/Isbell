@@ -74,8 +74,8 @@ struct SessionView: View {
             if let placed {
                 content(placed)
                     .safeAreaInset(edge: .top) {
-                        if let id = route.message, !unpinned {
-                            PinnedMessage(mid: route.mid, id: id) { withAnimation { unpinned = true } }
+                        if let pinned {
+                            PinnedMessage(mid: route.mid, message: pinned) { withAnimation { unpinned = true } }
                         }
                     }
                     .chatPaths(placed.project, cwd: placed.session.cwd, held: store.filesHeld(on: route.mid))
@@ -131,6 +131,12 @@ struct SessionView: View {
                 controls?.menu.leave(store.space)
             }
         }
+    }
+
+    /// The message it was opened from, as the book has it now; nil once gone from it, or unpinned.
+    private var pinned: MessageEntry? {
+        guard let id = route.message, !unpinned else { return nil }
+        return store.space.messages[route.mid]?.messages.first { $0.id == id }
     }
 
     private var controls: ControlsModel? { last.map { store.controls($0.session) } }
@@ -204,7 +210,7 @@ struct SessionView: View {
             if asks, let looking {
                 AskingDock(session: session, model: asking, looking: looking, height: height) { terminal = true }
             } else {
-                ReplyBar(session: session, draft: store.draft(session), voice: voice, controls: controls,
+                ReplyBar(session: session, about: pinned?.id, draft: store.draft(session), voice: voice, controls: controls,
                          model: model.turns?.last { $0.model != nil }?.model, front: { asking.front },
                          openTerminal: { terminal = true }) { model.didSend($0) }
             }

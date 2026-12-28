@@ -6,6 +6,7 @@ import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
 import { prompt, sendKeys } from '../../model/herdr'
+import { aboutMessage } from '../../model/messages'
 import { paneKey } from '../../model/projects'
 import { composing, onSubmitKey } from '../../utils/submit-key'
 import { Attachments, PickFiles, useAttachments } from './attachments'
@@ -199,6 +200,7 @@ export function useComposer({
   machine,
   onModel,
   held,
+  about,
 }: {
   mid: string
   paneId: string
@@ -208,6 +210,8 @@ export function useComposer({
   machine: string
   onModel: () => boolean
   held: boolean
+  /** The message answered, by its number, which goes ahead of the words. */
+  about?: number | undefined
 }) {
   const t = useI18n()
   const space = useSpace()
@@ -244,7 +248,8 @@ export function useComposer({
 
   const send = async () => {
     if (!message || busy || held || sending.current.has(key) || files.uploading) return
-    const route = files.paths.length ? { send: message } : routeSlash(kind, message)
+    const told = about === undefined ? message : [aboutMessage(about, text.trim()), ...files.paths].join('\n')
+    const route = files.paths.length ? { send: told } : routeSlash(kind, told)
     if (route.show === 'models') {
       const shown = onModel()
       if (shown) clearDraft(key)
@@ -261,7 +266,7 @@ export function useComposer({
       await prompt(space.call, mid, paneId, route.send)
       if (currentKey.current !== key) return
       if (route.show) showTerminal()
-      else onSent(message)
+      else onSent(told)
     } catch (err) {
       restoreDraft(key, sent)
       if (currentKey.current === key) setErrorState({ key, text: errorText(t, err) })

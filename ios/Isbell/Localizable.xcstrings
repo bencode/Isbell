@@ -66,26 +66,6 @@
     "%@%@%@%@": {
       "shouldTranslate": false
     },
-    "%lld asking": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等你 %lld"
-          }
-        }
-      }
-    },
-    "%lld asking you": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 个在问你"
-          }
-        }
-      }
-    },
     "%lld files": {
       "localizations": {
         "en": {
@@ -468,16 +448,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "低"
-          }
-        }
-      }
-    },
-    "Machines online · %lld": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 台机器在线"
           }
         }
       }
@@ -1750,6 +1720,16 @@
         }
       }
     },
+    "Copy reply": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝回复"
+          }
+        }
+      }
+    },
     "Could not save the key on this iPhone.": {
       "localizations": {
         "zh-Hans": {
@@ -2537,6 +2517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除"
+          }
+        }
+      }
+    },
+    "Reply to %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复 %@…"
           }
         }
       }
@@ -3935,6 +3925,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完成"
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等你"
+          }
+        }
+      }
+    },
+    "Idle": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待命"
+          }
+        }
+      }
+    },
+    "Nothing right now.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在没有。"
+          }
+        }
+      }
+    },
+    "No computer is online": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有电脑在线"
+          }
+        }
+      }
+    },
+    "Once one with Isbell is on and connected, its agents show here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装了 Isbell 的电脑开机并联上网后，它的 Agent 会出现在这里。"
           }
         }
       }

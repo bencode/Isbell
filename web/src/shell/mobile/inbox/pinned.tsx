@@ -1,21 +1,25 @@
 // A message pinned over a chat on a phone, under its bar, as the book has it now: what it asks or
 // says, and its latest reply. Tapped, it opens in full; its cross unpins it. It is answered in the
-// chat below, by talking to the agent, which follows the message up.
+// chat below: while it is pinned, what is sent there names it by its number.
 
 import { Pin, X } from 'lucide-react'
 import { useState } from 'react'
 import { useBooks } from '../../../core/books-store'
 import { useI18n } from '../../../core/i18n'
-import { asksYou } from '../../../model/messages'
+import { asksYou, type Message } from '../../../model/messages'
 
 /** The query a session's address pins a message with, by its number. */
 export const PIN = 'm'
 
-export function Pinned({ mid, id, onClose }: { mid: string; id: number; onClose: () => void }) {
+/** The message an address pins, as the book has it; undefined once it is gone from it. */
+export function usePinned(mid: string, id: string | null): Message | undefined {
+  const messages = useBooks()[mid]?.messages?.messages
+  return id ? messages?.find(m => m.id === Number(id)) : undefined
+}
+
+export function Pinned({ message, onClose }: { message: Message; onClose: () => void }) {
   const t = useI18n()
-  const message = useBooks()[mid]?.messages?.messages.find(m => m.id === id)
   const [open, setOpen] = useState(false)
-  if (!message) return null
   const asking = asksYou(message)
   const reply = message.replies.at(-1)
   const clamp = (lines: string) => (open ? '' : lines)
@@ -34,6 +38,7 @@ export function Pinned({ mid, id, onClose }: { mid: string; id: number; onClose:
           <span className={`min-w-0 [overflow-wrap:anywhere] ${clamp('line-clamp-2')}`}>
             {message.title ?? message.text}
           </span>
+          <span className="flex-none font-mono text-[10.5px] font-normal text-faint">M{message.id}</span>
           {message.task === undefined ? null : (
             <span className="flex-none font-mono text-[10.5px] font-normal text-faint">T{message.task}</span>
           )}

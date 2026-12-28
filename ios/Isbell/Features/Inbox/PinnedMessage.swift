@@ -1,24 +1,16 @@
 // The message a chat was opened from, pinned over it: what it says, its task, and the latest reply;
-// tapped, all of it. As web/src/shell/mobile/inbox/pinned.tsx.
+// tapped, all of it. While it is pinned, what is sent answers it. As web/src/shell/mobile/inbox/pinned.tsx.
 
 import IsbellKit
 import SwiftUI
 
 struct PinnedMessage: View {
-    @Environment(SpaceStore.self) private var store
     let mid: String
-    let id: Int64
+    let message: MessageEntry
     let unpin: () -> Void
     @State private var open = false
 
     var body: some View {
-        // As the book has it now; gone from it, nothing.
-        if let message = store.space.messages[mid]?.messages.first(where: { $0.id == id }) {
-            card(message)
-        }
-    }
-
-    private func card(_ message: MessageEntry) -> some View {
         let asking = asksYou(message)
         return HStack(alignment: .top, spacing: 10) {
             KindMark(kind: message.kind)
@@ -27,6 +19,7 @@ struct PinnedMessage: View {
                     Text(verbatim: message.title ?? message.text ?? "")
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(open ? nil : 2)
+                    Text(verbatim: "M\(message.id)").font(.caption.monospaced()).foregroundStyle(.secondary)
                     if let task = message.task {
                         NavigationLink(value: TaskRoute(mid: mid, id: task)) {
                             Text(verbatim: "T\(task)").font(.caption.monospaced())

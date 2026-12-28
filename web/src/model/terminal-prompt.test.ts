@@ -336,6 +336,68 @@ describe('parseTerminalPrompt', () => {
     expect(one).not.toBe(other)
   })
 
+  // What Claude Code writes in a session no one watches, the time counted down each second.
+  const counted = (notice: string[], command = 'make clean') =>
+    [
+      '─'.repeat(80),
+      ' Bash command',
+      ` │ ${command}`,
+      '╌'.repeat(80),
+      '',
+      ' │ Dangerous operation: use a literal path',
+      ...notice,
+      '',
+      '',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      '',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel',
+    ].join('\n')
+  const wide = (left: string) => [
+    ` ⚠ Claude Code will automatically block this request in ${left}, to avoid holding up an`,
+    ' unattended session',
+  ]
+  const narrow = (left: string) => [
+    ' ⚠ Claude Code will automatically',
+    ' block this request in',
+    ` ${left}, to avoid holding up an`,
+    ' unattended session',
+  ]
+
+  it.each([
+    ['on one line', wide('0:46'), wide('0:44')],
+    ['wrapped', narrow('1:00'), narrow('0:59')],
+    [
+      'wrapped anew as the time gets shorter',
+      [
+        ' ⚠ Claude Code will automatically block this request in',
+        ' 10:00, to avoid holding up an unattended session',
+      ],
+      [
+        ' ⚠ Claude Code will automatically block this request in 9:59,',
+        ' to avoid holding up an unattended session',
+      ],
+    ],
+  ])('a request is the same one while its time runs down, which it still shows: %s', (_, before, after) => {
+    const [one, two] = [before, after].map(notice => parseTerminalPrompt(counted(notice)))
+    expect(one?.kind === 'menu' && one.body).toContain(before.join('\n'))
+    expect(two?.kind === 'menu' && two.body).toContain(after.join('\n'))
+    expect(two?.fingerprint).toBe(one?.fingerprint)
+  })
+
+  it.each([
+    ['another command', counted(wide('0:44'), 'make install')],
+    ['a time in the command', counted(wide('0:46'), 'sleep 0:44')],
+    ['no time any more', counted([])],
+    ['the cursor elsewhere', counted(wide('0:44')).replace(' ❯ 1. Yes\n   2.', '   1. Yes\n ❯ 2.')],
+  ])('a request whose time runs down is another with %s', (_, screen) => {
+    const shown = parseTerminalPrompt(
+      counted(wide('0:46'), screen.includes('sleep') ? 'sleep 0:46' : undefined),
+    )
+    expect(parseTerminalPrompt(screen)?.fingerprint).not.toBe(shown?.fingerprint)
+  })
+
   it('takes the last lines only, below a box drawn in the conversation', () => {
     const screen = [`╭${'─'.repeat(40)}╮`, ...long, '', 'Which one?', '› 1. Red', '  2. Green'].join('\n')
     const parsed = parseTerminalPrompt(screen)
