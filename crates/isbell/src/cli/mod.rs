@@ -172,6 +172,7 @@ pub enum After {
 }
 
 /// Runs the command; the gateway again, told how it went, after a release that did not hold.
+#[cfg_attr(windows, expect(clippy::never_loop, reason = "the install script upgrades there"))]
 pub fn main() {
     let mut upgrade = None;
     loop {
