@@ -36,7 +36,7 @@ import { projectFilesHref } from '../../utils/hrefs'
 import { Loading } from '../loading'
 import { BackButton, PhoneBar, TAP } from './bar'
 import { PhoneChat } from './chat'
-import { PIN, Pinned } from './inbox/pinned'
+import { PIN, Pinned, usePinned } from './inbox/pinned'
 
 // With xterm, which a chat alone does not need.
 const PhoneTerminal = lazy(() => import('./terminal').then(m => ({ default: m.PhoneTerminal })))
@@ -99,7 +99,7 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   const [info, setInfo] = useState(false)
   const [ending, setEnding] = useState(false)
   const [via, setVia] = useState<Via>()
-  const pinAt = new URLSearchParams(search).get(PIN)
+  const pinned = usePinned(mid, new URLSearchParams(search).get(PIN))
   const unpin = () => {
     const params = new URLSearchParams(search)
     params.delete(PIN)
@@ -167,7 +167,8 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
         found={found}
         shown={shown}
         showTerminal={showTerminal}
-        chatBar={barWith(pinAt ? <Pinned key={pinAt} mid={mid} id={Number(pinAt)} onClose={unpin} /> : null)}
+        chatBar={barWith(pinned ? <Pinned key={pinned.id} message={pinned} onClose={unpin} /> : null)}
+        about={pinned?.id}
         terminalBar={barWith()}
         onVia={setVia}
       />
@@ -205,6 +206,8 @@ type PanesProps = {
   showTerminal: () => void
   chatBar: ReactNode
   terminalBar: ReactNode
+  /** The message pinned over the chat, by its number. */
+  about?: number | undefined
   onVia: (via: Via | undefined) => void
 }
 
@@ -218,6 +221,7 @@ export function PhonePanes({
   showTerminal,
   chatBar,
   terminalBar,
+  about,
   onVia,
 }: PanesProps) {
   const { project, pane } = found
@@ -244,7 +248,7 @@ export function PhonePanes({
         <Activity mode={shown === 'chat' ? 'visible' : 'hidden'}>
           <div className="flex min-h-dvh flex-col">
             {chatBar}
-            <PhoneChat project={project} session={agent} ran={ran} />
+            <PhoneChat project={project} session={agent} ran={ran} about={about} />
           </div>
         </Activity>
       ) : null}

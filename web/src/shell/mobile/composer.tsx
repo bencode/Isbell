@@ -1,7 +1,8 @@
 // A reply on a phone: a field a finger can reach, and one button that sends or, with nothing written
 // while the agent works, stops it. Return is a new line here; the button sends. `status`: a row
-// under the words, for what the agent is set to. The agent's slash commands and skills are offered
-// above the box as a command is typed, and the roles and files `@` finds; each picked by a tap.
+// under the words, for what the agent is set to. `about`: the message pinned over the chat, which
+// what is sent answers. The agent's slash commands and skills are offered above the box as a command
+// is typed, and the roles and files `@` finds; each picked by a tap.
 
 import { ArrowUp, Square } from 'lucide-react'
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
@@ -26,6 +27,7 @@ export function PhoneComposer({
   onSent,
   onModel,
   held,
+  about,
   status,
 }: {
   mid: string
@@ -39,6 +41,7 @@ export function PhoneComposer({
   onSent: (text: string) => void
   onModel: () => boolean
   held: boolean
+  about: number | undefined
   status?: ReactNode
 }) {
   const t = useI18n()
@@ -50,10 +53,12 @@ export function PhoneComposer({
     machine,
     onModel,
     held,
+    about,
   })
   const slash = useSlashMenu(mid, kind, project, text, setText)
   const box = useRef<HTMLTextAreaElement>(null)
   const mention = useMentionMenu({ mid, cwd, self, text, setText, field: box })
+  const to = about === undefined ? self : `M${about}`
   const stops = stoppable && !drafting && !busy
   return (
     <div className="flex flex-col gap-1.5">
@@ -81,8 +86,8 @@ export function PhoneComposer({
             }}
             onSelect={e => mention.follow(e.currentTarget)}
             onPaste={files.paste}
-            aria-label={self ? t('composer.replyTo', { name: self }) : t('composer.placeholder')}
-            placeholder={self ? t('composer.replyTo', { name: self }) : t('mobile.reply')}
+            aria-label={to ? t('composer.replyTo', { name: to }) : t('composer.placeholder')}
+            placeholder={to ? t('composer.replyTo', { name: to }) : t('mobile.reply')}
             className="field-sizing-content max-h-36 min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2.5 leading-6 text-text outline-none placeholder:text-faint"
           />
           {voice.available ? (
