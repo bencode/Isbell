@@ -37,8 +37,9 @@ public func markdown(_ text: String) -> AttributedString {
     (try? AttributedString(markdown: text)) ?? AttributedString(text)
 }
 
-/// The blocks of `text`, read by `markdown`. HTML is left out: a block of it whole, its tags in a line.
-public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
+/// The blocks of `text`, read by `markdown`. HTML is left out: a block of it whole, its tags in a line. An
+/// image with no words for it is U+FFFC where the caller shows `images`, else left out too.
+public func markdownBlocks(_ text: AttributedString, images: Bool = false) -> [MarkdownBlock] {
     var blocks: [MarkdownBlock] = []
     /// The lists of each block, and the last number of each list that has them.
     var lists: [[Int]] = []
@@ -76,7 +77,7 @@ public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
                 if let mark = newMark(within) { add(MarkdownBlock(kind: .paragraph, quote: quotes(within), mark: mark), within) }
                 add(MarkdownBlock(kind: .table([]), quote: quotes(within)), within)
             }
-            blocks[blocks.count - 1].put(words(text[range]), cell)
+            blocks[blocks.count - 1].put(words(text[range], images: images), cell)
             continue
         }
         table = nil
@@ -87,7 +88,7 @@ public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
             block.text = AttributedString(text[range])
             if block.text.characters.last == "\n" { block.text.characters.removeLast() }
         default:
-            block.text = words(text[range])
+            block.text = words(text[range], images: images)
             // Only HTML was there.
             if block.text.characters.isEmpty { continue }
         }
@@ -101,6 +102,25 @@ public func markdownBlocks(_ text: AttributedString) -> [MarkdownBlock] {
     }
     for i in blocks.indices { blocks[i].lists = lists[i].map { last[$0] } }
     return blocks
+}
+
+/// `blocks` in runs of a few screens at most, for a long file to be laid out as it is read: cut before a
+/// heading where one comes in time.
+public func markdownSections(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
+    var sections: [[MarkdownBlock]] = []
+    var length = 0
+    for block in blocks {
+        let heading = if case .heading = block.kind { true } else { false }
+        if sections.isEmpty || length >= (heading ? 1500 : 4000) {
+            sections.append([])
+            length = 0
+        }
+        sections[sections.count - 1].append(block)
+        // Counted for its room too: a short item takes a line.
+        length += 20 + block.text.utf8.count
+        if case .table(let rows) = block.kind { length += 40 * rows.count }
+    }
+    return sections
 }
 
 private typealias Within = [PresentationIntent.IntentType]
@@ -144,14 +164,14 @@ private func cellOf(_ within: Within) -> Cell? {
 }
 
 /// Words as they show: without HTML's tags, a break in a line kept in its paragraph.
-private func words(_ text: AttributedSubstring) -> AttributedString {
+private func words(_ text: AttributedSubstring, images: Bool) -> AttributedString {
     var words = AttributedString()
     for run in text.runs {
         let intent = run.inlinePresentationIntent ?? []
         if !intent.isDisjoint(with: [.inlineHTML, .blockHTML]) { continue }
         var piece = AttributedString(text[run.range])
-        // An image with no words for it.
-        if run.imageURL != nil, piece.characters.elementsEqual("\u{FFFC}") { continue }
+        // An image with no words for it, or the same one more than once.
+        if !images, run.imageURL != nil, piece.characters.allSatisfy({ $0 == "\u{FFFC}" }) { continue }
         if intent.contains(.lineBreak) { piece.characters = .init("\u{2028}") }
         words += piece
     }
@@ -159,6 +179,12 @@ private func words(_ text: AttributedSubstring) -> AttributedString {
 }
 
 extension MarkdownBlock {
+    /// The images among its words, by what they are written as.
+    public var images: [URL] {
+        guard case .table(let rows) = kind else { return text.runs.compactMap(\.imageURL) }
+        return rows.joined().flatMap { $0.runs.compactMap(\.imageURL) }
+    }
+
     /// Takes `[x] ` or `[ ] ` off its start, saying whether it is done.
     fileprivate mutating func takeTask() -> Bool? {
         guard kind == .paragraph else { return nil }
