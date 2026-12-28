@@ -23,6 +23,8 @@ struct SessionView: View {
     @State private var asking: AskModel
     /// The screen's height, whatever the keyboard covers.
     @State private var height: CGFloat = 800
+    /// Where the bar above the conversation ends, or the message pinned under it, on the screen.
+    @State private var top: CGFloat = 0
     /// What is being said to the agent, which lands in the draft.
     @State private var voice = VoiceInput()
     /// Whether its terminal is open, full screen, from what is on the page; its menu opens it as a card's does.
@@ -203,6 +205,7 @@ struct SessionView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = $0 }
         .contentShape(.rect)
         // Beside what it taps: a link still opens, a fold still folds.
         .simultaneousGesture(TapGesture().onEnded { putKeyboardAway() })
@@ -211,7 +214,7 @@ struct SessionView: View {
                 AskingDock(session: session, model: asking, looking: looking, height: height) { terminal = true }
             } else {
                 ReplyBar(session: session, about: pinned?.id, draft: store.draft(session), voice: voice, controls: controls,
-                         model: model.turns?.last { $0.model != nil }?.model, front: { asking.front },
+                         model: model.turns?.last { $0.model != nil }?.model, front: { asking.front }, top: top,
                          openTerminal: { terminal = true }) { model.didSend($0) }
             }
         }

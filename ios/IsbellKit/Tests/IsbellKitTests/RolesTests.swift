@@ -8,9 +8,9 @@ import Testing
 private let book = Roles(
     roles: [RoleEntry(id: 1, name: "达芬奇"), RoleEntry(id: 2, name: "麦克斯韦", lead: 1)],
     sessions: [
-        RoleSession(role: 1, agent: "claude", id: "a"),
-        RoleSession(role: 2, agent: "claude", id: "b"),
-        RoleSession(role: 2, agent: "pi", id: "c"),
+        RoleSession(role: 1, agent: "claude", id: "a", dir: "/w", at: 1),
+        RoleSession(role: 2, agent: "claude", id: "b", dir: "/w", at: 1),
+        RoleSession(role: 2, agent: "pi", id: "c", dir: "/w", at: 1),
     ])
 
 @Test func theRolesAreReadAsTheCLIWritesThemWhatIsNotUsedLeftAside() {
@@ -29,6 +29,29 @@ private let book = Roles(
         #"{"version":1,"roles":[]}"#,
     ]
     #expect(refused.allSatisfy { parseRoles($0) == nil })
+}
+
+@Test func aSessionWithoutWhereOrWhenItRanStillHasItsRole() throws {
+    let text = #"""
+    {"version":1,"roles":[{"id":1,"name":"达芬奇"},{"id":2,"name":"麦克斯韦"}],
+     "sessions":[{"role":1,"agent":"claude","id":"a"},{"role":2,"agent":"pi","id":"c","dir":"/w","at":1}]}
+    """#
+    let old = try #require(parseRoles(text))
+    #expect(roleOf(old, run: Run(agent: "claude", id: "a")) == RoleOf(name: "达芬奇"))
+    #expect(roleOf(old, run: Run(agent: "pi", id: "c")) == RoleOf(name: "麦克斯韦"))
+}
+
+@Test func aRoleNoAgentRunsComesWithItsLastSession() {
+    let book = Roles(
+        roles: [RoleEntry(id: 1, name: "Euler"), RoleEntry(id: 2, name: "高斯"), RoleEntry(id: 3, name: "居里")],
+        sessions: [
+            RoleSession(role: 2, agent: "pi", id: "late", dir: "/b", at: 5),
+            RoleSession(role: 2, agent: "claude", id: "early", dir: "/a", at: 2),
+            RoleSession(role: 2, agent: "claude", id: "unknown"),
+        ])
+    let away = awayRoles(book, running: ["euler"])
+    #expect(away.map(\.name) == ["高斯", "居里"])
+    #expect(away.map(\.last?.id) == ["late", nil])
 }
 
 @Test func aSessionHasTheRoleItTookWithItsLeadByName() {

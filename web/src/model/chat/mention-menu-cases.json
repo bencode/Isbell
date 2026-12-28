@@ -1,0 +1,515 @@
+{
+  "about": "What `@` offers in the reply box and what a pick puts in, shared by web/src/model/chat/mention.test.ts and ios/IsbellKit/Tests/IsbellKitTests/MentionMenuTests.swift. Carets and starts count UTF-16 units. `caret` left out is the end of the text; `found` null is no menu. A directory among `items` ends in '/'. In `view`, `files` and `roles` say how many there are, and `sections` how many of each are shown, of how many, cut or not.",
+  "typing": [
+    {
+      "text": "@",
+      "found": {
+        "start": 0,
+        "query": ""
+      }
+    },
+    {
+      "text": "ask @张",
+      "found": {
+        "start": 4,
+        "query": "张"
+      }
+    },
+    {
+      "text": "line\n@web/src/",
+      "found": {
+        "start": 5,
+        "query": "web/src/"
+      }
+    },
+    {
+      "text": "see @comp and more",
+      "caret": 9,
+      "found": {
+        "start": 4,
+        "query": "comp"
+      }
+    },
+    {
+      "text": "👍 @a",
+      "found": {
+        "start": 3,
+        "query": "a"
+      }
+    },
+    {
+      "text": "me@example",
+      "found": null
+    },
+    {
+      "text": "@张 ",
+      "found": null
+    },
+    {
+      "text": "@@",
+      "found": null
+    },
+    {
+      "text": "plain",
+      "found": null
+    }
+  ],
+  "roles": [
+    {
+      "about": "the agent itself left out, the running first",
+      "roles": [
+        {
+          "name": "张衡",
+          "live": false,
+          "at": 1
+        },
+        {
+          "name": "墨子",
+          "live": true
+        },
+        {
+          "name": "张骞",
+          "live": true
+        },
+        {
+          "name": "Isbell",
+          "live": false
+        },
+        {
+          "name": "鲁班",
+          "live": true
+        }
+      ],
+      "query": "",
+      "self": "墨子",
+      "names": ["张骞", "鲁班", "张衡", "Isbell"]
+    },
+    {
+      "about": "the current project's first, of the running and of the rest",
+      "roles": [
+        {
+          "name": "莫奈",
+          "live": true,
+          "here": false
+        },
+        {
+          "name": "达芬奇",
+          "live": false,
+          "here": true
+        },
+        {
+          "name": "塞尚",
+          "live": true,
+          "here": true
+        },
+        {
+          "name": "贝聿铭",
+          "live": true,
+          "here": false
+        },
+        {
+          "name": "米罗",
+          "live": true,
+          "here": true
+        },
+        {
+          "name": "维米尔",
+          "live": false,
+          "here": false
+        }
+      ],
+      "query": "",
+      "names": ["塞尚", "米罗", "莫奈", "贝聿铭", "达芬奇", "维米尔"]
+    },
+    {
+      "about": "names with the query in them",
+      "roles": [
+        {
+          "name": "张衡",
+          "live": false,
+          "at": 1
+        },
+        {
+          "name": "墨子",
+          "live": true
+        },
+        {
+          "name": "张骞",
+          "live": true
+        },
+        {
+          "name": "Isbell",
+          "live": false
+        },
+        {
+          "name": "鲁班",
+          "live": true
+        }
+      ],
+      "query": "张",
+      "self": "墨子",
+      "names": ["张骞", "张衡"]
+    },
+    {
+      "about": "those starting with it first",
+      "roles": [
+        {
+          "name": "an-euler",
+          "live": true
+        },
+        {
+          "name": "Euler",
+          "live": true
+        }
+      ],
+      "query": "eu",
+      "names": ["Euler", "an-euler"]
+    },
+    {
+      "about": "whatever the case",
+      "roles": [
+        {
+          "name": "张衡",
+          "live": false,
+          "at": 1
+        },
+        {
+          "name": "墨子",
+          "live": true
+        },
+        {
+          "name": "张骞",
+          "live": true
+        },
+        {
+          "name": "Isbell",
+          "live": false
+        },
+        {
+          "name": "鲁班",
+          "live": true
+        }
+      ],
+      "query": "bell",
+      "names": ["Isbell"]
+    },
+    {
+      "about": "itself, whatever the case",
+      "roles": [
+        {
+          "name": "张衡",
+          "live": false,
+          "at": 1
+        },
+        {
+          "name": "墨子",
+          "live": true
+        },
+        {
+          "name": "张骞",
+          "live": true
+        },
+        {
+          "name": "Isbell",
+          "live": false
+        },
+        {
+          "name": "鲁班",
+          "live": true
+        }
+      ],
+      "query": "isB",
+      "self": "isbell",
+      "names": []
+    }
+  ],
+  "root": [
+    {
+      "entries": [
+        {
+          "name": ".git",
+          "kind": "dir"
+        },
+        {
+          "name": ".cargo",
+          "kind": "dir"
+        },
+        {
+          "name": "web",
+          "kind": "dir"
+        },
+        {
+          "name": "crates",
+          "kind": "dir"
+        },
+        {
+          "name": ".gitignore",
+          "kind": "file"
+        },
+        {
+          "name": "README.md",
+          "kind": "file"
+        },
+        {
+          "name": "Cargo.toml",
+          "kind": "file"
+        },
+        {
+          "name": "broken-link",
+          "kind": "other"
+        }
+      ],
+      "items": ["crates/", "web/", "Cargo.toml", "README.md", ".cargo/", ".git/", ".gitignore"]
+    },
+    {
+      "entries": [
+        {
+          "name": ".git",
+          "kind": "dir"
+        },
+        {
+          "name": ".cargo",
+          "kind": "dir"
+        },
+        {
+          "name": "web",
+          "kind": "dir"
+        },
+        {
+          "name": "crates",
+          "kind": "dir"
+        },
+        {
+          "name": ".gitignore",
+          "kind": "file"
+        },
+        {
+          "name": "README.md",
+          "kind": "file"
+        },
+        {
+          "name": "Cargo.toml",
+          "kind": "file"
+        },
+        {
+          "name": "broken-link",
+          "kind": "other"
+        }
+      ],
+      "limit": 3,
+      "items": ["crates/", "web/", "Cargo.toml"]
+    }
+  ],
+  "paths": [
+    "README.md",
+    "docs/Release Notes.md",
+    "web/src/app.tsx",
+    "web/src/features/session/composer.tsx",
+    "web/src/features/session/composer-status.tsx",
+    "web/src/model/chat/slash.ts",
+    "web/src/shell/mobile/composer.tsx"
+  ],
+  "files": [
+    {
+      "query": "web/src/",
+      "items": ["web/src/features/", "web/src/model/", "web/src/shell/", "web/src/app.tsx"]
+    },
+    {
+      "query": "mob",
+      "items": ["web/src/shell/mobile/", "web/src/shell/mobile/composer.tsx"]
+    },
+    {
+      "query": "comp",
+      "items": [
+        "web/src/features/session/composer.tsx",
+        "web/src/features/session/composer-status.tsx",
+        "web/src/shell/mobile/composer.tsx"
+      ]
+    },
+    {
+      "query": "src/fe",
+      "items": [
+        "web/src/features/",
+        "web/src/features/session/",
+        "web/src/features/session/composer.tsx",
+        "web/src/features/session/composer-status.tsx"
+      ]
+    },
+    {
+      "query": "comp",
+      "limit": 1,
+      "items": ["web/src/features/session/composer.tsx"]
+    }
+  ],
+  "view": [
+    {
+      "scope": "all",
+      "query": "",
+      "files": 10,
+      "roles": 8,
+      "shows": "all",
+      "sections": [
+        {
+          "kind": "files",
+          "shown": 4,
+          "total": 10,
+          "truncated": true
+        },
+        {
+          "kind": "roles",
+          "shown": 3,
+          "total": 8,
+          "truncated": true
+        }
+      ]
+    },
+    {
+      "scope": "all",
+      "query": "f",
+      "files": 10,
+      "roles": 8,
+      "shows": "all",
+      "sections": [
+        {
+          "kind": "files",
+          "shown": 6,
+          "total": 10,
+          "truncated": true
+        },
+        {
+          "kind": "roles",
+          "shown": 3,
+          "total": 8,
+          "truncated": true
+        }
+      ]
+    },
+    {
+      "scope": "roles",
+      "query": "",
+      "files": 10,
+      "roles": 8,
+      "shows": "roles",
+      "sections": [
+        {
+          "kind": "roles",
+          "shown": 8,
+          "total": 8,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "scope": "files",
+      "query": "",
+      "files": 10,
+      "roles": 8,
+      "shows": "files",
+      "sections": [
+        {
+          "kind": "files",
+          "shown": 10,
+          "total": 10,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "scope": "roles",
+      "query": "web/",
+      "files": 10,
+      "roles": 8,
+      "shows": "files",
+      "sections": [
+        {
+          "kind": "files",
+          "shown": 10,
+          "total": 10,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "apply": [
+    {
+      "text": "ask @张",
+      "at": {
+        "start": 4,
+        "query": "张"
+      },
+      "role": "张衡",
+      "gives": "ask [isbell role: 张衡] ",
+      "caret": 22
+    },
+    {
+      "text": "see @co and",
+      "at": {
+        "start": 4,
+        "query": "co"
+      },
+      "path": "a/composer.tsx",
+      "gives": "see a/composer.tsx and",
+      "caret": 19
+    },
+    {
+      "text": "👍 @co",
+      "at": {
+        "start": 3,
+        "query": "co"
+      },
+      "path": "a/b.ts",
+      "gives": "👍 a/b.ts ",
+      "caret": 10
+    },
+    {
+      "text": "@rel",
+      "at": {
+        "start": 0,
+        "query": "rel"
+      },
+      "path": "docs/Release Notes.md",
+      "gives": "\"docs/Release Notes.md\" ",
+      "caret": 24
+    },
+    {
+      "text": "@we",
+      "at": {
+        "start": 0,
+        "query": "we"
+      },
+      "path": "web/src/",
+      "gives": "@web/src/",
+      "caret": 9
+    },
+    {
+      "text": "@my",
+      "at": {
+        "start": 0,
+        "query": "my"
+      },
+      "path": "docs/My Dir/",
+      "gives": "\"docs/My Dir/\" ",
+      "caret": 15
+    }
+  ],
+  "refs": [
+    {
+      "text": "ask [isbell role: 张衡] about [isbell role: Isbell]!",
+      "pieces": [
+        "ask ",
+        {
+          "role": "张衡"
+        },
+        " about ",
+        {
+          "role": "Isbell"
+        },
+        "!"
+      ]
+    },
+    {
+      "text": "nothing here",
+      "pieces": ["nothing here"]
+    }
+  ]
+}
