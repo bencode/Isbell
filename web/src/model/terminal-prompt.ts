@@ -335,10 +335,10 @@ function codexMenu(
   }
 }
 
-/** Whether the first thing in `lines` is Codex's input box. */
+/** Whether the first thing in `lines` is Codex's input box, its mark `!` while a command is typed. */
 function codexBox(lines: string[]): boolean {
   const at = lines.findIndex(l => l.trim())
-  return DIALOG_RULE.test(lines[at] ?? '') && /^›(?: |$)/.test(lines[at + 1] ?? '')
+  return DIALOG_RULE.test(lines[at] ?? '') && /^[›!](?: |$)/.test(lines[at + 1] ?? '')
 }
 
 /** Codex's questions not opened yet: the first, from the conversation, where all of them show. */

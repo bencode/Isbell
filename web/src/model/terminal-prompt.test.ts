@@ -486,7 +486,7 @@ describe("Codex's questions while it works on", () => {
       '    ⇧← to answer',
       '',
       rule,
-      `› ${draft}`,
+      draft.startsWith('!') ? `! ${draft.slice(1)}` : `› ${draft}`,
       rule,
       '  GPT-6.3 Astra default · ~/work/app',
       '  ← for agents · ? for shortcuts',
@@ -524,6 +524,7 @@ describe("Codex's questions while it works on", () => {
     expect(parsed).toMatchObject({ closed: true, body: 'Which color?', selectedIndex: 0, canCancel: false })
     expect(parsed.options.map(o => o.writeIn ?? o.label)).toEqual(['Red', 'Green', true])
     expect(menu(closed(color, '1 question · 12s', '/half a draft'))).toEqual(parsed)
+    expect(menu(closed(color, '1 question', '!ls'))).toEqual(parsed)
   })
 
   it('is the same question once open, wrapped another way, the cursor elsewhere or words typed', () => {
