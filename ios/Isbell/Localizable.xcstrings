@@ -2521,6 +2521,16 @@
         }
       }
     },
+    "Reply to %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复 %@…"
+          }
+        }
+      }
+    },
     "Reply…": {
       "localizations": {
         "zh-Hans": {

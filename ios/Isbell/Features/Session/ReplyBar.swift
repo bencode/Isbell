@@ -14,6 +14,8 @@ struct ReplyBar: View {
     /// A line of what is written, with the room around it.
     @ScaledMetric(relativeTo: .body) private var written = 38
     let session: Session
+    /// The message pinned over the conversation, by its number: what is sent answers it.
+    let about: Int64?
     /// What is written stays while the agent asks and the bar is away, and after the page is left.
     let draft: Draft
     /// The page's: what is said still lands while the agent asks.
@@ -91,12 +93,17 @@ struct ReplyBar: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: written, alignment: .leading)
         case .idle:
-            TextField("Reply…", text: typed, axis: .vertical)
+            TextField(hint, text: typed, axis: .vertical)
                 .lineLimit(1...6)
                 .padding(.horizontal, 14)
                 .padding(.top, 11)
                 .padding(.bottom, 5)
         }
+    }
+
+    private var hint: LocalizedStringKey {
+        guard let about else { return "Reply…" }
+        return "Reply to \("M\(about)")…"
     }
 
     /// Return on pinyin not chosen from writes the same words again, and @Observable tells no one of an
@@ -217,13 +224,17 @@ struct ReplyBar: View {
             _ = draft.clear()
             return openModels()
         }
+        let told = about.map { id in
+            ([aboutMessage(id, draft.text.trimmingCharacters(in: .whitespacesAndNewlines))] + draft.attachments.paths)
+                .joined(separator: "\n")
+        } ?? text
         draft.sending = true
         defer { draft.sending = false }
         let sent = draft.clear()
         error = nil
         do throws(CallError) {
-            try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: text)
-            onSent(text)
+            try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: told)
+            onSent(told)
         } catch {
             draft.restore(sent.text, files: sent.files)
             self.error = error
