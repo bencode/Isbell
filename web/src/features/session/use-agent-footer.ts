@@ -150,6 +150,8 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
         }
       } catch (err) {
         console.warn('could not read the footer of', paneId, err)
+        const unread = codexAsked(kind, status, '')
+        if (unread && !gone) learn({ codex: unread })
       }
       if (!gone) timer = setTimeout(tick, codex?.rereadMs ?? (up ? MENU_EVERY_MS : EVERY_MS))
     }
