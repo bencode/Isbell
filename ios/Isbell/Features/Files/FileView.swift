@@ -17,6 +17,9 @@ struct FileRoute: Hashable {
     var branch: String? = nil
     /// The project it was opened from, where it may be a directory: a link with no extension.
     var projectId: String? = nil
+    /// It is outside the project it was opened from: read, but not shared, and a page is given nothing
+    /// but itself.
+    var outside = false
     /// The lines it was opened at, marked and scrolled to where it reads as code.
     var line: Lines? = nil
 
@@ -58,6 +61,8 @@ struct FileView: View {
     }
 
     private var name: String { nameOf(route.rel) }
+    /// The folder it is in: from its root, or whole where it is in none.
+    private var directory: String { route.outside ? trimSlash(String(route.path.dropLast(name.count))) : dirOf(route.rel) }
 
     var body: some View {
         content
@@ -69,11 +74,11 @@ struct FileView: View {
                 }
             }
             .navigationTitle(Text(verbatim: name))
-            .navigationSubtitle(Text(verbatim: [dirOf(route.rel), route.branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")))
+            .navigationSubtitle(Text(verbatim: [directory, route.branch ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarVisibility(.hidden, for: .tabBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { FileShareButton(route: route) }
+                if !route.outside { ToolbarItem(placement: .topBarTrailing) { FileShareButton(route: route) } }
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
             .navigationDestination(item: $link) { FileView(route: $0) }
@@ -90,7 +95,7 @@ struct FileView: View {
         case .markdown(let text):
             if let assets { MarkdownFile(text: text, route: route, assets: assets) { link = $0 }.id(version) }
         case .page(let page):
-            if let assets { PageFile(rel: route.rel, first: page, assets: assets).id(version) }
+            if let assets { PageFile(rel: route.rel, first: page, assets: route.outside ? nil : assets).id(version) }
         case .text(let text):
             CodeText(text: text, language: codeLanguage(name), line: route.line).id(version)
         case .image(let image):
@@ -105,11 +110,13 @@ struct FileView: View {
             ContentUnavailableView("No preview", systemImage: "doc",
                                    description: Text(Int64(read?.size ?? 0), format: .byteCount(style: .file)))
         case nil:
-            if let error, error.code == "not_a_file", let projectId = route.projectId {
+            if let error, error.code == "not_a_file" {
                 ContentUnavailableView {
                     Label("That is a directory", systemImage: "folder")
                 } actions: {
-                    Button("Show it in Files") { folder = FilesRoute(projectId: projectId, at: route.path) }
+                    if let projectId = route.projectId {
+                        Button("Show it in Files") { folder = FilesRoute(projectId: projectId, at: route.path) }
+                    }
                 }
             } else if let error {
                 ContentUnavailableView("The file can't be read", systemImage: "doc.questionmark",

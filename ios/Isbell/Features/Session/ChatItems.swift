@@ -50,7 +50,9 @@ private struct ChatText: View {
 
     var body: some View {
         let read = markdown(text)
-        MarkdownView(blocks: markdownBlocks(paths?.linked(read) ?? read), style: .chat)
+        let linked = paths?.linked(read)
+        MarkdownView(blocks: markdownBlocks(linked?.value ?? read), style: .chat)
+            .task(id: linked?.asks) { paths?.ask(linked?.asks ?? []) }
     }
 }
 
@@ -191,13 +193,12 @@ private struct ToolRow: View {
     let asked: Bool
     @State private var open = false
 
-    /// A call on one file, such as an edit or a read, opens it.
-    private var opens: URL? {
-        guard let mention = paths?.whole(tool.target), !mention.dir else { return nil }
-        return pathURL(mention)
-    }
-
     var body: some View {
+        let found = paths?.whole(tool.target)
+        // A call on one file, such as an edit or a read, opens it.
+        let opens = found?.value.flatMap { mention -> URL? in
+            if case .inside(_, _, dir: true) = mention.to { nil } else { pathURL(mention) }
+        }
         let output = tool.output.flatMap { $0.isEmpty ? nil : $0 }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
@@ -253,6 +254,7 @@ private struct ToolRow: View {
             }
         }
         .background(asked ? Palette.ask : .clear)
+        .task(id: found?.asks) { paths?.ask(found?.asks ?? []) }
     }
 }
 

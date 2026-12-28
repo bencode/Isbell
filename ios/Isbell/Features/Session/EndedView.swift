@@ -50,7 +50,7 @@ struct EndedView: View {
     var body: some View {
         let project = store.projects.first { $0.id == route.projectId }
         content
-            .chatPaths(project, cwd: record.cwd)
+            .chatPaths(project, cwd: record.cwd, held: store.filesHeld(on: route.mid))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg)
             .safeAreaInset(edge: .bottom) { bar(project) }

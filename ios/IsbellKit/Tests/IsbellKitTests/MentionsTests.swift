@@ -28,7 +28,16 @@ struct LinkCase: Decodable, Sendable, CustomTestStringConvertible {
     var testDescription: String { href }
 }
 
+struct OutsideCase: Decodable, Sendable, CustomTestStringConvertible {
+    let text: String
+    let cwd: String?
+    let asked: [[[String]]]
+    let open: [String]
+    var testDescription: String { text }
+}
+
 private struct Cases: Decodable {
+    let outside: [OutsideCase]
     let words: [WordCase]
     let links: [LinkCase]
 }
@@ -43,7 +52,16 @@ private let cases: Cases = {
 
 /// A mention as the cases write it: [rel], [rel/] for a directory, [rel:from-to] with its lines.
 private func written(_ m: Mention) -> String {
-    "[\(m.rel)\(m.dir ? "/" : "")\(m.line.map { ":\($0.from)-\($0.to)" } ?? "")]"
+    guard case .inside(_, let rel, let dir) = m.to else { return m.text }
+    return "[\(rel)\(dir ? "/" : "")\(m.line.map { ":\($0.from)-\($0.to)" } ?? "")]"
+}
+
+/// What a mention leads to: a path in the project, or a whole one.
+private func target(_ m: Mention) -> String {
+    switch m.to {
+    case .inside(_, let rel, _): rel
+    case .outside(let path): path
+    }
 }
 
 @Test(arguments: cases.words)
@@ -53,23 +71,57 @@ func findsThePathsInWordsAsTheCasesSay(_ c: WordCase) {
         switch piece {
         case .text(let text): text
         case .path(let m): written(m)
+        // One outside the project stands as it was; a name alone, as where it is looked for first.
+        case .perhaps(_, let places): written(places[0].to)
         }
     }.joined()
     #expect(found == c.found)
 }
 
+@Test(arguments: cases.outside)
+func asksForTheFilesAsTheCasesSay(_ c: OutsideCase) {
+    let pieces = mentions(c.text, roots: [project], cwd: c.cwd ?? project.path)
+    #expect(pieces.compactMap { piece -> [[String]]? in
+        guard case .perhaps(_, let places) = piece else { return nil }
+        return places.map { [$0.dir, $0.name, target($0.to)] }
+    } == c.asked)
+    #expect(pieces.compactMap { piece -> String? in
+        guard case .path(let m) = piece else { return nil }
+        return target(m)
+    } == c.open)
+}
+
+@Test func leadsToTheFirstPlaceThatHasTheFileOnceThoseBeforeAreKnownNotTo() {
+    let to = { Mention(text: "x", to: .outside(path: $0)) }
+    let places = ["/a", "/b"].map { Place(dir: $0, name: "x", to: to($0)) }
+    let known = { (at: [String: Bool]) in decide(places) { at[$0.dir] } }
+    #expect(known(["/a": true, "/b": true]) == to("/a"))
+    #expect(known(["/a": false, "/b": true]) == to("/b"))
+    #expect(known(["/b": true]) == nil)
+    #expect(known(["/a": false, "/b": false]) == nil)
+}
+
+@Test func leadsALinkToAFileOutsideTheProjectByItsWholePath() {
+    let at = { linked($0, roots: [project], cwd: project.path) }
+    #expect(at("/tmp/a%20b.md#L3") == Mention(text: "/tmp/a%20b.md#L3", to: .outside(path: "/tmp/a b.md"), line: Lines(3, 3)))
+    #expect(at("/tmp/") == nil)
+    #expect(at("//host/a.md") == nil)
+}
+
 @Test(arguments: cases.links)
 func leadsALinkWhereTheCasesSay(_ c: LinkCase) {
-    #expect(linked(c.href, roots: [project], cwd: c.cwd ?? project.path).map(written) == c.to)
+    #expect(linked(c.href, roots: [project], cwd: c.cwd ?? project.path).flatMap { mention in
+        if case .inside = mention.to { written(mention) } else { nil }
+    } == c.to)
 }
 
 @Test func keepsTheTextWholeAndTheLineApartFromThePath() {
     #expect(mentions("at src/a.ts:12:3.", roots: [project], cwd: project.path) == [
-        .text("at "), .path(Mention(text: "src/a.ts:12:3", root: "app-1", rel: "src/a.ts", dir: false, line: Lines(12, 12))),
+        .text("at "), .path(Mention(text: "src/a.ts:12:3", to: .inside(root: "app-1", rel: "src/a.ts", dir: false), line: Lines(12, 12))),
         .text("."),
     ])
     #expect(mentions("src/a.ts", roots: [project], cwd: project.path) == [
-        .path(Mention(text: "src/a.ts", root: "app-1", rel: "src/a.ts", dir: false)),
+        .path(Mention(text: "src/a.ts", to: .inside(root: "app-1", rel: "src/a.ts", dir: false))),
     ])
 }
 
@@ -77,8 +129,8 @@ func leadsALinkWhereTheCasesSay(_ c: LinkCase) {
     let roots = [project, worktree("/Users/me/work/app.wt/feat", "feat"), worktree("\(project.path)/.wt/fix", "fix")]
     let at = mentions("/Users/me/work/app.wt/feat/a.ts ~/work/app/.wt/fix/b.md /Users/me/work/app/c.ts",
                       roots: roots, cwd: project.path).compactMap { piece -> String? in
-        guard case .path(let m) = piece else { return nil }
-        return "\(m.root):\(m.rel)"
+        guard case .path(let m) = piece, case .inside(let root, let rel, _) = m.to else { return nil }
+        return "\(root):\(rel)"
     }
     #expect(at == ["app-1@feat:a.ts", "app-1@fix:b.md", "app-1:c.ts"])
 }
