@@ -1,5 +1,6 @@
 // The turns read, from where they begin, then what was sent that the record does not have yet: it
-// opens at the end and stays there as the agent adds to it, unless scrolled up, when a pill says
+// opens at the end and stays there as the agent adds to it, or as the keyboard or a taller reply box
+// covers more of it, unless scrolled up, when a pill says
 // there is more below; what is sent goes to the end. Reading earlier turns keeps the turn in view
 // where it was. Dragging the turns down takes the keyboard with them. As
 // web/src/features/session/use-chat-follow.ts and conversation.tsx.
@@ -52,9 +53,16 @@ struct ChatList: View {
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY >= $0.contentSize.height - 24 } action: { _, end in
-            atEnd = end
-            if end { more = false }
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .onScrollGeometryChange(for: Place.self, of: Place.init) { was, now in
+            // The anchor holds the end as more is covered, but loses it when a question takes the place of
+            // a tall reply box.
+            if was.end, !now.end, now.covered > was.covered || now.room < was.room {
+                withAnimation { position.scrollTo(edge: .bottom) }
+                return
+            }
+            atEnd = now.end
+            if now.end { more = false }
         }
         .onScrollPhaseChange { _, phase in
             if phase != .idle { model.scrolled = true }
@@ -115,4 +123,24 @@ struct ChatList: View {
         .frame(maxWidth: .infinity)
         .padding(.bottom, 18)
     }
+}
+
+/// Where the turns are scrolled to.
+private struct Place: Equatable {
+    /// The top of what shows, under the bar.
+    let top: CGFloat
+    /// How much shows, between the bar and what covers the bottom.
+    let room: CGFloat
+    /// How much the reply box and the keyboard cover.
+    let covered: CGFloat
+    let height: CGFloat
+
+    init(_ scroll: ScrollGeometry) {
+        top = scroll.contentOffset.y + scroll.contentInsets.top
+        room = scroll.containerSize.height
+        covered = scroll.contentInsets.bottom
+        height = scroll.contentSize.height
+    }
+
+    var end: Bool { top + room >= height - 24 }
 }
