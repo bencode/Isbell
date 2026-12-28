@@ -848,6 +848,7 @@ export const en = {
   'ask.stale': 'The prompt changed — updated below.',
   'ask.back': 'Previous question',
   'ask.writeIn': 'Type your own answer',
+  'ask.open': 'Open the question',
   'ask.stuck': 'The terminal did not respond — finish it there.',
   'chat.start': 'Start of the session',
   'chat.appearance': 'Chat appearance',

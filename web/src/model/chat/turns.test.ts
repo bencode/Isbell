@@ -357,3 +357,23 @@ test("a plan put to the user, from Claude Code's ExitPlanMode and from Codex's p
   ])
   expect(codex.at(-1)?.items).toEqual([{ kind: 'plan', text: plan }])
 })
+
+test("shows the answer to a question Codex asks while it works on, not Codex's own wrapping of it", () => {
+  const said = (text: string) =>
+    read('codex', [
+      {
+        type: 'event_msg',
+        payload: {
+          type: 'item_completed',
+          item: { type: 'UserMessage', id: 'q1', content: [{ type: 'text', text }] },
+          completed_at_ms: 1,
+        },
+      },
+    ])[0]?.you?.text
+  const reply = (inner: string) =>
+    `<send_user_message_question_reply>\n${inner}\n</send_user_message_question_reply>`
+  expect(said(reply('[{"answer":"!Dark red","question":"Which color?","questionItemId":"[]"}]'))).toBe(
+    '!Dark red',
+  )
+  expect(said(reply('not JSON'))).toBe(reply('not JSON'))
+})

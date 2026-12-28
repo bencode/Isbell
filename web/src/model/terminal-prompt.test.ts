@@ -469,6 +469,157 @@ describe('parseTerminalPrompt', () => {
   })
 })
 
+describe("Codex's questions while it works on", () => {
+  const rule = '─'.repeat(45)
+  // From Codex 0.180.0, 45 columns wide.
+  const closed = (asked: string[], waiting: string, draft = 'Ask Codex to do anything') =>
+    [
+      '› Set it up',
+      '',
+      '',
+      ...asked,
+      '',
+      '• Working (6s • esc to interrupt)',
+      '',
+      '• Queued follow-up inputs',
+      `  ? ${waiting}`,
+      '    ⇧← to answer',
+      '',
+      rule,
+      `› ${draft}`,
+      rule,
+      '  GPT-6.3 Astra default · ~/work/app',
+      '  ← for agents · ? for shortcuts',
+    ].join('\n')
+  const opened = (asked: string[], hint = ['  enter submit   ⌃] skip   ⇧→ main prompt']) =>
+    [
+      '• Working (10s • esc to interrupt)',
+      '',
+      '• Queued follow-up inputs',
+      '',
+      '',
+      ...asked,
+      '',
+      ...hint,
+    ].join('\n')
+  const color = ['? Which color?', '', '  • Red', '  • Green']
+  const three = [
+    ...color,
+    '',
+    '? What should it be called?',
+    '',
+    '? Which size?',
+    '',
+    '  • Small',
+    '  • Large',
+  ]
+  const menu = (screen: string) => {
+    const parsed = parseTerminalPrompt(screen)
+    if (parsed?.kind !== 'menu') throw new Error(`${parsed?.kind}`)
+    return parsed
+  }
+
+  it('reads the one waiting and its options, whatever is typed in the input box', () => {
+    const parsed = menu(closed(color, '1 question'))
+    expect(parsed).toMatchObject({ closed: true, body: 'Which color?', selectedIndex: 0, canCancel: false })
+    expect(parsed.options.map(o => o.writeIn ?? o.label)).toEqual(['Red', 'Green', true])
+    expect(menu(closed(color, '1 question · 12s', '/half a draft'))).toEqual(parsed)
+  })
+
+  it('is the same question once open, wrapped another way, the cursor elsewhere or words typed', () => {
+    const long = closed(
+      ['? Which of the two colors do you', '  want?', '', '  • Dark', '    red', '  • Green'],
+      '1 question',
+    )
+    const open = [
+      '  Which of the two',
+      '  colors do you want?',
+      '',
+      '    1. Dark red',
+      '  › 2. Green',
+      '    3. Other',
+    ]
+    expect(menu(opened(open))).toMatchObject({ closed: false, selectedIndex: 1 })
+    expect(menu(opened(open)).fingerprint).toBe(menu(long).fingerprint)
+    const typed = menu(
+      opened([...open.slice(0, 3), '    1. Dark red', '    2. Green', '  › 3. /teal, or', '       blue']),
+    )
+    expect(typed.options[2]).toMatchObject({ writeIn: true, typed: '/teal, or blue' })
+    expect(typed.fingerprint).toBe(menu(long).fingerprint)
+  })
+
+  it('tells the options where a word longer than the line starts the next one', () => {
+    const word = 'a'.repeat(38)
+    const parsed = menu(
+      opened(['  Which color?', '', '  › 1.', `       ${word}`, '    2.', `       ${word}`]),
+    )
+    expect(parsed.options.map(o => o.typed ?? o.label)).toEqual([word, word])
+    const waiting = menu(closed(['?', `  ${word}`, '', '  •', `    ${word}`, '  • Green'], '1 question'))
+    expect(waiting.body).toBe(word)
+    expect(waiting.options.map(o => o.label).slice(0, 2)).toEqual([word, 'Green'])
+  })
+
+  it('takes the first of several, the keys of which wrap', () => {
+    const first = menu(closed(three, '3 questions'))
+    const open = menu(
+      opened(
+        ['  1 of 3', '  Which color?', '', '  › 1. Red', '    2. Green', '    3. Other'],
+        ['  enter submit   ⌃] skip   ⇧→ main prompt', '  ⇧← next question'],
+      ),
+    )
+    expect(first.body).toBe('Which color?')
+    expect(open.fingerprint).toBe(first.fingerprint)
+  })
+
+  it('takes words alone where there are no options', () => {
+    const asked = ['  1 of 2', '', '  What should it be called?', '']
+    const empty = menu(opened([...asked, '  Type your answer']))
+    expect(empty.options).toEqual([{ number: 1, label: 'Type your answer', selected: true, writeIn: true }])
+    const typed = menu(opened([...asked, '  ? Phoenix']))
+    expect(typed.options[0]?.typed).toBe('? Phoenix')
+    expect(typed.fingerprint).toBe(empty.fingerprint)
+    expect(menu(closed(['? What should it be called?'], '1 question')).options).toHaveLength(1)
+  })
+
+  it('is only to be opened where the screen has not as many questions as wait', () => {
+    for (const asked of [three, color, []]) {
+      const parsed = parseTerminalPrompt(closed(asked, '2 questions'))
+      expect(parsed).toMatchObject({ kind: 'raw', closed: true, canCancel: false })
+    }
+  })
+
+  it('gives no options where not all of them show, or are more than 9', () => {
+    const some = opened(
+      ['  Which plan?', '', '  › 1. Plan A', '    2. Plan B'],
+      ['  enter submit   ⌃] skip   option 1/4', '  ⇧→ main prompt'],
+    )
+    const months = Array.from({ length: 9 }, (_, i) => `Month ${i + 1}`)
+    const rows = [...months, 'Other'].map((m, i) => `  ${i ? ' ' : '›'} ${i + 1}. ${m}`)
+    expect(parseTerminalPrompt(some)).toMatchObject({ kind: 'raw', closed: false })
+    expect(parseTerminalPrompt(opened(['  Which month?', '', ...rows]))).toMatchObject({ kind: 'raw' })
+    const waiting = closed(['? Which month?', '', ...months.map(m => `  • ${m}`)], '1 question')
+    expect(parseTerminalPrompt(waiting)).toMatchObject({ kind: 'raw', closed: true })
+  })
+
+  it('leaves key hints wrapped in a narrow terminal out of the last option', () => {
+    const parsed = parseTerminalPrompt(
+      [
+        '  Question 1/1 (1 unanswered)',
+        '  Which color?',
+        '',
+        '  › 1. Red                Choose red.',
+        '    2. None of the above  Optionally, add',
+        '                          details in notes',
+        '                          (tab)',
+        '',
+        '  tab to add notes | enter to submit answer |',
+        '  esc to interrupt',
+      ].join('\n'),
+    )
+    expect(parsed?.kind === 'menu' && parsed.options.map(o => o.label)).toEqual(['Red', 'None of the above'])
+  })
+})
+
 describe('answerKeySteps', () => {
   it('computes relative navigation keys followed by enter', () => {
     expect(answerKeySteps(0, 0)).toEqual(['enter'])

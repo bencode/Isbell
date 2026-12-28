@@ -107,6 +107,21 @@ const ITEMS: Readonly<Record<string, (it: Record<string, unknown>, id: string) =
 const contentOf = (it: Record<string, unknown>) =>
   Array.isArray(it.content) ? it.content.filter(isObject) : []
 
+const REPLY = /^\s*<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>\s*$/
+
+/** What the user wrote; of an answer to a question Codex asks while it works on, the answer alone. */
+function written(words: string): string {
+  const [, reply] = REPLY.exec(words) ?? []
+  if (!reply) return words
+  try {
+    const answers: unknown = JSON.parse(reply)
+    if (!Array.isArray(answers)) return words
+    return answers.map(a => text(isObject(a) ? a.answer : '')).join('\n') || words
+  } catch {
+    return words
+  }
+}
+
 function completed(it: Record<string, unknown>, at: number): Entry[] {
   const id = text(it.id)
   if (it.type === 'UserMessage') {
@@ -115,7 +130,7 @@ function completed(it: Record<string, unknown>, at: number): Entry[] {
       .filter(c => c.type === 'text')
       .map(c => text(c.text))
       .join('\n')
-    const { text: said, images: uploaded } = splitUploads(words)
+    const { text: said, images: uploaded } = splitUploads(written(words))
     const images = [...content.filter(c => c.type === 'local_image').map(c => text(c.path)), ...uploaded]
     return said || images.length ? [{ kind: 'you', id, at, you: { text: said, images, data: [] } }] : []
   }

@@ -836,6 +836,7 @@ export const zh: Record<Key, string> = {
   'ask.stale': '终端提问已变化，已更新为最新内容。',
   'ask.back': '上一题',
   'ask.writeIn': '自己写答案',
+  'ask.open': '打开问题',
   'ask.stuck': '终端没有响应，请到终端里完成。',
   'chat.start': '会话开头',
   'chat.appearance': '聊天外观',

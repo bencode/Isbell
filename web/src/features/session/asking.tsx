@@ -3,7 +3,8 @@
 // (with a pre-send freshness check and post-send re-read), and degrades safely to the terminal
 // excerpt plus the link to the terminal for any non-menu interaction. Claude Code's AskUserQuestion
 // takes its questions from the record and is answered a step at a time (model/claude-ask), words
-// typed in the card included.
+// typed in the card included. Codex's question is opened on its screen once answered here, not when
+// only looked at, and gets its keys if it is the one shown here.
 
 import { Check, RotateCw, SquareTerminal } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -15,6 +16,7 @@ import { agentScreenVisible, sendKeys } from '../../model/herdr'
 import { type MenuIo, nextShown, pressEach, stillUp } from '../../model/menu-keys'
 import {
   answerKeySteps,
+  CODEX_OPEN,
   multiSelectKeySteps,
   parseTerminalPrompt,
   type TerminalPrompt,
@@ -27,6 +29,7 @@ import { MenuOption, OptionText } from './menu-options'
 import { useAgentNote } from './use-agent-note'
 
 const POST_READS_MS = [350, 700]
+const OPEN_READS_MS = [150, 350, 700]
 const DRIVE_PAUSE_MS = 120
 
 const BANNER_ACTION =
@@ -100,7 +103,8 @@ export function AskingBanner({
   const [screen, setScreen] = useState<ScreenState>({ status: 'loading' })
   const [checkedByFp, setCheckedByFp] = useState<{ fp: string; numbers: Set<number> }>()
   // Words for the row taking them, typed here rather than in the terminal (Claude Code's).
-  const [wordsByFp, setWordsByFp] = useState<{ fp: string; text: string }>()
+  // `keep`: Codex's, kept whatever it asks next, until it takes them.
+  const [wordsByFp, setWordsByFp] = useState<{ fp: string; text: string; keep: boolean }>()
   const [sendingKey, setSendingKey] = useState<string>()
   const [actionError, setActionError] = useState<string>()
   const [staleNotice, setStaleNotice] = useState<string>()
@@ -153,7 +157,7 @@ export function AskingBanner({
     setStaleNotice(undefined)
     setSendingKey(undefined)
     setCheckedByFp(undefined)
-    setWordsByFp(undefined)
+    setWordsByFp(was => (was?.keep ? was : undefined))
     void readScreen(false)
   }, [readScreen, statusSince])
 
@@ -172,7 +176,7 @@ export function AskingBanner({
 
   const dispatchKeys = async (
     keyId: string,
-    resolve: (fresh: TerminalPrompt) => string[] | ClaudeGoal | undefined,
+    resolve?: (fresh: TerminalPrompt) => string[] | ClaudeGoal | undefined,
   ) => {
     const current = screen.prompt
     if (!current || sendingRef.current) return
@@ -194,11 +198,25 @@ export function AskingBanner({
     try {
       try {
         // Pre-send freshness check: never send navigation/enter to a prompt that already changed.
-        const { same, now: fresh } = await stillUp(io, parse, current)
+        let { same, now: fresh } = await stillUp(io, parse, current)
         if (!live()) return
-        if (!same || !fresh) {
+        if (fresh?.closed) {
+          await io.send([CODEX_OPEN])
+          for (const wait of OPEN_READS_MS) {
+            await io.pause(wait)
+            if (!live()) return
+            ;({ same, now: fresh } = await stillUp(io, parse, current))
+            if (!live()) return
+            if (!fresh?.closed) break
+          }
+          if (fresh?.closed) {
+            setActionError(t('ask.stuck'))
+            return
+          }
+        }
+        if (!same || !fresh || !resolve) {
           setScreen({ status: 'ready', ...(fresh ? { prompt: fresh } : {}) })
-          setStaleNotice(t('ask.stale'))
+          if (resolve) setStaleNotice(t('ask.stale'))
           return
         }
 
@@ -221,7 +239,15 @@ export function AskingBanner({
       // successful dispatch never misleads the user into re-submitting.
       try {
         const after = await nextShown(io, parse, current, POST_READS_MS)
-        if (after.live) setScreen({ status: 'ready', ...(after.now ? { prompt: after.now } : {}) })
+        if (!after.live) return
+        // Codex's input box, back in the place of its question, is nothing to show.
+        const box =
+          current.closed !== undefined && after.now?.kind === 'raw' && after.now.closed === undefined
+        setScreen({ status: 'ready', ...(after.now && !box ? { prompt: after.now } : {}) })
+        if (current.closed === undefined) return
+        // Codex took the answer once it asks something else, or nothing.
+        if (after.now?.fingerprint === current.fingerprint) setActionError(t('ask.stuck'))
+        else setWordsByFp(undefined)
       } catch (err) {
         if (!live()) return
         setScreen(prev => ({
@@ -249,10 +275,11 @@ export function AskingBanner({
         : initialChecked(prompt)
       : new Set<number>()
 
+  const codexAsks = prompt?.closed !== undefined
   // What is typed on screen, until changed here.
   const words = !isInteractive
     ? ''
-    : wordsByFp?.fp === prompt.fingerprint
+    : wordsByFp && (wordsByFp.fp === prompt.fingerprint || (wordsByFp.keep && codexAsks))
       ? wordsByFp.text
       : (prompt.options.find(o => o.writeIn)?.typed ?? '')
 
@@ -275,6 +302,9 @@ export function AskingBanner({
           : ''
   const errText = actionError ?? screen.error
 
+  const writeInHint = (option: TerminalPromptOption) =>
+    ask || option.typed || codexAsks ? t('ask.writeIn') : option.label
+
   // A row taking words: typed here for Claude Code's question and a menu's free-text row, in the
   // terminal otherwise.
   const renderWriteIn = (option: TerminalPromptOption, submit?: () => void) =>
@@ -282,15 +312,17 @@ export function AskingBanner({
       <div key={option.number} className="flex items-center gap-2">
         <input
           value={words}
-          onChange={e => prompt && setWordsByFp({ fp: prompt.fingerprint, text: e.target.value })}
+          onChange={e =>
+            prompt && setWordsByFp({ fp: prompt.fingerprint, text: e.target.value, keep: codexAsks })
+          }
           onKeyDown={e => {
             if (e.key !== 'Enter' || composing(e.nativeEvent) || !words.trim()) return
             e.preventDefault()
             submit?.()
           }}
           disabled={sending}
-          placeholder={ask || option.typed ? t('ask.writeIn') : option.label}
-          aria-label={ask || option.typed ? t('ask.writeIn') : option.label}
+          placeholder={writeInHint(option)}
+          aria-label={writeInHint(option)}
           className={`min-w-0 flex-1 rounded-lg border border-dashed border-line bg-raised/85 text-text outline-none placeholder:text-muted focus:border-solid focus:border-accent/60 disabled:opacity-55 ${
             isDock ? 'min-h-11 px-3 text-[16px]' : 'px-3 py-2 text-[13px]'
           }`}
@@ -457,6 +489,19 @@ export function AskingBanner({
               />
             )
           })}
+        </div>
+      ) : null}
+
+      {prompt?.kind === 'raw' && prompt.closed ? (
+        <div className="flex">
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => void dispatchKeys('open')}
+            className={isDock ? DOCK_ACTION : BANNER_ACTION}
+          >
+            {sendingKey === 'open' ? t('ask.sending') : t('ask.open')}
+          </button>
         </div>
       ) : null}
 

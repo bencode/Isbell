@@ -24,8 +24,11 @@ export type TerminalPromptMultiOption = TerminalPromptOption & {
   checked?: boolean
 }
 
-/** `more`: how many lines of it are above the screen, where the agent says so (Claude Code). */
-export type TerminalPrompt = { more?: number } & (
+/** `more`: how many lines of it are above the screen, where the agent says so (Claude Code).
+ * `closed`: on a question Codex asks while it works on, whether it is still to be opened, by
+ * `CODEX_OPEN`, before it takes keys; its fingerprint is the same closed and open. A closed one whose
+ * options the screen does not show whole is `raw`. */
+export type TerminalPrompt = { more?: number; closed?: boolean } & (
   | {
       kind: 'menu'
       /** Optional short dialog heading above the top horizontal rule (e.g. "Command"). */
@@ -67,6 +70,7 @@ const MAX_FOOTER_LINES = 4
 const MAX_BODY_LINES = 18
 const MAX_RAW_LINES = 24
 const MAX_HEADING_LEN = 40
+const MAX_OPTIONS = 9
 
 const HR_LINE = /^[ \t]*[─━═-]{8,}[ \t]*$/
 /** A rule with a label in it, as Claude Code draws a named session's name on its prompt box. */
@@ -110,6 +114,23 @@ const COUNTDOWN =
 
 /** What is asked, the same while the time left to answer it runs down. */
 const timeless = (asked: string) => asked.replace(COUNTDOWN, '⚠')
+
+/** The key that opens the question Codex asks while it works on. */
+export const CODEX_OPEN = 'shift+left'
+/** Over Codex's input box while its questions wait, with the key for them on the next line. */
+const CODEX_ASKED = /^\s*\? (\d+) questions?(?: · \d+s)?\s*$/
+const CODEX_OPEN_HINT = /^\s*⇧← to answer\s*$/
+/** Under an open question; `option 1/4` in it where not all the options fit. */
+const CODEX_OPENED_HINT = /^enter submit\s+⌃\] skip\b/
+const CODEX_QUEUE = /^• Queued follow-up inputs\s*$/
+/** A question, and an option of it, as the conversation has them; a long word starts the next line. */
+const CODEX_ASKS = /^\?(?= |$)/
+const CODEX_CHOICE = /^ {2}•(?= |$)/
+/** One of the options once open, from this column on: what wraps goes further in. */
+const CODEX_OPTION = /^ {2}([› ]) (\d+)\.(?: (.*))?$/
+const CODEX_NO_ANSWER = 'Type your answer'
+/** The first line of a paragraph of key hints. */
+const HINT_START = /^(?:press\s+)?(?:enter|tab|esc|space|[⌃⌥⇧←→↑↓]\S*)\s/i
 
 function trimTrailingBlank(lines: string[]): string[] {
   let end = lines.length
@@ -284,12 +305,133 @@ type OptionHit = {
   firstLine: string
 }
 
+const lastIndex = (lines: string[], is: (line: string) => boolean) => lines.map(is).lastIndexOf(true)
+
+const joined = (lines: string[]) => lines.join(' ').replace(/\s+/g, ' ').trim()
+
+/** Codex's question, its last option the one taking words. Lines wrap apart when it is closed and
+ * open, so spaces do not tell it from another. */
+function codexMenu(
+  closed: boolean,
+  waiting: number,
+  question: string[],
+  options: TerminalPromptOption[],
+): TerminalPrompt {
+  const body = trimEdgeBlank(question).join('\n')
+  const asked = [body, ...options.filter(o => !o.writeIn).map(o => o.label)]
+  return {
+    kind: 'menu',
+    closed,
+    body,
+    options,
+    selectedIndex: options.findIndex(o => o.selected),
+    canCancel: false,
+    fingerprint: `codex\0${waiting}\0${asked.map(l => l.replace(/\s+/g, '')).join('\0')}`,
+  }
+}
+
+/** Codex's questions not opened yet: the first, from the conversation, where all of them show. */
+function codexClosed(lines: string[]): TerminalPrompt | undefined {
+  const at = lastIndex(lines, l => CODEX_ASKED.test(l))
+  if (at < 0 || !CODEX_OPEN_HINT.test(lines[at + 1] ?? '')) return undefined
+  if (!DIALOG_RULE.test(lines.slice(at + 2).find(l => l.trim()) ?? '')) return undefined
+
+  const waiting = Number(CODEX_ASKED.exec(lines[at] ?? '')?.[1])
+  const turn = lines.slice(lastIndex(lines.slice(0, at), l => l.startsWith('› ')) + 1, at)
+  const titles = turn.flatMap((l, i) => (CODEX_ASKS.test(l) ? [i] : []))
+  const [first] = titles
+  const unread: TerminalPrompt = {
+    kind: 'raw',
+    closed: true,
+    excerpt: '',
+    canCancel: false,
+    fingerprint: `codex\0${waiting}`,
+  }
+  if (first === undefined || titles.length !== waiting) return unread
+  const end = turn.findIndex((l, i) => i > first && /^\S/.test(l))
+  const block = turn.slice(first, end < 0 ? undefined : end).map(l => l.replace(CODEX_ASKS, ' '))
+  const from = block.findIndex(l => CODEX_CHOICE.test(l))
+  const labels = (from < 0 ? [] : block.slice(from)).reduce<string[][]>((all, l) => {
+    if (CODEX_CHOICE.test(l)) all.push([l.slice(3)])
+    else all.at(-1)?.push(l)
+    return all
+  }, [])
+  if (labels.length >= MAX_OPTIONS) return unread
+  const options = labels.map((l, i) => ({ number: i + 1, label: joined(l), selected: i === 0 }))
+  const other = { number: options.length + 1, label: CODEX_NO_ANSWER, selected: !options.length }
+  return codexMenu(
+    true,
+    waiting,
+    block.slice(0, from < 0 ? undefined : from).map(l => l.slice(2)),
+    [...options, { ...other, writeIn: true }],
+  )
+}
+
+/** Codex's question once opened, in the place of its input box; `raw` where not all of it shows. */
+function codexOpened(lines: string[]): TerminalPrompt | undefined {
+  const hint = lastIndex(lines, l => !l.trim()) + 1
+  const keys = joined(lines.slice(hint))
+  if (!CODEX_OPENED_HINT.test(keys)) return undefined
+  const excerpt = buildRawExcerpt(lines.slice(0, hint))
+  const unread: TerminalPrompt = {
+    kind: 'raw',
+    closed: false,
+    excerpt,
+    canCancel: false,
+    fingerprint: `raw\0${excerpt}`,
+  }
+
+  const asked = trimEdgeBlank(lines.slice(lastIndex(lines, l => CODEX_QUEUE.test(l)) + 1, hint))
+  const count = /^\s*\d+ of (\d+)\s*$/.exec(asked[0] ?? '')
+  const from = lastIndex(asked, l => !l.trim()) + 1
+  const question = asked.slice(count ? 1 : 0, from).map(l => l.slice(2))
+  const rows = asked
+    .slice(from)
+    .reduce<{ number: number; selected: boolean; lines: string[] }[]>((all, l) => {
+      const m = CODEX_OPTION.exec(l)
+      if (m) all.push({ number: Number(m[2]), selected: m[1] === '›', lines: [m[3] ?? ''] })
+      else all.at(-1)?.lines.push(l)
+      return all
+    }, [])
+  // Without options, the words alone.
+  const taken = rows.length ? rows : [{ number: 1, selected: true, lines: asked.slice(from) }]
+  if (
+    /\boption \d+\/\d+/.test(keys) ||
+    !question.some(l => l.trim()) ||
+    taken.length > MAX_OPTIONS ||
+    taken.some((o, i) => o.number !== i + 1) ||
+    taken.filter(o => o.selected).length !== 1
+  ) {
+    return unread
+  }
+  const empty = rows.length ? 'Other' : CODEX_NO_ANSWER
+  const options = taken.map(({ number, selected, lines }, i): TerminalPromptOption => {
+    const label = joined(lines)
+    if (i < taken.length - 1) return { number, label, selected }
+    return { number, label, selected, writeIn: true, ...(label === empty ? {} : { typed: label }) }
+  })
+  return codexMenu(false, Number(count?.[1] ?? 1), question, options)
+}
+
+/** A narrow terminal wraps the key hints: the last paragraph in one line, where it is them. */
+function joinHints(lines: string[]): string[] {
+  const from = lastIndex(lines, l => !l.trim()) + 1
+  const last = lines.slice(from)
+  const wrapped = from > 0 && last.length > 1 && last.length <= MAX_FOOTER_LINES
+  if (!wrapped || !HINT_START.test(last[0]?.trim() ?? '') || last.some(l => OPTION_START.test(l)))
+    return lines
+  return [...lines.slice(0, from), joined(last)]
+}
+
 /** Parses a visible terminal screen snapshot into a single-select menu, checkbox multi-select
  * menu, or safe `raw` excerpt. */
 export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined {
   const rawLines = screen.replace(/\r\n?/g, '\n').split('\n')
-  const trimmed = trimTrailingBlank(rawLines)
-  if (!trimmed.length) return undefined
+  const shown = trimTrailingBlank(rawLines)
+  if (!shown.length) return undefined
+  const codex = codexClosed(shown) ?? codexOpened(shown)
+  if (codex) return codex
+  const trimmed = joinHints(shown)
 
   const { content, canCancel: footerCancel, hasMultiSelectHint, more } = stripFooter(trimmed)
   const above = more ? { more } : {}
@@ -341,7 +483,7 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
     expected -= 1
   }
 
-  if (expected !== 0 || menuHits.length < 2 || menuHits.length > 9) return rawFallback()
+  if (expected !== 0 || menuHits.length < 2 || menuHits.length > MAX_OPTIONS) return rawFallback()
 
   // Ensure the menu sits at the bottom of the dialog (no trailing paragraph after a blank line).
   const lastOptionLine = lastHit.lineIndex
@@ -382,13 +524,12 @@ export function parseTerminalPrompt(screen: string): TerminalPrompt | undefined 
         : afterLast
     const hints = contLines.filter(l => KEY_HINT.test(l))
     const words = contLines.filter(l => !KEY_HINT.test(l))
-    const join = (lines: string[]) => lines.join(' ').replace(/\s+/g, ' ').trim()
     // Words typed in a free-text row are not split, whatever spaces they have.
-    const writeIn = WRITE_IN.test(join([hit.firstLine, ...words])) || hints.some(h => WRITE_IN_HINT.test(h))
+    const writeIn = WRITE_IN.test(joined([hit.firstLine, ...words])) || hints.some(h => WRITE_IN_HINT.test(h))
     const [, first = hit.firstLine, beside] = (writeIn ? undefined : COLUMNS.exec(hit.firstLine)) ?? []
     // A description wraps within its own column.
-    const label = join(beside ? [first] : [first, ...words])
-    const description = beside ? join([beside, ...words]) : undefined
+    const label = joined(beside ? [first] : [first, ...words])
+    const description = beside ? joined([beside, ...words]) : undefined
     return {
       number: hit.number,
       label,
