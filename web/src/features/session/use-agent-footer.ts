@@ -8,6 +8,7 @@ import {
   stepOnce,
   withReported,
 } from '../../model/agent-footer'
+import { type CodexAsked, codexAsked } from '../../model/codex-asked'
 import { agentNote, agentScreenVisible, type Caller, sendKeys } from '../../model/herdr'
 import { type ModelMenu, readModelMenu, switched } from '../../model/model-menu'
 import { type AgentStatus, settled } from '../../model/state'
@@ -33,7 +34,7 @@ const reportedOf = (call: Caller, mid: string, paneId: string) =>
  * inherit it. `reported`: what its hook last reported of its footer. `stuck`: the last ⇧Tab was not
  * seen taken. `menu`: the agent has stopped with a menu up in place of its footer, as Codex asks
  * whether to carry out a plan, without herdr seeing it ask. `models`: that menu is its /model's, which
- * is no question. `misses`: readings in a row that found
+ * is no question. `codex`: what Codex waits on. `misses`: readings in a row that found
  * neither. */
 type Known = {
   paneId: string
@@ -43,6 +44,7 @@ type Known = {
   stuck?: true
   menu?: true
   models?: ModelMenu
+  codex?: CodexAsked | undefined
   misses: number
 }
 
@@ -76,6 +78,7 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
       menu?: true
       /** Given by every reading of the screen, undefined where it shows none. */
       models?: ModelMenu | undefined
+      codex?: CodexAsked | undefined
     }) =>
       setKnown(was => {
         const same = was?.paneId === paneId && was.kind === kind
@@ -96,6 +99,7 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
           paneId,
           kind,
           misses,
+          codex: 'codex' in next ? next.codex : same ? was.codex : undefined,
           ...(footer ? { footer } : {}),
           ...(reported ? { reported } : {}),
           ...(stuck ? { stuck: true as const } : {}),
@@ -119,6 +123,7 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
       clearTimeout(timer)
       if (document.visibilityState !== 'visible') return
       let up = false
+      let codex: CodexAsked | undefined
       try {
         const at = steps.current
         const [screen, reported] = await Promise.all([
@@ -134,18 +139,19 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
         const prompt = footer || models || !settled(status) ? undefined : parseTerminalPrompt(screen)
         const menu = prompt?.kind === 'menu' || prompt?.kind === 'multiselect'
         up = menu || !!models
+        codex = codexAsked(kind, status, screen)
         if (!gone && !pressing.current && steps.current === at) {
           const seen = {
             ...(footer ? { footer } : {}),
             ...(menu ? { menu: true as const } : {}),
             ...(footer || menu || models ? {} : { missed: true as const }),
           }
-          learn({ ...(footer || models || settled(status) ? seen : {}), models, reported })
+          learn({ ...(footer || models || settled(status) ? seen : {}), models, reported, codex })
         }
       } catch (err) {
         console.warn('could not read the footer of', paneId, err)
       }
-      if (!gone) timer = setTimeout(tick, up ? MENU_EVERY_MS : EVERY_MS)
+      if (!gone) timer = setTimeout(tick, codex?.rereadMs ?? (up ? MENU_EVERY_MS : EVERY_MS))
     }
     const wake = () => void tick()
     void tick()
@@ -207,5 +213,5 @@ export function useAgentFooter(mid: string, paneId: string, kind: string | undef
   const menu = !!mine?.menu && settled(status)
   // Another object with each reading, by which it is told from what was read before.
   const models = status !== 'working' ? mine?.models : undefined
-  return { footer, unread, menu, models, stepping, stuck: !!mine?.stuck, step, reread }
+  return { footer, unread, menu, codex: mine?.codex, models, stepping, stuck: !!mine?.stuck, step, reread }
 }

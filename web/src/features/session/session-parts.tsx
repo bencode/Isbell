@@ -13,6 +13,7 @@ import { type Ran, useSessionRecords } from '../../core/session-records'
 import { RELAY_URL, useSpace, useSpaceView } from '../../core/space'
 import { SESSION, sharedWithMe } from '../../model/agent-share'
 import { readsRecord } from '../../model/chat/turns'
+import { codexTakesReply } from '../../model/codex-asked'
 import { type Pane, type Project, paneKey, type Session } from '../../model/projects'
 import { AGENT_LABEL } from '../../model/setup-check'
 import { machineOf, type Via } from '../../model/space'
@@ -73,7 +74,11 @@ export function useSession(
     // The agent waits on an answer: herdr sees it ask, or Claude Code's record has a question open,
     // which herdr misses while a multiple choice is up, or it has stopped with a menu up, as Codex
     // asks whether to carry out its plan. Its models are no question: they have their own panel.
-    asks: log.ask !== undefined || (!choosing && (session.status === 'blocked' || footer.menu)),
+    asks:
+      log.ask !== undefined ||
+      (!choosing &&
+        ((session.status === 'blocked' && !codexTakesReply(session.kind, session.status, footer.codex)) ||
+          footer.menu)),
     /** What it shows under its input box, and its own ⇧Tab. */
     footer,
     /** Its models, to choose from. */

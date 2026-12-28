@@ -5,7 +5,8 @@ import { changeDraft, clearDraft, restoreDraft, useDraft } from '../../core/draf
 import { errorText, useI18n } from '../../core/i18n'
 import { useSpace } from '../../core/space'
 import { routeSlash } from '../../model/chat/slash'
-import { prompt, sendKeys } from '../../model/herdr'
+import { replyTo } from '../../model/codex-asked'
+import { sendKeys } from '../../model/herdr'
 import { aboutMessage } from '../../model/messages'
 import { paneKey } from '../../model/projects'
 import { composing, onSubmitKey } from '../../utils/submit-key'
@@ -263,7 +264,7 @@ export function useComposer({
     files.clearProblem()
     setErrorState(cur => (cur?.key === key ? undefined : cur))
     try {
-      await prompt(space.call, mid, paneId, route.send)
+      await replyTo(kind)(space.call, mid, paneId, route.send)
       if (currentKey.current !== key) return
       if (route.show) showTerminal()
       else onSent(told)
