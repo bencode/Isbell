@@ -5,28 +5,20 @@ export type BarKey =
   | 'interrupt'
   | 'tab'
   | 'backTab'
-  | 'pageUp'
-  | 'pageDown'
+  | 'shiftLeft'
   | 'up'
   | 'down'
   | 'left'
   | 'right'
   | 'enter'
-  | '1'
-  | '2'
-  | '3'
 
 const PLAIN: Partial<Record<BarKey, string>> = {
   esc: '\x1b',
   interrupt: '\x03',
   tab: '\t',
   backTab: '\x1b[Z',
-  pageUp: '\x1b[5~',
-  pageDown: '\x1b[6~',
+  shiftLeft: '\x1b[1;2D',
   enter: '\r',
-  '1': '1',
-  '2': '2',
-  '3': '3',
 }
 const ARROW: Partial<Record<BarKey, string>> = { up: 'A', down: 'B', right: 'C', left: 'D' }
 
