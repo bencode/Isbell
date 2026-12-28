@@ -466,8 +466,6 @@ export const en = {
   'settings.linkLog': 'Copy connection log',
   'settings.linkLogHint':
     'Times and error codes since the page was opened, gone once it is reloaded. For an agent to look at.',
-  'settings.linkLogCopy': 'Copy',
-  'settings.linkLogCopied': 'Copied',
   'settings.linkLogFailed': 'Could not copy. Allow this site to use the clipboard.',
   'settings.leave': 'Leave this space',
   'settings.leaveHint':

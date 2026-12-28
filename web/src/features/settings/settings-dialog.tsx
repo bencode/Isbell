@@ -58,9 +58,7 @@ function CopyLinkLog() {
   return (
     <>
       <Row label={t('settings.linkLog')} hint={t('settings.linkLogHint')}>
-        <Button onClick={copy}>
-          {t(phase === 'copied' ? 'settings.linkLogCopied' : 'settings.linkLogCopy')}
-        </Button>
+        <Button onClick={copy}>{t(phase === 'copied' ? 'copied' : 'copy')}</Button>
       </Row>
       {phase === 'failed' ? <p className="m-0 text-danger">{t('settings.linkLogFailed')}</p> : null}
     </>
