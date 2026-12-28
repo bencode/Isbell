@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use isbell_proto::state::{
-    Agent, AgentStatus, Caps, HerdrState, MachineInfo, MachineState, ShareInfo,
+    Agent, AgentStatus, Caps, HerdrState, MachineInfo, MachineState, ShareInfo, Upgrade,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -119,6 +119,7 @@ pub struct Reporter {
     pub machine: MachineInfo,
     pub caps: Caps,
     pub boot: u64,
+    pub upgrade: Option<Upgrade>,
 }
 
 /// The state to report after `prev`, or `None` when nothing changed; `rev` counts the changes.
@@ -140,6 +141,7 @@ pub fn next_state(
         caps: reporter.caps.clone(),
         agents,
         shares,
+        upgrade: reporter.upgrade.clone(),
     })
 }
 
@@ -206,7 +208,7 @@ mod tests {
             os: "macos".into(),
             version: "0".into(),
         };
-        let reporter = Reporter { machine, caps: Caps::default(), boot: 7 };
+        let reporter = Reporter { machine, caps: Caps::default(), boot: 7, upgrade: None };
         let ready = || HerdrState { status: HerdrStatus::Ready, version: None, protocol: None };
         let agents = derive_agents(fixture(), &[], 1);
         let first = next_state(&reporter, None, ready(), agents.clone(), Vec::new()).unwrap();

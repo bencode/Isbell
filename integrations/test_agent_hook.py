@@ -189,6 +189,36 @@ class Case(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
+class Update(Case):
+    def test_only_what_was_registered_is_registered_anew(self):
+        home = self.home(SH)
+        env = {name: "" for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR", "AGY_CONFIG_DIR")}
+        run = lambda *args: self.run_hook(SH, args, env=env)
+        settings = os.path.join(home, ".claude", "settings.json")
+        extension = os.path.join(home, ".pi", "agent", "extensions", "isbell-agent-hook.ts")
+        codex = os.path.join(home, ".codex", "hooks.json")
+        os.makedirs(os.path.dirname(codex))
+        with open(codex, "w") as f:
+            f.write("{}")
+        for agent in ("claude", "pi"):
+            self.assertEqual(run("install", agent).returncode, 0)
+        self.assertEqual(run("update").stdout, b"", "all is as it should be")
+        # As an older version left them: one event fewer, and another extension.
+        with open(settings) as f:
+            have = json.load(f)
+        del have["hooks"]["PermissionRequest"]
+        with open(settings, "w") as f:
+            json.dump(have, f)
+        with open(extension, "a") as f:
+            f.write("// old")
+        self.assertEqual(run("update").stdout.decode().splitlines(), ["Updated claude hook", "Updated pi hook"])
+        self.assertEqual(run("status", "claude").returncode, 0)
+        with open(codex) as f:
+            self.assertEqual(f.read(), "{}", "the user never registered it with Codex")
+        self.assertFalse(os.path.exists(os.path.join(home, ".gemini")))
+
+
+@unittest.skipIf(os.name == "nt", "agent-hook.sh runs on Unix")
 class Parity(Case):
     def setUp(self):
         super().setUp()

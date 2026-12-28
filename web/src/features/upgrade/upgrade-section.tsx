@@ -6,7 +6,7 @@ import { Button } from '../../components/button'
 import { Command } from '../../components/command'
 import { type Key, useI18n } from '../../core/i18n'
 import type { MachineEntry } from '../../model/space'
-import { isWindows } from '../../model/state'
+import { isWindows, type MachineUpgrade } from '../../model/state'
 import { behind, installOf, NEWEST, UPGRADE_METHOD } from '../../model/upgrade'
 import type { Upgrade } from './use-upgrade'
 
@@ -15,12 +15,19 @@ const WHY: Record<Extract<Upgrade, { phase: 'failed' }>['why'], Key> = {
   notRestarted: 'upgrade.notRestarted',
   timeout: 'upgrade.timeout',
 }
+const TOLD: Record<MachineUpgrade['phase'], Key> = {
+  trial: 'upgrade.trial',
+  crashed: 'upgrade.crashed',
+  offline: 'upgrade.wentOffline',
+  failed: 'upgrade.failed',
+}
 const LOG =
   'm-0 max-h-40 overflow-auto rounded-md bg-bg p-2 font-mono text-[11.5px] break-all whitespace-pre-wrap text-muted'
 
 /** Whether the machine's panel has this to say. */
 export const flagged = (entry: MachineEntry, upgrade: Upgrade) =>
-  upgrade.phase !== 'idle' || (entry.online && behind(entry.state.machine.version))
+  upgrade.phase !== 'idle' ||
+  (entry.online && (behind(entry.state.machine.version) || entry.state.upgrade?.phase === 'trial'))
 
 export function UpgradeSection({
   entry,
@@ -41,14 +48,18 @@ export function UpgradeSection({
       <Command text={installOf(isWindows(entry.state))} labels={labels} />
     </>
   )
+  const told = entry.state.upgrade
+  const trial = told?.phase === 'trial' ? told : undefined
   const body = () => {
-    if (upgrade.phase === 'upgrading')
+    if (upgrade.phase === 'upgrading' || trial)
       return (
         <p className="m-0 flex items-center gap-2 text-muted">
           <RotateCw size={13} className="flex-none animate-spin" />
-          {t('upgrade.running')}
+          {trial ? t('upgrade.trial', trial) : t('upgrade.running')}
         </p>
       )
+    if (upgrade.phase === 'done' && upgrade.version === upgrade.from)
+      return <p className="m-0">{t('upgrade.unchanged', { version: upgrade.version })}</p>
     if (upgrade.phase === 'done')
       return (
         <p className="m-0 flex items-start gap-2">
@@ -69,20 +80,23 @@ export function UpgradeSection({
       )
     if (!able) return manual
     return (
-      <div className="flex items-center gap-3">
-        <Button variant="primary" size="small" className="flex-none" onClick={start}>
-          {t('upgrade.run')}
-        </Button>
-        <span className="text-xs text-muted">{t('upgrade.offline')}</span>
-      </div>
+      <>
+        {told ? <p className="m-0 text-danger">{t(TOLD[told.phase], told)}</p> : null}
+        <div className="flex items-center gap-3">
+          <Button variant="primary" size="small" className="flex-none" onClick={start}>
+            {t('upgrade.run')}
+          </Button>
+          <span className="text-xs text-muted">{t('upgrade.offline')}</span>
+        </div>
+      </>
     )
   }
   return (
     <section className="flex flex-col gap-2.5 border-b border-line pb-4">
       <p className="m-0 font-semibold">
         {t('upgrade.from', {
-          from: upgrade.phase === 'idle' ? version : upgrade.from,
-          to: upgrade.phase === 'done' ? upgrade.version : NEWEST,
+          from: trial?.from ?? (upgrade.phase === 'idle' ? version : upgrade.from),
+          to: trial?.to ?? (upgrade.phase === 'done' ? upgrade.version : NEWEST),
         })}
       </p>
       {body()}

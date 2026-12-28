@@ -50,7 +50,13 @@ export type MachineState = {
   agents: Agent[]
   /** Absent from gateways that share nothing, or cannot. */
   shares?: Share[]
+  /** The upgrade being tried out, or why the last one did not hold; from the gateway's memory. */
+  upgrade?: MachineUpgrade
 }
+
+/** `trial`: the machine runs `to`, which has yet to prove itself. Else it is back on `from`: `to` quit,
+ * did not stay connected, or could not be put in place. */
+export type MachineUpgrade = { from: string; to: string; phase: 'trial' | 'crashed' | 'offline' | 'failed' }
 
 export const isNewer = (a: MachineState, b: MachineState): boolean =>
   a.boot > b.boot || (a.boot === b.boot && a.rev > b.rev)

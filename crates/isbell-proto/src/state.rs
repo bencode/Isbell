@@ -40,6 +40,32 @@ pub struct MachineState {
     /// Files shared by link; absent from gateways that do not share.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<ShareInfo>,
+    /// The upgrade under way, or how the last one went; absent from gateways that never had one, or
+    /// do not tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade: Option<Upgrade>,
+}
+
+/// An upgrade of the gateway's isbell to `to`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Upgrade {
+    pub from: String,
+    pub to: String,
+    pub phase: UpgradePhase,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpgradePhase {
+    /// This gateway is `to`, not in place until it has proved itself.
+    Trial,
+    /// `to` quit while on trial; `from` runs on.
+    Crashed,
+    /// `to` did not stay connected to the relay; `from` runs on.
+    Offline,
+    /// `to` proved itself, but could not be put in place; `from` runs on.
+    Failed,
 }
 
 /// A file being shared. The link's key is not here: this state is cached by the relay.

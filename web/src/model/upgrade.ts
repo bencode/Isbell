@@ -1,6 +1,8 @@
 // Which machines run an older isbell than this app was built with, and the command that upgrades
 // one.
 
+import type { MachineState } from './state'
+
 /** The version of isbell this web app was built with: the newest a machine should run. */
 export const NEWEST: string = __ISBELL_VERSION__
 
@@ -25,3 +27,7 @@ export function behind(version: string, latest: string = NEWEST): boolean {
 
 /** What a gateway serves to upgrade its machine from afar. */
 export const UPGRADE_METHOD = 'isbell.upgrade'
+
+/** Whether an upgrade asked of the gateway started at `boot` is over: another runs, and not on trial. */
+export const upgradeOver = (state: MachineState, boot: number): boolean =>
+  state.boot > boot && state.upgrade?.phase !== 'trial'

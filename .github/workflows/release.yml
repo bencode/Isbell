@@ -72,6 +72,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-24.04
+    # Holds the signing key, for tags v* alone (docs/development.md).
+    environment: release
     steps:
       - uses: actions/checkout@v4
 
@@ -87,7 +89,26 @@ jobs:
           tar -C skill -czf isbell-tools.tar.gz isbell-tools
           shasum -a 256 isbell-tools.tar.gz > isbell-tools.tar.gz.sha256
 
+      # What `isbell upgrade` checks (crates/isbell/src/upgrade/release.rs). The key only goes from
+      # the environment into openssl; one that is not the isbell just built knows fails the release.
+      - name: Sign
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: |
+          test -n "$RELEASE_KEY" || { echo "the release environment has no RELEASE_KEY"; exit 1; }
+          public=$(openssl pkey -in <(printf '%s\n' "$RELEASE_KEY") -pubout -outform DER | tail -c 32 | base64)
+          test "$public" = "$(cat crates/isbell/src/upgrade/release-key.pub)" ||
+            { echo "RELEASE_KEY is not the key in release-key.pub"; exit 1; }
+          version=${GITHUB_REF_NAME#v}
+          for asset in isbell-*-apple-darwin.tar.gz isbell-*-linux-musl.tar.gz; do
+            hash=$(sha256sum "$asset" | cut -d ' ' -f 1)
+            printf 'isbell-release-1\n%s\n%s\n%s\n' "$version" "$asset" "$hash" > message
+            openssl pkeyutl -sign -rawin -in message -out signature \
+              -inkey <(printf '%s\n' "$RELEASE_KEY")
+            printf '%s %s\n' "$version" "$(base64 -w 0 signature)" > "$asset.sig"
+          done
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes isbell-*.tar.gz isbell-*.zip isbell-*.sha256
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes isbell-*.tar.gz isbell-*.zip isbell-*.sha256 isbell-*.sig

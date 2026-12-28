@@ -30,13 +30,15 @@ impl Outbox {
     }
 }
 
-/// Runs until the relay refuses this gateway for good (taken over, unusable URL or origin).
+/// Runs until the relay refuses this gateway for good (taken over, unusable URL or origin), telling
+/// `online` whether it is connected.
 pub async fn run(
     url: &str,
     identity: &Identity,
     machine: &MachineInfo,
     calls: mpsc::UnboundedSender<ToCalls>,
     states: watch::Receiver<Option<MachineState>>,
+    online: &watch::Sender<bool>,
 ) -> Result<(), RelayError> {
     // Every relay link's replies go to `out`, drained by whichever relay connection is current.
     let (out, rx) = mpsc::unbounded_channel();
@@ -47,7 +49,10 @@ pub async fn run(
             Ok(conn) => {
                 tracing::info!(relay = url, "connected to relay");
                 attempt = 0;
-                serve(conn, &calls, &out, &mut outbox, states.clone()).await
+                online.send_replace(true);
+                let served = serve(conn, &calls, &out, &mut outbox, states.clone()).await;
+                online.send_replace(false);
+                served
             }
             Err(err) => Err(err),
         };

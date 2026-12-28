@@ -78,7 +78,7 @@ impl Harness {
     }
 
     /// Starts a gateway process for the test machine.
-    pub fn spawn_gateway(&self) -> JoinHandle<Result<(), GatewayError>> {
+    pub fn spawn_gateway(&self) -> JoinHandle<Result<isbell::cli::After, GatewayError>> {
         tokio::spawn(gateway::run(GatewayOptions {
             relay: self.url.clone(),
             identity: Identity::parse(&self.id.key_string()).unwrap(),
@@ -87,6 +87,7 @@ impl Harness {
             ice: vec![],
             uploads: self.dir.path().join("uploads"),
             push: self.dir.path().join("push.json"),
+            upgrade: None,
         }))
     }
 }

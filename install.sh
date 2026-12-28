@@ -83,32 +83,7 @@ if [ -z "${ISBELL_VERSION:-}" ] && [ -f "$hook_path" ] && [ ! -L "$hook_path" ] 
             say "Could not update $hook_path; keeping existing hook"
           fi
         fi
-        if command -v python3 >/dev/null 2>&1; then
-          for agent in claude codex pi agy; do
-            case $agent in
-            claude) cfg=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json ;;
-            codex) cfg=${CODEX_HOME:-$HOME/.codex}/hooks.json ;;
-            pi) cfg=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/isbell-agent-hook.ts ;;
-            agy) cfg=${AGY_CONFIG_DIR:-$HOME/.gemini/config}/hooks.json ;;
-            esac
-            [ -f "$cfg" ] || continue
-            if [ "$agent" = pi ]; then
-              if cp "$cfg" "$tmp/pi-before.ts" 2>/dev/null && sh "$hook_path" install pi >/dev/null 2>&1; then
-                cmp -s "$tmp/pi-before.ts" "$cfg" || say "Updated pi hook"
-              else
-                say "Could not update pi hook; run: sh $hook_path install pi"
-              fi
-              continue
-            fi
-            grep -q '/.isbell/hooks/agent-hook.sh' "$cfg" 2>/dev/null || continue
-            sh "$hook_path" status "$agent" >/dev/null 2>&1 && continue
-            if sh "$hook_path" install "$agent" >/dev/null 2>&1; then
-              say "Updated $agent hook"
-            else
-              say "Could not update $agent hook; run: sh $hook_path install $agent"
-            fi
-          done
-        fi
+        sh "$hook_path" update || true
       fi
       ;;
     *)

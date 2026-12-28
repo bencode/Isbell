@@ -9,6 +9,8 @@ pub mod gateway;
 pub mod relay;
 mod rtc;
 mod service;
+#[cfg(unix)]
+mod upgrade;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};

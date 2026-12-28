@@ -193,7 +193,9 @@ async fn serve(
     let (_state, states) = watch::channel(Some(state));
     let relay = shares.relay.clone();
     let mut uplink = AbortOnDrop(tokio::spawn(async move {
-        uplink::run(&relay, &identity, &machine, inbox, states).await.map_err(|e| e.to_string())
+        let online = watch::Sender::new(false);
+        let served = uplink::run(&relay, &identity, &machine, inbox, states, &online).await;
+        served.map_err(|err| err.to_string())
     }));
 
     let ending = loop {
@@ -229,5 +231,6 @@ fn anonymous_state(version: &str) -> MachineState {
         caps: Caps { methods: readers::methods(), agent_kinds: Vec::new() },
         agents: Vec::new(),
         shares: Vec::new(),
+        upgrade: None,
     }
 }

@@ -216,7 +216,9 @@ async fn serve(
     let _derived = AbortOnDrop(tokio::spawn(derived));
     let relay = shares.relay.clone();
     let mut uplink = AbortOnDrop(tokio::spawn(async move {
-        uplink::run(&relay, &identity, &machine, inbox, states).await.map_err(|e| e.to_string())
+        let online = watch::Sender::new(false);
+        let served = uplink::run(&relay, &identity, &machine, inbox, states, &online).await;
+        served.map_err(|err| err.to_string())
     }));
 
     let ending = loop {
@@ -278,6 +280,7 @@ fn guest_state(
         caps: Caps { methods: guests::methods(), agent_kinds: Vec::new() },
         agents,
         shares: Vec::new(),
+        upgrade: None,
     })
 }
 
@@ -382,6 +385,7 @@ mod tests {
                 Agent { label: Some("the user's own".into()), ..agent("w1:p2") },
             ],
             shares: Vec::new(),
+            upgrade: None,
         };
         let shown = guest_state(Some(&state), &["w1:p2".into()], &machine).unwrap();
         assert_eq!(shown.agents, vec![agent("w1:p2")]);

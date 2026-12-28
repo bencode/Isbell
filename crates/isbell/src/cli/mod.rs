@@ -18,7 +18,7 @@ mod watch;
 
 use clap::{Parser, Subcommand};
 use isbell_proto::identity::Identity;
-use isbell_proto::state::MachineState;
+use isbell_proto::state::{MachineState, Upgrade};
 
 use crate::book::{BookError, Choice, Extra};
 use crate::client::Session;
@@ -83,7 +83,12 @@ enum Command {
     /// Stream presence and agent status changes as NDJSON.
     Watch,
     /// Upgrade isbell to the latest release and restart its gateway service.
-    Upgrade,
+    Upgrade {
+        /// Only see that this isbell runs here, and say its version: what an upgrade asks of a
+        /// release before trying it out.
+        #[arg(long, hide = true)]
+        check: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -153,7 +158,41 @@ impl Ctx {
     }
 }
 
-pub async fn run(cli: Cli) -> Result<(), CliError> {
+/// What a gateway on trial quits with once it has proved itself.
+pub const PROVED: i32 = 10;
+
+/// What the process does once the command is done.
+pub enum After {
+    Quit,
+    /// Try this release out in this gateway's stead.
+    #[cfg(unix)]
+    Try(crate::upgrade::Prepared),
+    /// This gateway, on trial, proved itself.
+    Proved,
+}
+
+/// Runs the command; the gateway again, told how it went, after a release that did not hold.
+#[cfg_attr(windows, expect(clippy::never_loop, reason = "the install script upgrades there"))]
+pub fn main() {
+    let mut upgrade = None;
+    loop {
+        let runtime = tokio::runtime::Runtime::new().expect("an async runtime");
+        let after = runtime.block_on(run(Cli::parse(), upgrade.take()));
+        runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+        match after {
+            Ok(After::Quit) => return,
+            Ok(After::Proved) => std::process::exit(PROVED),
+            #[cfg(unix)]
+            Ok(After::Try(prepared)) => match crate::upgrade::try_out(prepared) {
+                Ok(program) => crate::upgrade::become_program(&program),
+                Err(went) => upgrade = Some(went),
+            },
+            Err(err) => err.exit(),
+        }
+    }
+}
+
+pub async fn run(cli: Cli, upgrade: Option<Upgrade>) -> Result<After, CliError> {
     let paths = Paths::resolve()?;
     let config = paths.load()?;
     let ctx = Ctx {
@@ -164,9 +203,9 @@ pub async fn run(cli: Cli) -> Result<(), CliError> {
         key: cli.key,
         transport: cli.transport,
     };
-    match cli.command {
+    let done = match cli.command {
         Command::Space(cmd) => space::run(&ctx, cmd),
-        Command::Gateway(cmd) => gateway::run(ctx, cmd).await,
+        Command::Gateway(cmd) => return gateway::run(ctx, cmd, upgrade).await,
         Command::Machine(cmd) => machine::run(&ctx, cmd).await,
         Command::Agent(cmd) => agent::run(&ctx, cmd).await,
         Command::File(cmd) => file::run(&ctx, cmd).await,
@@ -177,8 +216,9 @@ pub async fn run(cli: Cli) -> Result<(), CliError> {
         Command::Task(cmd) => task::run(&ctx, cmd),
         Command::Archive(cmd) => archive::run(&ctx, cmd),
         Command::Watch => watch::run(&ctx).await,
-        Command::Upgrade => upgrade::run(),
-    }
+        Command::Upgrade { check } => upgrade::run(&ctx, check).await,
+    };
+    done.map(|()| After::Quit)
 }
 
 impl From<BookError> for CliError {

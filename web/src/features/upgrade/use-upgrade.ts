@@ -1,14 +1,15 @@
-// Upgrading a machine from here: the gateway runs the install script, which restarts it with the new
-// isbell. A restart ends the call unanswered, so the machine coming back is what says it is done.
+// Upgrading a machine from here: its gateway tries the new isbell out, on Windows restarts with it,
+// which ends the call unanswered. The machine coming back is what says how it went.
 
 import { useEffect, useState } from 'react'
 import { useSpace } from '../../core/space'
 import type { MachineEntry } from '../../model/space'
 import { CallError } from '../../model/streams'
-import { UPGRADE_METHOD } from '../../model/upgrade'
+import { UPGRADE_METHOD, upgradeOver } from '../../model/upgrade'
 
-/** How long a machine has to come back upgraded. */
-const WAIT_MS = 180_000
+/** How long a machine has to come back upgraded, or as it was: a new isbell has 5 minutes to prove
+ * itself, after the download. */
+const WAIT_MS = 420_000
 
 /** `from`: the version the machine had when it was asked to upgrade. */
 export type Upgrade =
@@ -21,13 +22,19 @@ export function useUpgrade(entry: MachineEntry) {
   const space = useSpace()
   const [upgrade, setUpgrade] = useState<Upgrade>({ phase: 'idle' })
   const mid = entry.state.machine.id
-  const { boot } = entry.state
-  const { version } = entry.state.machine
+  const { state } = entry
+  const { boot } = state
+  const { version } = state.machine
 
   useEffect(() => {
-    if (upgrade.phase === 'upgrading' && entry.online && boot > upgrade.boot)
-      setUpgrade({ phase: 'done', from: upgrade.from, version })
-  }, [upgrade, entry.online, boot, version])
+    if (upgrade.phase !== 'upgrading' || !entry.online || !upgradeOver(state, upgrade.boot)) return
+    // One that did not hold, the machine tells of itself.
+    setUpgrade(
+      state.upgrade
+        ? { phase: 'idle' }
+        : { phase: 'done', from: upgrade.from, version: state.machine.version },
+    )
+  }, [upgrade, entry.online, state])
 
   useEffect(() => {
     if (upgrade.phase !== 'upgrading') return

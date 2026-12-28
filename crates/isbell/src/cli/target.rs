@@ -107,6 +107,7 @@ mod tests {
                 caps: Caps::default(),
                 agents: vec![],
                 shares: vec![],
+                upgrade: None,
             },
             true,
         )

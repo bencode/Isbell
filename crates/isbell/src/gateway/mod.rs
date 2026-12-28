@@ -28,7 +28,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use isbell_proto::identity::Identity;
-use isbell_proto::state::{Caps, MachineInfo};
+use isbell_proto::state::{Caps, MachineInfo, Upgrade, UpgradePhase};
 use tokio::sync::{mpsc, watch};
 
 use self::agent_share::AgentShares;
@@ -37,6 +37,8 @@ use self::herdr::Herdr;
 use self::push::Push;
 use self::share::Shares;
 use self::state::Reporter;
+use self::upgrade::{Upgrader, proves_itself};
+use crate::cli::After;
 use crate::relay::RelayError;
 use crate::{AbortOnDrop, now_ms};
 
@@ -50,6 +52,8 @@ pub struct GatewayOptions {
     pub uploads: PathBuf,
     /// Where the phones subscribed to pushes are kept.
     pub push: PathBuf,
+    /// This gateway is on trial, or what became of the one it tried.
+    pub upgrade: Option<Upgrade>,
 }
 
 /// Shared between the monitor (which discovers herdr) and the calls.
@@ -101,18 +105,28 @@ fn stop_inheriting_stdio() {
 }
 
 /// Runs until another gateway takes over this machine, the relay URL / origin is unusable, or the
-/// monitor dies.
-pub async fn run(opts: GatewayOptions) -> Result<(), GatewayError> {
+/// monitor dies; or until this gateway has a new version to try out, or, on trial, has proved itself.
+pub async fn run(opts: GatewayOptions) -> Result<After, GatewayError> {
     #[cfg(windows)]
     stop_inheriting_stdio();
     make_state_dir();
-    hook::refresh();
     let slot: HerdrSlot = Arc::default();
     let (states, states_rx) = watch::channel(None);
     let (refresh, refresh_rx) = mpsc::channel(1);
     let path = std::env::var_os("PATH");
     let caps = Caps { methods: calls::methods(), agent_kinds: state::agent_kinds(path.as_deref()) };
-    let reporter = Reporter { machine: opts.machine.clone(), caps, boot: now_ms() };
+    let trial = opts.upgrade.as_ref().is_some_and(|u| u.phase == UpgradePhase::Trial);
+    // The agents' hooks only move forward: not for a version that may not stay.
+    let _hook = (!trial).then(|| AbortOnDrop(tokio::spawn(hook::refresh())));
+    let (ready, mut after) = mpsc::channel(1);
+    let upgrader = Upgrader { trial, ready };
+    let reporter = Reporter {
+        machine: opts.machine.clone(),
+        caps,
+        boot: now_ms(),
+        upgrade: opts.upgrade.clone(),
+    };
+    let (online, online_rx) = watch::channel(false);
     let shares = Shares::new(
         refresh.clone(),
         opts.relay.clone(),
@@ -151,11 +165,16 @@ pub async fn run(opts: GatewayOptions) -> Result<(), GatewayError> {
         opts.uploads.clone(),
         push,
         Sharing { files: shares, agents: agent_shares },
+        upgrader,
         inbox.clone(),
     );
     let _calls = AbortOnDrop(tokio::spawn(calls::run(calls, inbox_rx)));
     tokio::select! {
-        result = uplink::run(&opts.relay, &opts.identity, &opts.machine, inbox, states_rx) => Ok(result?),
+        result = uplink::run(&opts.relay, &opts.identity, &opts.machine, inbox, states_rx, &online) => {
+            Err(result.expect_err("the uplink runs until it is refused").into())
+        }
+        Some(after) = after.recv() => Ok(after),
+        () = proves_itself(online_rx), if trial => Ok(After::Proved),
         joined = &mut monitor.0 => {
             if let Err(err) = joined {
                 tracing::error!(%err, "herdr monitor failed");

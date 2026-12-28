@@ -29,7 +29,8 @@ use super::share::Shares;
 use super::stream::Input;
 use super::system::Sampler;
 use super::terminal;
-use super::{HerdrSlot, direct, file, git, launch, nudge, process, rpc, skills, upgrade};
+use super::upgrade::Upgrader;
+use super::{HerdrSlot, direct, file, git, launch, nudge, process, rpc, skills};
 
 /// What this machine shares by link: files to read, and agents to talk with.
 pub struct Sharing {
@@ -66,12 +67,17 @@ pub struct Calls {
     uploads: PathBuf,
     push: Arc<Push>,
     shares: Sharing,
+    upgrader: Upgrader,
     system: Arc<Sampler>,
     /// The calls' own inbox, for the frames of direct links.
     inbox: mpsc::UnboundedSender<ToCalls>,
 }
 
 impl Calls {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each part it serves from, once, in gateway::run"
+    )]
     pub fn new(
         slot: HerdrSlot,
         refresh: mpsc::Sender<()>,
@@ -79,6 +85,7 @@ impl Calls {
         uploads: PathBuf,
         push: Arc<Push>,
         shares: Sharing,
+        upgrader: Upgrader,
         inbox: mpsc::UnboundedSender<ToCalls>,
     ) -> Calls {
         Calls {
@@ -90,6 +97,7 @@ impl Calls {
             uploads,
             push,
             shares,
+            upgrader,
             system: Arc::new(Sampler::new()),
             inbox,
         }
@@ -210,8 +218,9 @@ impl Calls {
             Method::AgentShareLink => link.send(response_frame(id, self.shares.agents.link(p))),
             Method::AgentShareStop => link.send(response_frame(id, self.shares.agents.stop(p))),
             Method::Upgrade => {
+                let upgrader = self.upgrader.clone();
                 self.tasks
-                    .spawn(async move { link.send(response_frame(id, upgrade::upgrade().await)) });
+                    .spawn(async move { link.send(response_frame(id, upgrader.upgrade().await)) });
             }
         }
     }
@@ -279,7 +288,9 @@ mod tests {
             uploads.clone(),
         );
         let shares = Sharing { files: shares, agents };
-        let calls = Calls::new(slot, refresh, vec![], uploads, push, shares, inbox.clone());
+        let upgrader = Upgrader { trial: false, ready: mpsc::channel(1).0 };
+        let calls =
+            Calls::new(slot, refresh, vec![], uploads, push, shares, upgrader, inbox.clone());
         let streams = Arc::clone(&calls.streams);
         let _calls = crate::AbortOnDrop(tokio::spawn(run(calls, inbox_rx)));
 

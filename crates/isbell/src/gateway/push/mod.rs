@@ -290,6 +290,7 @@ mod tests {
             caps: Caps { methods: vec![], agent_kinds: vec![] },
             agents,
             shares: vec![],
+            upgrade: None,
         }
     }
 

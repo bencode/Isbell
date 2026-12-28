@@ -104,6 +104,29 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   change to the skill reaches users with the next release: their agents' `update.sh` fetches the
   skill of the isbell installed. A skill linked from a checkout, as on a development Mac, has no
   `VERSION` and follows the checkout instead.
+- The workflow signs each macOS and Linux archive (`<archive>.sig`), and `isbell upgrade` and the web
+  app's update install nothing that is not signed. The private key is `RELEASE_KEY` in the GitHub
+  environment `release`, open to tags `v*` alone; its public half is
+  `crates/isbell/src/upgrade/release-key.pub`, built into isbell. The owner makes the pair once, in a
+  terminal of their own that no agent reads. The private key is shown nowhere: it goes to GitHub, and
+  to the clipboard for the password manager, which is emptied on Enter. Quit any clipboard history
+  first (Raycast, Paste and the like): it would keep a copy.
+
+  ```sh
+  (set -e; k=$(openssl genpkey -algorithm ed25519)
+    printf '%s\n' "$k" | openssl pkey -pubout -outform DER | tail -c 32 | base64 \
+      > crates/isbell/src/upgrade/release-key.pub
+    printf '%s\n' "$k" | gh secret set RELEASE_KEY --env release
+    printf '%s\n' "$k" | pbcopy
+    printf 'Paste it into the password manager, then press Enter: '; read -r _; pbcopy </dev/null)
+  ```
+
+  It takes OpenSSL 3 (`brew install openssl`). Lost, with no copy, it cannot be replaced from afar:
+  everyone has to run the install command again.
+- To try an upgrade with a build of your own: `ISBELL_BUILD_RELEASES=<url>` and
+  `ISBELL_BUILD_RELEASE_KEY=<public key>`, set as it is built, take the place of ours.
+  No automated test goes through a whole upgrade: a change to it is tried by hand, on launchd and on
+  systemd, with a version that works, one that crashes and one that cannot connect.
 - Isbell runs on machine y at isbell.fmap.cn; isbell.fmap.dev, on machine i, passes everything on
   to it, voice too. isbell-next.fmap.dev is on machine i, with a voice service of its own.
 - Mirror the release to machine y, which serves `/root/isbell-releases` at `/releases` of both
@@ -116,7 +139,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   v=v<version>; ssh i "set -e; d=/root/isbell-releases/$v; mkdir -p \$d; cd \$d
     for f in isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-unknown-linux-musl.tar.gz \
       isbell-x86_64-unknown-linux-musl.tar.gz isbell-x86_64-pc-windows-msvc.zip isbell-tools.tar.gz; do
-      for x in '' .sha256; do
+      for x in '' .sha256 .sig; do
+        case \$f\$x in *.zip.sig | isbell-tools*.sig) continue ;; esac
         curl -sSfL --retry 3 -o \$f\$x https://github.com/bencode/Isbell/releases/download/$v/\$f\$x
       done
     done
@@ -124,7 +148,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   ssh y "set -e; d=/root/isbell-releases/$v; mkdir -p \$d; cd \$d
     for f in isbell-aarch64-apple-darwin.tar.gz isbell-aarch64-unknown-linux-musl.tar.gz \
       isbell-x86_64-unknown-linux-musl.tar.gz isbell-x86_64-pc-windows-msvc.zip isbell-tools.tar.gz; do
-      for x in '' .sha256; do
+      for x in '' .sha256 .sig; do
+        case \$f\$x in *.zip.sig | isbell-tools*.sig) continue ;; esac
         curl -sSfL --retry 3 -o \$f\$x https://isbell-next.fmap.dev/releases/$v/\$f\$x
       done
     done
@@ -139,7 +164,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
     there too) at machine i, and pull skylab there (`/root/skylab`) and restart its Caddy
     (`docker compose restart caddy` in `machines/i`): the Caddyfile is mounted as a file, which a
     pull replaces, so a reload would read the old one.
-  - Each tester upgrades to it, macOS and Linux: `ISBELL_VERSION=v<version> isbell upgrade`.
+  - Each tester installs it, macOS and Linux:
+    `curl -fsSL https://isbell.fmap.cn/install.sh | ISBELL_VERSION=v<version> sh`.
     Windows, from isbell-next, whose install.ps1 isbell.fmap.dev may not have yet:
     `$env:ISBELL_VERSION='v<version>'; irm https://isbell-next.fmap.dev/install.ps1 | iex`, then
     its agents' hooks as the next page's machine setup says.
@@ -151,7 +177,8 @@ pnpm typecheck && pnpm test && pnpm lint && pnpm build
   - Meanwhile, the update the page offers a machine on the last release installs `latest`: that
     release again.
 - Then move everyone: point `latest` at the release (`ssh y "ln -sfn $v /root/isbell-releases/latest"`),
-  and deploy the tag's web app on machine y (`/root/repos/Isbell`, on main;
+  then run `isbell upgrade` on a machine of ours still on the last release, as only `latest` can be
+  upgraded to that way. Once that holds, deploy the tag's web app on machine y (`/root/repos/Isbell`, on main;
   `docker compose -f deploy/compose.yml up -d --build web`, the relay left running unless it changed). The app is
   built with the version in `Cargo.toml` and tells every machine on an older one to upgrade, so it
   goes after `latest`.
