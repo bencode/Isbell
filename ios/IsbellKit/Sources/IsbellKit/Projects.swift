@@ -50,6 +50,18 @@ public struct Project: Sendable, Equatable, Identifiable {
     public var hasPanes: Bool { !sessions.isEmpty || !shells.isEmpty }
 }
 
+/// Those whose files can be browsed: the ones listed, and the other directories agents run in.
+public func browsable(_ projects: [Project]) -> [Project] {
+    projects.filter { !$0.path.isEmpty && ($0.configured || !$0.sessions.isEmpty) }
+}
+
+/// Of the projects online, the one last active; the first of several as much.
+public func latestOnline(_ projects: [Project]) -> Project? {
+    projects.filter(\.online).reduce(nil) { best, p in
+        best.map { ($0.updated ?? 0) >= (p.updated ?? 0) } == true ? best : p
+    }
+}
+
 /// When each session was last looked at: its statusSince at the time, by `Session.id`.
 public typealias Seen = [String: UInt64]
 

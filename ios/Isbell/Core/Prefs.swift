@@ -39,8 +39,10 @@ final class Prefs {
     private(set) var lastAgent: String?
     /// The folders left open in each tree of files, by `FilesRoot.key`, from the root.
     private(set) var openDirs: [String: [String]]
-    /// The project the Files tab shows, and the one past sessions are listed of: `Project.id`s.
+    /// The project whose files were browsed last, a `Project.id`: the Files tab shows them.
     var filesProject: String? { didSet { defaults.set(filesProject, forKey: Key.filesProject) } }
+    /// The worktree each project's files were last browsed in, a `FilesRoot.key`, by `Project.id`.
+    var filesRoots: [String: String] { didSet { save(filesRoots, Key.filesRoots) } }
     /// The part of the Tasks tab shown.
     var tasksTab: TasksTab { didSet { defaults.set(tasksTab.rawValue, forKey: Key.tasksTab) } }
     /// Whether the backlog and what was done today are unfolded under Now.
@@ -65,6 +67,7 @@ final class Prefs {
         static let lastAgent = "lastAgent"
         static let openDirs = "openDirs"
         static let filesProject = "filesProject"
+        static let filesRoots = "filesRoots"
         static let tasksTab = "tasksTab"
         static let tasksRestOpen = "tasksRestOpen"
         static let endedGoalsOpen = "endedGoalsOpen"
@@ -81,6 +84,7 @@ final class Prefs {
         lastAgent = defaults.string(forKey: Key.lastAgent)
         openDirs = Self.decoded(defaults, Key.openDirs) ?? [:]
         filesProject = defaults.string(forKey: Key.filesProject)
+        filesRoots = Self.decoded(defaults, Key.filesRoots) ?? [:]
         tasksTab = defaults.string(forKey: Key.tasksTab).flatMap(TasksTab.init) ?? .now
         tasksRestOpen = defaults.bool(forKey: Key.tasksRestOpen)
         endedGoalsOpen = defaults.stringArray(forKey: Key.endedGoalsOpen) ?? []
@@ -148,6 +152,7 @@ final class Prefs {
         recentProjects = []
         openDirs = [:]
         filesProject = nil
+        filesRoots = [:]
         endedGoalsOpen = []
         agentFolds = []
         defaults.removeObject(forKey: Key.openDirs)

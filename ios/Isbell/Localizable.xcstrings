@@ -1332,6 +1332,16 @@
         }
       }
     },
+    "Not added to Isbell, with agents running": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没加进 Isbell，有 agent 在跑"
+          }
+        }
+      }
+    },
     "Tasks": {
       "localizations": {
         "zh-Hans": {
@@ -1964,16 +1974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜分支或目录"
-          }
-        }
-      }
-    },
-    "Find a worktree…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜分支或目录…"
           }
         }
       }
@@ -2841,12 +2841,12 @@
         }
       }
     },
-    "Switch worktree · %lld": {
+    "%lld worktrees": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "切换 worktree · %lld"
+            "value": "%lld 个 worktree"
           }
         }
       }
@@ -3127,16 +3127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这会停掉 %1$@，并关掉它在 %2$@ 上的 pane。它在 %3$@ 里做的改动会保留。"
-          }
-        }
-      }
-    },
-    "This worktree is gone": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这个 worktree 已经不在了"
           }
         }
       }

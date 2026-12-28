@@ -135,3 +135,22 @@ private func ids(_ lane: [Placed]) -> [String] { lane.map(\.session.paneId) }
     #expect(placedWhere(placed) == "app · mac-mini · claude")
     #expect(placedTitle(placed) == "p1")
 }
+
+@Test func filesAreBrowsedInWhatAMachineListsAndWhereAgentsRunBesides() {
+    let projects = derive(
+        [machine([agent("p1", "/w/app"), agent("p2", "/w/loose"), agent("p3", "")])],
+        shells: [shell("s1", "/w/shell")],
+        listed: [mid: ["/w/app", "/w/idle"]])
+    #expect(projects.contains { $0.path == "/w/shell" })
+    #expect(browsable(projects).map(\.path) == ["/w/app", "/w/idle", "/w/loose"])
+}
+
+@Test func theOneLastActiveIsOfThoseOnline() {
+    func project(_ path: String, _ updated: Int64?, online: Bool = true) -> Project {
+        Project(mid: mid, machine: "", online: online, path: path, display: path, name: path, configured: true,
+                sessions: [], shells: [], updated: updated)
+    }
+    #expect(latestOnline([project("a", nil), project("b", 1), project("c", 3, online: false), project("d", 2)])?.path == "d")
+    #expect(latestOnline([project("a", nil), project("b", nil)])?.path == "a")
+    #expect(latestOnline([project("a", 1, online: false)]) == nil)
+}

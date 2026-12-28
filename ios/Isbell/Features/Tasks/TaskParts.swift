@@ -353,7 +353,7 @@ func projectHolding(_ projects: [Project], mid: String, path: String) -> Project
 func fileAt(_ projects: [Project], mid: String, path: String) -> (label: String, route: FileRoute?) {
     guard let project = projectHolding(projects, mid: mid, path: path), project.path != path else { return (path, nil) }
     let rel = String(path.dropFirst(project.path.count + 1))
-    return (rel, project.online ? FileRoute(mid: mid, path: path, rel: rel) : nil)
+    return (rel, project.online ? FileRoute(mid: mid, path: path, rel: rel, projectId: project.id) : nil)
 }
 
 /// A file a task or a message put out.
