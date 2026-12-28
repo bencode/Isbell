@@ -49,7 +49,8 @@ public struct TerminalPrompt: Sendable, Equatable {
     public var canCancel: Bool
     /// The question before can be gone back to.
     public var canGoBack = false
-    /// Which question it is: the same while the cursor moves, boxes are checked and words typed.
+    /// Which question it is: the same while the cursor moves, boxes are checked, words typed and the time
+    /// left to answer runs down.
     public var key: String
 
     var writeIn: PromptOption? { options.first { $0.writeIn } }
@@ -70,6 +71,11 @@ private var planTop: Regex<Substring> { /^▔{8,}\s*$/ }
 /// Codex's titles for what it asks leave to do: its dialog has no rule over it.
 private var codexTitle: Regex<Substring> {
     /^(?:Would you like to (?:run the following command|make the following edits|grant these permissions|send input to)|Do you want to approve network access to)\b/
+}
+/// What Claude Code says over the options in a session no one watches, wrapped anywhere: its time runs
+/// down each second.
+private var countdown: Regex<Substring> {
+    /(?m)^[ \t]*⚠\S?\s+Claude\s+Code\s+will\s+automatically\s+block\s+this\s+request\s+in\s+\d+(?::\d\d)+,\s+to\s+avoid\s+holding\s+up\s+an\s+unattended\s+session\b/
 }
 /// Any rule, those within a dialog included.
 private var rule: Regex<Substring> { /^\s*(?:[─━═]{8,}|[┌╭][─━═]+[┐╮])\s*$/ }
@@ -214,10 +220,13 @@ private func option(_ hit: Hit, below: [String]) -> PromptOption {
     return PromptOption(number: hit.number, label: whole)
 }
 
+/// What is asked, the same while the time left to answer it runs down.
+private func timeless(_ asked: String) -> String { asked.replacing(countdown, with: "⚠", maxReplacements: 1) }
+
 func rawPrompt(_ lines: [String], canCancel: Bool) -> TerminalPrompt {
     let below = lines.lastIndex { $0.has(rule) }.map { block(lines[($0 + 1)...]) } ?? []
     let body = (below.isEmpty ? block(lines) : below).suffix(maxRaw).joined(separator: "\n")
-    return TerminalPrompt(kind: .raw, body: body, canCancel: canCancel, key: "raw\0\(body)")
+    return TerminalPrompt(kind: .raw, body: body, canCancel: canCancel, key: "raw\0\(timeless(body))")
 }
 
 /// What the screen asks; nil for an empty one.
@@ -254,7 +263,7 @@ public func parseTerminalPrompt(_ screen: String) -> TerminalPrompt? {
         options: options,
         cursor: menu.first(where: \.cursor).map { .row($0.number) },
         canCancel: footer.canCancel || options.contains { $0.label.has(cancelHint) },
-        key: ["\(kind)", block(asked).joined(separator: "\n"), above ?? "", rows.joined(separator: "\n")].joined(separator: "\0"))
+        key: ["\(kind)", timeless(block(asked).joined(separator: "\n")), above ?? "", rows.joined(separator: "\n")].joined(separator: "\0"))
 }
 
 /// Where a dialog without a rule over it starts: the first line when its top is cut off, else under the

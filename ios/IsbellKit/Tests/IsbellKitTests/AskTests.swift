@@ -92,6 +92,39 @@ private func parsed(_ screen: String) throws -> TerminalPrompt { try #require(pa
     #expect(try parsed(codexRun(rm)).key == parsed(codexRun(rm, over: ["▸ Running it (12s)"])).key)
 }
 
+// What Claude Code writes in a session no one watches, the time counted down each second.
+private func counted(_ notice: [String], _ command: String = "make clean", cursor: Int = 1) -> String {
+    ([rule, " Bash command", " │ \(command)", dashed, "", " │ Dangerous operation: use a literal path"] + notice
+        + ["", "", " Do you want to proceed?", " \(cursor == 1 ? "❯" : " ") 1. Yes", " \(cursor == 2 ? "❯" : " ") 2. No", "",
+           " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"]).joined(separator: "\n")
+}
+
+private func wide(_ left: String) -> [String] {
+    [" ⚠ Claude Code will automatically block this request in \(left), to avoid holding up an", " unattended session"]
+}
+
+@Test(arguments: [
+    (wide("0:46"), wide("0:44")),
+    ([" ⚠ Claude Code will automatically", " block this request in", " 1:00, to avoid holding up an", " unattended session"],
+     [" ⚠ Claude Code will automatically", " block this request in", " 0:59, to avoid holding up an", " unattended session"]),
+    // Wrapped anew as the time gets shorter.
+    ([" ⚠ Claude Code will automatically block this request in", " 10:00, to avoid holding up an unattended session"],
+     [" ⚠ Claude Code will automatically block this request in 9:59,", " to avoid holding up an unattended session"]),
+])
+func aRequestIsTheSameWhileItsTimeRunsDownWhichItStillShows(before: [String], after: [String]) throws {
+    let (one, two) = (try parsed(counted(before)), try parsed(counted(after)))
+    #expect(one.body.contains(before.map(trimmed).joined(separator: "\n")))
+    #expect(two.body.contains(after.map(trimmed).joined(separator: "\n")))
+    #expect(one.key == two.key)
+}
+
+@Test func aRequestWhoseTimeRunsDownIsAnotherWhereAnythingElseDiffers() throws {
+    let shown = try parsed(counted(wide("0:46"))).key
+    #expect(try parsed(counted(wide("0:44"), "make install")).key != shown)
+    #expect(try parsed(counted([])).key != shown)
+    #expect(try parsed(counted(wide("0:46"), "sleep 0:46")).key != parsed(counted(wide("0:46"), "sleep 0:44")).key)
+}
+
 @Test func aPlanIsToldApartByItsStepsAndTakesWordsForWhatToChange() throws {
     let plan = try parsed(claudePlan("Delete the cache"))
     #expect(plan.body == "Would you like to proceed?" && plan.heading == nil)
@@ -244,6 +277,23 @@ private func bash(_ command: String = "rm -rf build") throws -> TerminalPrompt {
     #expect(try await gone.answer(.pick(1)) == .sent(nil) && gone.sent == ["enter"])
     let cancelled = FakeTerminal(try bash())
     #expect(try await cancelled.answer(.cancel) == .sent(nil) && cancelled.sent == ["esc"])
+}
+
+/// The time runs down between any two looks: the cursor alone tells that an arrow was taken.
+@MainActor
+@Test func aRequestIsAnsweredWhileItsTimeRunsDown() async throws {
+    func ticking(_ taken: Bool) throws -> FakeTerminal {
+        let terminal = FakeTerminal(try parsed(counted(wide("9:59"))))
+        if !taken { terminal.drops = ["down"] }
+        terminal.onRead = { $0.prompt?.body.replace(/\d:\d\d/, with: "9:\(59 - $0.reads)") }
+        return terminal
+    }
+    let yes = try ticking(true)
+    #expect(try await yes.answer(.pick(1)) == .sent(nil) && yes.sent == ["enter"])
+    let no = try ticking(true)
+    #expect(try await no.answer(.pick(2)) == .sent(nil) && no.sent == ["down", "enter"])
+    let lost = try ticking(false)
+    #expect(try await lost.answer(.pick(2)) == .stuck && lost.sent == ["down"])
 }
 
 @MainActor
