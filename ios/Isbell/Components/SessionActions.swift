@@ -37,7 +37,7 @@ struct SessionMenu: View {
         }
         Button("Open terminal", systemImage: "apple.terminal") { actions.terminal = placed }
         Button("Files", systemImage: "folder") {
-            actions.files = FilesRoute(projectId: placed.project.id, at: placed.session.cwd)
+            actions.files = FilesRoute(projectId: placed.project.id)
         }
         Button("Session info", systemImage: "info.circle") { actions.info = placed }
         Button("End session", systemImage: "xmark.circle", role: .destructive) { actions.ending = placed }

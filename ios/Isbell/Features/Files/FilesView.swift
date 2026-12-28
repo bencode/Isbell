@@ -1,5 +1,5 @@
-// A project's files: the tree of its directory, or of another worktree of its repository picked from
-// the title, and the files found by path as a search is typed. As web/src/shell/mobile/files/*.
+// A project's files: the tree of its directory, or of another worktree of its repository, either
+// picked above it, and the files found by path as a search is typed. As web/src/shell/mobile/files/*.
 
 import IsbellKit
 import SwiftUI
@@ -12,25 +12,42 @@ struct FilesRoute: Hashable {
     var at: String? = nil
 }
 
+/// A project's files, pushed over where they were opened from.
 struct FilesView: View {
-    @Environment(SpaceStore.self) private var store
     let route: FilesRoute
+    /// Another project, picked since.
+    @State private var picked: String?
+
+    var body: some View {
+        let id = picked ?? route.projectId
+        FilesBrowser(projectId: id, at: picked == nil ? route.at : nil) { picked = $0 }.id(id)
+    }
+}
+
+/// The files of one project, the same pushed and in the Files tab. What is looked at is kept, for the
+/// tab to show it, and the project to come back to its worktree.
+struct FilesBrowser: View {
+    @Environment(SpaceStore.self) private var store
+    let projectId: String
+    /// Opened to this directory: in the root holding it, its folders open down to it.
+    var at: String? = nil
     /// The root of the Files tab, which keeps the tab bar, rather than a page pushed over a tab.
     var asTab = false
-    /// Its own directory alone until the machine says which worktrees there are.
+    /// Another project is picked, by its `Project.id`.
+    let pick: (String) -> Void
+    /// nil until its machine said which worktrees there are, or failed to.
     @State private var roots: [FilesRoot]?
-    @State private var rootKey: String?
     @State private var tree = FileTree()
     @State private var opened: FileRoute?
     /// The path of the file opened last, marked where it is listed.
     @State private var seen: String?
+    @State private var searching = false
     /// As typed, and searched for once typing pauses.
     @State private var text = ""
     @State private var query = ""
     @State private var found: Result<Found, CallError>?
-    @State private var finding = false
     @State private var placed = false
-    /// Listing the worktrees: as many asking at once, as each item of the menu does, ask once.
+    /// Listing the worktrees: as many asking at once ask once.
     @State private var listing = false
 
     private struct Search: Hashable {
@@ -39,31 +56,35 @@ struct FilesView: View {
     }
 
     var body: some View {
-        let project = store.projects.first { $0.id == route.projectId }
-        let all = roots ?? project.map { rootsOf($0, []) } ?? []
-        let root = rootKey.map { key in all.first { $0.key == key } } ?? all.first
+        let project = store.projects.first { $0.id == projectId }
+        // Its own directory is known before the worktrees are; one gone gives way to it.
+        let known = roots ?? project.map { at == nil ? rootsOf($0, []) : [] } ?? []
+        let root = known.first { $0.key == store.prefs.filesRoots[projectId] } ?? roots?.first
         content(project, root)
-            .navigationTitle(project?.name ?? "")
-            .navigationSubtitle(Text(verbatim: root?.branch ?? ""))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                FilesPickLine(project: project, roots: roots ?? [], root: root, searching: $searching, text: $text,
+                              pickProject: pick, pickRoot: { store.prefs.filesRoots[projectId] = $0.key },
+                              readRoots: { if let project { await readRoots(project) } })
+            }
+            .navigationTitle("Files")
             // As a tab, its title as the other tabs have theirs.
             .toolbarTitleDisplayMode(asTab ? .inlineLarge : .inline)
             .toolbarVisibility(asTab ? .automatic : .hidden, for: .tabBar)
-            .toolbarTitleMenu { worktreeMenu(all, current: root, project: project) }
-            // With the tab bar hidden, the search has no place but the bottom bar.
-            .toolbar { if !asTab { DefaultToolbarItem(kind: .search, placement: .bottomBar) } }
-            .searchable(text: $text, prompt: Text("Find a file"))
             .task(id: text) {
                 if await pause(.milliseconds(300)) { query = text.trimmingCharacters(in: .whitespaces) }
             }
-            .task { if let project { await readRoots(project) } }
-            .sheet(isPresented: $finding) {
-                WorktreeSheet(roots: all, current: root?.key) { rootKey = $0.key }
+            .task(id: project?.online) { if let project { await readRoots(project) } }
+            .onChange(of: root?.key) {
+                text = ""
+                query = ""
+                searching = false
             }
+            .onAppear { if project != nil { store.prefs.filesProject = projectId } }
             .navigationDestination(item: $opened) { FileView(route: $0) }
     }
 
     @ViewBuilder private func content(_ project: Project?, _ root: FilesRoot?) -> some View {
-        if let why = unavailable(project, root) {
+        if let why = unavailable(project) {
             ContentUnavailableView { why }
         } else if let project, let root {
             List {
@@ -84,6 +105,8 @@ struct FilesView: View {
                 await tree.refresh(store.call, mid: project.mid, root: root)
             }
             .task(id: Search(root: root.path, query: query)) { await search(project.mid, root) }
+            // Another worktree from its top.
+            .id(root.key)
         } else {
             ProgressView()
         }
@@ -95,7 +118,7 @@ struct FilesView: View {
     }
 
     /// Why the files cannot be read, if they cannot; as web/src/features/files/notes.ts.
-    private func unavailable(_ project: Project?, _ root: FilesRoot?) -> Label<Text, Image>? {
+    private func unavailable(_ project: Project?) -> Label<Text, Image>? {
         guard let project else {
             return store.space.loaded ? Label("This project is gone", systemImage: "folder.badge.questionmark") : nil
         }
@@ -105,34 +128,11 @@ struct FilesView: View {
             return Label("isbell on \(project.machine) is too old to browse files. Update it there.", systemImage: "arrow.up.circle")
         }
         if project.path.isEmpty { return Label("This project has no directory", systemImage: "folder") }
-        if root == nil { return Label("This worktree is gone", systemImage: "arrow.triangle.branch") }
         return nil
     }
 
-    @ViewBuilder private func worktreeMenu(_ all: [FilesRoot], current: FilesRoot?, project: Project?) -> some View {
-        Group {
-            if all.count > 8 {
-                Button("Find a worktree…", systemImage: "magnifyingglass") { finding = true }
-            } else {
-                Section("Switch worktree · \(all.count)") {
-                    ForEach(all) { r in
-                        Button {
-                            rootKey = r.key
-                        } label: {
-                            Text(verbatim: r.branch ?? String(localized: "detached"))
-                            Text(verbatim: r.own ? "\(r.display) · \(String(localized: "here"))" : r.display)
-                            if r.key == current?.key { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            }
-        }
-        // Read again as it opens, so a worktree made meanwhile is there.
-        .onAppear { if let project { Task { await readRoots(project) } } }
-    }
-
-    /// The worktrees as the machine has them; a failure keeps those read before. The first time, the
-    /// root it was opened to.
+    /// The worktrees as the machine has them; a failure keeps those read before, or else leaves the
+    /// project's own directory. The first time, the root it was opened to.
     private func readRoots(_ project: Project) async {
         guard project.online, !project.path.isEmpty, !listing else { return }
         listing = true
@@ -141,11 +141,12 @@ struct FilesView: View {
             roots = rootsOf(project, try await worktrees(store.call, mid: project.mid, path: project.path))
         } catch {
             logger.warning("could not list the worktrees of \(project.path): \(error.msg)")
+            if roots == nil { roots = rootsOf(project, []) }
         }
         guard !placed else { return }
         placed = true
-        if let at = route.at, let held = rootHolding(roots ?? rootsOf(project, []), at) {
-            rootKey = held.root.key
+        if let at, let held = rootHolding(roots ?? [], at) {
+            store.prefs.filesRoots[projectId] = held.root.key
             if !held.rel.isEmpty { store.prefs.openDown(held.root.key, to: held.rel) }
         }
     }
