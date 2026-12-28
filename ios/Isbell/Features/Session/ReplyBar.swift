@@ -25,7 +25,7 @@ struct ReplyBar: View {
     let model: String?
     /// The page is in front.
     let front: @MainActor () -> Bool
-    /// Where the page's bar ends, on the screen: a menu above the box goes no higher.
+    /// Where the conversation begins, on the screen: a menu above the box goes no higher.
     let top: CGFloat
     let openTerminal: () -> Void
     let onSent: (String) -> Void

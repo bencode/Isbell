@@ -93,6 +93,7 @@ struct MentionList: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             .task(id: "\(root ?? "")\n\(query)") {
                 if let root { await files.load(query, call: store.call, mid: session.mid, root: root) }
@@ -216,6 +217,8 @@ struct MentionList: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(minHeight: 28)
+            // Large, its two ends would leave each other no room.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
     }
 
@@ -273,7 +276,7 @@ struct MentionList: View {
         Image(systemName: dir ? "folder" : "doc.text")
             .font(.footnote)
             .foregroundStyle(dir ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.secondary))
-            .frame(width: 20)
+            .frame(minWidth: 20)
         Text(shown(path, dir: dir)).font(.footnote.monospaced()).truncationMode(.middle)
         Spacer(minLength: 0)
         if dir {
