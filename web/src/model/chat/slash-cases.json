@@ -1,0 +1,187 @@
+{
+  "about": "The slash commands the chat offers for each agent, and where a reply goes, shared by web/src/model/chat/slash.test.ts and ios/IsbellKit/Tests/IsbellKitTests/SlashTests.swift. `commands` is the whole of each agent's table, as `name args`. In `offered`, `skills` says whether those of `skills` are there; `puts` is what picking each leaves in the reply box. In `routed`, `show` is what is shown, beside or instead of sending.",
+  "commands": {
+    "claude": ["/clear", "/compact [instructions]", "/model", "/effort", "/rename <name>"],
+    "codex": ["/new", "/compact", "/model [model] [--reasoning=<level>]", "/rename <name>"],
+    "pi": ["/new", "/compact [instructions]", "/model [provider/model]", "/thinking <level>", "/name <name>"],
+    "agy": ["/clear", "/compact", "/model", "/plan <task>"],
+    "gemini": []
+  },
+  "skills": ["defect-fix", "compactor", "compact"],
+  "offered": [
+    {
+      "about": "commands, then skills, those starting with what is typed first",
+      "kind": "claude",
+      "text": "/comp",
+      "skills": true,
+      "labels": ["/compact", "/compactor"],
+      "puts": ["/compact ", "/compactor "]
+    },
+    {
+      "about": "what only has it in its name",
+      "kind": "claude",
+      "text": "/fix",
+      "skills": true,
+      "labels": ["/defect-fix"],
+      "puts": ["/defect-fix "]
+    },
+    {
+      "about": "names starting with it before names with it inside",
+      "kind": "claude",
+      "text": "/e",
+      "skills": true,
+      "labels": ["/effort", "/clear", "/model", "/rename", "/defect-fix"],
+      "puts": ["/effort", "/clear", "/model", "/rename ", "/defect-fix "]
+    },
+    {
+      "about": "whatever the case",
+      "kind": "claude",
+      "text": "/COMPACT",
+      "skills": false,
+      "labels": ["/compact"],
+      "puts": ["/compact "]
+    },
+    {
+      "about": "nothing after a space",
+      "kind": "claude",
+      "text": "/compact ",
+      "skills": true,
+      "labels": [],
+      "puts": []
+    },
+    {
+      "about": "nothing inside words",
+      "kind": "claude",
+      "text": "hi /comp",
+      "skills": true,
+      "labels": [],
+      "puts": []
+    },
+    {
+      "about": "nothing for an agent without a table",
+      "kind": "gemini",
+      "text": "/",
+      "skills": true,
+      "labels": [],
+      "puts": []
+    },
+    {
+      "about": "a skill as agy is told",
+      "kind": "agy",
+      "text": "/defect",
+      "skills": true,
+      "labels": ["/defect-fix"],
+      "puts": ["/defect-fix "]
+    },
+    {
+      "about": "a skill as pi is told",
+      "kind": "pi",
+      "text": "/defect",
+      "skills": true,
+      "labels": ["/skill:defect-fix"],
+      "puts": ["/skill:defect-fix "]
+    },
+    {
+      "about": "a skill as Codex is told",
+      "kind": "codex",
+      "text": "/defect",
+      "skills": true,
+      "labels": ["$defect-fix"],
+      "puts": ["$defect-fix "]
+    },
+    {
+      "about": "no space after a command that takes no words",
+      "kind": "codex",
+      "text": "/compact",
+      "skills": false,
+      "labels": ["/compact"],
+      "puts": ["/compact"]
+    }
+  ],
+  "routed": [
+    {
+      "kind": "claude",
+      "text": "/model",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "claude",
+      "text": "/model glm-5.4",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "claude",
+      "text": "/effort high",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "agy",
+      "text": "/model",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "agy",
+      "text": "/model x",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "codex",
+      "text": "/model ",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "pi",
+      "text": "/model",
+      "send": "",
+      "show": "models"
+    },
+    {
+      "kind": "pi",
+      "text": "/thinking",
+      "send": "/thinking",
+      "show": "terminal"
+    },
+    {
+      "kind": "claude",
+      "text": "/rename",
+      "send": "/rename",
+      "show": "terminal"
+    },
+    {
+      "kind": "claude",
+      "text": "/rename Euler",
+      "send": "/rename Euler"
+    },
+    {
+      "kind": "claude",
+      "text": "/compact",
+      "send": "/compact"
+    },
+    {
+      "kind": "codex",
+      "text": "/model glm-5.4 --reasoning=high",
+      "send": "/model glm-5.4 --reasoning=high"
+    },
+    {
+      "kind": "codex",
+      "text": "/something-new now",
+      "send": "/something-new now"
+    },
+    {
+      "kind": "codex",
+      "text": "what does /model do?",
+      "send": "what does /model do?"
+    },
+    {
+      "kind": "gemini",
+      "text": "/model",
+      "send": "/model"
+    }
+  ]
+}

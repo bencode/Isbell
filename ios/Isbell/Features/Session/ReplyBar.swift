@@ -16,6 +16,8 @@ struct ReplyBar: View {
     let session: Session
     /// The message pinned over the conversation, by its number: what is sent answers it.
     let about: Int64?
+    /// The path of its project, whose skills it has.
+    let project: String
     /// What is written stays while the agent asks and the bar is away, and after the page is left.
     let draft: Draft
     /// The page's: what is said still lands while the agent asks.
@@ -83,7 +85,7 @@ struct ReplyBar: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
             .gesture(SlideKeyboardAway())
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { boxTop = $0 }
-            .menuAbove(height: min(384, max(0, boxTop - top - 12))) { menu }
+            .menuAbove(height: min(typingCommand(draft.text) ? 288 : 384, max(0, boxTop - top - 12))) { menu }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -125,9 +127,14 @@ struct ReplyBar: View {
         }
     }
 
-    /// What `@` offers while it is being typed, with the keyboard up.
+    /// What `/` or `@` offers while it is being typed, with the keyboard up.
     @ViewBuilder private var menu: some View {
-        if writing, voice.state == .idle, let typing = caret.flatMap({ typingMention(draft.text, caret: $0) }) {
+        if writing, voice.state == .idle, typingCommand(draft.text) {
+            SlashList(session: session, project: project, text: draft.text) { put in
+                draft.text = put
+                selection = TextSelection(insertionPoint: put.endIndex)
+            }
+        } else if writing, voice.state == .idle, let typing = caret.flatMap({ typingMention(draft.text, caret: $0) }) {
             MentionList(session: session, query: typing.query, files: files) { item in
                 let put = applyMention(draft.text, at: typing, item: item)
                 draft.text = put.text
@@ -161,9 +168,14 @@ struct ReplyBar: View {
         controls.menu.open(store.space)
     }
 
-    /// Only /model is written. Sent, it would leave the menu up unseen here, for the next message to
-    /// choose from.
-    private var asksModels: Bool { controls.menu.can && message == "/model" }
+    /// What is written opens the agent's models. Sent, it would leave their menu up unseen here, for the
+    /// next message to choose from.
+    private var asksModels: Bool { route.show == .models }
+
+    /// Where the reply goes; one with files is words for the agent, never a command.
+    private var route: SlashRoute {
+        draft.attachments.paths.isEmpty ? routeSlash(session.kind, message) : SlashRoute(send: message)
+    }
 
     /// Adds files; drops what is being recorded.
     @ViewBuilder private func leading(_ attachments: Attachments) -> some View {
@@ -246,6 +258,7 @@ struct ReplyBar: View {
     private func send() async {
         // Re-read live draft state: a second tap or mutation can arrive before the button rebuilds.
         let text = message
+        let shows = route.show
         guard !text.isEmpty, !draft.sending, !draft.attachments.uploading, voice.state == .idle,
               // The ⇧Tab on its way would reach the agent at work, where it may answer what it asks.
               // The model menu would take it for its own.
@@ -266,6 +279,8 @@ struct ReplyBar: View {
         do throws(CallError) {
             try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: told)
             onSent(told)
+            // It asks there for the words that were left out.
+            if shows == .terminal { openTerminal() }
         } catch {
             draft.restore(sent.text, files: sent.files)
             self.error = error
