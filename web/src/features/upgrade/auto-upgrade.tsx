@@ -12,8 +12,8 @@ const FILE = '~/.isbell/auto-upgrade'
 /** The first isbell that looks at the file. */
 const SINCE = '0.23.0'
 
-/** `newer`: the machine is told of a newer version. Without one, only a machine that upgrades by itself
- * says so, to be told to stop. */
+/** Shown on every machine that can, so that one just upgraded by hand can be ticked at once. `newer`:
+ * the machine is told of a newer version, right above. */
 export function AutoUpgrade({ entry, newer }: { entry: MachineEntry; newer: boolean }) {
   const t = useI18n()
   const { openStream } = useSpace()
@@ -49,17 +49,14 @@ export function AutoUpgrade({ entry, newer }: { entry: MachineEntry; newer: bool
       .finally(() => setBusy(false))
   }
 
-  // Once shown it stays: what was just unticked can be ticked again.
-  const [shown, setShown] = useState(false)
-  if (able && !shown && (on || (newer && on !== undefined))) setShown(true)
-  if (!able || !shown) return null
+  if (!able || on === undefined) return null
   return (
     <div className={`flex flex-col gap-1 ${newer ? '' : 'border-t border-line pt-3.5'}`}>
       <label className="flex cursor-pointer items-start gap-2">
         <input
           type="checkbox"
           className="m-0 mt-[3px] flex-none accent-accent"
-          checked={!!on}
+          checked={on}
           disabled={busy}
           onChange={e => change(e.target.checked)}
         />
