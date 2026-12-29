@@ -49,9 +49,9 @@ private func message(_ id: Int64, _ time: Int64, replies: [Int64] = []) -> Messa
 }
 
 @Test(arguments: [
-    ("Go on", "Re M12: Go on"), ("one\ntwo", "Re M12: one\ntwo"), ("1/2 of it", "Re M12: 1/2 of it"),
-    ("", "Re M12:"), ("/clear", "/clear"), ("!ls", "!ls"),
+    ("Go on", "[isbell message: M12] Go on"), ("one\ntwo", "[isbell message: M12] one\ntwo"), ("1/2 of it", "[isbell message: M12] 1/2 of it"),
+    ("", "[isbell message: M12]"), ("/clear", "/clear"), ("!ls", "!ls"),
 ])
-func wordsInAnswerToAMessageGoAfterItsNumber(words: String, told: String) {
+func wordsInAnswerToAMessageGoAfterItsName(words: String, told: String) {
     #expect(aboutMessage(12, words) == told)
 }

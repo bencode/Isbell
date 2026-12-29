@@ -24,12 +24,13 @@ private struct Cases: Decodable {
     }
     struct Apply: Decodable { let text: String; let at: At; let role: String?; let path: String?; let gives: String; let caret: Int }
     enum Piece: Decodable {
-        case text(String), role(String)
+        case text(String), role(String), message(String)
         init(from decoder: Decoder) throws {
             if let text = try? decoder.singleValueContainer().decode(String.self) {
                 self = .text(text)
             } else {
-                self = .role(try decoder.singleValueContainer().decode([String: String].self)["role"] ?? "")
+                let named = try decoder.singleValueContainer().decode([String: String].self)
+                self = named["message"].map { .message($0) } ?? .role(named["role"] ?? "")
             }
         }
     }
@@ -115,14 +116,15 @@ private func written(_ item: MentionItem) -> String {
     }
 }
 
-@Test func theRolesNamedAreCutOutOfWhatWasSent() {
+@Test func theRolesAndMessagesNamedAreCutOutOfWhatWasSent() {
     for c in cases.refs {
-        let pieces = c.pieces.map { piece -> RolePiece in
+        let pieces = c.pieces.map { piece -> RefPiece in
             switch piece {
             case .text(let text): .text(text)
             case .role(let name): .role(name)
+            case .message(let name): .message(name)
             }
         }
-        #expect(splitRoleRefs(c.text) == pieces)
+        #expect(splitRefs(c.text) == pieces)
     }
 }
