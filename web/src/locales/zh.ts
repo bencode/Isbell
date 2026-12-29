@@ -427,7 +427,6 @@ export const zh: Record<Key, string> = {
   'upgrade.from': 'isbell {from} → {to}',
   'upgrade.run': '更新',
   'upgrade.auto': '以后自动更新',
-  'upgrade.autoHint': '每 6 小时看一次，有新版就更新',
   'upgrade.done': '已更新到 {version}。',
   'upgrade.latest': '这仍是最新的版本。',
   'upgrade.failed': '没有更新成功。',

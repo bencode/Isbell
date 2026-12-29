@@ -429,7 +429,6 @@ export const en = {
   'upgrade.from': 'isbell {from} → {to}',
   'upgrade.run': 'Update',
   'upgrade.auto': 'Update automatically from now on',
-  'upgrade.autoHint': 'Looks every 6 hours, and updates when there is a new version',
   'upgrade.done': 'Updated to {version}.',
   'upgrade.latest': 'That is still the latest release.',
   'upgrade.failed': 'The update did not go through.',

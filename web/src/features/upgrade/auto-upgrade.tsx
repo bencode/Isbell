@@ -60,10 +60,7 @@ export function AutoUpgrade({ entry, newer }: { entry: MachineEntry; newer: bool
           disabled={busy}
           onChange={e => change(e.target.checked)}
         />
-        <span>
-          {t('upgrade.auto')}
-          <span className="block text-xs text-muted">{t('upgrade.autoHint')}</span>
-        </span>
+        {t('upgrade.auto')}
       </label>
       {problem ? <p className="m-0 text-xs text-danger">{problem}</p> : null}
     </div>
