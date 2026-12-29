@@ -508,6 +508,15 @@
       ]
     },
     {
+      "text": "[isbell message: M12] yes",
+      "pieces": [
+        {
+          "message": "M12"
+        },
+        " yes"
+      ]
+    },
+    {
       "text": "nothing here",
       "pieces": ["nothing here"]
     }

@@ -90,11 +90,9 @@ describe('applyMention', () => {
 describe('splitRefs', () => {
   it.each(cases.refs)('$text', ({ text, pieces }) => {
     const cut = splitRefs(text)
-    expect(cut.map(p => (typeof p === 'string' ? p : 'role' in p ? { role: p.role } : p))).toEqual(pieces)
+    expect(
+      cut.map(p => (typeof p === 'string' ? p : 'role' in p ? { role: p.role } : { message: p.message })),
+    ).toEqual(pieces)
     expect(cut.map(p => (typeof p === 'string' ? p : p.text)).join('')).toBe(text)
-  })
-  it('cuts out a message named', () => {
-    const ref = '[isbell message: M12]'
-    expect(splitRefs(`${ref} yes`)).toEqual([{ message: 'M12', text: ref }, ' yes'])
   })
 })

@@ -212,20 +212,24 @@ struct You: View {
         .padding(.leading, 48)
     }
 
-    /// The words as sent, each role named in them as a tag. Its ground is square: round, it would be a
+    /// The words as sent, each role and message named in them as a tag. Its ground is square: round, it would be a
     /// view of its own, and long words would not wrap around it.
     private func said(_ text: String) -> AttributedString {
-        splitRoleRefs(text).reduce(into: AttributedString()) { words, piece in
+        splitRefs(text).reduce(into: AttributedString()) { words, piece in
             switch piece {
             case .text(let text): words += AttributedString(text)
-            case .role(let name):
-                var tag = AttributedString("@\(name)")
-                tag.foregroundColor = Palette.accent
-                tag.backgroundColor = Palette.accentSoft
-                tag.inlinePresentationIntent = .stronglyEmphasized
-                words += tag
+            case .role(let name): words += tag("@\(name)")
+            case .message(let name): words += tag(name)
             }
         }
+    }
+
+    private func tag(_ name: String) -> AttributedString {
+        var tag = AttributedString(name)
+        tag.foregroundColor = Palette.accent
+        tag.backgroundColor = Palette.accentSoft
+        tag.inlinePresentationIntent = .stronglyEmphasized
+        return tag
     }
 
     private var bubble: UnevenRoundedRectangle {

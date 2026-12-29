@@ -88,11 +88,11 @@ public func lastActive(_ m: MessageEntry) -> Int64 { m.replies.last?.time ?? m.t
 public func asksYou(_ m: MessageEntry) -> Bool { m.kind == .ask || m.kind == .warn }
 
 /// The words written in answer to message `id`, none with files alone, as the agent is told them: after
-/// its number, as a choice picked on it is; an agent's own command (`/`, `!`) as it is, which it knows by
+/// the message, named as a role is; an agent's own command (`/`, `!`) as it is, which it knows by
 /// how it starts. As the web's aboutMessage.
 public func aboutMessage(_ id: Int64, _ words: String) -> String {
     if words.hasPrefix("/") || words.hasPrefix("!") { return words }
-    return words.isEmpty ? "Re M\(id):" : "Re M\(id): \(words)"
+    return words.isEmpty ? "[isbell message: M\(id)]" : "[isbell message: M\(id)] \(words)"
 }
 
 /// A message from one machine's book.

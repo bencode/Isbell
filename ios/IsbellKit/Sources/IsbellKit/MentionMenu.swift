@@ -188,19 +188,21 @@ public func applyMention(_ text: String, at typing: MentionTyping, item: Mention
     return (text[..<start] + words + after, typing.start + put.utf16.count)
 }
 
-/// A run of what was sent: plain words, or a role named in them.
-public enum RolePiece: Sendable, Equatable {
+/// A run of what was sent: plain words, or a role or a message (`M12`) named in them.
+public enum RefPiece: Sendable, Equatable {
     case text(String)
     case role(String)
+    case message(String)
 }
 
-/// `text` cut into its plain runs and the roles named in it.
-public func splitRoleRefs(_ text: String) -> [RolePiece] {
-    var pieces: [RolePiece] = []
+/// `text` cut into its plain runs and the roles and messages named in it.
+public func splitRefs(_ text: String) -> [RefPiece] {
+    var pieces: [RefPiece] = []
     var from = text.startIndex
-    for match in text.matches(of: /\[isbell role: ([^\]\n]+)\]/) {
+    for match in text.matches(of: /\[isbell (role|message): ([^\]\n]+)\]/) {
         if match.range.lowerBound > from { pieces.append(.text(String(text[from..<match.range.lowerBound]))) }
-        pieces.append(.role(match.1.trimmingCharacters(in: .whitespaces)))
+        let name = match.2.trimmingCharacters(in: .whitespaces)
+        pieces.append(match.1 == "role" ? .role(name) : .message(name))
         from = match.range.upperBound
     }
     if from < text.endIndex { pieces.append(.text(String(text[from...]))) }
