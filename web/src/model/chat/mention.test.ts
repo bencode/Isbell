@@ -8,7 +8,7 @@ import {
   type MentionScope,
   roleItems,
   rootFileItems,
-  splitRoleRefs,
+  splitRefs,
   stepScope,
   typingMention,
 } from './mention'
@@ -87,10 +87,14 @@ describe('applyMention', () => {
   })
 })
 
-describe('splitRoleRefs', () => {
+describe('splitRefs', () => {
   it.each(cases.refs)('$text', ({ text, pieces }) => {
-    const cut = splitRoleRefs(text)
-    expect(cut.map(p => (typeof p === 'string' ? p : { role: p.role }))).toEqual(pieces)
+    const cut = splitRefs(text)
+    expect(cut.map(p => (typeof p === 'string' ? p : 'role' in p ? { role: p.role } : p))).toEqual(pieces)
     expect(cut.map(p => (typeof p === 'string' ? p : p.text)).join('')).toBe(text)
+  })
+  it('cuts out a message named', () => {
+    const ref = '[isbell message: M12]'
+    expect(splitRefs(`${ref} yes`)).toEqual([{ message: 'M12', text: ref }, ' yes'])
   })
 })

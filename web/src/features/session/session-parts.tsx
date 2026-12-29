@@ -220,17 +220,23 @@ export function SessionBody({
 }
 
 /** A reply, sent as typed into the agent; while the agent asks, its terminal takes the answer, as
- * words typed here would land in its menu. */
+ * words typed here would land in its menu. `about`: the message pinned over the chat. */
 export function SessionDock({
   mid,
   paneId,
   project,
   session,
   state,
+  about,
   onDraft,
   onSent,
   autoFocus = false,
-}: Parts & { onDraft: () => void; onSent: (text: string) => void; autoFocus?: boolean }) {
+}: Parts & {
+  about?: number | undefined
+  onDraft: () => void
+  onSent: (text: string) => void
+  autoFocus?: boolean
+}) {
   const t = useI18n()
   const { footer, unread, stepping, stuck, step } = state.footer
   const { models } = state
@@ -263,6 +269,7 @@ export function SessionDock({
         project={project.path}
         cwd={session.cwd ?? project.path}
         self={session.role}
+        about={about}
         onSent={onSent}
         onDraft={onDraft}
         machine={project.machine}

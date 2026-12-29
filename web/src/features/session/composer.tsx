@@ -23,7 +23,7 @@ import { useVoice, VOICE_LABEL, VoiceIcon, VoicePill } from './voice'
  * what ⇧Tab in the words does, as in the agent's own terminal, in place of moving the focus back.
  * `kind` and `project`: the agent's slash commands and skills, offered as a command is typed.
  * `cwd` and `self`: where the agent works and the role it took, for what `@` offers: the files
- * there and the other roles. `onModel` and `held`: as `useComposer`. */
+ * there and the other roles. `onModel`, `held` and `about`: as `useComposer`. */
 export function Composer({
   mid,
   paneId,
@@ -31,6 +31,7 @@ export function Composer({
   project,
   cwd,
   self,
+  about,
   onSent,
   onDraft,
   machine,
@@ -49,6 +50,7 @@ export function Composer({
   project: string
   cwd: string
   self: string | undefined
+  about?: number | undefined
   onSent: (text: string) => void
   /** Something is being written or attached, which keeps its tab. */
   onDraft: () => void
@@ -73,7 +75,9 @@ export function Composer({
     machine,
     onModel,
     held,
+    about,
   })
+  const to = about === undefined ? self : `M${about}`
   const slash = useSlashMenu(mid, kind, project, text, setText)
   const heldRef = useRef(held)
   heldRef.current = held
@@ -127,8 +131,8 @@ export function Composer({
       }}
       onBlur={() => setLeaving(false)}
       onPaste={files.paste}
-      aria-label={self ? t('composer.replyTo', { name: self }) : t('composer.placeholder')}
-      placeholder={self ? t('composer.replyTo', { name: self }) : t('composer.placeholder')}
+      aria-label={to ? t('composer.replyTo', { name: to }) : t('composer.placeholder')}
+      placeholder={to ? t('composer.replyTo', { name: to }) : t('composer.placeholder')}
       className="field-sizing-content max-h-48 min-h-6 resize-none border-0 bg-transparent py-1 text-sm text-text outline-none placeholder:text-faint"
     />
   )

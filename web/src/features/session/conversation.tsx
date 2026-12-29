@@ -5,7 +5,7 @@
 import { Copy } from 'lucide-react'
 import { type ReactNode, useContext, useState } from 'react'
 import { useI18n } from '../../core/i18n'
-import { splitRoleRefs } from '../../model/chat/mention'
+import { splitRefs } from '../../model/chat/mention'
 import { modelName } from '../../model/chat/tools'
 import type { Asked, ChatTurn } from '../../model/chat/types'
 import { splitUploads } from '../../model/files/uploads'
@@ -169,7 +169,7 @@ function You({ asked, at }: { asked: Asked; at: number }) {
       ) : null}
       {asked.text.trim() ? (
         <div className="rounded-[14px_14px_4px_14px] bg-accent-soft px-[13px] py-[9px] leading-[1.6] wrap-anywhere whitespace-pre-wrap">
-          {keyed(splitRoleRefs(asked.text), p => (typeof p === 'string' ? p : p.text)).map(([key, piece]) =>
+          {keyed(splitRefs(asked.text), p => (typeof p === 'string' ? p : p.text)).map(([key, piece]) =>
             typeof piece === 'string' ? (
               <MentionText key={key} text={piece} />
             ) : (
@@ -178,8 +178,8 @@ function You({ asked, at }: { asked: Asked; at: number }) {
                 title={piece.text}
                 className="mx-px inline-flex items-baseline gap-0.5 rounded-md bg-raised px-1.5 font-medium text-accent"
               >
-                <span aria-hidden>@</span>
-                {piece.role}
+                {'role' in piece ? <span aria-hidden>@</span> : null}
+                {'role' in piece ? piece.role : piece.message}
               </span>
             ),
           )}

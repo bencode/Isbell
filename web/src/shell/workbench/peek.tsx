@@ -11,6 +11,7 @@ import { errorText, useI18n } from '../../core/i18n'
 import { lastInTerminal, tabsOf } from '../../core/prefs'
 import { useSharedSpaces, useSharedSpacesReady } from '../../core/shared-spaces'
 import { ProvideSpace, useProjects, useSpace, useSpaceView } from '../../core/space'
+import { usePinned } from '../../features/session/pinned'
 import { type Found, locate, type Placed, type Project, paneKey, type Session } from '../../model/projects'
 import { projectsSettled } from '../../model/space'
 import {
@@ -82,6 +83,10 @@ export function usePeek() {
     else if (terminal) navigate(sessionTabHref(project.key, mid, paneId, true), { replace: true })
     else if (peekOf(search)) go(null)
   }
+  /** Looks at a session to answer `message` of its machine: at its chat, which has it pinned, also
+   * over the session's own tab, which has none. */
+  const answer = ({ session: { mid, paneId } }: Placed, message: number) =>
+    go({ mid, paneId, terminal: false, message })
   /** Shows a session in its tab, opening one when it has none; one open keeps its view unless the
    * terminal is asked for. */
   const openTab = ({ session: { mid, paneId }, project }: Placed, terminal?: boolean) => {
@@ -92,7 +97,7 @@ export function usePeek() {
       replace: tabOf(search, isTab) === id,
     })
   }
-  return { peek: peekOf(search), search, go, open, openTab }
+  return { peek: peekOf(search), search, go, open, answer, openTab }
 }
 
 /** A directory run in but not listed, made one of its machine's projects. */
@@ -126,6 +131,8 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
   const { mid, paneId } = peek
   // One shared with the user has no tab, and its machine none of the user's projects.
   const own = !peek.space
+  const message = usePinned(mid, peek.message)
+  const { message: _, ...unpinned } = peek
   const openTab = () => {
     if (own) navigate(sessionTabHref(found.project.key, mid, paneId, peek.terminal))
   }
@@ -146,6 +153,7 @@ function Looking({ peek, found, go }: { peek: Peeked; found: Found; go: (to: Pee
       found={found}
       terminal={peek.terminal}
       autoFocus={!COARSE}
+      pinned={message && { message, onClose: () => go(unpinned) }}
       onShow={view => go({ ...peek, terminal: view === 'terminal' })}
       // No tab here to keep for it.
       onDraft={() => undefined}

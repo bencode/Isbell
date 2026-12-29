@@ -97,10 +97,10 @@ test('questions first, then warnings, then the rest, each the latest active firs
 })
 
 test.each([
-  ['Go on', 'Re M12: Go on'],
-  ['one\ntwo', 'Re M12: one\ntwo'],
-  ['1/2 of it', 'Re M12: 1/2 of it'],
-  ['', 'Re M12:'],
+  ['Go on', '[isbell message: M12] Go on'],
+  ['one\ntwo', '[isbell message: M12] one\ntwo'],
+  ['1/2 of it', '[isbell message: M12] 1/2 of it'],
+  ['', '[isbell message: M12]'],
   ['/clear', '/clear'],
   ['!ls', '!ls'],
 ])('%j in answer to a message', (words, told) => {

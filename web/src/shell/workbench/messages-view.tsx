@@ -39,14 +39,22 @@ function usePlaces(posted: Posted[]) {
   const roles = useRunningRoles()
   const projects = useProjects()
   const shelves = useGoalShelves()
-  const { open: peekAt } = usePeek()
+  const { open: peekAt, answer } = usePeek()
   const machines = new Map(posted.map(p => [p.mid, p.name]))
 
   const projectName = (p: (typeof projects)[number]) => (p.configured ? p.name : p.display)
   const tasksOf = (mid: string) => shelves.find(s => s.mid === mid)?.book.tasks ?? []
 
-  /** A session: looked at while it runs; else its record, in the project `dir` is in. */
-  const session = (mid: string, agent: string, id: string, label: string, dir: string | undefined) => {
+  /** A session: looked at while it runs, to answer the message `about`; else its record, in the
+   * project `dir` is in. */
+  const session = (
+    mid: string,
+    agent: string,
+    id: string,
+    label: string,
+    dir: string | undefined,
+    about?: number,
+  ) => {
     const at = dir ? projectHolding(projects, mid, dir) : undefined
     const placed = running(mid, agent, id)
     const where = [at && projectName(at.project), machines.size > 1 ? machines.get(mid) : undefined]
@@ -58,7 +66,7 @@ function usePlaces(posted: Posted[]) {
         where,
         gone: false,
         title: t('tasks.peek', { name: label }),
-        onPeek: () => peekAt(placed),
+        onPeek: () => (about ? answer(placed, about) : peekAt(placed)),
       }
     if (!at) return { label, where, gone: true }
     const to = { pathname: projectHref(at.project.key), search: withTab('', closedTabId(mid, agent, id)) }
@@ -79,16 +87,16 @@ function usePlaces(posted: Posted[]) {
   return {
     peekAt,
     tasksOf,
-    source: (mid: string, { from }: Message): Source | undefined =>
+    source: (mid: string, { id, from }: Message): Source | undefined =>
       from && {
-        ...session(mid, from.agent, from.session, from.role ?? agentName(from.agent), from.dir),
+        ...session(mid, from.agent, from.session, from.role ?? agentName(from.agent), from.dir, id),
         plain: !from.role,
       },
-    /** A role, looked at while an agent runs it. */
-    role: (mid: string, role: string): Place => {
+    /** Who replied to the message `about`, by role: looked at while an agent runs it, to answer that. */
+    role: (mid: string, role: string, about: number): Place => {
       const placed = roles.get(roleKey(mid, role))
       if (!placed) return { label: role }
-      return { label: role, title: t('tasks.peek', { name: role }), onPeek: () => peekAt(placed) }
+      return { label: role, title: t('tasks.peek', { name: role }), onPeek: () => answer(placed, about) }
     },
     /** What a message links to, unless that is its own session. */
     link: (mid: string, { link: text, from }: Message): Place | undefined => {
@@ -115,7 +123,7 @@ function Item({ posted: { mid, message }, places, now }: ItemProps) {
   const source = places.source(mid, message)
   const link = places.link(mid, message)
   const whoOf = (role: string) => {
-    const place = places.role(mid, role)
+    const place = places.role(mid, role, message.id)
     return !place.onPeek && source && message.from?.role === role ? source : place
   }
   return (

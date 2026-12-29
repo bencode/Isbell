@@ -27,10 +27,9 @@ import { projectHolding } from '../../../model/files/worktrees'
 import { lastActive, type Message, type MessageKind, parseLink } from '../../../model/messages'
 import type { Placed } from '../../../model/projects'
 import { skillsForDispatch } from '../../../model/skills'
-import { endedHref, projectFilesHref, sessionHref } from '../../../utils/hrefs'
+import { endedHref, PIN, projectFilesHref, sessionHref } from '../../../utils/hrefs'
 import { since } from '../../../utils/time'
 import { Owner, taskHref } from '../tasks/parts'
-import { PIN } from './pinned'
 
 const KINDS: Readonly<Record<MessageKind, { glyph: string; tone: string }>> = {
   ask: { glyph: '?', tone: 'bg-warn/15 text-warn' },
