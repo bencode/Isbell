@@ -1,11 +1,9 @@
 // One authenticated WebSocket to the relay, as a client, with its calls and streams in a Router; the
-// connection comes back on its own after a drop, except when the relay rejects the key.
+// connection comes back on its own after a drop.
 
 import Foundation
 import os
 
-/// Close code the relay uses when the key does not verify.
-private let closeAuthFailed = 4003
 private let backoff: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(30)]
 /// How long a call made while the connection is down, or while a ping checks it, waits for it, as
 /// when the app comes back from the background and dials again.
@@ -16,7 +14,7 @@ private let probeWait: Duration = .seconds(2)
 private let maxMessage = 16 << 20
 
 public enum ConnStatus: Sendable, Equatable {
-    case connecting, open, reconnecting, rejected
+    case connecting, open, reconnecting
 }
 
 public struct CallError: Error, Sendable, Equatable {
@@ -51,7 +49,7 @@ public final class RelayConnection {
     private var ready = false
     private var attempt = 0
     private var retry: Task<Void, Never>?
-    /// Closed here, or refused by the relay: it does not dial again, and a call fails at once.
+    /// Closed here: it does not dial again, and a call fails at once.
     private var closed = false
     private lazy var pacer: Pacer = Pacer({ [weak self] in self?.send($0) },
                                           wanted: { [weak self] in self?.router.waits($0) ?? false })
@@ -299,13 +297,6 @@ public final class RelayConnection {
         task = nil
         ready = false
         fail(code: "disconnected", msg: "lost the connection to the relay") { _ in true }
-        if socket.closeCode.rawValue == closeAuthFailed {
-            closed = true
-            linkNote("dropped: the relay refused the key")
-            releaseWaiters(false)
-            onEvent(.status(.rejected))
-            return
-        }
         if closed { return }
         onEvent(.status(.reconnecting))
         let delay = backoff[min(attempt, backoff.count - 1)]
@@ -337,6 +328,8 @@ public final class RelayConnection {
             reconnectNow()
         }
         guard ok else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
+        // Runs a moment after it was let go: the socket may have been replaced by one not authenticated yet.
+        try await whenConnected()
     }
 
     private func releaseWaiter(_ key: Int, _ ok: Bool) {

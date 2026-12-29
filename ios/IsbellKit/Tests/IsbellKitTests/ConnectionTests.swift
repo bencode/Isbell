@@ -10,12 +10,13 @@ import Testing
 /// A relay that takes any key, and does to each connection in turn what the test says, `serve` after.
 @MainActor
 private final class FakeRelay {
-    enum Way { case serve, hang }
+    enum Way { case serve, hang, refuse }
 
     private let listener: NWListener
     private var ways: [Way]
     private var open: [NWConnection] = []
     private var authed: Set<ObjectIdentifier> = []
+    private var refused: Set<ObjectIdentifier> = []
     /// Calls that came before the key, for which it cuts the connection, as the relay does.
     private(set) var early = 0
     /// When each connection came.
@@ -43,6 +44,7 @@ private final class FakeRelay {
         // Kept, or it would be closed: one never started takes the dial and does not answer it.
         open.append(connection)
         if way == .hang { return }
+        if way == .refuse { refused.insert(ObjectIdentifier(connection)) }
         connection.stateUpdateHandler = { [weak self] state in
             guard case .ready = state else { return }
             MainActor.assumeIsolated {
@@ -67,6 +69,10 @@ private final class FakeRelay {
     private func answer(_ connection: NWConnection, _ data: Data) {
         guard let frame = try? decode(.text(String(decoding: data, as: UTF8.self))) else { return }
         switch frame.header {
+        case .auth where refused.contains(ObjectIdentifier(connection)):
+            let close = NWProtocolWebSocket.Metadata(opcode: .close)
+            close.closeCode = .privateCode(4003)
+            connection.send(content: nil, contentContext: .init(identifier: "close", metadata: [close]), completion: .idempotent)
         case .auth:
             authed.insert(ObjectIdentifier(connection))
             send(connection, #"{"t":"snapshot","machines":[]}"#)
@@ -192,6 +198,36 @@ private func until(_ limit: Duration = .seconds(8), _ holds: () -> Bool) async -
     connection.redial()
     _ = try await call.value
     #expect(relay.early == 0)
+    connection.close()
+    relay.stop()
+}
+
+@MainActor @Test func aCallLetGoAsTheSocketIsReplacedWaitsForTheNext() async throws {
+    let relay = try await FakeRelay()
+    var connection: RelayConnection!
+    var opened = 0
+    connection = RelayConnection(url: relay.url, identity: identity) { event in
+        guard case .status(.open) = event else { return }
+        opened += 1
+        // The call was let go already, and has not run yet.
+        if opened == 1 { connection.redial() }
+    }
+    let answer = try? await connection.call("m", "x", .object([:]), timeout: .seconds(5))
+    #expect(relay.early == 0)
+    #expect(answer != nil)
+    #expect(relay.dials.count == 2)
+    connection.close()
+    relay.stop()
+}
+
+@MainActor @Test func aRefusalIsDialedAgainLikeAnyDrop() async throws {
+    let relay = try await FakeRelay([.refuse])
+    let connection = connect(relay)
+    #expect(await until(.seconds(3)) { connection.live })
+    try #require(relay.dials.count == 2)
+    let wait = relay.dials[1] - relay.dials[0]
+    #expect(wait > .milliseconds(900))
+    _ = try await connection.call("m", "x", .object([:]), timeout: .seconds(5))
     connection.close()
     relay.stop()
 }

@@ -78,7 +78,7 @@ func linkLine(_ status: ConnStatus) -> Text? {
     switch status {
     case .connecting: Text("Connecting…").foregroundStyle(Palette.warn)
     case .reconnecting: Text("Reconnecting…").foregroundStyle(Palette.warn)
-    case .open, .rejected: nil
+    case .open: nil
     }
 }
 

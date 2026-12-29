@@ -5,8 +5,8 @@ struct RootView: View {
 
     var body: some View {
         switch app.phase {
-        case .join(let rejected):
-            NavigationStack { WelcomeView(rejected: rejected) }
+        case .join:
+            NavigationStack { WelcomeView() }
         case .joined(let store):
             MainTabs().environment(store)
         }

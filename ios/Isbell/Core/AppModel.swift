@@ -1,5 +1,5 @@
-// The space key's life in the app: read at launch, stored on joining, dropped on leaving or when
-// the relay rejects it. What the app remembers of a space goes with it.
+// The space key's life in the app: read at launch, stored on joining, dropped on leaving.
+// What the app remembers of a space goes with it.
 
 import IsbellKit
 import Observation
@@ -8,12 +8,12 @@ import os
 @Observable
 final class AppModel {
     enum Phase {
-        case join(rejected: Bool)
+        case join
         case joined(SpaceStore)
     }
 
     let prefs = Prefs()
-    private(set) var phase: Phase = .join(rejected: false)
+    private(set) var phase: Phase = .join
     @ObservationIgnored private var active = false
 
     init() {
@@ -32,8 +32,10 @@ final class AppModel {
     }
 
     func leave() {
-        drop()
-        phase = .join(rejected: false)
+        if case .joined(let store) = phase { store.close() }
+        forgetKey()
+        prefs.clearSpace()
+        phase = .join
     }
 
     /// Whether the app is in front, for the space to keep up with its machines, or `behind`: neither
@@ -44,19 +46,9 @@ final class AppModel {
     }
 
     private func open(_ identity: Identity) -> SpaceStore {
-        let store = SpaceStore(identity: identity, prefs: prefs) { [weak self] in
-            guard let self else { return }
-            drop()
-            phase = .join(rejected: true)
-        }
+        let store = SpaceStore(identity: identity, prefs: prefs)
         store.setActive(active, behind: false)
         return store
-    }
-
-    private func drop() {
-        if case .joined(let store) = phase { store.close() }
-        forgetKey()
-        prefs.clearSpace()
     }
 
     private static func storedKey() -> String? {

@@ -52,7 +52,6 @@ public final class Space {
     public var shells: [Shell] { shellsByMachine.values.flatMap(\.self) }
 
     @ObservationIgnored private var connection: RelayConnection?
-    @ObservationIgnored private let onRejected: @MainActor () -> Void
     // Set in init, once self can be captured by its closures.
     @ObservationIgnored private var links: DirectLinks!
     // A newer pull for a machine wins over a slower, older one: the pull each started, and the one
@@ -70,9 +69,7 @@ public final class Space {
     @ObservationIgnored private var again: Set<String> = []
 
     /// `openDirect` sets up direct links; without it everything goes through the relay.
-    public init(url: URL, identity: Identity, openDirect: DirectOpener? = nil,
-                onRejected: @escaping @MainActor () -> Void) {
-        self.onRejected = onRejected
+    public init(url: URL, identity: Identity, openDirect: DirectOpener? = nil) {
         connection = RelayConnection(url: url, identity: identity) { [weak self] in self?.handle($0) }
         links = DirectLinks(open: openDirect, relay: { [weak self] mid, m, p, timeout async throws(CallError) -> JSON in
             guard let self else { throw CallError(code: "disconnected", msg: "not connected to the relay") }
@@ -200,7 +197,6 @@ public final class Space {
         switch event {
         case .status(let next):
             status = next
-            if next == .rejected { onRejected() }
         case .snapshot(let entries):
             took(snapshot: entries)
         case .state(let value):
