@@ -9,6 +9,7 @@ import { errorText, useI18n } from '../../core/i18n'
 import { useSpace, useSpaceView } from '../../core/space'
 import { UPLOAD_MAX, upload } from '../../model/files/remote'
 import { machineOf } from '../../model/space'
+import { useObjectUrl } from '../../utils/object-url'
 
 /** Files added for machine `mid`, named `machine`, listed in `held`. With `landed`, each is handed
  * over as soon as it is on the machine and leaves the list; without it, `paths` holds them until
@@ -47,7 +48,12 @@ export function useAttachments(
     setProblem(undefined)
     const added = files.map(file => {
       const tooLarge = file.size > UPLOAD_MAX ? { error: t('upload.tooLarge') } : {}
-      return { file, item: { id: nextId(), name: file.name, size: file.size, sent: 0, ...tooLarge } }
+      // Handed over as it lands, one is not listed long enough to be told apart.
+      const image = !landed && file.type.startsWith('image/') ? { image: file } : {}
+      return {
+        file,
+        item: { id: nextId(), name: file.name, size: file.size, sent: 0, ...tooLarge, ...image },
+      }
     })
     setItems(all => [...all, ...added.map(a => a.item)])
     for (const { file, item } of added) if (!item.error) void send(item.id, file)
@@ -148,36 +154,59 @@ export function PickFiles({
 }
 
 export function Attachments({ items, onRemove }: { items: Attachment[]; onRemove: (id: number) => void }) {
-  const t = useI18n()
   if (!items.length) return null
   return (
-    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+    <ul className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
       {items.map(a => (
-        <li
-          key={a.id}
-          title={a.error ?? a.path ?? a.name}
-          className={`flex max-w-64 items-center gap-1.5 rounded-md border bg-bg py-0.5 pr-0.5 pl-2 text-[12px] ${a.error ? 'border-danger text-danger' : 'border-line text-text'}`}
-        >
-          <Paperclip size={12} className="flex-none opacity-60" />
-          <span className="min-w-0 truncate">{a.name}</span>
-          {a.error ? (
-            <span className="min-w-0 truncate text-[11px]">{a.error}</span>
-          ) : a.path ? null : (
-            <span className="flex-none font-mono text-[11px] text-faint">
-              {Math.floor((a.sent * 100) / Math.max(a.size, 1))}%
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => onRemove(a.id)}
-            aria-label={t('upload.remove')}
-            title={t('upload.remove')}
-            className="inline-flex size-5 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent text-faint hover:text-text"
-          >
-            <X size={12} />
-          </button>
-        </li>
+        <Item key={a.id} item={a} onRemove={() => onRemove(a.id)} />
       ))}
     </ul>
+  )
+}
+
+/** An image as a thumbnail; any other file by its name, and an image too that this page no longer
+ * holds, having been loaded again, or that the browser cannot show, as with a HEIC photo. */
+function Item({ item: a, onRemove }: { item: Attachment; onRemove: () => void }) {
+  const t = useI18n()
+  const [broken, setBroken] = useState(false)
+  const image = broken ? undefined : a.image
+  const src = useObjectUrl(image)
+  return (
+    <li
+      title={a.error ?? a.path ?? a.name}
+      className={`relative flex max-w-64 items-center gap-1.5 border bg-bg text-[12px] ${image ? 'overflow-hidden rounded-lg' : 'rounded-md py-0.5 pr-0.5 pl-2'} ${a.error ? 'border-danger text-danger' : 'border-line text-text'}`}
+    >
+      {image ? (
+        <img
+          src={src}
+          alt={a.name}
+          onError={() => setBroken(true)}
+          className="block h-14 w-auto min-w-14 max-w-28 flex-none object-cover"
+        />
+      ) : (
+        <>
+          <Paperclip size={12} className="flex-none opacity-60" />
+          <span className="min-w-0 truncate">{a.name}</span>
+        </>
+      )}
+      {a.error ? (
+        <span className={`min-w-0 text-[11px] ${image ? 'line-clamp-3 pr-7' : 'truncate'}`}>{a.error}</span>
+      ) : a.path ? null : (
+        <span
+          className={`flex-none font-mono text-[11px] ${image ? 'absolute inset-0 grid place-items-center bg-black/45 font-semibold text-white' : 'text-faint'}`}
+        >
+          {Math.floor((a.sent * 100) / Math.max(a.size, 1))}%
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={t('upload.remove')}
+        title={t('upload.remove')}
+        className={`inline-flex size-5 flex-none cursor-pointer items-center justify-center border-0 ${image ? 'absolute top-0.5 right-0.5 rounded-full bg-black/60 text-white' : 'rounded bg-transparent text-faint hover:text-text'}`}
+      >
+        <X size={12} />
+      </button>
+    </li>
   )
 }

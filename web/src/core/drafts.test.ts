@@ -63,6 +63,16 @@ describe('drafts', () => {
     expect((await openPage()).draftOf('m/w1:p1')).toEqual({ text: 'see', files: [] })
   })
 
+  test('an image is held to be shown by, and not written down', async () => {
+    const page = await openPage()
+    const image = new File(['png'], 'a.png', { type: 'image/png' })
+    page.changeDraft('m/w1:p1', () => ({ files: [{ ...file, image }] }))
+    expect(page.draftOf('m/w1:p1').files[0]?.image).toBe(image)
+    const [again] = (await openPage()).draftOf('m/w1:p1').files
+    expect(again).toMatchObject({ name: 'a.png', path: '/tmp/a.png' })
+    expect(again).not.toHaveProperty('image')
+  })
+
   test('once cleared for send, nothing is left of it and new writing starts clean', async () => {
     const page = await openPage()
     page.changeDraft('m/w1:p1', () => ({ text: 'first', files: [file] }))
