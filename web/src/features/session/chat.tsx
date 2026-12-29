@@ -8,6 +8,7 @@ import type { Ran } from '../../core/session-records'
 import { CHAT_FONT_SIZE, type ChatWidth } from '../../model/chat/appearance'
 import type { Project, Session } from '../../model/projects'
 import { useKeptScroll } from '../../utils/kept-scroll'
+import { Pinned, type PinnedMessage } from './pinned'
 import { SessionBody, SessionDock, useSession } from './session-parts'
 import { useChatFollow } from './use-chat-follow'
 
@@ -20,17 +21,19 @@ const WIDTH: Record<ChatWidth, string> = {
 const column = (width: ChatWidth) => `mx-auto w-full px-[22px] ${WIDTH[width]}`
 
 /** `ran`: the session the agent runs, once known. `onDraft`: a reply is being written, which keeps
- * the tab. */
+ * the tab. `pinned`: the message shown over it, which what is sent answers. */
 export function Chat({
   project,
   session,
   ran,
+  pinned,
   onDraft,
   autoFocus = false,
 }: {
   project: Project
   session: Session
   ran: Ran | undefined
+  pinned?: PinnedMessage | undefined
   onDraft: () => void
   autoFocus?: boolean
 }) {
@@ -44,6 +47,11 @@ export function Chat({
   const parts = { mid, paneId, project, session, state }
   return (
     <div className="flex h-full flex-col">
+      {pinned ? (
+        <div className="flex-none pt-2.5">
+          <Pinned key={pinned.message.id} {...pinned} />
+        </div>
+      ) : null}
       <div className="relative min-h-0 flex-1">
         <div
           ref={kept.ref}
@@ -64,7 +72,13 @@ export function Chat({
       </div>
       <div className="flex-none border-t border-line bg-bg">
         <div className={`${column(width)} py-2.5`}>
-          <SessionDock {...parts} onDraft={onDraft} onSent={follow.onSent} autoFocus={autoFocus} />
+          <SessionDock
+            {...parts}
+            about={pinned?.message.id}
+            onDraft={onDraft}
+            onSent={follow.onSent}
+            autoFocus={autoFocus}
+          />
         </div>
       </div>
     </div>

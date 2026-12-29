@@ -237,18 +237,19 @@ export function applyMention(text: string, at: Typing, item: MentionItem): { tex
   return { text: text.slice(0, at.start) + words + after, caret: at.start + put.length }
 }
 
-/** A role named in what was sent. */
-export type RolePiece = { role: string; text: string }
+/** A role, or a message (`M12`), named in what was sent. */
+export type RefPiece = { role: string; text: string } | { message: string; text: string }
 
-const ROLE_REF = /\[isbell role: ([^\]\n]+)\]/g
+const REF = /\[isbell (role|message): ([^\]\n]+)\]/g
 
-/** `text` cut into its plain runs and the roles named in it. */
-export function splitRoleRefs(text: string): (string | RolePiece)[] {
-  const pieces: (string | RolePiece)[] = []
+/** `text` cut into its plain runs and the roles and messages named in it. */
+export function splitRefs(text: string): (string | RefPiece)[] {
+  const pieces: (string | RefPiece)[] = []
   let from = 0
-  for (const m of text.matchAll(ROLE_REF)) {
+  for (const m of text.matchAll(REF)) {
     if (m.index > from) pieces.push(text.slice(from, m.index))
-    pieces.push({ role: (m[1] ?? '').trim(), text: m[0] })
+    const name = (m[2] ?? '').trim()
+    pieces.push(m[1] === 'role' ? { role: name, text: m[0] } : { message: name, text: m[0] })
     from = m.index + m[0].length
   }
   if (from < text.length) pieces.push(text.slice(from))

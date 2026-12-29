@@ -1,23 +1,23 @@
-// A message pinned over a chat on a phone, under its bar, as the book has it now: what it asks or
+// A message pinned over a chat, under its bar, as the book has it now: what it asks or
 // says, and its latest reply. Tapped, it opens in full; its cross unpins it. It is answered in the
 // chat below: while it is pinned, what is sent there names it by its number.
 
 import { Pin, X } from 'lucide-react'
 import { useState } from 'react'
-import { useBooks } from '../../../core/books-store'
-import { useI18n } from '../../../core/i18n'
-import { asksYou, type Message } from '../../../model/messages'
+import { useBooks } from '../../core/books-store'
+import { useI18n } from '../../core/i18n'
+import { asksYou, type Message } from '../../model/messages'
 
-/** The query a session's address pins a message with, by its number. */
-export const PIN = 'm'
+/** A message pinned, and what its cross does. */
+export type PinnedMessage = { message: Message; onClose: () => void }
 
 /** The message an address pins, as the book has it; undefined once it is gone from it. */
-export function usePinned(mid: string, id: string | null): Message | undefined {
+export function usePinned(mid: string, id: number | undefined): Message | undefined {
   const messages = useBooks()[mid]?.messages?.messages
-  return id ? messages?.find(m => m.id === Number(id)) : undefined
+  return id ? messages?.find(m => m.id === id) : undefined
 }
 
-export function Pinned({ message, onClose }: { message: Message; onClose: () => void }) {
+export function Pinned({ message, onClose }: PinnedMessage) {
   const t = useI18n()
   const [open, setOpen] = useState(false)
   const asking = asksYou(message)

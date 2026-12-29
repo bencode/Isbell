@@ -25,6 +25,7 @@ import { usePaneSession } from '../../core/session-records'
 import { useFilesRoots } from '../../core/worktrees'
 import { PathRoot, ShowTerminal } from '../../features/session/context'
 import { EndPane } from '../../features/session/end-pane-dialog'
+import { Pinned, usePinned } from '../../features/session/pinned'
 import { PaneFacts } from '../../features/session/session-parts'
 import type { View } from '../../features/session/subbar'
 import { useFoundPane } from '../../features/session/use-found-pane'
@@ -32,11 +33,10 @@ import { rootHolding } from '../../model/files/worktrees'
 import { type Found, placedWhere } from '../../model/projects'
 import type { Via } from '../../model/space'
 import { showsTerminal, withTerminal } from '../../model/tabs'
-import { projectFilesHref } from '../../utils/hrefs'
+import { PIN, projectFilesHref } from '../../utils/hrefs'
 import { Loading } from '../loading'
 import { BackButton, PhoneBar, TAP } from './bar'
 import { PhoneChat } from './chat'
-import { PIN, Pinned, usePinned } from './inbox/pinned'
 
 // With xterm, which a chat alone does not need.
 const PhoneTerminal = lazy(() => import('./terminal').then(m => ({ default: m.PhoneTerminal })))
@@ -99,7 +99,7 @@ function Opened({ mid, paneId, found }: { mid: string; paneId: string; found: Fo
   const [info, setInfo] = useState(false)
   const [ending, setEnding] = useState(false)
   const [via, setVia] = useState<Via>()
-  const pinned = usePinned(mid, new URLSearchParams(search).get(PIN))
+  const pinned = usePinned(mid, Number(new URLSearchParams(search).get(PIN)))
   const unpin = () => {
     const params = new URLSearchParams(search)
     params.delete(PIN)

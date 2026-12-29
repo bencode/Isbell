@@ -30,3 +30,6 @@ export const endedHref = (key: string, agent: string, id: string) =>
 /** A session on a phone, at the address its push notifications have. */
 export const sessionHref = (mid: string, paneId: string, terminal = false) =>
   `/s/${encodeURIComponent(mid)}${tail(paneId)}${terminal ? '?view=terminal' : ''}`
+
+/** The query its address pins a message with, by its number. */
+export const PIN = 'm'

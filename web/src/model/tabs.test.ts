@@ -191,6 +191,11 @@ describe('the session looked at', () => {
     const shared = { ...peek, space: 'sid1' }
     expect(peekOf(withPeek(search, shared))).toEqual(shared)
     expect(peekOf(withPeek(withPeek(search, shared), peek))).toEqual(peek)
+    // So does the message it answers.
+    const answering = { ...peek, message: 12 }
+    expect(peekOf(withPeek(search, answering))).toEqual(answering)
+    expect(peekOf(withPeek(withPeek(search, answering), peek))).toEqual(peek)
+    expect(queryOf(withPeek(search, answering))).toBe('view=terminal')
     expect(tabOf(search, any)).toBe('session/m1/w2')
     expect(queryOf(search)).toBe('view=terminal')
     expect(withoutPeek(search)).toBe('?view=terminal&tab=session/m1/w2')

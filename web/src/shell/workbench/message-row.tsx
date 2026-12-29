@@ -35,9 +35,17 @@ export type Source = Place & {
 const GOES =
   'cursor-pointer rounded-[3px] no-underline underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
-/** A place's label, in `look`; one that leads somewhere in `lit` too. */
-function PlaceView({ place, look, lit = '' }: { place: Place; look: string; lit?: string }) {
-  const { label, title, to, onPeek, onGo } = place
+type PlaceProps = { place: Place; look: string; lit?: string; face?: ReactNode }
+
+/** A place's label, in `look`, after its `face`; one that leads somewhere in `lit` too. */
+function PlaceView({ place, look, lit = '', face }: PlaceProps) {
+  const { title, to, onPeek, onGo } = place
+  const label = (
+    <>
+      {face}
+      {place.label}
+    </>
+  )
   if (onPeek)
     return (
       <button
@@ -67,10 +75,15 @@ const NAME = 'mr-1.5 font-medium text-text'
 function SourceView({ source }: { source: Source }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-      <span className={`flex-none ${source.gone ? 'opacity-50' : ''}`}>
-        <RoleAvatar name={source.label} size="xs" muted={source.plain} />
-      </span>
-      <PlaceView place={source} look="flex-none font-medium text-muted" />
+      <PlaceView
+        place={source}
+        look="inline-flex flex-none items-center gap-1.5 font-medium text-muted"
+        face={
+          <span className={`flex-none ${source.gone ? 'opacity-50' : ''}`}>
+            <RoleAvatar name={source.label} size="xs" muted={source.plain} />
+          </span>
+        }
+      />
       {source.where ? <span className="min-w-0 truncate">{source.where}</span> : null}
     </span>
   )

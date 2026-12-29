@@ -16,6 +16,7 @@ import { ChatAppearanceControl } from './chat-appearance'
 import { PathRoot, ShowTerminal } from './context'
 import { EndPane } from './end-pane-dialog'
 import { LoopButton } from './loops/loop-button'
+import type { PinnedMessage } from './pinned'
 import { PaneFacts } from './session-parts'
 import { Subbar, type View } from './subbar'
 import { TerminalAppearanceControl } from './terminal-appearance'
@@ -31,6 +32,8 @@ type Props = {
   terminal: boolean
   /** Focus the chat reply box when the chat view opens or becomes visible. */
   autoFocus?: boolean
+  /** The message its chat was opened to answer. */
+  pinned?: PinnedMessage | undefined
   onShow: (view: View) => void
   /** A reply is being written. */
   onDraft: () => void
@@ -45,6 +48,7 @@ export function SessionView({
   found: { project, pane },
   terminal,
   autoFocus = false,
+  pinned,
   onShow,
   onDraft,
   onEnded,
@@ -106,6 +110,7 @@ export function SessionView({
                 project={project}
                 session={agent}
                 ran={ran}
+                pinned={pinned}
                 onDraft={onDraft}
                 autoFocus={autoFocus && shown === 'chat'}
               />

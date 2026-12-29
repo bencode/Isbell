@@ -99,10 +99,10 @@ export const lastActive = (m: Message) => m.replies.at(-1)?.time ?? m.time
 export const asksYou = (m: Message) => m.kind === 'ask' || m.kind === 'warn'
 
 /** The words written in answer to message `id`, none with files alone, as the agent is told them:
- * after its number, as a choice picked on it is; an agent's own command (`/`, `!`) as it is, which it
+ * after the message, named as a role is; an agent's own command (`/`, `!`) as it is, which it
  * knows by how it starts. */
 export const aboutMessage = (id: number, words: string) =>
-  /^[/!]/.test(words) ? words : `Re M${id}: ${words}`.trimEnd()
+  /^[/!]/.test(words) ? words : `[isbell message: M${id}] ${words}`.trimEnd()
 
 /** How soon the user should see it: a question, then a warning, then the rest. */
 const URGENCY: Record<MessageKind, number> = { ask: 0, warn: 1, info: 2, done: 2 }
