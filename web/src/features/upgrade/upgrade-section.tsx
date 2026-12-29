@@ -88,19 +88,21 @@ export function UpgradeSection({
   }
   return (
     <section className="flex flex-col gap-2 border-t border-line pt-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="m-0 font-semibold">
-          {t('upgrade.from', {
-            from: trial?.from ?? (upgrade.phase === 'idle' ? version : upgrade.from),
-            to: trial?.to ?? (upgrade.phase === 'done' ? upgrade.version : NEWEST),
-          })}
-        </p>
-        {able && upgrade.phase === 'idle' && !trial ? (
-          <Button variant="primary" size="small" className="flex-none" onClick={start}>
-            {t('upgrade.run')}
-          </Button>
-        ) : null}
-      </div>
+      {upgrade.phase === 'done' ? null : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="m-0 font-semibold">
+            {t('upgrade.from', {
+              from: trial?.from ?? (upgrade.phase === 'idle' ? version : upgrade.from),
+              to: trial?.to ?? NEWEST,
+            })}
+          </p>
+          {able && upgrade.phase === 'idle' && !trial ? (
+            <Button variant="primary" size="small" className="flex-none" onClick={start}>
+              {t('upgrade.run')}
+            </Button>
+          ) : null}
+        </div>
+      )}
       {body()}
     </section>
   )
