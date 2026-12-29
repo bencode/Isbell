@@ -32,6 +32,8 @@ final class AskModel {
     /// The question just came up.
     private(set) var locked = false
     private(set) var reading = false
+    /// What Codex waits on is a dialog of its own, not a reply; nil until read, and for any other agent.
+    var codexDialog: Bool?
     /// What is written, and checked, for the question shown; sent with its answer.
     var words = ""
     var checked: Set<Int> = []
@@ -59,7 +61,7 @@ final class AskModel {
         /// Claude Code's own question, by its record.
         case claude(ClaudeAsk)
         /// Whatever the agent waits on.
-        case blocked(claude: Bool)
+        case blocked(kind: String?)
         /// Codex's menu to go ahead with its plan, and nothing else.
         case codexPlan
     }
@@ -84,9 +86,12 @@ final class AskModel {
             let screen = try await agentScreen(space.call, mid: mid, paneId: paneId)
             guard current == generation, !Task.isCancelled else { return }
             error = nil
-            show(parse(screen, looking), soon: looking == .blocked(claude: true) && unrecordedAsk(screen) != nil)
+            if case .blocked(let kind) = looking { codexDialog = IsbellKit.codexDialog(kind, screen: screen) }
+            guard codexDialog != false else { return }
+            show(parse(screen, looking), soon: looking == .blocked(kind: "claude") && unrecordedAsk(screen) != nil)
         } catch {
             guard current == generation, !Task.isCancelled else { return }
+            if case .blocked(let kind) = looking { codexDialog = IsbellKit.codexDialog(kind, screen: "") }
             self.error = error
         }
     }
@@ -148,7 +153,7 @@ final class AskModel {
     private func parse(_ screen: String, _ looking: Looking) -> TerminalPrompt? {
         switch looking {
         case .claude(let ask): claudePrompt(screen, ask: ask)
-        case .blocked(let claude): (claude ? unrecordedAsk(screen) : nil) ?? parseTerminalPrompt(screen)
+        case .blocked(let kind): (kind == "claude" ? unrecordedAsk(screen) : nil) ?? parseTerminalPrompt(screen)
         case .codexPlan: parseTerminalPrompt(screen).flatMap { asksCodexPlan($0) ? $0 : nil }
         }
     }

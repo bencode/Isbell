@@ -170,6 +170,7 @@ struct SessionView: View {
         let front = phase == .active && !terminal && !covered && !elsewhere
         // Codex's plan waits without herdr telling of it, so only its screen does.
         let asks = looking != nil && (looking != .codexPlan || asking.codexPlanUp)
+            && !codexTakesReply(session.kind, session.status, dialog: asking.codexDialog)
         return Group {
             switch model.record {
             case .found where model.turns != nil:
@@ -232,6 +233,7 @@ struct SessionView: View {
             guard front else { return }
             await controls.watch(store.space, status: session.status)
         }
+        .onChange(of: session.statusSince) { asking.codexDialog = nil }
         .onChange(of: asks) { _, now in if !now { asking.over() } }
         .background(MenuWatch(elsewhere: $elsewhere))
         .sheet(isPresented: Binding { controls.menu.panel } set: { if !$0 { controls.menu.close(store.space) } }, onDismiss: {
@@ -250,7 +252,7 @@ struct SessionView: View {
     private func looking(_ session: Session) -> AskModel.Looking? {
         let turns = model.turns ?? []
         if session.kind == "claude", let ask = openAsk(turns) { return .claude(ask) }
-        if session.status == .blocked { return .blocked(claude: session.kind == "claude") }
+        if session.status == .blocked { return .blocked(kind: session.kind) }
         let stopped = session.status == .idle || session.status == .done
         return session.kind == "codex" && stopped && planPending(turns) ? .codexPlan : nil
     }
