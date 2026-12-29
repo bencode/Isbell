@@ -1,11 +1,11 @@
 // The keys a phone keyboard lacks, in the web's order (web/src/shell/mobile/key-bar.tsx): Esc 1 2 3
-// ⇧Tab PgUp PgDn Tab ^C scroll, ^C last as a second press quits an agent; 🎤 ⌨ ↑ ↓ ⏎ stay in reach.
+// ⇧Tab ⇧← PgUp PgDn Tab ^C scroll, ^C last as a second press quits an agent; 🎤 ⌨ ↑ ↓ ⏎ stay in reach.
 // While recording, the bar is the recording's.
 
 import SwiftUI
 
 enum BarKey: Hashable {
-    case esc, one, two, three, backTab, pageUp, pageDown, tab, interrupt, up, down, enter
+    case esc, one, two, three, backTab, shiftLeft, pageUp, pageDown, tab, interrupt, up, down, enter
 
     /// What the key sends; nil for the arrows, which the terminal sends in the cursor-key mode the
     /// program asked for.
@@ -17,6 +17,8 @@ enum BarKey: Hashable {
             case .two: "2"
             case .three: "3"
             case .backTab: "\u{1b}[Z"
+            // Opens the questions Codex asked while it works on.
+            case .shiftLeft: "\u{1b}[1;2D"
             case .pageUp: "\u{1b}[5~"
             case .pageDown: "\u{1b}[6~"
             case .tab: "\t"
@@ -39,7 +41,7 @@ struct KeyBar: View {
 
     private static let scrolled: [(BarKey, String)] = [
         (.esc, "Esc"), (.one, "1"), (.two, "2"), (.three, "3"), (.backTab, "⇧Tab"),
-        (.pageUp, "PgUp"), (.pageDown, "PgDn"), (.tab, "Tab"), (.interrupt, "^C"),
+        (.shiftLeft, "⇧←"), (.pageUp, "PgUp"), (.pageDown, "PgDn"), (.tab, "Tab"), (.interrupt, "^C"),
     ]
 
     var body: some View {

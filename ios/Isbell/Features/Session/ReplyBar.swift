@@ -277,7 +277,7 @@ struct ReplyBar: View {
         let sent = draft.clear()
         error = nil
         do throws(CallError) {
-            try await prompt(store.call, mid: session.mid, paneId: session.paneId, text: told)
+            try await reply(store.call, to: session.kind, mid: session.mid, paneId: session.paneId, text: told)
             onSent(told)
             // It asks there for the words that were left out.
             if shows == .terminal { openTerminal() }
