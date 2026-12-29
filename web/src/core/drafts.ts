@@ -10,6 +10,8 @@ export type Attachment = {
   sent: number
   path?: string
   error?: string
+  /** An image's own file, to show it by: held by this page alone, never written down. */
+  image?: File
 }
 
 /** A list of files, as `useState` holds one. */
