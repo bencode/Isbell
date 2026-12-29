@@ -81,12 +81,12 @@ final class SpaceStore {
     // The first network the monitor reports is the one at start, not a change.
     @ObservationIgnored private var pathKnown = false
 
-    init(identity: Identity, prefs: Prefs, onRejected: @escaping @MainActor () -> Void) {
+    init(identity: Identity, prefs: Prefs) {
         self.identity = identity
         self.prefs = prefs
         space = Space(url: Self.relayURL, identity: identity, openDirect: { call, mid async throws(CallError) in
             try await openDirect(call, mid: mid)
-        }, onRejected: onRejected)
+        })
         held = FilesHeld(space.call)
         keepListed()
         watchNetwork()

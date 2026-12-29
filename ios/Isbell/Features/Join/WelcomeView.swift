@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct WelcomeView: View {
-    let rejected: Bool
-
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
@@ -15,10 +13,6 @@ struct WelcomeView: View {
             Text("Paste the key printed by `isbell space show` on any of your machines.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            if rejected {
-                Label("The relay did not accept this key.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
-            }
             Spacer()
             // In the lower half, where a thumb reaches.
             NavigationLink {

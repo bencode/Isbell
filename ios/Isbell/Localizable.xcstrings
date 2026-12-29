@@ -3414,16 +3414,6 @@
         }
       }
     },
-    "The relay did not accept this key.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "relay 没有接受这个密钥。"
-          }
-        }
-      }
-    },
     "The sessions your agents run on your machines show up here.": {
       "localizations": {
         "zh-Hans": {
