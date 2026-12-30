@@ -46,6 +46,10 @@ final class TerminalModel {
         terminal?.input(bytes)
     }
 
+    func scroll(_ rows: Int, column: Int, row: Int) {
+        terminal?.scroll(rows, column: column, row: row)
+    }
+
     func reconnect(_ space: Space) {
         spare = true
         attach(space)

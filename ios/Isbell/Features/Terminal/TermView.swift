@@ -1,5 +1,6 @@
 // The terminal itself: SwiftTerm, dark as on the web, in SF Mono 13. What is typed goes to the
-// model, and the view's size is the pane's. A tap brings the keyboard up, as in any terminal.
+// model, and the view's size is the pane's. A tap brings the keyboard up, as in any terminal; a finger
+// drawn down goes back through what was on the screen, as far as it went.
 
 import IsbellKit
 import SwiftTerm
@@ -27,6 +28,12 @@ struct TermView: UIViewRepresentable {
         view.allowMouseReporting = false
         // The key bar under the terminal stands in for SwiftTerm's own.
         view.inputAccessoryView = nil
+        // Its own scrolling has nothing to show: herdr streams only the screen, and keeps what was on it.
+        view.isScrollEnabled = false
+        let drag = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.dragged))
+        drag.maximumNumberOfTouches = 1
+        drag.delegate = context.coordinator
+        view.addGestureRecognizer(drag)
         handle.view = view
         model.screen = { [weak view] bytes in view?.feed(byteArray: ArraySlice(bytes)) }
         return view
@@ -39,9 +46,10 @@ struct TermView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: TerminalViewDelegate {
+    final class Coordinator: NSObject, TerminalViewDelegate, UIGestureRecognizerDelegate {
         let model: TerminalModel
         let space: Space
+        private var size = TermSize(cols: 0, rows: 0)
 
         init(model: TerminalModel, space: Space) {
             self.model = model
@@ -50,7 +58,27 @@ struct TermView: UIViewRepresentable {
 
         func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
             guard newCols > 0, newRows > 0 else { return }
-            model.sized(space, TermSize(cols: newCols, rows: newRows))
+            size = TermSize(cols: newCols, rows: newRows)
+            model.sized(space, size)
+        }
+
+        /// With words selected, a drag changes the selection.
+        func gestureRecognizerShouldBegin(_ drag: UIGestureRecognizer) -> Bool {
+            (drag.view as? TerminalView)?.hasActiveSelection == false
+        }
+
+        @objc func dragged(_ drag: UIPanGestureRecognizer) {
+            guard let view = drag.view, size.rows > 0 else { return }
+            let cell = CGSize(width: view.bounds.width / CGFloat(size.cols), height: view.bounds.height / CGFloat(size.rows))
+            let far = drag.translation(in: view).y
+            let rows = Int(far / cell.height)
+            guard rows != 0 else { return }
+            // What is short of a row counts toward the next.
+            drag.setTranslation(CGPoint(x: 0, y: far - CGFloat(rows) * cell.height), in: view)
+            // Within the view, not its content, which it may hold scrolled.
+            let at = drag.location(in: view)
+            model.scroll(rows, column: min(max(Int((at.x - view.bounds.minX) / cell.width), 0), size.cols - 1),
+                         row: min(max(Int((at.y - view.bounds.minY) / cell.height), 0), size.rows - 1))
         }
 
         func send(source: TerminalView, data: ArraySlice<UInt8>) {
