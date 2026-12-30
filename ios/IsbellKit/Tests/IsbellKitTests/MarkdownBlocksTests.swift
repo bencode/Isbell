@@ -99,14 +99,18 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
     let words = String(repeating: "word ", count: 100)
     func cut(_ text: String) -> [Int] { markdownSections(markdownBlocks(markdown(text))).map(\.count) }
     #expect(cut("") == [])
-    #expect(cut("# a\n\nb\n\n# c") == [2, 1])
-    #expect(cut(String(repeating: "# a\n\n\(words)\n\n", count: 3)) == [2, 2, 2])
+    #expect(cut("# a\n\nb\n\n# c") == [3])
+    #expect(cut(String(repeating: "# a\n\n\(words)\n\n", count: 7)) == [6, 6, 2])
     #expect(cut(String(repeating: "\(words)\n\n", count: 10)) == [8, 2])
+    // At each, where a link goes to one.
+    #expect(cut("# a\n\n[to c](#c)\n\n# c") == [2, 1])
+    #expect(cut("# a\n\n| x |\n|---|\n| [to c](#c) |\n\n# c") == [2, 1])
+    #expect(cut("# a\n\n[c](c.md#c)\n\n# c") == [3])
 }
 
 @Test func aHeadingIsFoundByTheNameGitHubGivesIt() {
     let sections = markdownSections(markdownBlocks(markdown("""
-    before
+    [before](#again)
 
     # The End, of `it`!
 

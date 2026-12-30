@@ -79,3 +79,14 @@ private let project = Project(mid: "m1", machine: "mini", online: true, path: "/
     #expect(resolveLink(from, "/etc/hosts") == .inert)
     #expect(resolveLink(from, "javascript:alert(1)") == .inert)
 }
+
+@Test func aLinkInAFileOutsideTheProjectGoesByItsWholePath() {
+    #expect(resolveLink(outside: "/w/notes/plan.md", "../other.md") == .file("/w/other.md"))
+    #expect(resolveLink(outside: "/w/plan.md", "../../other.md") == .inert)
+    #expect(resolveLink(outside: "~/notes/deep/plan.md", "../other.md") == .file("~/notes/other.md"))
+    #expect(resolveLink(outside: "~/plan.md", "near.md") == .file("~/near.md"))
+    // Above the home folder.
+    #expect(resolveLink(outside: "~/plan.md", "../other.md") == .inert)
+    #expect(resolveLink(outside: "~/plan.md", "/etc/hosts") == .inert)
+    #expect(resolveLink(outside: "~/plan.md", "#end") == .anchor("end"))
+}

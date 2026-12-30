@@ -96,5 +96,14 @@ public func resolveLink(_ fileRel: String, _ href: String) -> FileLink {
     return resolved.isEmpty ? .inert : .file(resolved.joined(separator: "/"))
 }
 
+/// Where `href` goes in a file outside the project, at `path`, whole or from `~`: a file by such a path too.
+public func resolveLink(outside path: String, _ href: String) -> FileLink {
+    let link = resolveLink(path, href)
+    guard case .file(let to) = link else { return link }
+    if path.hasPrefix("/") { return .file("/\(to)") }
+    // Above the home folder: where that is, only the machine knows.
+    return to.hasPrefix("~/") ? .file(to) : .inert
+}
+
 /// `s` percent-decoded; a stray '%' is meant as it is.
 private func decoded(_ s: String) -> String { s.removingPercentEncoding ?? s }
