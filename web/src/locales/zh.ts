@@ -858,6 +858,7 @@ export const zh: Record<Key, string> = {
   'chat.noRecordCodex':
     '如果终端里已有对话，这里却一直没有，说明读不到它的会话记录：Codex 要用 --no-daemon 启动。',
   'chat.unreadRecord': '读不了它的会话记录：文件不在了，或者太大。',
+  'chat.sending': '正在发送…',
   'chat.sent': '已发送 · 等记录写入',
   'chat.interrupted': '已中断',
   'chat.failed': '出错了',

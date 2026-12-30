@@ -23,7 +23,7 @@ export function useChatFollow(scroller: RefObject<HTMLElement | null>, log: Chat
     known.current = { end: log.end, waits, asking }
     if (!el || (!log.end && !waits && !asking)) return
     if (pinned.current) el.scrollTop = el.scrollHeight
-    else if (was.end !== log.end || was.waits !== waits || was.asking !== asking) setUnseen(true)
+    else if (was.end !== log.end || was.waits < waits || was.asking !== asking) setUnseen(true)
   }, [scroller, log.end, waits, asking])
 
   // Turns read above what shows leave it as far from the end: the browser does not always hold it.
@@ -54,13 +54,19 @@ export function useChatFollow(scroller: RefObject<HTMLElement | null>, log: Chat
     el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
 
+  /** Shows what is being sent. What it returns is told whether that went: what did not is taken off. */
   const onSent = (text: string) => {
     // Sent ends at the bottom, to see it go in.
     pinned.current = true
     const last = log.turns?.at(-1)
     // A turn whose question is not read yet is named anew once it is: none to tell by.
     const after = !log.turns || (last && !last.you) ? undefined : (last?.id ?? null)
-    setSent([...pending, { text, at: Date.now(), after }])
+    const it: Sent = { text, at: Date.now(), sending: true, after }
+    setSent([...pending, it])
+    return (went: boolean) =>
+      setSent(all =>
+        went ? all.map(s => (s === it ? { ...s, sending: false } : s)) : all.filter(s => s !== it),
+      )
   }
 
   return { pending, unseen, onScrolled, toEnd, onSent }

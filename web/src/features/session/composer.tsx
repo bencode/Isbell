@@ -51,7 +51,7 @@ export function Composer({
   cwd: string
   self: string | undefined
   about?: number | undefined
-  onSent: (text: string) => void
+  onSent: (text: string) => (went: boolean) => void
   /** Something is being written or attached, which keeps its tab. */
   onDraft: () => void
   machine: string
@@ -210,7 +210,7 @@ export function useComposer({
   mid: string
   paneId: string
   kind: string | undefined
-  onSent: (text: string) => void
+  onSent: (text: string) => (went: boolean) => void
   onDraft?: () => void
   machine: string
   onModel: () => boolean
@@ -262,6 +262,8 @@ export function useComposer({
       return
     }
     const sent = draft
+    // Shown in the chat as it goes, but for what goes on in the Terminal.
+    const settle = route.show ? undefined : onSent(told)
     sending.current.add(key)
     setBusyKeys(prev => new Set(prev).add(key))
     clearDraft(key)
@@ -269,10 +271,10 @@ export function useComposer({
     setErrorState(cur => (cur?.key === key ? undefined : cur))
     try {
       await replyTo(kind)(space.call, mid, paneId, route.send)
-      if (currentKey.current !== key) return
-      if (route.show) showTerminal()
-      else onSent(told)
+      settle?.(true)
+      if (route.show && currentKey.current === key) showTerminal()
     } catch (err) {
+      settle?.(false)
       restoreDraft(key, sent)
       if (currentKey.current === key) setErrorState({ key, text: errorText(t, err) })
     } finally {
