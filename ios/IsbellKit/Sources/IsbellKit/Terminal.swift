@@ -85,8 +85,11 @@ public final class Terminal {
     private var sent: TermSize
     private var shown: TermSize?
     private var batch = Data()
-    /// How far the wheel is still to turn, and where.
+    /// How far the wheel turned since the last batch, and where.
     private var turned: (rows: Int, column: Int, row: Int)?
+    /// How many turns may be sent now, as of when: short of the 100 messages the relay lets the whole
+    /// connection send at once, and the 50 a second after, which others on it need too.
+    private var spare = (turns: 80.0, at: ContinuousClock.now)
     private var flush: Task<Void, Never>?
     private var pinging: Task<Void, Never>?
     /// While it moves: what was typed since, for the stream it ends up on.
@@ -106,7 +109,7 @@ public final class Terminal {
 
     public func input(_ bytes: Data) {
         typedAt = .now
-        // Keys do not wait on what is left of a turn, nor share with it what the relay allows.
+        // Sent after the keys, a turn would take the screen back again.
         turned = nil
         batch.append(bytes)
         sendSoon()
@@ -314,19 +317,21 @@ public final class Terminal {
         }
     }
 
-    /// One row a batch: a program that takes the wheel, as Claude Code does, goes one row for each turn it
-    /// is sent, however many the turn says.
+    /// The rows of a batch, in two turns at most. herdr's own history goes as many rows as a turn says; a
+    /// program that takes the wheel, as Claude Code does, may go one a turn, and further the closer they come.
     private func sendTurned() {
-        guard let (rows, column, row) = turned, rows != 0, current.takesPointer else {
-            turned = nil
-            return
+        defer { turned = nil }
+        guard let (rows, column, row) = turned, rows != 0, current.takesPointer else { return }
+        let now = ContinuousClock.now
+        let left = min(80, spare.turns + 40 * ((now - spare.at) / .seconds(1)))
+        let turns = max(1, min(abs(rows), 2, Int(left)))
+        spare = (left - Double(turns), now)
+        for turn in 0 ..< turns {
+            current.stream?.send(.pointer, body: Data(jsonText(.object([
+                "type": .string("scroll"), "direction": .string(rows > 0 ? "up" : "down"),
+                "lines": .int(Int64((abs(rows) + turn) / turns)), "column": .int(Int64(column)), "row": .int(Int64(row)),
+            ])).utf8))
         }
-        current.stream?.send(.pointer, body: Data(jsonText(.object([
-            "type": .string("scroll"), "direction": .string(rows > 0 ? "up" : "down"), "lines": .int(1),
-            "column": .int(Int64(column)), "row": .int(Int64(row)),
-        ])).utf8))
-        turned = (rows - rows.signum(), column, row)
-        sendSoon()
     }
 }
 
