@@ -143,22 +143,35 @@ struct SessionView: View {
 
     private var controls: ControlsModel? { last.map { store.controls($0.session) } }
 
-    /// Its title, and under it where it runs after its status, or the relay link while it is down; in
-    /// the bar's middle, as a subtitle would drop the colors.
-    private func heading(_ placed: Placed) -> some View {
-        VStack(spacing: 1) {
-            Text(placedTitle(placed)).font(.subheadline.weight(.semibold)).lineLimit(1)
-            HStack(spacing: 5) {
-                if let down = linkLine(store.space.status) {
-                    down
-                } else {
-                    StatusDot(status: placed.session.status)
-                    Text(verbatim: placedWhere(placed))
+    /// Its role with its face, and under it its title; without a role its title, and under it where it
+    /// runs after its status. The second line is the relay link while that is down. In the bar's middle,
+    /// as a subtitle would drop the colors.
+    @ViewBuilder private func heading(_ placed: Placed) -> some View {
+        let down = linkLine(store.space.status)
+        if let role = store.space.roleOf(placed)?.name {
+            HStack(spacing: 8) {
+                RoleAvatar(name: role, status: placed.session.status, ground: Palette.bg)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: role).font(.subheadline.weight(.semibold))
+                    (down ?? Text(verbatim: placedTitle(placed))).font(.caption).foregroundStyle(.secondary)
                 }
+                .lineLimit(1)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+        } else {
+            VStack(spacing: 1) {
+                Text(placedTitle(placed)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 5) {
+                    if let down {
+                        down
+                    } else {
+                        StatusDot(status: placed.session.status)
+                        Text(verbatim: placedWhere(placed))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
         }
     }
 
