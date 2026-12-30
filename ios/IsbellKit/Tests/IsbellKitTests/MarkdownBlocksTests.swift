@@ -99,9 +99,32 @@ private func read(_ text: String) -> [String] { markdownBlocks(markdown(text)).m
     let words = String(repeating: "word ", count: 100)
     func cut(_ text: String) -> [Int] { markdownSections(markdownBlocks(markdown(text))).map(\.count) }
     #expect(cut("") == [])
-    #expect(cut("# a\n\nb\n\n# c") == [3])
-    #expect(cut(String(repeating: "# a\n\n\(words)\n\n", count: 7)) == [6, 6, 2])
+    #expect(cut("# a\n\nb\n\n# c") == [2, 1])
+    #expect(cut(String(repeating: "# a\n\n\(words)\n\n", count: 3)) == [2, 2, 2])
     #expect(cut(String(repeating: "\(words)\n\n", count: 10)) == [8, 2])
+}
+
+@Test func aHeadingIsFoundByTheNameGitHubGivesIt() {
+    let sections = markdownSections(markdownBlocks(markdown("""
+    before
+
+    # The End, of `it`!
+
+    ## 安装 step_2
+
+    > ## Again
+
+    ## Again
+
+    ## Again
+    """)))
+    func at(_ id: String) -> Int? { sectionOf(id, in: sections) }
+    #expect(at("the-end-of-it") == 1)
+    #expect(at("The-End-of-it") == 1)
+    #expect(at("安装-step_2") == 2)
+    #expect(["again", "again-1", "again-2"].map(at) == [3, 4, 5])
+    #expect(at("again-3") == nil)
+    #expect(at("before") == nil)
 }
 
 @Test func wordsKeepTheirLooksAndLinks() {
