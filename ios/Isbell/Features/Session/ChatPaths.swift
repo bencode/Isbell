@@ -125,8 +125,15 @@ func pathURL(_ mention: Mention) -> URL? {
 extension View {
     /// Finds the paths in the chat under it, and opens one tapped.
     func chatPaths(_ project: Project?, cwd: String?, held: FilesHeld?) -> some View {
-        modifier(ChatPathsHost(project: project?.path.isEmpty == false ? project : nil, cwd: cwd, held: held))
+        modifier(ChatPathsHost(project: project?.path.isEmpty == false ? project.map(steady) : nil, cwd: cwd, held: held))
     }
+}
+
+/// Without what changes of a project as its agents work: with it, their news would draw the whole chat again.
+private func steady(_ project: Project) -> Project {
+    var project = project
+    (project.sessions, project.shells, project.updated) = ([], [], nil)
+    return project
 }
 
 private struct ChatPathsHost: ViewModifier {
