@@ -29,7 +29,7 @@ struct InboxView: View {
                 // Each one asking is a card of its own.
                 ForEach(Array(forYou.enumerated()), id: \.element.id) { i, p in
                     Section {
-                        MessageRow(posted: p, named: named, path: $path)
+                        line(p, named: named)
                             .listRowBackground(p.message.kind == .ask ? Palette.ask : Palette.raised)
                     } header: {
                         if i == 0 { Text("For you · \(forYou.count)").foregroundStyle(Palette.warn) }
@@ -37,7 +37,7 @@ struct InboxView: View {
                 }
                 if !recent.isEmpty {
                     Section("Recent · \(recent.count)") {
-                        ForEach(recent) { MessageRow(posted: $0, named: named, path: $path) }
+                        ForEach(recent) { line($0, named: named) }
                     }
                     .listRowBackground(Palette.raised)
                 }
@@ -59,5 +59,11 @@ struct InboxView: View {
             .sessionDestinations(path: $path)
             .moreMenu()
         }
+    }
+
+    /// In a stack of its own, which tells the list it is one row: else the list makes every message,
+    /// seen or not, to count its rows, again at each refresh.
+    private func line(_ posted: Posted, named: Bool) -> some View {
+        VStack(alignment: .leading) { MessageRow(posted: posted, named: named, path: $path) }
     }
 }
