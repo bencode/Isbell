@@ -47,10 +47,13 @@ struct MarkdownFile: View {
         }
         .environment(\.openURL, OpenURLAction { url in
             // Outside the project a file has no root to stay under: its links go by its whole path.
-            let whole = route.outside && route.path.hasPrefix("/")
+            let home = route.path.hasPrefix("~/")
+            let whole = route.outside && (home || route.path.hasPrefix("/"))
             switch resolveLink(whole ? route.path : route.rel, url.absoluteString) {
             case .file(let path) where whole:
-                open(FileRoute(mid: route.mid, path: "/\(path)", rel: nameOf(path), outside: true))
+                // Above the home folder: where that is, only the machine knows.
+                if home && !path.hasPrefix("~/") { return .discarded }
+                open(FileRoute(mid: route.mid, path: home ? path : "/\(path)", rel: nameOf(path), outside: true))
                 return .handled
             case .file(let rel):
                 open(FileRoute(mid: route.mid, path: joinPath(route.root, rel), rel: rel, branch: route.branch,
