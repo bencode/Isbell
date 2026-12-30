@@ -1,6 +1,6 @@
 // The terminal itself: SwiftTerm, dark as on the web, in SF Mono 13. What is typed goes to the
 // model, and the view's size is the pane's. A tap brings the keyboard up, as in any terminal; a finger
-// drawn down goes back through what was on the screen, as far as it went.
+// drawn down goes back through what was on the screen, and on once it lifts, slowing down.
 
 import IsbellKit
 import SwiftTerm
@@ -34,6 +34,8 @@ struct TermView: UIViewRepresentable {
         drag.maximumNumberOfTouches = 1
         drag.delegate = context.coordinator
         view.addGestureRecognizer(drag)
+        context.coordinator.halt.delegate = context.coordinator
+        view.addGestureRecognizer(context.coordinator.halt)
         handle.view = view
         model.screen = { [weak view] bytes in view?.feed(byteArray: ArraySlice(bytes)) }
         return view
@@ -49,7 +51,11 @@ struct TermView: UIViewRepresentable {
     final class Coordinator: NSObject, TerminalViewDelegate, UIGestureRecognizerDelegate {
         let model: TerminalModel
         let space: Space
+        /// The tap that stops a glide, and does no more.
+        let halt = UITapGestureRecognizer()
         private var size = TermSize(cols: 0, rows: 0)
+        private var far: CGFloat = 0
+        private var gliding: Task<Void, Never>?
 
         init(model: TerminalModel, space: Space) {
             self.model = model
@@ -63,25 +69,56 @@ struct TermView: UIViewRepresentable {
         }
 
         /// With words selected, a drag changes the selection.
-        func gestureRecognizerShouldBegin(_ drag: UIGestureRecognizer) -> Bool {
-            (drag.view as? TerminalView)?.hasActiveSelection == false
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            gesture === halt || (gesture.view as? TerminalView)?.hasActiveSelection == false
+        }
+
+        /// Any finger put down stops a glide.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive _: UITouch) -> Bool {
+            guard gesture === halt else { return true }
+            defer { stop() }
+            return gliding != nil
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            gesture === halt && other is UITapGestureRecognizer
         }
 
         @objc func dragged(_ drag: UIPanGestureRecognizer) {
             guard let view = drag.view, size.rows > 0 else { return }
+            let at = drag.location(in: view)
+            go(drag.translation(in: view).y, at, view)
+            drag.setTranslation(.zero, in: view)
+            guard drag.state == .ended else { return }
+            var speed = drag.velocity(in: view).y
+            gliding = Task { [weak self, weak view] in
+                while abs(speed) > 30, await pause(.milliseconds(10)), let self, let view {
+                    go(speed * 0.01, at, view)
+                    speed *= pow(UIScrollView.DecelerationRate.normal.rawValue, 10) // told by the millisecond
+                }
+                if !Task.isCancelled { self?.gliding = nil }
+            }
+        }
+
+        private func go(_ by: CGFloat, _ at: CGPoint, _ view: UIView) {
             let cell = CGSize(width: view.bounds.width / CGFloat(size.cols), height: view.bounds.height / CGFloat(size.rows))
-            let far = drag.translation(in: view).y
+            far += by
             let rows = Int(far / cell.height)
             guard rows != 0 else { return }
             // What is short of a row counts toward the next.
-            drag.setTranslation(CGPoint(x: 0, y: far - CGFloat(rows) * cell.height), in: view)
+            far -= CGFloat(rows) * cell.height
             // Within the view, not its content, which it may hold scrolled.
-            let at = drag.location(in: view)
             model.scroll(rows, column: min(max(Int((at.x - view.bounds.minX) / cell.width), 0), size.cols - 1),
                          row: min(max(Int((at.y - view.bounds.minY) / cell.height), 0), size.rows - 1))
         }
 
+        func stop() {
+            gliding?.cancel()
+            gliding = nil
+        }
+
         func send(source: TerminalView, data: ArraySlice<UInt8>) {
+            stop()
             model.input(Data(data))
         }
 

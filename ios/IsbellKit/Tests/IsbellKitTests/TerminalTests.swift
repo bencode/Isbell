@@ -103,26 +103,22 @@ private final class Seen {
     }
 }
 
-private let back = #"{"column":3,"direction":"up","lines":1,"row":4,"type":"scroll"}"#
-private let forward = #"{"column":3,"direction":"down","lines":1,"row":4,"type":"scroll"}"#
+private func turn(_ direction: String, _ lines: Int) -> String {
+    #"{"column":3,"direction":"\#(direction)","lines":\#(lines),"row":4,"type":"scroll"}"#
+}
 
 @MainActor
-@Test func aDragGoesARowAtATimeUntilItIsAllSentOrSomethingIsTyped() async throws {
+@Test func theRowsOfABatchGoInTwoTurnsAtMostAndNoneIsLeftForLater() async throws {
     let gateway = Gateway()
     let terminal = try await openTerminal(gateway.open, mid: "m", paneId: "p", size: TermSize(cols: 48, rows: 30),
                                           events: Seen().events)
     terminal.scroll(2, column: 3, row: 4)
-    terminal.scroll(1, column: 3, row: 4)
+    terminal.scroll(3, column: 3, row: 4)
     _ = await pause(.milliseconds(250))
-    #expect(gateway.turns == [back, back, back])
+    #expect(gateway.turns == [turn("up", 2), turn("up", 3)])
     terminal.scroll(-1, column: 3, row: 4)
     _ = await pause(.milliseconds(120))
-    #expect(gateway.turns.last == forward)
-    terminal.scroll(50, column: 3, row: 4)
-    terminal.input(Data("a".utf8))
-    _ = await pause(.milliseconds(120))
-    #expect(gateway.turns.count == 4)
-    #expect(gateway.inputs == [Data("a".utf8)])
+    #expect(gateway.turns.dropFirst(2) == [turn("down", 1)])
 }
 
 @MainActor
@@ -278,7 +274,7 @@ private final class Machine: DirectChannel {
     await m.answers(ok: true)
     #expect(m.relay.turns.isEmpty)
     _ = await pause(.milliseconds(120))
-    #expect(m.turns == [back, back])
+    #expect(m.turns == [turn("up", 1), turn("up", 1)])
     terminal.close()
 }
 
