@@ -98,6 +98,30 @@ private func at(_ s: Int64) -> Int64 { 1794045600000 + s * 1000 }
     #expect(transcriptOf("{\"agent\":") == nil)
 }
 
+@Test func claudeTakesWhatWasSentWhileItWorkedAsAQuestionFromThereOn() {
+    func sent(_ uuid: String, _ prompt: String, mode: String = "prompt", more: String = "") -> String {
+        #"{"type": "attachment", "uuid": "\#(uuid)", "parentUuid": "a1", "timestamp": "2026-11-07T10:00:03Z", "attachment": {"type": "queued_command", "prompt": \#(prompt), "commandMode": "\#(mode)"\#(more)}}"#
+    }
+    let turns = read("claude", [
+        #"{"type": "user", "uuid": "u1", "timestamp": "2026-11-07T10:00:01Z", "message": {"content": "look into it"}}"#,
+        #"{"type": "assistant", "uuid": "a1", "parentUuid": "u1", "timestamp": "2026-11-07T10:00:02Z", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}]}}"#,
+        sent("q1", #""also check the tests""#),
+        sent("q2", #"[{"type": "text", "text": "[Image #1] this one"}]"#),
+        sent("q3", #""ls""#, mode: "bash"),
+        // Another agent's message, not the user's.
+        sent("q4", #""<agent-message from=\"helper\">done</agent-message>""#, more: #", "isMeta": true"#),
+        #"{"type": "user", "uuid": "r1", "parentUuid": "q2", "timestamp": "2026-11-07T10:00:04Z", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "a.ts"}]}}"#,
+        #"{"type": "assistant", "timestamp": "2026-11-07T10:00:05Z", "message": {"content": [{"type": "text", "text": "On it."}]}}"#,
+    ].joined(separator: "\n"))
+    #expect(turns.map(\.id) == ["u1", "q1", "q2"])
+    #expect(turns.map(\.you?.text) == ["look into it", "also check the tests", "[Image #1] this one"])
+    #expect(turns.map(\.items) == [
+        [.tool(ToolItem(id: "t1", name: "Bash", target: "ls", output: "a.ts", error: false, done: true))],
+        [],
+        [.text("On it.")],
+    ])
+}
+
 @Test func claudesMarksAroundPastedTextAreNotTheUsersWords() throws {
     func said(_ content: String) throws -> String? {
         let line = ["type": "user", "uuid": "u1", "message": ["content": content]] as [String: Any]

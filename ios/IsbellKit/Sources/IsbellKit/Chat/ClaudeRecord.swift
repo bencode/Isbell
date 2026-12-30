@@ -80,6 +80,16 @@ func claudeEntries(_ lines: [JSON]) -> [Entry] {
         if line["isSidechain"]?.bool == true || line["isMeta"]?.bool == true || line["isCompactSummary"]?.bool == true {
             return []
         }
+        let id = line["uuid"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? String(at)
+        if type == "attachment" {
+            // What the user sent while it worked, taken in between: recorded only here, as another
+            // agent's message is, marked meta.
+            let sent = line["attachment"]
+            guard sent?["type"]?.string == "queued_command", sent?["commandMode"]?.string == "prompt",
+                  sent?["isMeta"]?.bool != true,
+                  case .asked(let you)? = asked(blocksOf(sent?["prompt"])) else { return [] }
+            return [.you(id: id, at: at, you)]
+        }
         let message = line["message"]
         let blocks = blocksOf(message?["content"])
         if type == "user" {
@@ -90,7 +100,7 @@ func claudeEntries(_ lines: [JSON]) -> [Entry] {
             if !results.isEmpty { return results }
             return switch asked(blocks) {
             case .interrupted?: [.item(at: at, .note(.interrupted, text: nil))]
-            case .asked(let you)?: [.you(id: line["uuid"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? String(at), at: at, you)]
+            case .asked(let you)?: [.you(id: id, at: at, you)]
             case nil: []
             }
         }
