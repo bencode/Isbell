@@ -14,6 +14,7 @@ import {
   roleKey,
   roleNamed,
   roleOf,
+  squadsOf,
   teamBlocks,
   teams,
 } from './roles'
@@ -124,7 +125,7 @@ describe('teams', () => {
       m('b', 'running', 'Bob', 'ada'),
       m('c', 'asking', 'Cy', 'Bob'),
     ])
-    expect(placed.c).toEqual({ key: 'c', team: 'a', depth: 1, under: 'b' })
+    expect(placed.c).toEqual({ key: 'c', team: 'a', depth: 1, under: 'b', squad: 'b' })
     expect(placed.b).toEqual({ key: 'b', team: 'a', depth: 1, under: 'a' })
   })
 
@@ -144,6 +145,39 @@ describe('teams', () => {
     ])
     expect(placed.b1).toEqual({ key: 'b1', team: 'a1', depth: 1, under: 'a1' })
     expect(placed.b2).toEqual({ key: 'b2', team: 'b2', depth: 0 })
+  })
+})
+
+describe('squads', () => {
+  const m = (key: string, lead?: string): Member => ({
+    key,
+    machine: 'mac',
+    lane: 'standing',
+    role: lead ? { name: key, lead } : { name: key },
+  })
+  // Ada leads Bob and Eve; Bob leads Cy and Fay, and Cy leads Dan.
+  const all = [m('ada'), m('bob', 'ada'), m('cy', 'bob'), m('dan', 'cy'), m('fay', 'bob'), m('eve', 'ada')]
+  const placings = new Map(teams(all).map(p => [p.key, p]))
+
+  test('one right under the lead is with those below it, however far', () => {
+    expect(squadsOf(['bob', 'cy', 'dan', 'fay', 'eve'], placings)).toEqual([
+      ['bob', 'cy', 'dan', 'fay'],
+      ['eve'],
+    ])
+  })
+
+  test('without that one listed, each below it is alone, whoever is above them', () => {
+    expect(squadsOf(['cy', 'dan', 'fay', 'eve'], placings)).toEqual([['cy'], ['dan'], ['fay'], ['eve']])
+    expect(squadsOf(['eve', 'cy'], placings)).toEqual([['eve'], ['cy']])
+  })
+
+  test('leads that go round end', () => {
+    const round = teams([m('a', 'b'), m('b', 'c'), m('c', 'a')])
+    expect(round.map(p => [p.key, p.team, p.squad])).toEqual([
+      ['a', 'c', 'b'],
+      ['b', 'a', 'c'],
+      ['c', 'b', 'a'],
+    ])
   })
 })
 

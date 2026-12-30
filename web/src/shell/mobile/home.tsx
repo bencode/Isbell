@@ -1,9 +1,9 @@
 // A phone's first tab, Agents: the list a computer's right column has (features/session/agent-list),
 // each agent in two lines a finger's size: a role once, under its machine once there is more than
 // one, each machine's in a card, each keeping its place whatever it does, each team
-// together, the others on a line down from the lead's face. Over it, how many stand in each state; a tap
-// on one lists those alone. With no machine online, it says what brings the agents back. The page
-// itself scrolls.
+// together, the others on a line down from the lead's face, each squad on a ground of its own. Over it,
+// how many stand in each state; a tap on one lists those alone. With no machine online, it says what
+// brings the agents back. The page itself scrolls.
 
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -18,6 +18,7 @@ import type { Team } from '../../features/session/agent-line'
 import { type Filter, useAgentList } from '../../features/session/agent-list'
 import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
 import { agentKindName } from '../../model/agent-name'
+import { squadsOf } from '../../model/roles'
 import { endedHref } from '../../utils/hrefs'
 import { since, useNow } from '../../utils/time'
 import { AgentFilters } from './agent-filters'
@@ -27,7 +28,7 @@ import { MoreMenu } from './more-menu'
 import { usePlaceKept } from './page-place'
 import { TabBar, TabTitle, UNDER_TABS } from './tab-bar'
 
-type RowOf = { team?: Team | undefined; led?: boolean; rule?: boolean }
+type RowOf = { team?: Team | undefined; led?: boolean; squad?: 'lead' | 'member'; rule?: boolean }
 
 /** The filter it was left with, for coming back to it; opened anew, the page lists all. */
 let leftFilter: Filter = 'all'
@@ -63,7 +64,7 @@ export function Home() {
   }
 
   // Each row after a card's first draws the line above it; one led is set in under its lead's face.
-  const row = (key: string, { team, led = false, rule = true }: RowOf = {}) => {
+  const row = (key: string, { team, led = false, squad, rule = true }: RowOf = {}) => {
     const placed = placedBy.get(key)
     if (!placed) return null
     const role = roles.get(key)
@@ -77,6 +78,7 @@ export function Home() {
         sharedTo={list.sharedTo.get(key)}
         team={team}
         led={led}
+        squad={squad}
         rule={rule}
         now={now}
       />
@@ -88,7 +90,23 @@ export function Home() {
     return (
       <div key={lead ?? members[0] ?? team} className="flex flex-col">
         {lead ? row(lead, { team: toggle, rule: i > 0 }) : null}
-        {shut ? null : members.map((key, j) => row(key, { led: !!lead, rule: !!lead || i > 0 || j > 0 }))}
+        {(shut ? [] : squadsOf(members, list.placings)).map((keys, j) =>
+          keys.length === 1 ? (
+            keys.map(key => row(key, { led: !!lead, rule: !!lead || i > 0 || j > 0 }))
+          ) : (
+            <div key={keys[0]} className={`relative pt-0.5 pr-1.5 pb-1.5 ${lead ? 'pl-[34px]' : 'pl-1'}`}>
+              {lead ? (
+                <span
+                  aria-hidden
+                  className="absolute top-0 bottom-0 left-[27px] border-l border-line-strong"
+                />
+              ) : null}
+              <div className="overflow-hidden rounded-[10px] bg-raised-2 [--faint:var(--muted)] [--row:var(--raised-2)]">
+                {keys.map((key, n) => row(key, { squad: n ? 'member' : 'lead', rule: false }))}
+              </div>
+            </div>
+          ),
+        )}
       </div>
     )
   }
