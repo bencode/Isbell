@@ -93,9 +93,10 @@ export function claudeEntries(lines: unknown[]): Entry[] {
     }
     if (line.isSidechain || line.isMeta || line.isCompactSummary) return []
     if (line.type === 'attachment') {
-      // What the user sent while it worked, taken in between: recorded only here.
+      // What the user sent while it worked, taken in between: recorded only here, as another
+      // agent's message is, marked meta.
       const sent = isObject(line.attachment) ? line.attachment : {}
-      if (sent.type !== 'queued_command' || sent.commandMode !== 'prompt') return []
+      if (sent.type !== 'queued_command' || sent.commandMode !== 'prompt' || sent.isMeta) return []
       const you = asked(blocksOf(sent.prompt))
       return you && you !== 'interrupted' ? [{ kind: 'you', id: text(line.uuid) || String(at), at, you }] : []
     }
