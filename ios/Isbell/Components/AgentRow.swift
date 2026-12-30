@@ -32,9 +32,13 @@ struct AgentRow: View {
     var team: TeamFold? = nil
     /// Led by the row above it: set in under its lead's face, on the line down from it.
     var led = false
+    /// In a squad, on its ground: its lead, or one set in under that.
+    var squad: Squad? = nil
     /// A line above it, from its face on: every row of a card but its first.
     var rule = false
     @State private var read: NoteRead?
+
+    enum Squad { case lead, member }
 
     private struct NoteRead {
         let since: UInt64
@@ -53,6 +57,8 @@ struct AgentRow: View {
     private var working: Bool { session.status == .working }
     /// With no role and no title, what it was asked names it.
     private var untitled: Bool { role == nil && session.title == nil }
+    /// A step darker on a squad's ground, to stay readable.
+    private var faint: HierarchicalShapeStyle { squad == nil ? .tertiary : .secondary }
     private var note: AgentNote? { read?.since == session.statusSince ? read?.note : nil }
     private var name: String { role ?? session.title ?? note?.asked ?? session.name }
     /// As web/src/model/projects.ts `laneStatus`: one finished and seen stands by.
@@ -77,8 +83,8 @@ struct AgentRow: View {
             }
             if let team { TeamToggle(team: team) }
         }
-        .padding(.trailing, 12)
-        .frame(minHeight: 56)
+        .padding(.trailing, squad == nil ? 12 : 6)
+        .frame(minHeight: squad == .member ? 50 : 56)
         .background(blocked ? Palette.ask : .clear)
         .overlay(alignment: .topLeading) {
             if led { Rectangle().fill(Palette.lineStrong).frame(width: 1).frame(maxHeight: .infinity).padding(.leading, 27) }
@@ -93,8 +99,8 @@ struct AgentRow: View {
 
     private var main: some View {
         HStack(spacing: 10) {
-            RoleAvatar(name: role ?? agentName(session.kind).ifEmpty("·"), status: status,
-                       ground: blocked ? Palette.ask : Palette.raised, muted: role == nil)
+            RoleAvatar(name: role ?? agentName(session.kind).ifEmpty("·"), status: status, size: squad == .member ? 24 : 30,
+                       ground: blocked ? Palette.ask : squad == nil ? Palette.raised : Palette.raised2, muted: role == nil)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     // Beside what it does, at most about half the row, for that to show too.
@@ -111,11 +117,11 @@ struct AgentRow: View {
                 meta
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            StateTime(session: session).font(.caption.monospaced()).fixedSize()
+            StateTime(session: session, faint: faint).font(.caption.monospaced()).fixedSize()
         }
         // The whole row but its buttons opens it, the line down a team too.
-        .padding(.leading, led ? 42 : 12)
-        .padding(.vertical, 8)
+        .padding(.leading, squad == .member ? 32 : squad == .lead ? 8 : led ? 42 : 12)
+        .padding(.vertical, squad == .member ? 5 : 8)
         .frame(maxHeight: .infinity)
         .contentShape(.rect)
     }
@@ -146,7 +152,7 @@ struct AgentRow: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(faint)
         .lineLimit(1)
     }
 

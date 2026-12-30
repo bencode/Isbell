@@ -132,13 +132,15 @@ struct Member: Equatable {
 }
 
 /// Where an agent goes: the lane of its team, its team (by its lead's key), set in under the lead or
-/// not, and the agent it reports to in the team.
+/// not, the agent it reports to in the team, and, where that is not the team's lead, its squad: the one
+/// right under the lead that it is below, however far.
 struct Placing: Equatable {
     var key: String
     var lane: Lane
     var team: String
     var depth: Int
     var under: String? = nil
+    var squad: String? = nil
 }
 
 /// As Jun has them: an agent comes with the running agent it reports to, directly or through others,
@@ -150,16 +152,18 @@ func teams(_ members: [Member]) -> [Placing] {
     let running = Dictionary(
         members.compactMap { m in m.role.map { (roleKey(m.machine, $0.name), m) } }) { first, _ in first }
     let leadOf = { (m: Member) in m.role?.lead.flatMap { running[roleKey(m.machine, $0)] } }
-    let topOf = { (m: Member) -> Member in
-        var seen: Set = [m.key]
+    /// From `m` up to the top.
+    let wayUp = { (m: Member) -> [String] in
+        var way = [m.key]
         var top = m
-        while let up = leadOf(top), !seen.contains(up.key) {
-            seen.insert(up.key)
+        while let up = leadOf(top), !way.contains(up.key) {
+            way.append(up.key)
             top = up
         }
-        return top
+        return way
     }
-    let teamOf = Dictionary(members.map { ($0.key, topOf($0).key) }) { first, _ in first }
+    let ways = Dictionary(members.map { ($0.key, wayUp($0)) }) { first, _ in first }
+    let teamOf = ways.compactMapValues(\.last)
     let rank = { (lane: Lane) in Lane.allCases.firstIndex(of: lane) ?? 0 }
     let laneOf = members.reduce(into: [String: Lane]()) { lanes, m in
         let team = teamOf[m.key] ?? m.key
@@ -170,7 +174,8 @@ func teams(_ members: [Member]) -> [Placing] {
         let lane = laneOf[team] ?? m.lane
         return team == m.key
             ? Placing(key: m.key, lane: lane, team: team, depth: 0)
-            : Placing(key: m.key, lane: lane, team: team, depth: 1, under: leadOf(m)?.key ?? team)
+            : Placing(key: m.key, lane: lane, team: team, depth: 1, under: leadOf(m)?.key ?? team,
+                      squad: ways[m.key]?.dropFirst().dropLast().last)
     }
 }
 
@@ -228,12 +233,14 @@ func openedKeys(_ opened: [Member], _ kept: [Member]) -> [String] {
     return oneEach(opened).map { m in nameOf(m).flatMap { keptAs[$0] } ?? m.key }
 }
 
-/// A team as listed: its lead, unless its leads go round, and the others in it; and its fold,
-/// while its lead has a role, and whether it is folded away to its lead.
+/// A team as listed: its lead, unless its leads go round, and the others in it, cut into squads: one
+/// right under the lead with those below it, or alone; without that one listed, each below it alone.
+/// And its fold, while its lead has a role, and whether it is folded away to its lead.
 public struct ListedBlock: Sendable, Equatable, Identifiable {
     public var team: String
     public var lead: Named?
-    public var members: [Named]
+    public var squads: [[Named]] = []
+    public var members: [Named] { squads.flatMap(\.self) }
     public var foldKey: String? = nil
     public var shut = false
     public var id: String { team }
@@ -261,7 +268,8 @@ public struct AgentListing: Sendable, Equatable {
     public var machines: [ListedMachine]
     /// How many agents each lane has, on every machine, whichever are listed.
     public var counts: [Lane: Int]
-    /// The role each agent reports to, by its key, where that is not its team's lead, listed too.
+    /// The role each agent reports to, by its key, but where that one is listed and shown as its lead: its
+    /// team's, or the first of its squad.
     public var reportsTo: [String: String]
 }
 
@@ -270,11 +278,14 @@ func teamBlocks(_ list: [Named], _ placings: [String: Placing]) -> [ListedBlock]
     list.reduce(into: [ListedBlock]()) { cut, named in
         let placing = placings[named.id]
         let team = placing?.team ?? named.id
-        if cut.last?.team != team { cut.append(ListedBlock(team: team, lead: nil, members: [])) }
-        if (placing?.depth ?? 0) > 0 {
-            cut[cut.count - 1].members.append(named)
+        if cut.last?.team != team { cut.append(ListedBlock(team: team, lead: nil)) }
+        let block = cut.count - 1
+        if (placing?.depth ?? 0) == 0 {
+            cut[block].lead = named
+        } else if let squad = placing?.squad, cut[block].squads.last?.first?.id == squad {
+            cut[block].squads[cut[block].squads.count - 1].append(named)
         } else {
-            cut[cut.count - 1].lead = named
+            cut[block].squads.append([named])
         }
     }
 }
@@ -320,7 +331,7 @@ public func agentListing(_ lanes: Lanes, online: [(id: String, name: String)], r
     let shown = Set(machines.flatMap(\.keys))
     let reportsTo = Dictionary(members.compactMap { m -> (String, String)? in
         guard let placing = placings[m.key], let under = placing.under,
-              under != placing.team || !shown.contains(under), let role = roles[under] else { return nil }
+              !shown.contains(under) || under != placing.team && under != placing.squad, let role = roles[under] else { return nil }
         return (m.key, role)
     }) { first, _ in first }
     return AgentListing(named: named, machines: machines, counts: Dictionary(grouping: members, by: \.lane).mapValues(\.count),
