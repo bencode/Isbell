@@ -118,14 +118,14 @@ public func markdownBlocks(_ text: AttributedString, images: Bool = false) -> [M
     return blocks
 }
 
-/// `blocks` in runs of a few screens at most, for a long file to be laid out as it is read: cut before a
-/// heading where one comes in time.
+/// `blocks` in runs of a few screens at most, for a long file to be laid out as it is read: cut before each
+/// heading, for a link to go to it.
 public func markdownSections(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
     var sections: [[MarkdownBlock]] = []
     var length = 0
     for block in blocks {
         let heading = if case .heading = block.kind { true } else { false }
-        if sections.isEmpty || length >= (heading ? 1500 : 4000) {
+        if sections.isEmpty || heading || length >= 4000 {
             sections.append([])
             length = 0
         }
@@ -136,6 +136,20 @@ public func markdownSections(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
         if case .formula = block.kind { length += 100 }
     }
     return sections
+}
+
+/// The section that begins with the heading `id` names, as GitHub names headings: in small letters, without
+/// its punctuation, a hyphen for each space, and numbered from the second of a name on.
+public func sectionOf(_ id: String, in sections: [[MarkdownBlock]]) -> Int? {
+    var seen: [String: Int] = [:]
+    return sections.firstIndex { section in
+        guard let first = section.first, case .heading = first.kind else { return false }
+        let kept = String(first.text.characters).lowercased().filter { $0.isLetter || $0.isNumber || "-_ ".contains($0) }
+        let name = kept.replacing(" ", with: "-")
+        let nth = seen[name, default: 0]
+        seen[name] = nth + 1
+        return (nth == 0 ? name : "\(name)-\(nth)") == id.lowercased()
+    }
 }
 
 private typealias Within = [PresentationIntent.IntentType]

@@ -1,6 +1,7 @@
 // A Markdown file read as it is meant to look, by what the chat shows Markdown with: its images read
-// from the root it is in, or from the web; a link to a file under the root opening it, one to the web
-// going out to it, and the rest going nowhere. As web/src/shell/mobile/files/reader.tsx.
+// from the root it is in, or from the web; a link to a heading scrolling to it, one to a file under the root,
+// or from a file outside the project to any other, opening it, one to the web going out to it, and the rest
+// going nowhere. As web/src/shell/mobile/files/reader.tsx.
 
 import IsbellKit
 import SwiftUI
@@ -9,11 +10,12 @@ struct MarkdownFile: View {
     let text: String
     let route: FileRoute
     let assets: FileAssets
-    /// Opens a file under the root a link goes to.
+    /// Opens the file a link goes to.
     let open: (FileRoute) -> Void
     /// Laid out as they are scrolled to: long prose whole takes seconds, and more memory than there is.
     @State private var sections: [[MarkdownBlock]]?
     @State private var images: [URL: UIImage] = [:]
+    @State private var place = ScrollPosition(idType: Int.self)
 
     var body: some View {
         Group {
@@ -24,8 +26,10 @@ struct MarkdownFile: View {
                             MarkdownView(blocks: sections[i], style: .file, after: i > 0 ? sections[i - 1].last : nil, images: images)
                         }
                     }
+                    .scrollTargetLayout()
                     .padding(16)
                 }
+                .scrollPosition($place, anchor: .top)
             } else {
                 ProgressView()
             }
@@ -42,14 +46,22 @@ struct MarkdownFile: View {
             }
         }
         .environment(\.openURL, OpenURLAction { url in
-            switch resolveLink(route.rel, url.absoluteString) {
+            // Outside the project a file has no root to stay under: its links go by its whole path.
+            let whole = route.outside && route.path.hasPrefix("/")
+            switch resolveLink(whole ? route.path : route.rel, url.absoluteString) {
+            case .file(let path) where whole:
+                open(FileRoute(mid: route.mid, path: "/\(path)", rel: nameOf(path), outside: true))
+                return .handled
             case .file(let rel):
                 open(FileRoute(mid: route.mid, path: joinPath(route.root, rel), rel: rel, branch: route.branch,
                                outside: route.outside))
                 return .handled
             case .external:
                 return .systemAction
-            case .anchor, .inert:
+            case .anchor(let id):
+                if let sections, let at = sectionOf(id, in: sections) { place.scrollTo(id: at, anchor: .top) }
+                return .handled
+            case .inert:
                 return .discarded
             }
         })
