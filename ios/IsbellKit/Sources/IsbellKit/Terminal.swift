@@ -109,6 +109,8 @@ public final class Terminal {
 
     public func input(_ bytes: Data) {
         typedAt = .now
+        // Sent after the keys, a turn would take the screen back again.
+        turned = nil
         batch.append(bytes)
         sendSoon()
     }

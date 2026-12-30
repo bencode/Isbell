@@ -108,7 +108,7 @@ private func turn(_ direction: String, _ lines: Int) -> String {
 }
 
 @MainActor
-@Test func theRowsOfABatchGoInTwoTurnsAtMostAndNoneIsLeftForLater() async throws {
+@Test func theRowsOfABatchGoInTwoTurnsAtMostAndNoneOnceSomethingIsTyped() async throws {
     let gateway = Gateway()
     let terminal = try await openTerminal(gateway.open, mid: "m", paneId: "p", size: TermSize(cols: 48, rows: 30),
                                           events: Seen().events)
@@ -119,6 +119,11 @@ private func turn(_ direction: String, _ lines: Int) -> String {
     terminal.scroll(-1, column: 3, row: 4)
     _ = await pause(.milliseconds(120))
     #expect(gateway.turns.dropFirst(2) == [turn("down", 1)])
+    terminal.scroll(7, column: 3, row: 4)
+    terminal.input(Data("a".utf8))
+    _ = await pause(.milliseconds(120))
+    #expect(gateway.turns.count == 3)
+    #expect(gateway.inputs == [Data("a".utf8)])
 }
 
 @MainActor
