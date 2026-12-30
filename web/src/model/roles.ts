@@ -115,8 +115,9 @@ export type Lane = (typeof LANES)[number]
 export type Member = { key: string; machine: string; lane: Lane; role?: RoleOf }
 
 /** Where an agent goes: its team (by its lead's key), set in under the lead or
- * not, and the agent it reports to in the team. */
-export type Placing = { key: string; team: string; depth: 0 | 1; under?: string }
+ * not, the agent it reports to in the team, and, where that is not the team's lead, its squad: the
+ * one right under the lead that it is below, however far. */
+export type Placing = { key: string; team: string; depth: 0 | 1; under?: string; squad?: string }
 
 /** A role is a name in one machine's book, whatever its case. */
 export const roleKey = (machine: string, name: string) => `${machine}\n${name.toLowerCase()}`
@@ -169,20 +170,18 @@ export function teams(members: Member[]): Placing[] {
     members.flatMap(m => (m.role ? [[roleKey(m.machine, m.role.name), m] as const] : [])),
   )
   const leadOf = (m: Member) => (m.role?.lead ? running.get(roleKey(m.machine, m.role.lead)) : undefined)
-  const topOf = (m: Member) => {
-    const seen = new Set([m.key])
-    let top = m
-    for (let up = leadOf(top); up && !seen.has(up.key); up = leadOf(top)) {
-      seen.add(up.key)
-      top = up
-    }
-    return top
+  /** The keys from `m` up to the top. */
+  const wayUp = (m: Member) => {
+    const way = new Set([m.key])
+    for (let up = leadOf(m); up && !way.has(up.key); up = leadOf(up)) way.add(up.key)
+    return [...way]
   }
-  const tops = new Map(members.map(m => [m.key, topOf(m)]))
   return members.map(m => {
-    const team = tops.get(m.key)?.key ?? m.key
+    const way = wayUp(m)
+    const [team = m.key, squad] = way.reverse()
     if (team === m.key) return { key: m.key, team, depth: 0 }
-    return { key: m.key, team, depth: 1, under: leadOf(m)?.key ?? team }
+    const under = leadOf(m)?.key ?? team
+    return { key: m.key, team, depth: 1, under, ...(squad && squad !== m.key ? { squad } : {}) }
   })
 }
 
@@ -236,6 +235,18 @@ export function teamBlocks<T>(
     if (block !== last) cut.push(block)
     if (placing?.depth) block.members.push(p)
     else block.lead = p
+  }
+  return cut
+}
+
+/** A team's `members`, in their order, cut into squads: one right under the lead with those below it, or
+ * alone; without that one listed, each below it alone. */
+export function squadsOf(members: string[], placings: ReadonlyMap<string, Placing>): string[][] {
+  const cut: string[][] = []
+  for (const key of members) {
+    const last = cut.at(-1)
+    if (last && placings.get(key)?.squad === last[0]) last.push(key)
+    else cut.push([key])
   }
   return cut
 }

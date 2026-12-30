@@ -1,11 +1,10 @@
 // The right column's Agents: the agents running on the machines online, a role once, under their
-// machine, named once there is more than one. Each machine's agents keep their places, the
-// last opened first, whatever each does, which its row shows; a role with the one it reports to on that
-// machine, as a team, its members on a line down from the lead. Named roles that are not running
-// appear in a collapsed Offline section at the bottom under the All filter. A machine or a team folds
-// away, and stays so. Those that ask
-// out of sight are said at the foot. Opening one looks at it over the workspace, unless it is the tab
-// on screen.
+// machine, named once there is more than one. Each machine's agents keep their places, the last opened
+// first, whatever each does, which its row shows; a role with the one it reports to on that machine,
+// as a team, its members on a line down from the lead, those of a lead among them with it. Named roles
+// that are not running appear in a collapsed Offline section at the bottom under the All filter. A
+// machine or a team folds away, and stays so. Those that ask out of sight are said at the foot.
+// Opening one looks at it over the workspace, unless it is the tab on screen.
 
 import { Fragment, useMemo, useRef } from 'react'
 import { useI18n } from '../../core/i18n'
@@ -16,6 +15,7 @@ import type { Team } from '../../features/session/agent-line'
 import { FILTER_OF, useAgentList } from '../../features/session/agent-list'
 import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
 import { lanes, placedKey } from '../../model/projects'
+import { squadsOf } from '../../model/roles'
 import { sessionTabId, tabOf } from '../../model/tabs'
 import { useNow } from '../../utils/time'
 import { AgentFilters } from './agent-filters'
@@ -31,7 +31,11 @@ import { isTab } from './tab-kinds'
 /** What a working agent works with is read again this often, while shown. */
 const TOOLS_EVERY_MS = 5000
 
-type RowOf = { team?: Team | undefined; led?: 'middle' | 'last' }
+type RowOf = { team?: Team | undefined; led?: 'middle' | 'last'; squad?: 'lead' | 'member' }
+
+/** A squad's ground: what its rows take for the column's own, and their colors on that, go by it. */
+const SQUAD =
+  'overflow-hidden rounded-lg bg-(--bg) [--bg:var(--raised-2)] [--faint:var(--muted)] [--row-hover:color-mix(in_srgb,var(--text)_6%,var(--raised-2))] [--row-selected:color-mix(in_srgb,var(--text)_10%,var(--raised-2))]'
 
 export function ActiveSessions() {
   const t = useI18n()
@@ -59,7 +63,7 @@ export function ActiveSessions() {
   )
   const listRef = useRef<HTMLDivElement>(null)
 
-  const row = (key: string, { team, led }: RowOf = {}) => {
+  const row = (key: string, { team, led, squad }: RowOf = {}) => {
     const placed = placedBy.get(key)
     if (!placed) return null
     const { mid, paneId } = placed.session
@@ -76,6 +80,7 @@ export function ActiveSessions() {
         now={now}
         team={team}
         led={led}
+        squad={squad}
         anchor={key}
         peeking={peek?.mid === mid && peek.paneId === paneId}
         current={onScreen === sessionTabId(mid, paneId)}
@@ -83,14 +88,33 @@ export function ActiveSessions() {
       />
     )
   }
-  // A team: its lead, then the others on a line down from the lead's face.
+  // A team: its lead, then the others on a line down from the lead's face, each squad on a ground of
+  // its own.
   const team = (block: ListedBlock) => {
     const { team, lead, members: led, shut } = block
-    const last = led.length - 1
+    const squads = shut ? [] : squadsOf(led, list.placings)
     return (
       <Fragment key={lead ?? led[0] ?? team}>
         {lead ? row(lead, { team: list.teamOf(block) }) : null}
-        {shut ? null : led.map((key, i) => row(key, lead ? { led: i === last ? 'last' : 'middle' } : {}))}
+        {squads.map((keys, i) => {
+          const last = i === squads.length - 1
+          if (keys.length === 1)
+            return keys.map(key => row(key, lead ? { led: last ? 'last' : 'middle' } : {}))
+          return (
+            <div
+              key={keys[0]}
+              className={`relative flex-none pt-0.5 pr-1.5 pb-1 ${lead ? 'pl-[30px]' : 'pl-1.5'}`}
+            >
+              {lead ? (
+                <span
+                  aria-hidden
+                  className={`absolute top-0 left-[26px] border-l border-line ${last ? 'h-6' : 'bottom-0'}`}
+                />
+              ) : null}
+              <div className={SQUAD}>{keys.map((key, j) => row(key, { squad: j ? 'member' : 'lead' }))}</div>
+            </div>
+          )
+        })}
       </Fragment>
     )
   }

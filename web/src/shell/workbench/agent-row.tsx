@@ -33,6 +33,8 @@ type Props = {
   team?: Team | undefined
   /** Led by the one above: the line from its lead's face goes on past it, or ends at it. */
   led?: 'middle' | 'last' | undefined
+  /** In a squad, on its ground: its lead, or one set in under that. */
+  squad?: 'lead' | 'member' | undefined
   /** What finds its row in the list. */
   anchor?: string
   /** It is the one looked at. */
@@ -63,6 +65,7 @@ export function AgentRow({
   toolsEvery,
   team,
   led,
+  squad,
   anchor,
   peeking,
   current,
@@ -77,7 +80,7 @@ export function AgentRow({
   return (
     <div
       data-agent={anchor}
-      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) pr-3.5 transition-colors duration-75 ${led ? 'pl-[38px]' : 'pl-3.5'} ${ground} ${peeking ? BAR : ''}`}
+      className={`relative flex h-11 flex-none items-center gap-2.5 bg-(--row) transition-colors duration-75 ${squad ? `pr-2 ${squad === 'lead' ? 'pl-2' : 'pl-8'}` : `pr-3.5 ${led ? 'pl-[38px]' : 'pl-3.5'}`} ${ground} ${peeking ? BAR : ''}`}
     >
       {led ? (
         <span
@@ -86,7 +89,7 @@ export function AgentRow({
         />
       ) : null}
       {role ? (
-        <RoleAvatar name={role} size="list" status={status} />
+        <RoleAvatar name={role} size={squad === 'member' ? 'sm' : 'list'} status={status} />
       ) : (
         <RoleAvatar name={where.agent ?? '·'} size="list" status={status} muted />
       )}

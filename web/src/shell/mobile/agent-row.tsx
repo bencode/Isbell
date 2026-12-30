@@ -26,6 +26,8 @@ type Props = {
   team?: Team | undefined
   /** Led by the row above it: set in under its lead's face, on the line down from it. */
   led?: boolean
+  /** In a squad, on its ground: its lead, or one set in under that. */
+  squad?: 'lead' | 'member' | undefined
   /** A line above it, from its face on: every row of a card but its first. */
   rule?: boolean
   now: number
@@ -39,6 +41,7 @@ export function PhoneAgentRow({
   sharedTo,
   team,
   led = false,
+  squad,
   rule = false,
   now,
 }: Props) {
@@ -49,7 +52,7 @@ export function PhoneAgentRow({
   const { status, blocked, name, where } = line
   return (
     <div
-      className={`relative flex min-h-14 items-center gap-2.5 py-2 pr-3 active:bg-press ${led ? 'pl-[42px]' : 'pl-3'} ${blocked ? 'bg-ask' : ''}`}
+      className={`relative flex items-center gap-2.5 active:bg-press ${squad === 'member' ? 'min-h-[50px] py-[5px] pr-1.5 pl-8' : squad ? 'min-h-14 py-2 pr-1.5 pl-2' : `min-h-14 py-2 pr-3 ${led ? 'pl-[42px]' : 'pl-3'}`} ${blocked ? 'bg-ask [--row:var(--ask)]' : ''}`}
     >
       {led ? (
         <span aria-hidden className="absolute top-0 bottom-0 left-[27px] border-l border-line-strong" />
@@ -61,7 +64,7 @@ export function PhoneAgentRow({
         />
       ) : null}
       {role ? (
-        <RoleAvatar name={role} status={status} />
+        <RoleAvatar name={role} size={squad === 'member' ? 'list' : 'md'} status={status} />
       ) : (
         <RoleAvatar name={where.agent ?? '·'} status={status} muted />
       )}

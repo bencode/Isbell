@@ -51,8 +51,8 @@ export type AgentList = Roster &
     works: (key: string) => boolean
     /** Those listed that ask, with the folds they are in. */
     waiting: Ask[]
-    /** The role an agent reports to, unless that is its team's lead and listed, which the line down
-     * from the lead shows. */
+    /** The role an agent reports to, unless that one is listed and shown as its lead: by the line down
+     * from it, or as the first of their squad. */
     reportsTo: (key: string) => string | undefined
     /** The fold its lead's row has, while all are shown and it has others in it. */
     teamOf: (block: ListedBlock) => Team | undefined
@@ -95,9 +95,10 @@ export function useAgentList({ filter: own }: { filter?: Filter } = {}): AgentLi
     waiting: asksIn(listing, asks),
     reportsTo: key => {
       const placing = placings.get(key)
-      // A line down from the team's lead shows that one, unless the filter leaves the lead out.
-      const drawn = placing?.under === placing?.team && !!placing && shown.has(placing.team)
-      return placing?.under && !drawn ? roles.get(placing.under) : undefined
+      if (!placing?.under) return undefined
+      const { under, team, squad } = placing
+      const drawn = shown.has(under) && (under === team || under === squad)
+      return drawn ? undefined : roles.get(under)
     },
     teamOf: ({ lead, members: led, foldKey, shut }) =>
       all && foldKey && led.length
