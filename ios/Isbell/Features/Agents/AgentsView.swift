@@ -141,31 +141,43 @@ private struct MachineCard: View {
     let machine: ListedMachine
     let reportsTo: [String: String]
 
-    private struct Row {
-        let named: Named
-        var team: TeamFold? = nil
-        var led = false
-    }
-
-    /// In one list, for all but the card's first to have a line above.
-    private var rows: [Row] {
-        machine.blocks.flatMap { block in
-            (block.lead.map { [Row(named: $0, team: fold(block))] } ?? [])
-                + (block.shut ? [] : block.members.map { Row(named: $0, led: block.lead != nil) })
-        }
-    }
-
+    /// All but the card's first have a line above.
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.named.id) { i, row in
-                let named = row.named
-                AgentRow(placed: named.placed, role: named.role,
-                         doing: named.role.flatMap { doingFor(store.space.goals[machine.mid], role: $0) },
-                         reportsTo: reportsTo[named.id], team: row.team, led: row.led, rule: i > 0)
+            ForEach(Array(machine.blocks.enumerated()), id: \.element.id) { i, block in
+                let led = block.lead != nil
+                if let lead = block.lead { row(lead, team: fold(block), rule: i > 0) }
+                ForEach(Array((block.shut ? [] : block.squads).enumerated()), id: \.element[0].id) { j, squad in
+                    if squad.count == 1 {
+                        row(squad[0], led: led, rule: led || i > 0 || j > 0)
+                    } else {
+                        ground(squad, led: led)
+                    }
+                }
             }
         }
         .background(Palette.raised, in: .rect(cornerRadius: 14))
         .clipShape(.rect(cornerRadius: 14))
+    }
+
+    /// A lead under the team's and those below it, on a ground of their own.
+    private func ground(_ squad: [Named], led: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(squad) { row($0, squad: $0.id == squad[0].id ? .lead : .member) }
+        }
+        .background(Palette.raised2)
+        .clipShape(.rect(cornerRadius: 10))
+        .padding(EdgeInsets(top: 2, leading: led ? 34 : 4, bottom: 6, trailing: 6))
+        .overlay(alignment: .leading) {
+            if led { Rectangle().fill(Palette.lineStrong).frame(width: 1).padding(.leading, 27) }
+        }
+    }
+
+    private func row(_ named: Named, team: TeamFold? = nil, led: Bool = false, squad: AgentRow.Squad? = nil,
+                     rule: Bool = false) -> some View {
+        AgentRow(placed: named.placed, role: named.role,
+                 doing: named.role.flatMap { doingFor(store.space.goals[machine.mid], role: $0) },
+                 reportsTo: reportsTo[named.id], team: team, led: led, squad: squad, rule: rule)
     }
 
     /// A team's fold, on its lead, while it leads others and has a role to keep the fold by.

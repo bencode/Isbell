@@ -101,7 +101,7 @@ private func placed(_ members: [Member]) -> [String: Placing] {
         member("b", .running, "Bob", lead: "ada"),
         member("c", .asking, "Cy", lead: "Bob"),
     ])
-    #expect(p["c"] == Placing(key: "c", lane: .asking, team: "a", depth: 1, under: "b"))
+    #expect(p["c"] == Placing(key: "c", lane: .asking, team: "a", depth: 1, under: "b", squad: "b"))
     #expect(p["b"] == Placing(key: "b", lane: .asking, team: "a", depth: 1, under: "a"))
 }
 
@@ -190,7 +190,24 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
     #expect(mac.asking == 1)
     #expect(mac.running == 1)
     #expect(listing.counts == [.asking: 1, .running: 1, .finished: 2, .standing: 2])
-    #expect(listing.reportsTo == ["mac/cy": "Bob"], "Cy reports to Bob, not to the lead")
+    #expect(mac.blocks[1].squads.map { $0.map(\.role) } == [["Bob", "Cy"]])
+    #expect(listing.reportsTo.isEmpty, "each is shown with its lead")
+}
+
+@Test func oneRightUnderTheLeadIsWithThoseBelowItHoweverFarAndWithoutItEachIsAlone() {
+    let roles = ["ada": RoleOf(name: "Ada"), "bob": RoleOf(name: "Bob", lead: "Ada"), "cy": RoleOf(name: "Cy", lead: "Bob"),
+                 "dan": RoleOf(name: "Dan", lead: "Cy"), "eve": RoleOf(name: "Eve", lead: "Ada")]
+    let list = { (bob: AgentStatus, lane: Lane?) in
+        agentListing(lanes([project("mac", ["eve", "dan", "cy", "bob", "ada"].enumerated().map { i, name in
+            agent(name, name == "bob" ? bob : name == "ada" ? .idle : .working, nth: i)
+        })]), online: [(id: "mac", name: "Mac")], roleFor: { roles[$0.session.paneId] }, folds: [], only: lane)
+    }
+    let squads = { (listing: AgentListing) in listing.machines[0].blocks.flatMap { $0.squads.map { $0.map(\.role) } } }
+    #expect(squads(list(.idle, nil)) == [["Bob", "Cy", "Dan"], ["Eve"]])
+    #expect(list(.idle, nil).reportsTo == ["mac/dan": "Cy"], "a third level says whose it is")
+    #expect(squads(list(.idle, .running)) == [["Cy"], ["Dan"], ["Eve"]])
+    #expect(list(.idle, .running).reportsTo["mac/cy"] == "Bob")
+    #expect(squads(list(.working, .running)) == [["Bob", "Cy", "Dan"], ["Eve"]], "without the team's lead")
 }
 
 @Test func foldsShutAMachineWhileNamedAndATeamToItsLead() {
@@ -226,7 +243,7 @@ private func project(_ mid: String, _ sessions: [Session]) -> Project {
     #expect(all.counts == counts)
     #expect(all.machines.map(\.shut) == [true, true])
     #expect(all.machines.map(\.running) == [0, 2])
-    #expect(all.reportsTo == ["mac/cy": "Bob"])
+    #expect(all.reportsTo.isEmpty)
 
     let running = list(.done, .running)
     #expect(running.machines.map(\.keys) == [["mac/cy", "mac/alone"]], "in their places, a machine with none left out")

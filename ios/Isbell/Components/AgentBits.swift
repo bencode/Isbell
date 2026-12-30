@@ -51,6 +51,8 @@ struct Elapsed: View {
 /// words, and has no room to twice. As web/src/features/session/session-time.tsx `StateTime`.
 struct StateTime: View {
     let session: Session
+    /// The look of one that asks for no notice.
+    var faint: HierarchicalShapeStyle = .tertiary
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -66,7 +68,7 @@ struct StateTime: View {
                     Circle().fill(Palette.ok).frame(width: 7, height: 7).accessibilityHidden(true)
                     Text(verbatim: time)
                 case .done, .idle, .unknown:
-                    Text(verbatim: time).foregroundStyle(.tertiary)
+                    Text(verbatim: time).foregroundStyle(faint)
                 }
             }
             .lineLimit(1)
