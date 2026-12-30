@@ -870,6 +870,7 @@ export const en = {
   'chat.noRecordCodex':
     "If the terminal has a conversation that never shows here, its record can't be found: start Codex with --no-daemon.",
   'chat.unreadRecord': "Its record can't be read: it is gone, or too large.",
+  'chat.sending': 'Sending…',
   'chat.sent': 'Sent · waiting for the record',
   'chat.interrupted': 'Interrupted',
   'chat.failed': 'Something went wrong',

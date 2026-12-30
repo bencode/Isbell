@@ -234,7 +234,7 @@ export function SessionDock({
 }: Parts & {
   about?: number | undefined
   onDraft: () => void
-  onSent: (text: string) => void
+  onSent: (text: string) => (went: boolean) => void
   autoFocus?: boolean
 }) {
   const t = useI18n()

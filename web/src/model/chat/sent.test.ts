@@ -8,7 +8,7 @@ const asked = (id: string, text: string): ChatTurn => ({
   at: 0,
   items: [],
 })
-const sent = (text: string, after: Sent['after']): Sent => ({ text, at: 0, after })
+const sent = (text: string, after: Sent['after']): Sent => ({ text, at: 0, sending: false, after })
 
 test('what was sent before the agent took it, then with more, is recorded as one question', () => {
   const both = [sent('hi', undefined), sent('你可以用吗？', undefined)]
@@ -17,6 +17,12 @@ test('what was sent before the agent took it, then with more, is recorded as one
 
 test('what the record asks as it was sent is recorded', () => {
   expect(unrecorded([sent('a', undefined)], [asked('u1', 'a')])).toEqual([])
+})
+
+test('what the record has before the agent is known to have taken it is not shown twice', () => {
+  const b = { ...sent('b', 'u1'), sending: true }
+  expect(unrecorded([b], [asked('u1', 'a')])).toEqual([b])
+  expect(unrecorded([b], [asked('u1', 'a'), asked('u2', 'b')])).toEqual([])
 })
 
 test('what no question after it holds waits for the record', () => {

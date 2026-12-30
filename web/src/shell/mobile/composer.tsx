@@ -38,7 +38,7 @@ export function PhoneComposer({
   self: string | undefined
   machine: string
   stoppable: boolean
-  onSent: (text: string) => void
+  onSent: (text: string) => (went: boolean) => void
   onModel: () => boolean
   held: boolean
   about: number | undefined

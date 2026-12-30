@@ -42,8 +42,8 @@ export function EarlierButton({ onClick, paging }: { onClick: () => void; paging
   )
 }
 
-/** What was sent and is not in the record yet, and when. */
-export type Pending = { text: string; at: number }
+/** What was sent and is not in the record yet, when, and whether it is still on its way. */
+export type Pending = { text: string; at: number; sending: boolean }
 
 export function Conversation({
   turns,
@@ -94,10 +94,12 @@ export function Conversation({
         )
       })}
       {turns.length ? null : asking}
-      {pending?.map(({ text, at }) => (
+      {pending?.map(({ text, at, sending }) => (
         <section key={at} className="mb-[26px] flex flex-col items-end gap-1.5">
           <You asked={{ ...splitUploads(text), data: [] }} at={0} />
-          <span className="font-mono text-[11px] text-faint">{t('chat.sent')}</span>
+          <span className="font-mono text-[11px] text-faint">
+            {t(sending ? 'chat.sending' : 'chat.sent')}
+          </span>
         </section>
       ))}
     </div>
