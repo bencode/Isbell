@@ -166,6 +166,23 @@ test('Claude Code takes what was sent while it worked as a question from there o
   expect(third?.items).toEqual([{ kind: 'text', text: 'On it.' }])
 })
 
+test("Another agent's message, sent to Claude Code while it worked, is not the user's", () => {
+  const sent = (uuid: string, prompt: string, more: object) => ({
+    type: 'attachment',
+    uuid,
+    timestamp: at(1),
+    attachment: { type: 'queued_command', prompt, commandMode: 'prompt', ...more },
+  })
+  const turns = read('claude', [
+    sent('q1', '<agent-message from="helper">done</agent-message>', {
+      origin: { kind: 'peer' },
+      isMeta: true,
+    }),
+    sent('q2', 'also check the tests', { origin: { kind: 'human' } }),
+  ])
+  expect(turns.map(t => t.you?.text)).toEqual(['also check the tests'])
+})
+
 test("Codex's completed items, without the instructions it is given, and how its turns ended", () => {
   const item = (item: object, ms: number) => ({
     type: 'event_msg',
