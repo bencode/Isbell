@@ -61,7 +61,7 @@ public final class RpcStream {
         send(.chunk, body: body)
     }
 
-    /// Sends a terminal's keys (.input), its size (.resize) or a ping.
+    /// Sends a terminal's keys (.input), a turn of its wheel (.pointer), its size (.resize) or a ping.
     public func send(_ k: DataKind, cols: UInt16? = nil, rows: UInt16? = nil, body: Data? = nil) {
         router?.streamSend(id, .data(id: id, k: k, full: nil, cols: cols, rows: rows, route: route), body: body)
     }

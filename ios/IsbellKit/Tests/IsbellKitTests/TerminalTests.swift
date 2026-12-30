@@ -11,6 +11,8 @@ private final class Gateway {
     private(set) var params: JSON?
     private(set) var sent: [Header] = []
     private(set) var inputs: [Data] = []
+    private(set) var turns: [String] = []
+    var takesPointer = true
     private var id: UInt64?
 
     init() {
@@ -38,11 +40,12 @@ private final class Gateway {
         if case .call(let id, _, let p, _) = frame.header {
             self.id = id
             params = p
-            Task { @MainActor in self.router.handle(Frame(header: .res(id: id, ok: true, r: .object(["paneId": .null]), e: nil, route: Route()))) }
+            Task { @MainActor in self.router.handle(Frame(header: .res(id: id, ok: true, r: .object(["paneId": .null, "pointer": .bool(takesPointer)]), e: nil, route: Route()))) }
             return
         }
         sent.append(frame.header)
         if case .data(_, .input, _, _, _, _) = frame.header { inputs.append(frame.body ?? Data()) }
+        if case .data(_, .pointer, _, _, _, _) = frame.header { turns.append(String(decoding: frame.body ?? Data(), as: UTF8.self)) }
     }
 }
 
@@ -100,6 +103,39 @@ private final class Seen {
     }
 }
 
+private let back = #"{"column":3,"direction":"up","lines":1,"row":4,"type":"scroll"}"#
+private let forward = #"{"column":3,"direction":"down","lines":1,"row":4,"type":"scroll"}"#
+
+@MainActor
+@Test func aDragGoesARowAtATimeUntilItIsAllSentOrSomethingIsTyped() async throws {
+    let gateway = Gateway()
+    let terminal = try await openTerminal(gateway.open, mid: "m", paneId: "p", size: TermSize(cols: 48, rows: 30),
+                                          events: Seen().events)
+    terminal.scroll(2, column: 3, row: 4)
+    terminal.scroll(1, column: 3, row: 4)
+    _ = await pause(.milliseconds(250))
+    #expect(gateway.turns == [back, back, back])
+    terminal.scroll(-1, column: 3, row: 4)
+    _ = await pause(.milliseconds(120))
+    #expect(gateway.turns.last == forward)
+    terminal.scroll(50, column: 3, row: 4)
+    terminal.input(Data("a".utf8))
+    _ = await pause(.milliseconds(120))
+    #expect(gateway.turns.count == 4)
+    #expect(gateway.inputs == [Data("a".utf8)])
+}
+
+@MainActor
+@Test func aGatewayThatDoesNotTakeTheWheelIsSentNone() async throws {
+    let gateway = Gateway()
+    gateway.takesPointer = false
+    let terminal = try await openTerminal(gateway.open, mid: "m", paneId: "p", size: TermSize(cols: 48, rows: 30),
+                                          events: Seen().events)
+    terminal.scroll(2, column: 3, row: 4)
+    _ = await pause(.milliseconds(120))
+    #expect(gateway.turns.isEmpty)
+}
+
 @MainActor
 @Test func aTerminalEndedElsewhereSaysWhetherItWasLost() async throws {
     let taken = Gateway()
@@ -125,6 +161,7 @@ private final class Machine: DirectChannel {
     var relaySlow = false
     private var relayWaits: CheckedContinuation<Bool, Never>?
     private(set) var inputs: [Data] = []
+    private(set) var turns: [String] = []
     private(set) var kinds: [DataKind] = []
     /// The credit it was given, each with how many frames of data came before it.
     private(set) var credits: [(n: Int, after: Int)] = []
@@ -169,7 +206,7 @@ private final class Machine: DirectChannel {
             Issue.record("the pane was not asked for over the link")
             return
         }
-        tell(Frame(header: .res(id: id, ok: ok, r: .object([:]), e: ok ? nil : RpcError(code: "timeout", msg: "no"), route: Route())))
+        tell(Frame(header: .res(id: id, ok: ok, r: .object(["pointer": .bool(true)]), e: ok ? nil : RpcError(code: "timeout", msg: "no"), route: Route())))
         _ = await pause(.milliseconds(20))
     }
 
@@ -192,6 +229,7 @@ private final class Machine: DirectChannel {
         case .data(_, let k, _, _, _, _):
             kinds.append(k)
             if k == .input { inputs.append(frame.body ?? Data()) }
+            if k == .pointer { turns.append(String(decoding: frame.body ?? Data(), as: UTF8.self)) }
         case .credit(_, let n, _): credits.append((Int(n), kinds.count))
         case .end: ended = true
         default: break
@@ -228,6 +266,20 @@ private final class Machine: DirectChannel {
     #expect(!m.listening)
     terminal.close()
     #expect(m.ended)
+}
+
+@MainActor
+@Test func aDragWhileTheTerminalMovesGoesOnceItHas() async throws {
+    let m = Machine()
+    let terminal = try await m.terminal()
+    await m.linkOpens()
+    terminal.scroll(2, column: 3, row: 4)
+    _ = await pause(.milliseconds(80))
+    await m.answers(ok: true)
+    #expect(m.relay.turns.isEmpty)
+    _ = await pause(.milliseconds(120))
+    #expect(m.turns == [back, back])
+    terminal.close()
 }
 
 @MainActor

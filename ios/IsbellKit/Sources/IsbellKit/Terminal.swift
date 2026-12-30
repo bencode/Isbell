@@ -66,6 +66,8 @@ public struct DirectWay {
 @MainActor
 private final class Attached {
     var stream: RpcStream?
+    /// Whether its gateway takes the wheel; one before that would drop its link at a turn.
+    var takesPointer = false
     var dropped = false
     /// How it ended, once it did.
     var ended: Ended?
@@ -83,6 +85,8 @@ public final class Terminal {
     private var sent: TermSize
     private var shown: TermSize?
     private var batch = Data()
+    /// How far the wheel is still to turn, and where.
+    private var turned: (rows: Int, column: Int, row: Int)?
     private var flush: Task<Void, Never>?
     private var pinging: Task<Void, Never>?
     /// While it moves: what was typed since, for the stream it ends up on.
@@ -102,12 +106,18 @@ public final class Terminal {
 
     public func input(_ bytes: Data) {
         typedAt = .now
+        // Keys do not wait on what is left of a turn, nor share with it what the relay allows.
+        turned = nil
         batch.append(bytes)
-        guard flush == nil else { return }
-        flush = Task { [weak self] in
-            guard await pause(inputBatch) else { return }
-            self?.sendBatch()
-        }
+        sendSoon()
+    }
+
+    /// Turns the wheel `rows` back, or forward below zero, over a cell counted from 0. herdr hands it to
+    /// a program that asked for it, or scrolls its own history.
+    public func scroll(_ rows: Int, column: Int, row: Int) {
+        typedAt = .now
+        turned = ((turned?.rows ?? 0) + rows, column, row)
+        sendSoon()
     }
 
     public func resize(_ size: TermSize) {
@@ -157,7 +167,9 @@ public final class Terminal {
             "target": .string(paneId), "mode": .string("control"),
             "cols": .int(Int64(sent.cols)), "rows": .int(Int64(sent.rows)), "takeover": .bool(true),
         ])
-        on.stream = try await open(mid, "isbell.terminal", params, timeout, streamEvents).stream
+        let opened = try await open(mid, "isbell.terminal", params, timeout, streamEvents)
+        on.stream = opened.stream
+        on.takesPointer = opened.result["pointer"]?.bool == true
         return on
     }
 
@@ -227,6 +239,7 @@ public final class Terminal {
         let typed = held ?? Data()
         held = nil
         if !typed.isEmpty { current.stream?.send(.input, body: typed) }
+        if !over { sendTurned() }
         if over {
             current.stream?.close()
         } else if let ended = current.ended {
@@ -280,12 +293,40 @@ public final class Terminal {
         current.stream?.send(.resize, cols: UInt16(clamping: sent.cols), rows: UInt16(clamping: sent.rows))
     }
 
+    private func sendSoon() {
+        guard flush == nil else { return }
+        flush = Task { [weak self] in
+            guard await pause(inputBatch) else { return }
+            self?.sendBatch()
+        }
+    }
+
     private func sendBatch() {
         flush?.cancel()
         flush = nil
         let bytes = batch
         batch = Data()
-        if held != nil { held?.append(bytes) } else { current.stream?.send(.input, body: bytes) }
+        if held != nil {
+            held?.append(bytes)
+        } else {
+            if !bytes.isEmpty { current.stream?.send(.input, body: bytes) }
+            sendTurned()
+        }
+    }
+
+    /// One row a batch: a program that takes the wheel, as Claude Code does, goes one row for each turn it
+    /// is sent, however many the turn says.
+    private func sendTurned() {
+        guard let (rows, column, row) = turned, rows != 0, current.takesPointer else {
+            turned = nil
+            return
+        }
+        current.stream?.send(.pointer, body: Data(jsonText(.object([
+            "type": .string("scroll"), "direction": .string(rows > 0 ? "up" : "down"), "lines": .int(1),
+            "column": .int(Int64(column)), "row": .int(Int64(row)),
+        ])).utf8))
+        turned = (rows - rows.signum(), column, row)
+        sendSoon()
     }
 }
 
