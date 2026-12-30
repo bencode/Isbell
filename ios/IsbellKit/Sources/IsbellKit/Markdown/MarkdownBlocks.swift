@@ -118,14 +118,15 @@ public func markdownBlocks(_ text: AttributedString, images: Bool = false) -> [M
     return blocks
 }
 
-/// `blocks` in runs of a few screens at most, for a long file to be laid out as it is read: cut before each
-/// heading, for a link to go to it.
+/// `blocks` in runs of a few screens at most, for a long file to be laid out as it is read: cut before a
+/// heading where one comes in time, and before each where a link goes to one. Words are selected within a run.
 public func markdownSections(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
+    let jumps = blocks.contains(where: \.jumps)
     var sections: [[MarkdownBlock]] = []
     var length = 0
     for block in blocks {
         let heading = if case .heading = block.kind { true } else { false }
-        if sections.isEmpty || heading || length >= 4000 {
+        if sections.isEmpty || length >= (heading ? (jumps ? 0 : 1500) : 4000) {
             sections.append([])
             length = 0
         }
@@ -136,6 +137,14 @@ public func markdownSections(_ blocks: [MarkdownBlock]) -> [[MarkdownBlock]] {
         if case .formula = block.kind { length += 100 }
     }
     return sections
+}
+
+extension MarkdownBlock {
+    /// Whether a link in it goes to a heading of its own file.
+    fileprivate var jumps: Bool {
+        let cells = if case .table(let rows) = kind { Array(rows.joined()) } else { [text] }
+        return cells.contains { $0.runs.contains { $0.link?.absoluteString.hasPrefix("#") == true } }
+    }
 }
 
 /// The section that begins with the heading `id` names, as GitHub names headings: in small letters, without
