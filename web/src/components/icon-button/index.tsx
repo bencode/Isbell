@@ -15,9 +15,10 @@ type Props = ComponentProps<'button'> & {
 
 const SIZE = { normal: 'size-7', small: 'size-6', tiny: 'size-5' }
 
-/** Its look, for anything else that is only an icon, such as a link. */
+/** Its look, for anything else that is only an icon, such as a link. It names no ground at rest: that
+ * would win over the one a caller gives. */
 export const iconButtonClass = (size: keyof typeof SIZE = 'normal', extra = '') =>
-  `inline-grid flex-none ${SIZE[size]} cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-muted transition-colors duration-75 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent active:bg-press disabled:cursor-default disabled:bg-transparent disabled:opacity-55 ${extra}`
+  `inline-grid flex-none ${SIZE[size]} cursor-pointer place-items-center rounded-md border-0 p-0 text-muted transition-colors duration-75 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent active:bg-press disabled:cursor-default disabled:bg-transparent disabled:opacity-55 ${extra}`
 
 /** A control that is only an icon: bare at rest, ink under it when pointed at or pressed. */
 export function IconButton({ label, side = 'bottom', size = 'normal', className = '', ...props }: Props) {

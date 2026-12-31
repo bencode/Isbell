@@ -3,7 +3,7 @@
 // while out of sight, the projects at work, as they keep what each machine lists and how its update goes.
 // Changing tabs sets its width at once: columns moving while the frame's width does would be squeezed.
 
-import { Bot, ChevronsLeft, ChevronsRight, Folders, Info, type LucideIcon } from 'lucide-react'
+import { Bot, ChevronsLeft, ChevronsRight, Info, LayoutGrid, type LucideIcon } from 'lucide-react'
 import { Activity, type PointerEvent, useState } from 'react'
 import { ICON, IconButton, SMALL_ICON } from '../../components/icon-button'
 import { type Key, useI18n } from '../../core/i18n'
@@ -21,7 +21,7 @@ import { SettingsMenu } from './settings-menu'
 
 const TABS: { tab: LeftTab; Icon: LucideIcon; label: Key }[] = [
   { tab: 'agents', Icon: Bot, label: 'workbench.agents' },
-  { tab: 'projects', Icon: Folders, label: 'side.projects' },
+  { tab: 'projects', Icon: LayoutGrid, label: 'side.projects' },
 ]
 const SHUT_WIDTH = 52
 const PROJECTS_WIDTH = 196
@@ -100,7 +100,16 @@ function Tabs({ shut }: { shut: boolean }) {
     if (shut)
       return (
         <span key={tab} className="relative">
-          <IconButton label={name} side="right" className={on ? 'bg-selected text-text' : ''} {...press}>
+          <IconButton
+            label={name}
+            side="right"
+            className={
+              on
+                ? "relative bg-selected text-text before:absolute before:inset-y-[5px] before:-left-[10px] before:w-0.5 before:rounded-full before:bg-accent before:content-['']"
+                : ''
+            }
+            {...press}
+          >
             <Icon {...ICON} />
           </IconButton>
           <Count n={count} className="absolute -top-1 -right-1 shadow-[0_0_0_2px_var(--side)]" />
