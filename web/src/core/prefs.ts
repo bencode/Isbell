@@ -33,6 +33,8 @@ export type Layout = {
   left: LeftTab
   /** How wide the left column is on each of its tabs, in pixels. */
   leftWidth: Record<LeftTab, number>
+  /** How wide the user wants the sessions column, in pixels, squeezed or not; none until it is first shown. */
+  listWidth?: number
   /** The views open in the right column, in their order; none, and the column is folded away. */
   rightViews: RightView[]
   /** The folders open in each files tree (relative to its root), by root key: a project's own key
@@ -276,6 +278,12 @@ export function setLeftWidth(tab: LeftTab, px: number) {
   const width = Math.round(Math.min(max, Math.max(min, px)))
   updateLocal(l => ({ layout: { ...l.layout, leftWidth: { ...l.layout.leftWidth, [tab]: width } } }))
 }
+
+/** As it is now, where the page may not have drawn it yet. */
+export const wantedListWidth = () => current.layout.listWidth
+
+export const setListWidth = (px: number) =>
+  updateLocal(l => ({ layout: { ...l.layout, listWidth: Math.round(px) } }))
 
 /** `open` with `view` opened or closed; open ones keep their order. */
 export const toggledViews = (open: RightView[], view: RightView) =>

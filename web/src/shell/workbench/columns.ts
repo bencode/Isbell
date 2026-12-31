@@ -8,7 +8,7 @@ export const MAIN_MIN = 200
 export const COLUMN_MIN = 100
 
 /** How wide a column of `layout` is in a frame `total` wide. */
-const widthOf = (layout: Layout, id: string, total: number) => ((layout[id] ?? 0) * total) / 100
+export const widthOf = (layout: Layout, id: string, total: number) => ((layout[id] ?? 0) * total) / 100
 
 /** `layout`, of a frame `total` wide, with a column `px` wide. */
 export function withWidth(layout: Layout, id: string, px: number, total: number): Layout {
@@ -58,12 +58,12 @@ export function givenBack(layout: Layout, taken: Taken, total: number): Layout {
   return next
 }
 
-/** `layout` with the sessions as wide as `want` again, as far as the workspace has it, where a narrower
- * frame had squeezed them, or folded them away. */
+/** `layout` with the sessions as wide as `want` again, as far as the workspace has it, where another
+ * frame had squeezed them, folded them away or stretched them. */
 export function regained(layout: Layout, want: number, total: number): Layout {
   const now = widthOf(layout, 'list', total)
   const width = roomFor(want, now, widthOf(layout, 'main', total))
-  return width && width - now > 1 ? withWidth(layout, 'list', width, total) : layout
+  return width && Math.abs(width - now) > 1 ? withWidth(layout, 'list', width, total) : layout
 }
 
 /** A layout kept while the agents were a right column: the workspace has their place. */

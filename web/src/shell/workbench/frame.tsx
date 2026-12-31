@@ -20,7 +20,15 @@ import { ResizeHandle } from '../../components/resize-handle'
 import { useAgentSharesPull } from '../../core/agent-shares'
 import { useBooksPull } from '../../core/books'
 import { type Key, useI18n } from '../../core/i18n'
-import { RIGHT_VIEWS, type RightView, setRightViews, toggledViews, useLocal } from '../../core/prefs'
+import {
+  RIGHT_VIEWS,
+  type RightView,
+  setListWidth,
+  setRightViews,
+  toggledViews,
+  useLocal,
+  wantedListWidth,
+} from '../../core/prefs'
 import { SharedSpacesProvider } from '../../core/shared-spaces'
 import { type Overlay, Overlays } from '../../features/settings/settings-dialog'
 import { ReconnectBanner } from '../reconnect-banner'
@@ -32,6 +40,7 @@ import {
   openedList,
   regained,
   type Taken,
+  widthOf,
   withoutAgents,
   withWidth,
 } from './columns'
@@ -59,13 +68,18 @@ const MOVING =
 
 /** A column folded by the panel's own collapse, so the layout saved keeps it too. It opens to the
  * width it last settled at, so one dragged shut opens as wide as before the drag; folded when the
- * page loaded it has none, and opens to `base`. `sizeTo`, if given, sets its width in pixels in
- * place of the panel's own resize, which takes from the column beside it. */
-function useFold(base: number, { sizeTo }: { sizeTo?: (px: number) => void } = {}) {
+ * page loaded it has none, and opens to `base`, or to `kept`, the width kept elsewhere. `sizeTo`, if
+ * given, sets its width in pixels in place of the panel's own resize, which takes from the column
+ * beside it. */
+function useFold(
+  base: number,
+  { sizeTo, kept }: { sizeTo?: (px: number) => void; kept?: number | undefined } = {},
+) {
   const panel = usePanelRef()
   const [folded, setFolded] = useState(false)
   const [moving, setMoving] = useState(false)
-  const [width, setWidth] = useState(base)
+  const [settled, setSettled] = useState(base)
+  const width = kept ?? settled
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   return {
@@ -75,8 +89,9 @@ function useFold(base: number, { sizeTo }: { sizeTo?: (px: number) => void } = {
     moving,
     width,
     onResize: (size: PanelSize) => setFolded(size.inPixels === 0),
-    settle: (px = panel.current?.getSize().inPixels) => {
-      if (px) setWidth(px)
+    settle: () => {
+      const size = panel.current?.getSize().inPixels
+      if (size) setSettled(size)
     },
     toggle: () => {
       setMoving(true)
@@ -140,10 +155,9 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
   const t = useI18n()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
-  const { rightViews: views } = useLocal().layout
+  const { listWidth, rightViews: views } = useLocal().layout
   const group = useGroupRef()
   const frame = useRef<HTMLDivElement>(null)
-  const main = usePanelRef()
   // What the columns share: the frame less the lines between them.
   const totalWidth = () =>
     [...(frame.current?.children ?? [])]
@@ -169,6 +183,7 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
     return back
   }
   const list = useFold(LIST_WIDTH, {
+    kept: listWidth,
     sizeTo: px =>
       relay((layout, total) => {
         if (!px) return giveBack(withWidth(layout, 'list', 0, total), total)
@@ -177,6 +192,7 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
         return opened.layout
       }),
   })
+  const fitList = () => relay((now, total) => regained(now, wantedListWidth() ?? LIST_WIDTH, total))
   const columns: Record<RightView, Fold> = {
     tasks: useFold(340, { sizeTo: sizeTo('tasks') }),
     messages: useFold(320, { sizeTo: sizeTo('messages') }),
@@ -207,10 +223,12 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
     if (agreed.current || RIGHT_VIEWS.some(v => !columns[v].panel.current)) return
     agreed.current = true
     agree()
-    list.settle()
+    // Not kept before: as wide as the layout has it, a share that came out less beside a wider left column.
+    if (!listWidth) setListWidth(Math.max(LIST_WIDTH, list.panel.current?.getSize().inPixels ?? 0))
+    if (!shut.current) fitList()
   })
   const toggleList = () => {
-    shut.current = !list.folded
+    shut.current = !list.panel.current?.isCollapsed()
     list.toggle()
   }
   return (
@@ -239,11 +257,11 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
                   onLayoutChanged={(layout, meta) => {
                     split.onLayoutChanged(layout, meta)
                     if (meta.isUserInteraction) {
-                      list.settle()
+                      // Reckoned from the layout: the page may still show the one before.
+                      if (layout.list) setListWidth(widthOf(layout, 'list', totalWidth()))
                       shut.current = !layout.list
                       taken.current = {}
-                    } else if (!moving && !shut.current)
-                      relay((now, total) => regained(now, list.width, total))
+                    } else if (!shut.current) fitList()
                     if (!moving) for (const view of RIGHT_VIEWS) columns[view].settle()
                     agree()
                   }}
@@ -254,13 +272,15 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
                   <ResizeHandle
                     label={t('workbench.resizeList')}
                     disabled={list.folded}
-                    onDoubleClick={() => list.settle(LIST_WIDTH)}
+                    onDoubleClick={() => {
+                      setListWidth(LIST_WIDTH)
+                      fitList()
+                    }}
                   />
                   <Panel
                     id="main"
                     className="flex"
                     minSize={`${MAIN_MIN}px`}
-                    panelRef={main}
                     // The library lets a panel scroll; this one's content scrolls inside it. Clipped, the
                     // peek's drawer taking focus as it slides in from past the edge cannot scroll it aside.
                     style={{ overflow: 'clip' }}
