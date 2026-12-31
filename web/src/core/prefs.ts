@@ -271,7 +271,7 @@ export const toggleLeft = () => updateLocal(l => ({ layout: { ...l.layout, leftS
 export const setLeft = (left: LeftTab) => updateLocal(l => ({ layout: { ...l.layout, left } }))
 
 /** How narrow and how wide the left column goes with the agents in it. */
-export const AGENTS_WIDTH = { min: 300, max: 520 }
+export const AGENTS_WIDTH = { min: 220, max: 520 }
 
 export const setAgentsWidth = (px: number) =>
   updateLocal(l => ({

@@ -52,7 +52,7 @@ export function ToolButton({ on, onClick, count, label, children }: Tool) {
       aria-label={label && `${label} ${count}`}
       title={label}
       onClick={onClick}
-      className={`inline-flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-md border-0 px-2 text-xs whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${on ? 'bg-selected font-medium text-text' : 'bg-transparent text-muted hover:bg-hover'}`}
+      className={`inline-flex h-6 flex-none cursor-pointer items-center gap-1.5 rounded-md border-0 px-2 @max-[250px]:px-1 text-xs whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${on ? 'bg-selected font-medium text-text' : 'bg-transparent text-muted hover:bg-hover'}`}
     >
       {children}
       <span className={`font-normal ${on ? 'text-muted' : 'text-faint'}`}>{count}</span>

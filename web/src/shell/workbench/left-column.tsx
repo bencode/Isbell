@@ -28,7 +28,7 @@ const PROJECTS_WIDTH = 196
 const KEY_STEP = 10
 
 const TAB =
-  'relative flex h-full flex-none cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+  'relative flex h-full flex-none @max-[230px]:-ml-1.5 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
 const TAB_ON =
   "font-semibold text-text after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-text after:content-['']"
 
@@ -139,7 +139,7 @@ export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => voi
         aria-label={t('workbench.left')}
         className={`flex h-full flex-col overflow-hidden border-r border-line ${agents ? 'bg-bg' : 'bg-side'}`}
       >
-        <div className={`${BAR} gap-2.5 bg-side pr-2 pl-3`}>
+        <div className={`${BAR} @container gap-2.5 bg-side pr-2 pl-3`}>
           <IconButton
             label={t(shut ? 'workbench.unfoldLeft' : 'workbench.foldLeft')}
             side="right"

@@ -6,7 +6,9 @@
 // machine or a team folds away, and stays so. Those that ask out of sight are said at the foot.
 // Opening one looks at it over the workspace, unless it is the tab on screen.
 
+import { CheckCheck } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
+import { SMALL_ICON } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { markAllSeen, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useRecordLookup } from '../../core/session-records'
@@ -174,7 +176,8 @@ export function AgentsTools() {
   )
 }
 
-/** Marks every agent that finished as seen, in the column's bar; nothing while none has. */
+/** Marks every agent that finished as seen, in the column's bar, by a mark alone where that is
+ * narrow; nothing while none has. */
 export function MarkAllSeen() {
   const t = useI18n()
   const { finished } = lanes(useProjects())
@@ -184,10 +187,12 @@ export function MarkAllSeen() {
     <button
       type="button"
       onClick={seeAll}
+      aria-label={t('active.markAllSeen')}
       title={t('active.markAllSeen')}
-      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1 @min-[270px]:px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
     >
-      {t('active.markAllSeen')}
+      <CheckCheck {...SMALL_ICON} className="@min-[270px]:hidden" />
+      <span className="hidden @min-[270px]:inline">{t('active.markAllSeen')}</span>
     </button>
   )
 }
