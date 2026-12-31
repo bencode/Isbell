@@ -1,13 +1,14 @@
-// The left column, in two tabs: the agents, and the projects. It narrows to a rail of marks, on either
-// tab; with the agents in it, it is dragged wider. Both lists stay as they were left: the agents asleep
-// while out of sight, the projects at work, as they keep what each machine lists and how its update goes.
-// Changing tabs sets its width at once: columns moving while the frame's width does would be squeezed.
+// The left column, in two tabs: the agents, and the projects. It narrows to a rail of marks, and is
+// dragged wider, on either tab, each at its own width. Both lists stay as they were left: the agents
+// asleep while out of sight, the projects at work, as they keep what each machine lists and how its
+// update goes. Changing tabs sets its width at once: columns moving while the frame's width does would
+// be squeezed.
 
 import { Bot, ChevronsLeft, ChevronsRight, Info, LayoutGrid, type LucideIcon } from 'lucide-react'
 import { Activity, type PointerEvent, useState } from 'react'
 import { ICON, IconButton, SMALL_ICON } from '../../components/icon-button'
 import { type Key, useI18n } from '../../core/i18n'
-import { AGENTS_WIDTH, type LeftTab, setAgentsWidth, setLeft, toggleLeft, useLocal } from '../../core/prefs'
+import { LEFT_WIDTH, type LeftTab, setLeft, setLeftWidth, toggleLeft, useLocal } from '../../core/prefs'
 import { useProjects, useSpaceView } from '../../core/space'
 import type { Overlay } from '../../features/settings/settings-dialog'
 import { flagged } from '../../features/upgrade/upgrade-section'
@@ -24,7 +25,6 @@ const TABS: { tab: LeftTab; Icon: LucideIcon; label: Key }[] = [
   { tab: 'projects', Icon: LayoutGrid, label: 'side.projects' },
 ]
 const SHUT_WIDTH = 52
-const PROJECTS_WIDTH = 196
 const KEY_STEP = 10
 
 const TAB =
@@ -35,18 +35,28 @@ const CLOSE = 'last-of-type:ml-1 @max-[230px]:-ml-2 @max-[230px]:last-of-type:-m
 const TAB_ON =
   "font-semibold text-text after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-text after:content-['']"
 
-/** The column's edge, dragged or moved with the arrow keys; `onDrag` tells the width meanwhile, and
+/** The edge held: on which tab, where the pointer would be at no width, and the width meanwhile. Were
+ * the tab to change before it is let go, the other one's width is left alone. */
+type Drag = { tab: LeftTab; from: number; px: number }
+
+/** The column's edge, dragged or moved with the arrow keys; `onDrag` tells the drag meanwhile, and
  * nothing once let go. */
-function Edge({ width, onDrag }: { width: number; onDrag: (px: number | undefined) => void }) {
+function Edge({
+  tab,
+  width,
+  drag,
+  onDrag,
+}: {
+  tab: LeftTab
+  width: number
+  drag: Drag | undefined
+  onDrag: (drag: Drag | undefined) => void
+}) {
   const t = useI18n()
-  const [from, setFrom] = useState<number>()
   const label = t('workbench.resizeLeft')
-  const at = (e: PointerEvent) =>
-    Math.min(AGENTS_WIDTH.max, Math.max(AGENTS_WIDTH.min, e.clientX - (from ?? 0)))
-  const end = () => {
-    setFrom(undefined)
-    onDrag(undefined)
-  }
+  const { min, max } = LEFT_WIDTH[tab]
+  const held = drag?.tab === tab ? drag : undefined
+  const at = (e: PointerEvent, from: number) => Math.min(max, Math.max(min, e.clientX - from))
   return (
     // biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be dragged
     <div
@@ -55,27 +65,27 @@ function Edge({ width, onDrag }: { width: number; onDrag: (px: number | undefine
       aria-label={label}
       title={label}
       aria-valuenow={width}
-      aria-valuemin={AGENTS_WIDTH.min}
-      aria-valuemax={AGENTS_WIDTH.max}
+      aria-valuemin={min}
+      aria-valuemax={max}
       tabIndex={0}
       onPointerDown={e => {
         if (e.button) return
         e.currentTarget.setPointerCapture(e.pointerId)
-        setFrom(e.clientX - width)
+        onDrag({ tab, from: e.clientX - width, px: width })
       }}
-      onPointerMove={e => from !== undefined && onDrag(at(e))}
+      onPointerMove={e => held && onDrag({ ...held, px: at(e, held.from) })}
       onPointerUp={e => {
-        if (from !== undefined) setAgentsWidth(at(e))
-        end()
+        if (held) setLeftWidth(tab, at(e, held.from))
+        onDrag(undefined)
       }}
-      onPointerCancel={end}
+      onPointerCancel={() => onDrag(undefined)}
       onKeyDown={e => {
         const step = { ArrowLeft: -KEY_STEP, ArrowRight: KEY_STEP }[e.key]
         if (!step) return
         e.preventDefault()
-        setAgentsWidth(width + step)
+        setLeftWidth(tab, width + step)
       }}
-      className={`absolute inset-y-0 -right-1 z-20 w-[9px] cursor-ew-resize touch-none outline-none before:absolute before:inset-y-0 before:left-1 before:w-px before:content-[''] hover:before:bg-accent focus-visible:before:bg-accent ${from === undefined ? '' : 'before:bg-accent'}`}
+      className={`absolute inset-y-0 -right-1 z-20 w-[9px] cursor-ew-resize touch-none outline-none before:absolute before:inset-y-0 before:left-1 before:w-px before:content-[''] hover:before:bg-accent focus-visible:before:bg-accent ${held ? 'before:bg-accent' : ''}`}
     />
   )
 }
@@ -135,12 +145,12 @@ function Tabs({ shut }: { shut: boolean }) {
 
 export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => void }) {
   const t = useI18n()
-  const { left, leftShut: shut, agentsWidth } = useLocal().layout
-  const [dragged, setDragged] = useState<number>()
+  const { left, leftShut: shut, leftWidth } = useLocal().layout
+  const [drag, setDrag] = useState<Drag>()
   // Only folding is seen to move.
   const [folding, setFolding] = useState(false)
   const agents = left === 'agents' && !shut
-  const open = left === 'agents' ? (dragged ?? agentsWidth) : PROJECTS_WIDTH
+  const open = drag?.tab === left ? drag.px : leftWidth[left]
   return (
     <div
       className={`relative flex-none ${folding ? 'transition-[width] duration-200 ease-fold motion-reduce:transition-none' : ''}`}
@@ -176,7 +186,8 @@ export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => voi
           </div>
         ) : null}
         <Activity mode={agents ? 'visible' : 'hidden'}>
-          {/* Folding uncovers it: it keeps its width rather than being squeezed. */}
+          {/* Folding uncovers it, as it does the projects: they keep their width rather than being
+              squeezed. */}
           <div className="flex min-h-0 flex-1 flex-col" style={{ width: open - 1 }}>
             <ActiveSessions />
           </div>
@@ -186,14 +197,18 @@ export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => voi
             <FoldedAgents />
           </div>
         </Activity>
-        <div hidden={left !== 'projects'} className="flex min-h-0 flex-1 flex-col">
+        <div
+          hidden={left !== 'projects'}
+          className="flex min-h-0 flex-1 flex-col"
+          style={{ width: (shut ? SHUT_WIDTH : open) - 1 }}
+        >
           <ProjectsRail thin={shut} />
         </div>
         <div className={`mt-auto flex-none px-3 pt-1.5 pb-2.5 ${agents ? 'border-t border-line' : ''}`}>
           <SettingsMenu onOverlay={onOverlay} />
         </div>
       </nav>
-      {agents ? <Edge width={open} onDrag={setDragged} /> : null}
+      {shut ? null : <Edge tab={left} width={open} drag={drag} onDrag={setDrag} />}
     </div>
   )
 }
