@@ -3,7 +3,7 @@
 // it asks. What was just sent shows after it until the record has it.
 
 import { Copy } from 'lucide-react'
-import { type ReactNode, useContext, useState } from 'react'
+import { memo, type ReactNode, useContext, useState } from 'react'
 import { useI18n } from '../../core/i18n'
 import { splitRefs } from '../../model/chat/mention'
 import { modelName } from '../../model/chat/tools'
@@ -106,7 +106,8 @@ export function Conversation({
   )
 }
 
-function Turn({
+/** Drawn again only as it changes: a long chat has many. */
+const Turn = memo(function Turn({
   turn,
   name,
   working,
@@ -150,7 +151,7 @@ function Turn({
       ) : null}
     </section>
   )
-}
+})
 
 /** What was asked, on the right: its images, then its words. The words break anywhere: a bubble is
  * as wide as its longest word that cannot break, an address say. `break-words` breaks it only once

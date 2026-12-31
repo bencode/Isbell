@@ -10,7 +10,7 @@ import remarkGfm from 'remark-gfm'
 import type { MarkdownLink } from './blocks'
 import { languages, PLAIN } from './languages'
 import code from './markdown.module.scss'
-import { chatMath, loadedMath, mayHaveChatMath } from './math'
+import { chatMath, mayHaveChatMath, useLoadedMath } from './math'
 import styles from './message.module.scss'
 
 export type { MarkdownLink } from './blocks'
@@ -73,7 +73,8 @@ export function MessageMarkdown({
   }, [link, words, labels])
   // Known by message, so that the plugins, once loaded, have only those with a formula rendered again.
   const hasMath = useMemo(() => mayHaveChatMath(text), [text])
-  const math = hasMath ? loadedMath() : undefined
+  const loaded = useLoadedMath()
+  const math = hasMath ? loaded : undefined
   const rendered = useMemo(
     () => (
       <ReactMarkdown

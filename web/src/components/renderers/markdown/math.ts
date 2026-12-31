@@ -3,6 +3,8 @@
 // into the form remark-math reads. Code is split out first and kept as written, so a regex with
 // `\(` in it is never touched.
 
+import { useSyncExternalStore } from 'react'
+
 // Fenced and inline code, captured, so splitting keeps it at the odd indices.
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g
 
@@ -84,6 +86,7 @@ export type MathPlugins = {
 let loading: Promise<MathPlugins> | undefined
 let loaded: MathPlugins | undefined
 let failed = false
+const listeners = new Set<() => void>()
 
 /** The math plugins and KaTeX's styles, fetched the first time a document has math. Once that failed
  * it stays so, as a component waiting on this would ask for ever. A caller who asks `again` tries anew,
@@ -100,6 +103,7 @@ export const mathPlugins = (again = false) => {
   ]).then(
     ([remark, rehype]) => {
       loaded = { remark: remark.default, rehype: rehype.default }
+      for (const listener of listeners) listener()
       return loaded
     },
     (err: unknown) => {
@@ -113,6 +117,16 @@ export const mathPlugins = (again = false) => {
 
 /** The math plugins, once they are fetched. */
 export const loadedMath = () => loaded
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** The same, for what shows already when they come. */
+export const useLoadedMath = () => useSyncExternalStore(subscribe, loadedMath)
 
 /** Whether `text` may hold math: anything with a `$`, `\(` or `\[`. A false alarm only costs the
  * fetch. */

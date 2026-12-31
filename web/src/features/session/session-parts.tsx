@@ -1,7 +1,7 @@
 // The parts of a session's chat: its conversation as the agent records it, the dock that adds to
 // it, and the facts needed to reach it by hand. What the agent's screen shows is in its terminal.
 
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Command } from '../../components/command'
 import { InfoFacts } from '../../components/info-panel'
 import { useChatLog } from '../../core/chat-log'
@@ -135,6 +135,9 @@ export function SessionBody({
 }) {
   const t = useI18n()
   const { log, transcript, read } = state
+  const cwd = session.cwd ?? project.path
+  // The same while they are: what reads it is drawn again when it changes.
+  const root = useMemo(() => ({ project, cwd }), [project, cwd])
   const machine = machineOf(useSpaceView().machines, mid)
   const shared = sharedWithMe(machine)
   const canRead = Boolean(machine?.online && machine.state.caps.methods.includes('isbell.file.read'))
@@ -203,7 +206,7 @@ export function SessionBody({
   )
   return (
     <>
-      <PathRoot value={{ project, cwd: session.cwd ?? project.path }}>
+      <PathRoot value={root}>
         <Conversation
           turns={log.turns ?? []}
           kind={session.kind}

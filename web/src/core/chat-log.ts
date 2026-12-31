@@ -106,10 +106,7 @@ async function mathReady(kind: string, lines: unknown[]) {
   // One wait, however many parts come in meanwhile; another only once loading it failed.
   mathWait ??= Promise.race([
     mathPlugins(true).then(
-      // Come after the wait, they are for what shows already.
-      () => {
-        for (const [id, log] of known) put(id, { ...log })
-      },
+      () => undefined,
       (err: unknown) => {
         console.warn('could not load what renders formulas', err)
         mathWait = undefined
