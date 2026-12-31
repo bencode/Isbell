@@ -48,7 +48,8 @@ export type AgentList = Roster &
     /** How many the filter shows. */
     countOf: (filter: Filter) => number
     /** As its row has it, but for one with neither role nor title, which goes by what it was asked
-     * there: only a row reads that, and one folded away has none. */
+     * there: only a row reads that. One out of sight, or a face in the folded column, goes by its
+     * session's name instead. */
     nameOf: (key: string) => string
     asks: (key: string) => boolean
     works: (key: string) => boolean
