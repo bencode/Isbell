@@ -18,6 +18,9 @@ export function Count({ n, className = '' }: { n: number; className?: string }) 
   )
 }
 
+/** In a rail, a machine is its dot between two of these, named on pointing. */
+export const RULE = <span className="h-px w-2.5 flex-none bg-line-strong" />
+
 /** The tools of a column, over its list, which scrolls under them. */
 export function ColumnTools({ children }: { children: ReactNode }) {
   return (

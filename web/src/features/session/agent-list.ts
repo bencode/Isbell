@@ -47,6 +47,9 @@ export type AgentList = Roster &
     sharedTo: ReadonlyMap<string, string[]>
     /** How many the filter shows. */
     countOf: (filter: Filter) => number
+    /** As its row has it, but for one with neither role nor title, which goes by what it was asked
+     * there: only a row reads that, and one folded away has none. */
+    nameOf: (key: string) => string
     asks: (key: string) => boolean
     works: (key: string) => boolean
     /** Those listed that ask, with the folds they are in. */
@@ -90,6 +93,8 @@ export function useAgentList({ filter: own }: { filter?: Filter } = {}): AgentLi
       value === 'all'
         ? members.length
         : members.filter(m => FILTER_OF[laneOf.get(m.key) ?? 'standing'] === value).length,
+    nameOf: key =>
+      roles.get(key) ?? placedBy.get(key)?.session.title ?? placedBy.get(key)?.session.name ?? '',
     asks,
     works,
     waiting: asksIn(listing, asks),

@@ -29,12 +29,11 @@ import { asking, type Project } from '../../model/projects'
 import type { MachineEntry } from '../../model/space'
 import { projectHref } from '../../utils/hrefs'
 import { projectOf } from './address'
+import { RULE } from './column'
 import { ProjectTile } from './tile'
 
 const SMALL = { ...ICON, size: 14 }
 const ALERT = 'm-0 mx-2 px-1.5 text-xs text-danger'
-/** Thin, a machine is its dot between two rules, named on pointing. */
-const RULE = <span className="h-px w-2.5 bg-line-strong" />
 const TROUBLE: Partial<Record<ProjectConfig['state'], Key>> = {
   broken: 'workbench.brokenProjects',
   unwritable: 'workbench.unwritableProjects',

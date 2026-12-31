@@ -15,6 +15,7 @@ import { lanes } from '../../model/projects'
 import { ActiveSessions, AgentsTools } from './active-sessions'
 import { BAR } from './bar'
 import { Count } from './column'
+import { FoldedAgents } from './folded-agents'
 import { ProjectsRail } from './projects-rail'
 import { SettingsMenu } from './settings-menu'
 
@@ -166,6 +167,11 @@ export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => voi
           {/* Folding uncovers it: it keeps its width rather than being squeezed. */}
           <div className="flex min-h-0 flex-1 flex-col" style={{ width: open - 1 }}>
             <ActiveSessions />
+          </div>
+        </Activity>
+        <Activity mode={left === 'agents' && shut ? 'visible' : 'hidden'}>
+          <div className="flex min-h-0 w-[51px] flex-1 flex-col">
+            <FoldedAgents />
           </div>
         </Activity>
         <div hidden={left !== 'projects'} className="flex min-h-0 flex-1 flex-col">

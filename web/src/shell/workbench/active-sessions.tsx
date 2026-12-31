@@ -134,10 +134,6 @@ export function ActiveSessions() {
       {shut ? null : blocks.map(team)}
     </section>
   ))
-  // As its row has it, but for one with neither role nor title, which goes by what it was asked there:
-  // only a row reads that, and one folded away has none.
-  const nameOf = (key: string) =>
-    roles.get(key) ?? placedBy.get(key)?.session.title ?? placedBy.get(key)?.session.name ?? ''
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AgentFilters filter={filter} countOf={list.countOf} />
@@ -157,7 +153,12 @@ export function ActiveSessions() {
           />
         ) : null}
       </div>
-      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={scroll.ref} covered={named ? HEADING : 0} />
+      <AskingStrip
+        asks={list.waiting}
+        nameOf={list.nameOf}
+        listRef={scroll.ref}
+        covered={named ? HEADING : 0}
+      />
       {agentSharesOpen ? <SharePanel /> : null}
     </div>
   )

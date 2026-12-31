@@ -15,6 +15,8 @@ type Props = {
   listRef: RefObject<HTMLDivElement | null>
   /** How much of the list's top what stays there covers, in pixels. */
   covered: number
+  /** In a rail: only how many, and which way. */
+  narrow?: boolean
 }
 
 const rowOf = (list: HTMLElement, key: string) => list.querySelector(`[data-agent="${CSS.escape(key)}"]`)
@@ -29,10 +31,12 @@ function goTo(list: HTMLElement, row: Element) {
     top: top - from.top - (from.height - height) / 2,
     behavior: still ? 'auto' : 'smooth',
   })
-  row.querySelector('button')?.focus({ preventScroll: true })
+  // In a team folded to its stack, the stack's button has the focus.
+  const seat = row.closest('[inert]')?.parentElement ?? row
+  seat.querySelector('button')?.focus({ preventScroll: true })
 }
 
-export function AskingStrip({ asks, nameOf, listRef, covered }: Props) {
+export function AskingStrip({ asks, nameOf, listRef, covered, narrow = false }: Props) {
   const t = useI18n()
   const [sights, setSights] = useState<Readonly<Record<string, Sight>>>({})
   // The one to go to once its folds are open.
@@ -72,9 +76,12 @@ export function AskingStrip({ asks, nameOf, listRef, covered }: Props) {
     const observer = new ResizeObserver(look)
     observer.observe(list)
     list.addEventListener('scroll', look, { passive: true })
+    // A team that slid open has moved the rows after it.
+    list.addEventListener('transitionend', look)
     return () => {
       observer.disconnect()
       list.removeEventListener('scroll', look)
+      list.removeEventListener('transitionend', look)
     }
   }, [listRef])
 
@@ -89,6 +96,21 @@ export function AskingStrip({ asks, nameOf, listRef, covered }: Props) {
     target.current = first.key
     openAgentFolds(first.folds)
   }
+  const names = hidden.map(a => nameOf(a.key)).join(t('agentShare.and'))
+  if (narrow) {
+    const label = `${t('active.unseen', { n: hidden.length })} · ${names}`
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={go}
+        className="absolute inset-x-1.5 bottom-1.5 z-[4] h-6 cursor-pointer rounded-[7px] border border-ask-line bg-ask p-0 font-mono text-[11px] font-semibold text-warn shadow-[0_4px_14px_rgb(0_0_0/0.16)] hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        {sight === 'folded' ? '›' : sight === 'above' ? '↑' : '↓'} {hidden.length}
+      </button>
+    )
+  }
   return (
     <button
       type="button"
@@ -96,9 +118,7 @@ export function AskingStrip({ asks, nameOf, listRef, covered }: Props) {
       className="absolute right-3.5 bottom-3 left-3.5 z-[4] flex h-8 cursor-pointer items-center gap-2 rounded-[7px] border border-ask-line bg-ask px-2.5 text-left text-[12.5px] text-text shadow-[0_4px_14px_rgb(0_0_0/0.16)] hover:border-warn focus-visible:outline-2 focus-visible:outline-accent"
     >
       <b className="flex-none font-semibold text-warn">{t('active.unseen', { n: hidden.length })}</b>
-      <span className="min-w-0 flex-1 truncate">
-        {hidden.map(a => nameOf(a.key)).join(t('agentShare.and'))}
-      </span>
+      <span className="min-w-0 flex-1 truncate">{names}</span>
       <span className="flex-none text-muted">
         {sight === 'folded' ? t('active.unfold') : `${sight === 'above' ? '↑' : '↓'} ${t('active.goSee')}`}
       </span>
