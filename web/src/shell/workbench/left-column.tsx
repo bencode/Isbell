@@ -28,7 +28,10 @@ const PROJECTS_WIDTH = 196
 const KEY_STEP = 10
 
 const TAB =
-  'relative flex h-full flex-none @max-[230px]:-ml-1.5 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+  'relative flex h-full flex-none cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+// Beside the agents' tools, in a narrow column, the tabs close up.
+const APART = 'last-of-type:ml-1'
+const CLOSE = 'last-of-type:ml-1 @max-[230px]:-ml-2 @max-[230px]:last-of-type:-ml-1'
 const TAB_ON =
   "font-semibold text-text after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-text after:content-['']"
 
@@ -110,7 +113,7 @@ function Tabs({ shut }: { shut: boolean }) {
         type="button"
         aria-label={name}
         title={update ? t('upgrade.mark') : undefined}
-        className={`${TAB} ${on ? TAB_ON : 'font-medium text-muted'}`}
+        className={`${TAB} ${left === 'agents' ? CLOSE : APART} ${on ? TAB_ON : 'font-medium text-muted'}`}
         {...press}
       >
         {t(label)}

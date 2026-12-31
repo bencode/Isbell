@@ -189,10 +189,10 @@ export function MarkAllSeen() {
       onClick={seeAll}
       aria-label={t('active.markAllSeen')}
       title={t('active.markAllSeen')}
-      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1 @min-[270px]:px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1 @min-[275px]:px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <CheckCheck {...SMALL_ICON} className="@min-[270px]:hidden" />
-      <span className="hidden @min-[270px]:inline">{t('active.markAllSeen')}</span>
+      <CheckCheck {...SMALL_ICON} className="@min-[275px]:hidden" />
+      <span className="hidden @min-[275px]:inline">{t('active.markAllSeen')}</span>
     </button>
   )
 }
