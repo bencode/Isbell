@@ -3,7 +3,7 @@
 // sharing one box that folds to a line when nothing in it changed a file or went wrong.
 
 import { ChevronRight, FileText } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { type MarkdownLink, MessageMarkdown } from '../../components/renderers/markdown/message'
 import { useI18n } from '../../core/i18n'
@@ -110,15 +110,20 @@ function ChatText({ text }: { text: string }) {
   const t = useI18n()
   const mentions = useMentions()
   const navigate = useNavigate()
+  // It changes with the address: held here, it does not have the Markdown made again.
+  const latest = useRef(navigate)
+  useLayoutEffect(() => {
+    latest.current = navigate
+  }, [navigate])
   const link = useCallback(
     (href: string): MarkdownLink => {
       if (/^https?:\/\//.test(href)) return { kind: 'external' }
       const found = mentions?.link(href)
       if (!found) return { kind: 'inert' }
       const to = mentions?.href(found) ?? ''
-      return { kind: 'internal', href: to, open: () => navigate(to) }
+      return { kind: 'internal', href: to, open: () => latest.current(to) }
     },
-    [mentions, navigate],
+    [mentions],
   )
   const words = useCallback((s: string) => <MentionText text={s} />, [])
   const labels = useMemo(() => ({ copy: t('copy'), copied: t('copied') }), [t])
