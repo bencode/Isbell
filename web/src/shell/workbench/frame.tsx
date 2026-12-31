@@ -51,7 +51,6 @@ import { Peek } from './peek'
 import { RightBar } from './right-bar'
 import { ProjectMark, TabStrip } from './tab-strip'
 import { TasksView } from './tasks-view'
-import { TabPanes } from './workspace'
 
 /** Each right column: its title and what it shows. */
 const VIEW_PARTS: Record<RightView, { title: Key; Body: () => ReactNode }> = {
@@ -151,8 +150,10 @@ function FoldingColumn({
   )
 }
 
-/** `inProject`: the address is in a project, whose tabs the workspace shows. */
-export function Frame({ inProject }: { inProject: boolean }) {
+/** `inProject`: the address is in a project, whose tabs the workspace lists; `children`, what they show.
+ * The frame only makes room for it, so it comes from outside: a column opened or drawn wider does not
+ * draw every open chat again. */
+export function Frame({ inProject, children }: { inProject: boolean; children?: ReactNode }) {
   const t = useI18n()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
@@ -319,7 +320,7 @@ export function Frame({ inProject }: { inProject: boolean }) {
                         ) : null}
                         {inProject ? <TabStrip edged={list.folded && left === 'projects'} /> : null}
                       </div>
-                      {inProject ? <TabPanes /> : null}
+                      {children}
                       <Peek container={workspace} />
                     </main>
                   </Panel>
