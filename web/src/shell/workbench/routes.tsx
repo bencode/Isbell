@@ -11,6 +11,7 @@ import { projectHref } from '../../utils/hrefs'
 import { addressTo } from './address'
 import { Frame } from './frame'
 import { isTab, sessionTabHref } from './tab-kinds'
+import { TabPanes } from './workspace'
 
 // A page on its own in the window, opened in a tab of its own; it loads only there.
 const PageView = lazy(() => import('../../features/files/page-view').then(m => ({ default: m.PageView })))
@@ -82,7 +83,9 @@ function ProjectFrame() {
   return (
     <TabsProvider isTab={isTab} scope={project}>
       <KeepAddress project={project} />
-      <Frame inProject />
+      <Frame inProject>
+        <TabPanes />
+      </Frame>
     </TabsProvider>
   )
 }

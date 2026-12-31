@@ -3,9 +3,9 @@
 // sharing one box that folds to a line when nothing in it changed a file or went wrong.
 
 import { ChevronRight, FileText } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { type MarkdownLink, MessageMarkdown } from '../../components/renderers/markdown/message'
+import { type ReactNode, useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { MessageMarkdown } from '../../components/renderers/markdown/message'
 import { useI18n } from '../../core/i18n'
 import type { ChatItem, ToolItem } from '../../model/chat/types'
 import { keyed } from '../../utils/keyed'
@@ -105,24 +105,24 @@ function Plan({ text }: { text: string }) {
   )
 }
 
+/** A link in a reply: to the web, to a path of its agent's, which opens in the app, or else nowhere. */
+function ReplyLink({ href, children }: { href: string; children: ReactNode }) {
+  const mentions = useMentions()
+  if (/^https?:\/\//.test(href))
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener">
+        {children}
+      </a>
+    )
+  const found = mentions?.link(href)
+  return found ? <Link to={mentions?.href(found) ?? ''}>{children}</Link> : <span>{children}</span>
+}
+
 /** Words in Markdown, their links and the paths they name opening in the app. */
 function ChatText({ text }: { text: string }) {
   const t = useI18n()
-  const mentions = useMentions()
-  const navigate = useNavigate()
-  const link = useCallback(
-    (href: string): MarkdownLink => {
-      if (/^https?:\/\//.test(href)) return { kind: 'external' }
-      const found = mentions?.link(href)
-      if (!found) return { kind: 'inert' }
-      const to = mentions?.href(found) ?? ''
-      return { kind: 'internal', href: to, open: () => navigate(to) }
-    },
-    [mentions, navigate],
-  )
-  const words = useCallback((s: string) => <MentionText text={s} />, [])
   const labels = useMemo(() => ({ copy: t('copy'), copied: t('copied') }), [t])
-  return <MessageMarkdown text={text} link={link} words={words} labels={labels} />
+  return <MessageMarkdown text={text} Link={ReplyLink} Words={MentionText} labels={labels} />
 }
 
 /** A run of calls: one line saying how many of each when it folds, the calls when open. */
