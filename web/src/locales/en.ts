@@ -113,7 +113,6 @@ export const en = {
   'workbench.unfoldList': 'Expand Sessions',
   'workbench.left': 'Left column',
   'workbench.resizeLeft': 'Drag to resize the left column',
-  'workbench.openProject': "Open {name}'s sessions, files and skills",
   'workbench.rightBar': 'Right column',
   'workbench.asking': '{name}: {n} asking for you',
   'workbench.resizeList': 'Drag to resize Sessions',
