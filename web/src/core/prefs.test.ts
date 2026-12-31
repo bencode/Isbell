@@ -56,20 +56,30 @@ test('the sessions column is kept as left beside each tab, at one width', async 
   expect(layout()).toMatchObject({ listShut: { agents: false, projects: true }, listWidth: 310 })
 })
 
+test('each tab of the left column has a width of its own, within its own bounds', async () => {
+  const { setLeftWidth } = await import('./prefs')
+  const widths = () => JSON.parse(localStorage.getItem('isbell.layout') ?? '{}').leftWidth
+  setLeftWidth('agents', 350.4)
+  setLeftWidth('projects', 9000)
+  expect(widths()).toEqual({ agents: 350, projects: 400 })
+  setLeftWidth('projects', 0)
+  expect(widths()).toEqual({ agents: 350, projects: 196 })
+})
+
 test('a layout kept while the agents were on the right opens with them on the left', async () => {
   localStorage.setItem(
     'isbell.layout',
     JSON.stringify({ rail: true, rightViews: ['agents', 'tasks'], wrap: true }),
   )
   vi.resetModules()
-  const { setAgentsWidth } = await import('./prefs')
-  setAgentsWidth(9000)
+  const { setLeftWidth } = await import('./prefs')
+  setLeftWidth('agents', 9000)
   expect(JSON.parse(localStorage.getItem('isbell.layout') ?? '{}')).toMatchObject({
     rightViews: ['tasks'],
     leftShut: false,
     left: 'agents',
     listShut: { agents: true, projects: false },
-    agentsWidth: 520,
+    leftWidth: { agents: 520, projects: 196 },
     wrap: true,
   })
 })

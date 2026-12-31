@@ -31,8 +31,8 @@ export type Layout = {
   /** The left column shrunk to a rail of marks, whichever tab it is on. */
   leftShut: boolean
   left: LeftTab
-  /** How wide the left column is with the agents in it, in pixels. */
-  agentsWidth: number
+  /** How wide the left column is on each of its tabs, in pixels. */
+  leftWidth: Record<LeftTab, number>
   /** How wide the sessions column opens, in pixels. */
   listWidth: number
   /** Whether the sessions column is folded away, beside each of the left column's tabs. */
@@ -111,7 +111,7 @@ const DEFAULTS: Local = {
   layout: {
     leftShut: false,
     left: 'agents',
-    agentsWidth: 320,
+    leftWidth: { agents: 320, projects: 196 },
     listWidth: 268,
     listShut: { agents: true, projects: false },
     rightViews: [],
@@ -270,16 +270,18 @@ export const toggleLeft = () => updateLocal(l => ({ layout: { ...l.layout, leftS
 
 export const setLeft = (left: LeftTab) => updateLocal(l => ({ layout: { ...l.layout, left } }))
 
-/** How narrow and how wide the left column goes with the agents in it. */
-export const AGENTS_WIDTH = { min: 220, max: 520 }
+/** How narrow and how wide the left column goes on each of its tabs: no narrower than the two tabs fit
+ * in, with a count and the mark of an update. */
+export const LEFT_WIDTH: Record<LeftTab, { min: number; max: number }> = {
+  agents: { min: 220, max: 520 },
+  projects: { min: 196, max: 400 },
+}
 
-export const setAgentsWidth = (px: number) =>
-  updateLocal(l => ({
-    layout: {
-      ...l.layout,
-      agentsWidth: Math.round(Math.min(AGENTS_WIDTH.max, Math.max(AGENTS_WIDTH.min, px))),
-    },
-  }))
+export function setLeftWidth(tab: LeftTab, px: number) {
+  const { min, max } = LEFT_WIDTH[tab]
+  const width = Math.round(Math.min(max, Math.max(min, px)))
+  updateLocal(l => ({ layout: { ...l.layout, leftWidth: { ...l.layout.leftWidth, [tab]: width } } }))
+}
 
 /** Notes how the user left the sessions column beside the left column's tab: folded or not, and how
  * wide, where that is known. */
