@@ -80,12 +80,23 @@ private struct Thumb: View {
         }
         .buttonStyle(.plain)
         .fullScreenCover(isPresented: $open) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
-                .onTapGesture { open = false }
+            ZStack(alignment: .topTrailing) {
+                ZoomImage(image: image)
+                    .ignoresSafeArea()
+                Button { open = false } label: {
+                    Label("Close", systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .padding(.top, 8)
+                .padding(.trailing, 16)
+            }
+            .background(.black)
+            .preferredColorScheme(.dark)
         }
     }
 }
