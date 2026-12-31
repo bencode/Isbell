@@ -18,9 +18,10 @@ export type T = ((key: Key, vars?: Record<string, string | number>) => string) &
   locale: string
 }
 
-const I18nContext = createContext<Record<Lang, Catalog> | null>(null)
+const I18nContext = createContext<T | null>(null)
 
-/** Puts the interface's strings in reach of useI18n; the app's entry passes them in. */
+/** Puts the translator in reach of useI18n, from the interface's strings the app's entry passes in. It
+ * alone reads the settings for the language: the many that use it are drawn again only as that changes. */
 export function I18nProvider({
   messages,
   children,
@@ -32,7 +33,8 @@ export function I18nProvider({
   useEffect(() => {
     document.documentElement.lang = LOCALES[lang]
   }, [lang])
-  return <I18nContext.Provider value={messages}>{children}</I18nContext.Provider>
+  const t = useMemo(() => translator(messages[lang], lang), [messages, lang])
+  return <I18nContext.Provider value={t}>{children}</I18nContext.Provider>
 }
 
 const resolveLang = (lang: 'system' | Lang): Lang =>
@@ -49,10 +51,9 @@ const translator = (catalog: Catalog, lang: Lang): T =>
 
 /** The translator for the language chosen in settings, or the browser's. */
 export function useI18n(): T {
-  const messages = useContext(I18nContext)
-  if (!messages) throw new Error('useI18n needs an I18nProvider')
-  const lang = resolveLang(useLocal().prefs.lang)
-  return useMemo(() => translator(messages[lang], lang), [messages, lang])
+  const t = useContext(I18nContext)
+  if (!t) throw new Error('useI18n needs an I18nProvider')
+  return t
 }
 
 /** Labels the pure UI components take: close, and copy for commands. */
