@@ -135,8 +135,8 @@ export function SessionBody({
 }) {
   const t = useI18n()
   const { log, transcript, read } = state
-  // One value while it says the same: every path and link in the chat reads it, and a new one tells
-  // them all that it changed.
+  // One value while it says the same, as when the user goes between tabs: every path and link in the
+  // chat reads it, and a new one tells them all that it changed. An agent's new status makes one too.
   const cwd = session.cwd ?? project.path
   const root = useMemo(() => ({ project, cwd }), [project, cwd])
   const machine = machineOf(useSpaceView().machines, mid)
