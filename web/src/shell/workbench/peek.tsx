@@ -239,7 +239,7 @@ function Drawer({
           ref={popup}
           initialFocus={() => (popup.current?.contains(document.activeElement) ? false : popup.current)}
           aria-label={t('peek.label')}
-          className="absolute inset-y-0 right-0 z-20 flex w-[min(720px,100%)] flex-col border-l border-line bg-bg shadow-[-8px_0_24px_rgb(0_0_0/0.08)] outline-none transition-transform duration-200 ease-fold data-starting-style:translate-x-full motion-reduce:transition-none"
+          className="absolute inset-y-0 left-0 z-20 flex w-[min(720px,100%)] flex-col border-r border-line bg-bg shadow-[8px_0_24px_rgb(0_0_0/0.08)] outline-none transition-transform duration-200 ease-fold data-starting-style:-translate-x-full motion-reduce:transition-none"
         >
           {peek && found ? (
             <Suspense>

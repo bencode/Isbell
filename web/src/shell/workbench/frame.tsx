@@ -328,7 +328,14 @@ export function Frame({ inProject }: { inProject: boolean }) {
                     const fold = columns[view]
                     return (
                       <Fragment key={view}>
-                        <ResizeHandle label={t('workbench.resizeRight')} disabled={fold.folded} />
+                        <ResizeHandle
+                          label={t('workbench.resizeRight')}
+                          disabled={fold.folded}
+                          // Put back to its first width, a column has what it gave: nothing is owed.
+                          onDoubleClick={() => {
+                            taken.current = {}
+                          }}
+                        />
                         <FoldingColumn id={view} fold={fold} ground="bg-bg" shut={!views.includes(view)}>
                           <div className={`${BAR} bg-side pr-2 pl-3.5 text-[13px] font-semibold`}>
                             {t(title)}

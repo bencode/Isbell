@@ -6,7 +6,9 @@
 // machine or a team folds away, and stays so. Those that ask out of sight are said at the foot.
 // Opening one looks at it over the workspace, unless it is the tab on screen.
 
+import { CheckCheck } from 'lucide-react'
 import { Fragment, useMemo } from 'react'
+import { SMALL_ICON } from '../../components/icon-button'
 import { useI18n } from '../../core/i18n'
 import { markAllSeen, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useRecordLookup } from '../../core/session-records'
@@ -134,10 +136,6 @@ export function ActiveSessions() {
       {shut ? null : blocks.map(team)}
     </section>
   ))
-  // As its row has it, but for one with neither role nor title, which goes by what it was asked there:
-  // only a row reads that, and one folded away has none.
-  const nameOf = (key: string) =>
-    roles.get(key) ?? placedBy.get(key)?.session.title ?? placedBy.get(key)?.session.name ?? ''
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AgentFilters filter={filter} countOf={list.countOf} />
@@ -157,7 +155,12 @@ export function ActiveSessions() {
           />
         ) : null}
       </div>
-      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={scroll.ref} covered={named ? HEADING : 0} />
+      <AskingStrip
+        asks={list.waiting}
+        nameOf={list.nameOf}
+        listRef={scroll.ref}
+        covered={named ? HEADING : 0}
+      />
       {agentSharesOpen ? <SharePanel /> : null}
     </div>
   )
@@ -173,7 +176,8 @@ export function AgentsTools() {
   )
 }
 
-/** Marks every agent that finished as seen, in the column's bar; nothing while none has. */
+/** Marks every agent that finished as seen, in the column's bar, by a mark alone where that is
+ * narrow; nothing while none has. */
 export function MarkAllSeen() {
   const t = useI18n()
   const { finished } = lanes(useProjects())
@@ -183,10 +187,12 @@ export function MarkAllSeen() {
     <button
       type="button"
       onClick={seeAll}
+      aria-label={t('active.markAllSeen')}
       title={t('active.markAllSeen')}
-      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1 @min-[275px]:px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
     >
-      {t('active.markAllSeen')}
+      <CheckCheck {...SMALL_ICON} className="@min-[275px]:hidden" />
+      <span className="hidden @min-[275px]:inline">{t('active.markAllSeen')}</span>
     </button>
   )
 }

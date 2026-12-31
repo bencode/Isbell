@@ -3,7 +3,7 @@
 // while out of sight, the projects at work, as they keep what each machine lists and how its update goes.
 // Changing tabs sets its width at once: columns moving while the frame's width does would be squeezed.
 
-import { Bot, ChevronsLeft, ChevronsRight, Folders, Info, type LucideIcon } from 'lucide-react'
+import { Bot, ChevronsLeft, ChevronsRight, Info, LayoutGrid, type LucideIcon } from 'lucide-react'
 import { Activity, type PointerEvent, useState } from 'react'
 import { ICON, IconButton, SMALL_ICON } from '../../components/icon-button'
 import { type Key, useI18n } from '../../core/i18n'
@@ -15,12 +15,13 @@ import { lanes } from '../../model/projects'
 import { ActiveSessions, AgentsTools } from './active-sessions'
 import { BAR } from './bar'
 import { Count } from './column'
+import { FoldedAgents } from './folded-agents'
 import { ProjectsRail } from './projects-rail'
 import { SettingsMenu } from './settings-menu'
 
 const TABS: { tab: LeftTab; Icon: LucideIcon; label: Key }[] = [
   { tab: 'agents', Icon: Bot, label: 'workbench.agents' },
-  { tab: 'projects', Icon: Folders, label: 'side.projects' },
+  { tab: 'projects', Icon: LayoutGrid, label: 'side.projects' },
 ]
 const SHUT_WIDTH = 52
 const PROJECTS_WIDTH = 196
@@ -28,6 +29,9 @@ const KEY_STEP = 10
 
 const TAB =
   'relative flex h-full flex-none cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[13px] whitespace-nowrap transition-colors duration-75 hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent'
+// Beside the agents' tools, in a narrow column, the tabs close up.
+const APART = 'last-of-type:ml-1'
+const CLOSE = 'last-of-type:ml-1 @max-[230px]:-ml-2 @max-[230px]:last-of-type:-ml-1'
 const TAB_ON =
   "font-semibold text-text after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-text after:content-['']"
 
@@ -96,7 +100,16 @@ function Tabs({ shut }: { shut: boolean }) {
     if (shut)
       return (
         <span key={tab} className="relative">
-          <IconButton label={name} side="right" className={on ? 'bg-selected text-text' : ''} {...press}>
+          <IconButton
+            label={name}
+            side="right"
+            className={
+              on
+                ? "relative bg-selected text-text before:absolute before:inset-y-[5px] before:-left-[10px] before:w-0.5 before:rounded-full before:bg-accent before:content-['']"
+                : ''
+            }
+            {...press}
+          >
             <Icon {...ICON} />
           </IconButton>
           <Count n={count} className="absolute -top-1 -right-1 shadow-[0_0_0_2px_var(--side)]" />
@@ -109,7 +122,7 @@ function Tabs({ shut }: { shut: boolean }) {
         type="button"
         aria-label={name}
         title={update ? t('upgrade.mark') : undefined}
-        className={`${TAB} ${on ? TAB_ON : 'font-medium text-muted'}`}
+        className={`${TAB} ${left === 'agents' ? CLOSE : APART} ${on ? TAB_ON : 'font-medium text-muted'}`}
         {...press}
       >
         {t(label)}
@@ -138,7 +151,7 @@ export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => voi
         aria-label={t('workbench.left')}
         className={`flex h-full flex-col overflow-hidden border-r border-line ${agents ? 'bg-bg' : 'bg-side'}`}
       >
-        <div className={`${BAR} gap-2.5 bg-side pr-2 pl-3`}>
+        <div className={`${BAR} @container gap-2.5 bg-side pr-2 pl-3`}>
           <IconButton
             label={t(shut ? 'workbench.unfoldLeft' : 'workbench.foldLeft')}
             side="right"
@@ -166,6 +179,11 @@ export function LeftColumn({ onOverlay }: { onOverlay: (overlay: Overlay) => voi
           {/* Folding uncovers it: it keeps its width rather than being squeezed. */}
           <div className="flex min-h-0 flex-1 flex-col" style={{ width: open - 1 }}>
             <ActiveSessions />
+          </div>
+        </Activity>
+        <Activity mode={left === 'agents' && shut ? 'visible' : 'hidden'}>
+          <div className="flex min-h-0 w-[51px] flex-1 flex-col">
+            <FoldedAgents />
           </div>
         </Activity>
         <div hidden={left !== 'projects'} className="flex min-h-0 flex-1 flex-col">
