@@ -3,17 +3,15 @@
 // its links do, and how plain words become links (to the paths they name), is the caller's to say.
 
 import { Check, Copy } from 'lucide-react'
-import { Children, isValidElement, type ReactNode, useMemo, useState } from 'react'
+import { Children, type ComponentType, isValidElement, type ReactNode, useMemo, useState } from 'react'
 import ReactMarkdown, { type Components, defaultUrlTransform, type Options } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
-import type { MarkdownLink } from './blocks'
 import { languages, PLAIN } from './languages'
 import code from './markdown.module.scss'
 import { chatMath, loadedMath, mayHaveChatMath } from './math'
 import styles from './message.module.scss'
 
-export type { MarkdownLink } from './blocks'
 export type MessageLabels = { copy: string; copied: string }
 
 const REHYPE: NonNullable<Options['rehypePlugins']> = [
@@ -36,25 +34,23 @@ function textOf(node: ReactNode): string {
 
 export function MessageMarkdown({
   text,
-  link,
-  words,
+  Link,
+  Words,
   labels,
 }: {
   text: string
-  link: (href: string) => MarkdownLink
+  /** A link in it, to the address as written. This and `Words` are components, not functions: what they
+   * go by they read themselves, so the Markdown is made again only for its own text. */
+  Link: ComponentType<{ href: string; children: ReactNode }>
   /** The plain words in a paragraph, list item, table cell or inline code, as they show. */
-  words: (text: string) => ReactNode
+  Words: ComponentType<{ text: string }>
   labels: MessageLabels
 }) {
   const components = useMemo<Components>(() => {
     const inWords = (children: ReactNode) =>
-      Children.map(children, child => (typeof child === 'string' ? words(child) : child))
+      Children.map(children, child => (typeof child === 'string' ? <Words text={child} /> : child))
     return {
-      a: ({ href = '', children }) => (
-        <MessageLink link={link(href)} href={href}>
-          {children}
-        </MessageLink>
-      ),
+      a: ({ href = '', children }) => <Link href={href}>{children}</Link>,
       p: ({ children }) => <p>{inWords(children)}</p>,
       li: ({ children, className }) => <li className={className}>{inWords(children)}</li>,
       td: ({ children }) => <td>{inWords(children)}</td>,
@@ -70,7 +66,7 @@ export function MessageMarkdown({
       // Images an agent names are on its machine, not here: their words stand in.
       img: ({ alt }) => (alt ? <span>{alt}</span> : null),
     }
-  }, [link, words, labels])
+  }, [Link, Words, labels])
   // Known by message, so that the plugins, once loaded, have only those with a formula rendered again.
   const hasMath = useMemo(() => mayHaveChatMath(text), [text])
   const math = hasMath ? loadedMath() : undefined
@@ -89,29 +85,6 @@ export function MessageMarkdown({
     [text, math, components],
   )
   return <div className={`${styles.message} ${code.reader}`}>{rendered}</div>
-}
-
-function MessageLink({ link, href, children }: { link: MarkdownLink; href: string; children: ReactNode }) {
-  if (link.kind === 'external')
-    return (
-      <a href={href} target="_blank" rel="noreferrer noopener">
-        {children}
-      </a>
-    )
-  if (link.kind === 'internal')
-    return (
-      <a
-        href={link.href}
-        onClick={e => {
-          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-          e.preventDefault()
-          link.open()
-        }}
-      >
-        {children}
-      </a>
-    )
-  return <span>{children}</span>
 }
 
 function CodeBlock({ labels, children }: { labels: MessageLabels; children: ReactNode }) {
