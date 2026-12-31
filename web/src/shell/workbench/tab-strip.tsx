@@ -1,10 +1,11 @@
 // The tabs along the top of the workspace, on the side's color: the one shown is cut from the page
 // below it. A preview's pin and every close come up on hover; a pinned tab shows its pin, at rest in
-// the place of the close. A double click pins or unpins.
+// the place of the close. A double click pins or unpins. Before them, where nothing else names it, the
+// project they are of.
 
 import { Pin, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { IconButton } from '../../components/icon-button'
 import { StatusDot } from '../../components/status-dot'
 import { useI18n } from '../../core/i18n'
@@ -12,7 +13,9 @@ import { useRecordLookup } from '../../core/session-records'
 import { useProjects } from '../../core/space'
 import { useTabActions, useTabRoute } from '../../core/tabs'
 import type { TabEntry } from '../../model/tabs'
+import { projectOf } from './address'
 import { kindOf, type LabelFrom } from './tab-kinds'
+import { ProjectTile } from './tile'
 
 const SMALL = { size: 13, strokeWidth: 1.5, absoluteStrokeWidth: true }
 const TAB =
@@ -76,6 +79,40 @@ function Tab({ tab, shown, edged, from }: TabProps) {
       >
         <X {...SMALL} />
       </IconButton>
+    </div>
+  )
+}
+
+/** The project on screen. `onOpen`, where its sessions are folded away, opens them. */
+export function ProjectMark({ onOpen }: { onOpen: (() => void) | undefined }) {
+  const t = useI18n()
+  const key = projectOf(useLocation().pathname)
+  const project = useProjects().find(p => p.key === key)
+  if (!project) return null
+  const look =
+    'flex h-7 max-w-[180px] items-center gap-[7px] rounded-md pr-2 pl-[5px] text-[13px] font-semibold'
+  const inner = (
+    <>
+      <ProjectTile name={project.name} dim={!project.online} />
+      <span className="min-w-0 truncate">{project.name}</span>
+    </>
+  )
+  return (
+    <div className="flex h-full flex-none items-center px-[5px] shadow-[inset_-1px_0_var(--line),inset_0_-1px_var(--line)]">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          title={t('workbench.openProject', { name: project.name })}
+          className={`${look} cursor-pointer border-0 bg-transparent text-text transition-colors duration-75 hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent`}
+        >
+          {inner}
+        </button>
+      ) : (
+        <span className={look} title={project.name}>
+          {inner}
+        </span>
+      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 // What someone opening an agent share's link sees, with no space of their own: the agents shared,
 // read live through the share's own space, and the one looked at, its chat and its terminal as the
-// owner has them. Several are listed beside it, as the right column lists them; one is all the page.
+// owner has them. Several are listed beside it, as the left column lists them; one is all the page.
 // On a phone, as its own pages are: the list, and the one opened from it. Someone with a space of
 // their own here may also add the share to their Agents, staying on the page.
 
@@ -48,7 +48,7 @@ export function AgentsPage() {
  * it; for anyone else, nothing. */
 type Joining = { joined: boolean; join: () => void } | undefined
 
-/** The agents shared, in the order the right column has them. */
+/** The agents shared, in the order the left column has them. */
 export type Shown = { agents: Placed[]; projects: Project[]; joining: Joining }
 
 function Shared({ shareKey }: { shareKey: string }) {

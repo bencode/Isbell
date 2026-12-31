@@ -1,4 +1,4 @@
-// The right column's Agents, for the shares given to this user: each a group of its own under theirs,
+// The left column's Agents, for the shares given to this user: each a group of its own under theirs,
 // its agents by their owner's machine, as the owner ticks them, opened in the peek as theirs are. A
 // share no machine serves now has ended, or its machines are offline: it greys, to be removed.
 

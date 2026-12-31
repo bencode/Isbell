@@ -1,5 +1,5 @@
 // The agent shares given to this user and joined here: a space each, open while the workbench is,
-// beside the user's own. Their agents show in the right column's Agents and open in the peek.
+// beside the user's own. Their agents show in the left column's Agents and open in the peek.
 
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { parseKey } from '../model/identity'

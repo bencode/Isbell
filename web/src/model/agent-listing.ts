@@ -1,4 +1,4 @@
-// The Agents list, as a computer's right column and a phone's Agents tab both show it, worked out of
+// The Agents list, as a computer's left column and a phone's Agents tab both show it, worked out of
 // the projects: the agents running on the machines online, a role once, under their machine, the last
 // opened first; a role with the one it reports to on that machine, as a team, where its lead goes. How
 // they stand changes their rows, not their places. As ios/IsbellKit's `agentListing`.

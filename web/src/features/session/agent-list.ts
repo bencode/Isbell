@@ -1,4 +1,4 @@
-// The Agents list (model/agent-listing) as this browser has it: with a filter, the right column's or a
+// The Agents list (model/agent-listing) as this browser has it: with a filter, the left column's or a
 // phone's own, which shows the agents of one lane, and the machines and teams folded away, which stay
 // so, while all are shown.
 
@@ -58,7 +58,7 @@ export type AgentList = Roster &
     teamOf: (block: ListedBlock) => Team | undefined
   }
 
-/** The list. `filter`: a phone's own; without one, the right column's. */
+/** The list. `filter`: a phone's own; without one, the left column's. */
 export function useAgentList({ filter: own }: { filter?: Filter } = {}): AgentList {
   const { activeFilter, agentFolds } = useLocal().layout
   const filter: Filter = own ?? activeFilter

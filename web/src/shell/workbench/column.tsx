@@ -1,10 +1,22 @@
-// What the right columns are drawn with alike: the line of tools under a column's title, the buttons on
-// it, and the heading over a part of its list. Text starts 14px in, and a row's text 48px in, past its
+// What the columns of lists are drawn with alike: the count of what asks for you, the line of tools under
+// a column's title, the buttons on it, and the heading over a part of its list. Text starts 14px in, and a row's text 48px in, past its
 // mark, whose middle is at 26px.
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../core/i18n'
+
+/** How many ask for you; nothing while none do. */
+export function Count({ n, className = '' }: { n: number; className?: string }) {
+  if (!n) return null
+  return (
+    <span
+      className={`pointer-events-none h-[15px] min-w-[15px] flex-none rounded-full bg-warn px-[3px] text-center font-mono text-[9.5px] leading-[15px] font-bold text-raised ${className}`}
+    >
+      {n}
+    </span>
+  )
+}
 
 /** The tools of a column, over its list, which scrolls under them. */
 export function ColumnTools({ children }: { children: ReactNode }) {

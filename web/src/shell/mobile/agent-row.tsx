@@ -1,4 +1,4 @@
-// An agent on the phone's Agents tab, as the right column has it in two lines, a finger's size: its
+// An agent on the phone's Agents tab, as the left column has it in two lines, a finger's size: its
 // face with where it stands at its corner, its name and its label, else the task it does, over
 // where it runs and the rest (features/session/agent-line). On the right, how long it has stood as it
 // does; one that asks stands out and can be answered in its terminal; a lead folds its team. The row

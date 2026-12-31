@@ -1,11 +1,11 @@
-// The frame on a computer. The projects are a fixed width, narrowing to their marks; a project's
-// sessions and files, and each view of the right column, are dragged wider or folded away; the rest
-// is the workspace. A fold button stays where it is as its own column moves: each hangs in the
-// frame, not in a column.
+// The frame on a computer. The left column has the agents and the projects (left-column); a project's
+// sessions and files, folded or not beside each, and each view of the right column, are dragged wider or
+// folded away; the rest is the workspace. The sessions' fold button stays where it is as they move: it
+// hangs in the frame, not in their column.
 
 import { Tooltip } from '@base-ui/react/tooltip'
-import { ChevronsLeft, ChevronsRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Group,
   Panel,
@@ -22,63 +22,68 @@ import { type Key, useI18n } from '../../core/i18n'
 import {
   RIGHT_VIEWS,
   type RightView,
+  rememberList,
   setRightViews,
   toggledViews,
-  toggleRail,
   useLocal,
 } from '../../core/prefs'
 import { SharedSpacesProvider } from '../../core/shared-spaces'
 import { type Overlay, Overlays } from '../../features/settings/settings-dialog'
 import { ReconnectBanner } from '../reconnect-banner'
-import { ActiveSessions, AgentsTools } from './active-sessions'
 import { BAR } from './bar'
+import { COLUMN_MIN, MAIN_MIN, roomFor, withoutAgents, withWidth } from './columns'
 import { CommandPalette } from './command-palette'
+import { LeftColumn } from './left-column'
 import { ListColumn } from './list-column'
 import { MessagesView } from './messages-view'
 import { Peek } from './peek'
-import { ProjectsRail } from './projects-rail'
 import { RightBar } from './right-bar'
-import { SettingsMenu } from './settings-menu'
-import { TabStrip } from './tab-strip'
+import { ProjectMark, TabStrip } from './tab-strip'
 import { TasksView } from './tasks-view'
 import { TabPanes } from './workspace'
 
-/** Each right column: its title, what it shows, and what its bar offers beside the title. */
-const VIEW_PARTS: Record<RightView, { title: Key; Body: () => ReactNode; Tools?: () => ReactNode }> = {
-  agents: { title: 'workbench.agents', Body: ActiveSessions, Tools: AgentsTools },
+/** Each right column: its title and what it shows. */
+const VIEW_PARTS: Record<RightView, { title: Key; Body: () => ReactNode }> = {
   tasks: { title: 'workbench.tasks', Body: TasksView },
   messages: { title: 'workbench.messages', Body: MessagesView },
 }
 const PANELS = ['list', 'main', ...RIGHT_VIEWS]
+/** Those of a layout kept while the agents were a right column. */
+const OLD_PANELS = ['list', 'main', 'agents', ...RIGHT_VIEWS]
+const LIST_WIDTH = 268
 const FOLD_MS = 200
-// Narrow as anyone may want; dragged to half of this, a column folds.
-const COLUMN_MIN = '100px'
-const MAIN_MIN = '200px'
-const FOLD_BUTTON = 'absolute top-[3px] z-10'
 const MOVING =
   'motion-safe:[&>[data-panel]]:transition-[flex-grow] motion-safe:[&>[data-panel]]:duration-200 motion-safe:[&>[data-panel]]:ease-fold'
 
 /** A column folded by the panel's own collapse, so the layout saved keeps it too. It opens to the
  * width it last settled at, so one dragged shut opens as wide as before the drag; folded when the
- * page loaded it has none, and opens to `base`. `sizeTo`, if given, sets its width in pixels in
- * place of the panel's own resize, which takes from the column beside it. */
-function useFold(base: number, sizeTo?: (px: number) => void) {
+ * page loaded it has none, and opens to `base`, or to `kept`, the width kept elsewhere. `sizeTo`, if
+ * given, sets its width in pixels in place of the panel's own resize, which takes from the column
+ * beside it. */
+function useFold(base: number, { sizeTo, kept }: { sizeTo?: (px: number) => void; kept?: number } = {}) {
   const panel = usePanelRef()
   const [folded, setFolded] = useState(false)
+  const [opened, setOpened] = useState(false)
   const [moving, setMoving] = useState(false)
-  const [width, setWidth] = useState(base)
+  const [settled, setSettled] = useState(base)
+  const width = kept ?? settled
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   return {
     panel,
     base,
     folded,
+    /** It was open at some time since the page came up. */
+    opened,
     moving,
     width,
-    onResize: (size: PanelSize) => setFolded(size.inPixels === 0),
+    onResize: (size: PanelSize) => {
+      setFolded(size.inPixels === 0)
+      if (size.inPixels) setOpened(true)
+    },
     settle: () => {
       const size = panel.current?.getSize().inPixels
-      if (size) setWidth(size)
+      if (size) setSettled(size)
     },
     toggle: () => {
       setMoving(true)
@@ -115,7 +120,8 @@ function FoldingColumn({
       id={id}
       className={`flex ${ground}`}
       defaultSize={shut ? '0px' : `${fold.base}px`}
-      minSize={COLUMN_MIN}
+      // Dragged to half of this, it folds.
+      minSize={`${COLUMN_MIN}px`}
       collapsible
       collapsedSize="0px"
       groupResizeBehavior="preserve-pixel-size"
@@ -134,58 +140,29 @@ function FoldingColumn({
   )
 }
 
-function Projects({ onOverlay }: { onOverlay: (overlay: Overlay) => void }) {
-  const t = useI18n()
-  const thin = useLocal().layout.rail
-  return (
-    <nav
-      aria-label={t('side.projects')}
-      className={`relative flex flex-none flex-col overflow-hidden border-r border-line bg-side transition-[width] duration-200 ease-fold motion-reduce:transition-none ${thin ? 'w-[52px]' : 'w-[196px]'}`}
-    >
-      <IconButton
-        label={t(thin ? 'workbench.unfoldRail' : 'workbench.foldRail')}
-        side="right"
-        onClick={toggleRail}
-        className={`${FOLD_BUTTON} left-3`}
-      >
-        {thin ? <ChevronsRight {...ICON} /> : <ChevronsLeft {...ICON} />}
-      </IconButton>
-      <div className={`${BAR} pl-12 font-semibold tracking-[-0.01em] ${thin ? 'text-transparent' : ''}`}>
-        Isbell
-      </div>
-      <ProjectsRail thin={thin} />
-      <div className="flex-none px-3 pt-1.5 pb-2.5">
-        <SettingsMenu onOverlay={onOverlay} />
-      </div>
-    </nav>
-  )
-}
-
 /** `inProject`: the address is in a project, whose tabs the workspace shows. */
 export function Frame({ inProject }: { inProject: boolean }) {
   const t = useI18n()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
-  const list = useFold(268)
+  const { left, listShut, listWidth, rightViews: views } = useLocal().layout
+  const list = useFold(LIST_WIDTH, { kept: listWidth })
   const group = useGroupRef()
   const main = usePanelRef()
-  // A right column opens and folds against the workspace, whichever column stands beside it.
-  const sizeTo = (view: RightView) => (px: number) => {
+  // A column opens and folds against the workspace, whichever column stands beside it.
+  const sizeTo = (id: 'list' | RightView) => (px: number) => {
     const layout = group.current?.getLayout()
     const size = main.current?.getSize()
-    if (!layout || !size?.inPixels) return
-    const share = (px * size.asPercentage) / size.inPixels
-    const delta = share - (layout[view] ?? 0)
-    group.current?.setLayout({ ...layout, [view]: share, main: (layout.main ?? 0) - delta })
+    if (layout && size?.inPixels) group.current?.setLayout(withWidth(layout, id, px, size))
   }
   const columns: Record<RightView, Fold> = {
-    agents: useFold(320, sizeTo('agents')),
-    tasks: useFold(340, sizeTo('tasks')),
-    messages: useFold(320, sizeTo('messages')),
+    tasks: useFold(340, { sizeTo: sizeTo('tasks') }),
+    messages: useFold(320, { sizeTo: sizeTo('messages') }),
   }
   const split = useDefaultLayout({ id: 'isbell.workbench', panelIds: PANELS, storage: localStorage })
+  const before = useDefaultLayout({ id: 'isbell.workbench', panelIds: OLD_PANELS, storage: localStorage })
+  const layout = split.defaultLayout ?? (before.defaultLayout && withoutAgents(before.defaultLayout))
   const moving = list.moving || RIGHT_VIEWS.some(v => columns[v].moving)
-  const views = useLocal().layout.rightViews
   useBooksPull()
   useAgentSharesPull()
   // Each view is a column of its own, which opens and folds with it.
@@ -206,20 +183,63 @@ export function Frame({ inProject }: { inProject: boolean }) {
     agreed.current = true
     agree()
   })
+  // Only what the user does to the sessions column is kept: a narrow window folds it too.
+  const listPx = useRef(0)
+  const noteList = (byUser: boolean) => {
+    const px = Math.round(list.panel.current?.getSize().inPixels ?? 0)
+    // Dragging another column is the user's doing as well, and leaves this one as wide.
+    if (byUser && Math.abs(px - listPx.current) > 1) rememberList(px === 0, px || undefined)
+    listPx.current = px
+  }
+  const toggleList = () => {
+    rememberList(!list.panel.current?.isCollapsed())
+    list.toggle()
+  }
+  // As the page comes up, and as the left column's tab changes, the sessions column is as it was left
+  // beside that tab.
+  const aligned = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another tab moves it
+  useLayoutEffect(() => {
+    const panel = list.panel.current
+    const first = !aligned.current
+    aligned.current = true
+    if (first) noteList(false)
+    if (listShut[left]) {
+      const now = panel?.getSize().inPixels
+      if (!now) return
+      // The width it had before there were tabs to keep it for.
+      if (first) rememberList(true, Math.round(now))
+      panel?.collapse()
+      return
+    }
+    // The library knows how wide the frame is by the end of the next frame; opened sooner, the column
+    // would be sized to the old width, and take from the right ones.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const now = panel?.getSize().inPixels ?? 0
+        const width = roomFor(listWidth, now, main.current?.getSize().inPixels ?? 0)
+        if (width !== undefined && Math.abs(width - now) >= 2) sizeTo('list')(width)
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [left])
+  // Folded as the page comes up, it starts so rather than opening first; then never again, as a first
+  // width that changes makes the library take the columns in anew.
+  const [startShut] = useState(listShut[left])
   return (
     <Tooltip.Provider delay={400} timeout={500}>
-      {/* The shares given to the user, which the Agents column lists and the peek opens. */}
+      {/* The shares given to the user, which the left column lists and the peek opens. */}
       <SharedSpacesProvider>
         <div className="flex h-full">
-          <Projects onOverlay={setOverlay} />
+          <LeftColumn onOverlay={setOverlay} />
           <div className="flex min-w-0 flex-1 flex-col">
             <ReconnectBanner />
             <div className="flex min-h-0 flex-1">
               <div className="relative min-w-0 flex-1">
                 <IconButton
                   label={t(list.folded ? 'workbench.unfoldList' : 'workbench.foldList')}
-                  onClick={list.toggle}
-                  className={`${FOLD_BUTTON} left-2`}
+                  onClick={toggleList}
+                  className="absolute top-[3px] left-2 z-10"
                 >
                   {list.folded ? <PanelLeftOpen {...ICON} /> : <PanelLeftClose {...ICON} />}
                 </IconButton>
@@ -227,22 +247,26 @@ export function Frame({ inProject }: { inProject: boolean }) {
                   orientation="horizontal"
                   className={`h-full ${moving ? MOVING : ''}`}
                   groupRef={group}
-                  defaultLayout={split.defaultLayout}
+                  defaultLayout={layout}
                   onLayoutChanged={(layout, meta) => {
                     split.onLayoutChanged(layout, meta)
-                    list.settle()
-                    for (const view of RIGHT_VIEWS) columns[view].settle()
+                    noteList(meta.isUserInteraction)
+                    if (!moving) for (const view of RIGHT_VIEWS) columns[view].settle()
                     agree()
                   }}
                 >
-                  <FoldingColumn id="list" fold={list}>
+                  <FoldingColumn id="list" fold={list} shut={startShut && !list.opened}>
                     <ListColumn />
                   </FoldingColumn>
-                  <ResizeHandle label={t('workbench.resizeList')} disabled={list.folded} />
+                  <ResizeHandle
+                    label={t('workbench.resizeList')}
+                    disabled={list.folded}
+                    onDoubleClick={() => rememberList(false, LIST_WIDTH)}
+                  />
                   <Panel
                     id="main"
                     className="flex"
-                    minSize={MAIN_MIN}
+                    minSize={`${MAIN_MIN}px`}
                     panelRef={main}
                     // The library lets a panel scroll; this one's content scrolls inside it. Clipped, the
                     // peek's drawer taking focus as it slides in from past the edge cannot scroll it aside.
@@ -252,14 +276,17 @@ export function Frame({ inProject }: { inProject: boolean }) {
                       <div
                         className={`${BAR} bg-side transition-[padding] duration-200 ease-fold motion-reduce:transition-none ${list.folded ? 'pl-11' : ''}`}
                       >
-                        {inProject ? <TabStrip edged={list.folded} /> : null}
+                        {inProject && left === 'agents' ? (
+                          <ProjectMark onOpen={list.folded ? toggleList : undefined} />
+                        ) : null}
+                        {inProject ? <TabStrip edged={list.folded && left === 'projects'} /> : null}
                       </div>
                       {inProject ? <TabPanes /> : null}
                       <Peek container={workspace} />
                     </main>
                   </Panel>
                   {RIGHT_VIEWS.map(view => {
-                    const { title, Body, Tools } = VIEW_PARTS[view]
+                    const { title, Body } = VIEW_PARTS[view]
                     const fold = columns[view]
                     return (
                       <Fragment key={view}>
@@ -267,11 +294,6 @@ export function Frame({ inProject }: { inProject: boolean }) {
                         <FoldingColumn id={view} fold={fold} ground="bg-bg" shut={!views.includes(view)}>
                           <div className={`${BAR} bg-side pr-2 pl-3.5 text-[13px] font-semibold`}>
                             {t(title)}
-                            {Tools && !fold.folded && views.includes(view) ? (
-                              <span className="ml-auto font-normal">
-                                <Tools />
-                              </span>
-                            ) : null}
                           </div>
                           {fold.folded || !views.includes(view) ? null : <Body />}
                         </FoldingColumn>
