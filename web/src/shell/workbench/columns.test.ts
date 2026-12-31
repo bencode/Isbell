@@ -34,6 +34,7 @@ test("what was taken goes back only to a column still open, and never the worksp
 
 test.each([
   ['squeezed, as wide as before', [180, 400], [268, 312]],
+  ['stretched, as wide as before', [400, 180], [268, 312]],
   ['folded for want of room, as before too', [0, 500], [268, 232]],
   ['with less room, as far as the workspace has it', [120, 280], [200, 200]],
   ['with no room, not at all', [0, 290], [0, 290]],
