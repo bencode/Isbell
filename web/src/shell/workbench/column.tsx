@@ -1,6 +1,6 @@
 // What the columns of lists are drawn with alike: the count of what asks for you, the line of tools under
-// a column's title, the buttons on it, and the heading over a part of its list. Text starts 14px in, and a row's text 48px in, past its
-// mark, whose middle is at 26px.
+// a column's title, the buttons on it, and the heading over a part of its list. Text starts 14px in, and
+// a row's text 48px in, past its mark, whose middle is at 26px.
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'

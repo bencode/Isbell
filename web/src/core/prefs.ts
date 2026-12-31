@@ -181,7 +181,9 @@ let current: Local = {
     ...loaded.layout,
     ...(away ? { activeFilter: 'all' } : {}),
     // The agents were a view of the right column before they had the left one's first tab.
-    rightViews: loaded.layout.rightViews.filter(v => RIGHT_VIEWS.includes(v)),
+    rightViews: Array.isArray(loaded.layout.rightViews)
+      ? loaded.layout.rightViews.filter(v => RIGHT_VIEWS.includes(v))
+      : [],
   },
   reader: { ...readingAppearance(savedReader), outline: savedReader.outline !== false },
   chat: chatAppearance(isRecord(loaded.chat) ? loaded.chat : {}),

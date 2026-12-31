@@ -8,6 +8,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Group,
+  type Layout,
   Panel,
   type PanelSize,
   useDefaultLayout,
@@ -31,7 +32,17 @@ import { SharedSpacesProvider } from '../../core/shared-spaces'
 import { type Overlay, Overlays } from '../../features/settings/settings-dialog'
 import { ReconnectBanner } from '../reconnect-banner'
 import { BAR } from './bar'
-import { COLUMN_MIN, MAIN_MIN, roomFor, withoutAgents, withWidth } from './columns'
+import {
+  COLUMN_MIN,
+  givenBack,
+  listNoted,
+  MAIN_MIN,
+  openedList,
+  roomFor,
+  type Taken,
+  withoutAgents,
+  withWidth,
+} from './columns'
 import { CommandPalette } from './command-palette'
 import { LeftColumn } from './left-column'
 import { ListColumn } from './list-column'
@@ -146,15 +157,40 @@ export function Frame({ inProject }: { inProject: boolean }) {
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
   const { left, listShut, listWidth, rightViews: views } = useLocal().layout
-  const list = useFold(LIST_WIDTH, { kept: listWidth })
   const group = useGroupRef()
+  const frame = useRef<HTMLDivElement>(null)
   const main = usePanelRef()
-  // A column opens and folds against the workspace, whichever column stands beside it.
-  const sizeTo = (id: 'list' | RightView) => (px: number) => {
+  // What the columns share: the frame less the lines between them.
+  const totalWidth = () =>
+    [...(frame.current?.children ?? [])]
+      .filter(e => e.hasAttribute('data-panel'))
+      .reduce((sum, e) => sum + e.getBoundingClientRect().width, 0)
+  const relay = (change: (layout: Layout, total: number) => Layout) => {
     const layout = group.current?.getLayout()
-    const size = main.current?.getSize()
-    if (layout && size?.inPixels) group.current?.setLayout(withWidth(layout, id, px, size))
+    const total = totalWidth()
+    if (layout && total) group.current?.setLayout(change(layout, total))
   }
+  // A column opens and folds against the workspace, whichever column stands beside it.
+  const sizeTo = (id: 'list' | RightView) => (px: number) =>
+    relay((layout, total) => withWidth(layout, id, px, total))
+  // The sessions, where the workspace has no room for them, take some from the right columns, and give
+  // it back as they fold, unless the user has dragged a column since.
+  const taken = useRef<Taken>({})
+  const giveBack = (layout: Layout, total: number) => {
+    const back = givenBack(layout, taken.current, total)
+    taken.current = {}
+    return back
+  }
+  const list = useFold(LIST_WIDTH, {
+    kept: listWidth,
+    sizeTo: px =>
+      relay((layout, total) => {
+        if (!px) return giveBack(withWidth(layout, 'list', 0, total), total)
+        const opened = openedList(layout, px, total)
+        taken.current = opened.taken
+        return opened.layout
+      }),
+  })
   const columns: Record<RightView, Fold> = {
     tasks: useFold(340, { sizeTo: sizeTo('tasks') }),
     messages: useFold(320, { sizeTo: sizeTo('messages') }),
@@ -183,12 +219,12 @@ export function Frame({ inProject }: { inProject: boolean }) {
     agreed.current = true
     agree()
   })
-  // Only what the user does to the sessions column is kept: a narrow window folds it too.
+  // Reckoned from the layout: as the library tells of one, the page may still show the one before.
   const listPx = useRef(0)
-  const noteList = (byUser: boolean) => {
-    const px = Math.round(list.panel.current?.getSize().inPixels ?? 0)
-    // Dragging another column is the user's doing as well, and leaves this one as wide.
-    if (byUser && Math.abs(px - listPx.current) > 1) rememberList(px === 0, px || undefined)
+  const noteList = (layout: Layout, byUser: boolean) => {
+    const { px, keep } = listNoted(layout, listPx.current, totalWidth(), byUser)
+    if (keep) rememberList(keep.shut, keep.width)
+    if (byUser) taken.current = {}
     listPx.current = px
   }
   const toggleList = () => {
@@ -203,25 +239,26 @@ export function Frame({ inProject }: { inProject: boolean }) {
     const panel = list.panel.current
     const first = !aligned.current
     aligned.current = true
-    if (first) noteList(false)
-    if (listShut[left]) {
+    if (first && group.current) noteList(group.current.getLayout(), false)
+    const shut = listShut[left]
+    if (shut) {
       const now = panel?.getSize().inPixels
       if (!now) return
       // The width it had before there were tabs to keep it for.
       if (first) rememberList(true, Math.round(now))
       panel?.collapse()
-      return
     }
     // The library knows how wide the frame is by the end of the next frame; opened sooner, the column
     // would be sized to the old width, and take from the right ones.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
+    let next = requestAnimationFrame(() => {
+      next = requestAnimationFrame(() => {
+        if (shut) return relay(giveBack)
         const now = panel?.getSize().inPixels ?? 0
         const width = roomFor(listWidth, now, main.current?.getSize().inPixels ?? 0)
         if (width !== undefined && Math.abs(width - now) >= 2) sizeTo('list')(width)
       })
     })
-    return () => cancelAnimationFrame(frame)
+    return () => cancelAnimationFrame(next)
   }, [left])
   // Folded as the page comes up, it starts so rather than opening first; then never again, as a first
   // width that changes makes the library take the columns in anew.
@@ -247,10 +284,11 @@ export function Frame({ inProject }: { inProject: boolean }) {
                   orientation="horizontal"
                   className={`h-full ${moving ? MOVING : ''}`}
                   groupRef={group}
+                  elementRef={frame}
                   defaultLayout={layout}
                   onLayoutChanged={(layout, meta) => {
                     split.onLayoutChanged(layout, meta)
-                    noteList(meta.isUserInteraction)
+                    noteList(layout, meta.isUserInteraction)
                     if (!moving) for (const view of RIGHT_VIEWS) columns[view].settle()
                     agree()
                   }}
