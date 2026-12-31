@@ -123,7 +123,7 @@ function Found({ shown, texts, needle }: FoundProps) {
 }
 
 // The ground of a row, which its dot's ring takes on too; on any but the plain one what is faint is a
-// step darker, to stay readable. As the right column's agents have it.
+// step darker, to stay readable. As the left column's agents have it.
 const GROUNDS = {
   plain: '[--row:var(--bg)] hover:[--row:var(--row-hover)] hover:[--faint:var(--muted)]',
   shown: '[--row:var(--row-selected)] [--faint:var(--muted)]',

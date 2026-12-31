@@ -22,11 +22,21 @@ export type Prefs = {
 }
 
 /** A view the right column can show, opened from the bar at its edge. */
-export type RightView = 'agents' | 'tasks' | 'messages'
+export type RightView = 'tasks' | 'messages'
+
+/** What the left column lists. */
+export type LeftTab = 'agents' | 'projects'
 
 export type Layout = {
-  /** The projects column shrunk to a rail of tiles. */
-  rail: boolean
+  /** The left column shrunk to a rail of marks, whichever tab it is on. */
+  leftShut: boolean
+  left: LeftTab
+  /** How wide the left column is with the agents in it, in pixels. */
+  agentsWidth: number
+  /** How wide the sessions column opens, in pixels. */
+  listWidth: number
+  /** Whether the sessions column is folded away, beside each of the left column's tabs. */
+  listShut: Record<LeftTab, boolean>
   /** The views open in the right column, in their order; none, and the column is folded away. */
   rightViews: RightView[]
   /** The folders open in each files tree (relative to its root), by root key: a project's own key
@@ -41,9 +51,9 @@ export type Layout = {
   wrapOnPhone: boolean
   /** The project whose files a phone last browsed, by its key: its Files tab shows them. */
   filesTab: string | null
-  /** Which sessions the right column shows. */
+  /** Which agents the left column shows. */
   activeFilter: 'all' | 'blocked' | 'working' | 'finished' | 'idle'
-  /** What the right column's Agents has folded: machines by id (`machine:<mid>`), teams by their
+  /** What the left column's Agents has folded: machines by id (`machine:<mid>`), teams by their
    * machine and their lead's role (`team:<mid>:<role in lower case>`), which outlives its sessions. */
   agentFolds: string[]
   /** What the right column's Tasks has turned from how it stands at first: machines (`machine:<mid>`)
@@ -55,7 +65,7 @@ export type Layout = {
   taskPick: { mid: string; id: number } | null
   /** Whether a project's list shows the sessions hidden from it. */
   hiddenShown: boolean
-  /** Whether the right column's Agents shows the user's agent shares over its list. */
+  /** Whether the left column's Agents shows the user's agent shares over its list. */
   agentSharesOpen: boolean
 }
 
@@ -89,7 +99,7 @@ export type Local = {
   projectPaths: Record<string, string[]>
   /** The agents shown in a tab or the peek, by pane key, the latest first. */
   agentsShown: string[]
-  /** The keys of the agent shares joined here, whose agents the right column's Agents shows. */
+  /** The keys of the agent shares joined here, whose agents the left column's Agents shows. */
   sharesJoined: string[]
 }
 
@@ -99,8 +109,12 @@ const DEFAULTS: Local = {
   seen: {},
   terminalViews: {},
   layout: {
-    rail: false,
-    rightViews: ['agents'],
+    leftShut: false,
+    left: 'agents',
+    agentsWidth: 320,
+    listWidth: 268,
+    listShut: { agents: true, projects: false },
+    rightViews: [],
     files: {},
     filesAt: {},
     wrap: false,
@@ -154,6 +168,8 @@ function write(field: keyof Local, value: unknown) {
   }
 }
 
+export const RIGHT_VIEWS: RightView[] = ['tasks', 'messages']
+
 const loaded = Object.fromEntries(FIELDS.map(f => [f, read(f)])) as Local
 // The reading settings are checked one by one: an old or broken value falls back alone.
 const savedReader: Record<string, unknown> = isRecord(loaded.reader) ? loaded.reader : {}
@@ -161,7 +177,14 @@ const savedReader: Record<string, unknown> = isRecord(loaded.reader) ? loaded.re
 const away = (loaded.layout.activeFilter as string) === 'away'
 let current: Local = {
   ...loaded,
-  layout: away ? { ...loaded.layout, activeFilter: 'all' } : loaded.layout,
+  layout: {
+    ...loaded.layout,
+    ...(away ? { activeFilter: 'all' } : {}),
+    // The agents were a view of the right column before they had the left one's first tab.
+    rightViews: Array.isArray(loaded.layout.rightViews)
+      ? loaded.layout.rightViews.filter(v => RIGHT_VIEWS.includes(v))
+      : [],
+  },
   reader: { ...readingAppearance(savedReader), outline: savedReader.outline !== false },
   chat: chatAppearance(isRecord(loaded.chat) ? loaded.chat : {}),
   terminal: terminalAppearance(isRecord(loaded.terminal) ? loaded.terminal : {}),
@@ -243,9 +266,30 @@ export const setTasksTab = (tasksTab: Layout['tasksTab']) =>
 export const setTaskPick = (taskPick: Layout['taskPick']) =>
   updateLocal(l => ({ layout: { ...l.layout, taskPick } }))
 
-export const toggleRail = () => updateLocal(l => ({ layout: { ...l.layout, rail: !l.layout.rail } }))
+export const toggleLeft = () => updateLocal(l => ({ layout: { ...l.layout, leftShut: !l.layout.leftShut } }))
 
-export const RIGHT_VIEWS: RightView[] = ['agents', 'tasks', 'messages']
+export const setLeft = (left: LeftTab) => updateLocal(l => ({ layout: { ...l.layout, left } }))
+
+/** How narrow and how wide the left column goes with the agents in it. */
+export const AGENTS_WIDTH = { min: 300, max: 520 }
+
+export const setAgentsWidth = (px: number) =>
+  updateLocal(l => ({
+    layout: {
+      ...l.layout,
+      agentsWidth: Math.round(Math.min(AGENTS_WIDTH.max, Math.max(AGENTS_WIDTH.min, px))),
+    },
+  }))
+
+/** Notes how the user left the sessions column beside the left column's tab: folded or not, and how
+ * wide, where that is known. */
+export function rememberList(shut: boolean, width = current.layout.listWidth) {
+  const { left, listShut, listWidth } = current.layout
+  if (listShut[left] === shut && listWidth === width) return
+  updateLocal(l => ({
+    layout: { ...l.layout, listWidth: width, listShut: { ...l.layout.listShut, [left]: shut } },
+  }))
+}
 
 /** `open` with `view` opened or closed; open ones keep their order. */
 export const toggledViews = (open: RightView[], view: RightView) =>

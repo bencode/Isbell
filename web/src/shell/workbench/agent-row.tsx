@@ -1,4 +1,4 @@
-// An agent in the right column, in two lines: its face with where it stands at its corner, its name
+// An agent in the left column, in two lines: its face with where it stands at its corner, its name
 // (its role, else its title) and the task it does, over its project, its agent, the role it reports to
 // unless a line from its lead shows it, the tool it runs while it works, its scheduled message and its
 // shares. One led is set in, on a line down from its lead's face, which with the lead's fold says who

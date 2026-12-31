@@ -1,4 +1,4 @@
-// The agents as a computer's right column and a phone's Agents tab both list them: the agents running
+// The agents as a computer's left column and a phone's Agents tab both list them: the agents running
 // on the machines online, a role once, placed in teams by the one each reports to. A role no
 // agent runs is memory, not listed: kept apart, to name to an agent, which can bring it back
 // (isbell-tools).

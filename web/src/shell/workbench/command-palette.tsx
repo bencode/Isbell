@@ -1,6 +1,6 @@
 // Where to go, under ⌘K: the agents looked at last but the one on screen, so ⌘K ↵ goes back and
 // forth; typed into, every agent on the machines online, by its name, its task or its project.
-// Choosing one looks at it, or opens its tab with ⌘ held, as the right column does. Its last row
+// Choosing one looks at it, or opens its tab with ⌘ held, as the left column does. Its last row
 // starts a session in the project on screen.
 
 import { Autocomplete } from '@base-ui/react/autocomplete'

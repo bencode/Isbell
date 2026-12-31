@@ -1,4 +1,4 @@
-// The user's agent shares, over the right column's Agents: the shares, a new one, and one open to
+// The user's agent shares, over the left column's Agents: the shares, a new one, and one open to
 // tick the agents it shows. Opened from the column's bar, and left open as it was.
 
 import { ChevronLeft, ChevronRight, Plus, Share2, X } from 'lucide-react'

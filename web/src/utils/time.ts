@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 export function useNow(everyMs = 30_000) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
+    // Hidden for a while, as in an `Activity`, it had stopped.
+    setNow(last => (Date.now() - last < 1000 ? last : Date.now()))
     const timer = setInterval(() => setNow(Date.now()), everyMs)
     return () => clearInterval(timer)
   }, [everyMs])

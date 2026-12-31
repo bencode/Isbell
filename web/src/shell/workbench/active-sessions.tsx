@@ -1,4 +1,4 @@
-// The right column's Agents: the agents running on the machines online, a role once, under their
+// The left column's Agents: the agents running on the machines online, a role once, under their
 // machine, named once there is more than one. Each machine's agents keep their places, the last opened
 // first, whatever each does, which its row shows; a role with the one it reports to on that machine,
 // as a team, its members on a line down from the lead, those of a lead among them with it. Named roles
@@ -6,7 +6,7 @@
 // machine or a team folds away, and stays so. Those that ask out of sight are said at the foot.
 // Opening one looks at it over the workspace, unless it is the tab on screen.
 
-import { Fragment, useMemo, useRef } from 'react'
+import { Fragment, useMemo } from 'react'
 import { useI18n } from '../../core/i18n'
 import { markAllSeen, toggleAgentFold, useLocal } from '../../core/prefs'
 import { useRecordLookup } from '../../core/session-records'
@@ -17,6 +17,7 @@ import { type ListedBlock, offlineRoles } from '../../model/agent-listing'
 import { lanes, placedKey } from '../../model/projects'
 import { squadsOf } from '../../model/roles'
 import { sessionTabId, tabOf } from '../../model/tabs'
+import { useKeptScroll } from '../../utils/kept-scroll'
 import { useNow } from '../../utils/time'
 import { AgentFilters } from './agent-filters'
 import { AgentRow } from './agent-row'
@@ -61,7 +62,7 @@ export function ActiveSessions() {
     () => offlineRoles(away, projects, onlineMachines, lookup),
     [away, projects, onlineMachines, lookup],
   )
-  const listRef = useRef<HTMLDivElement>(null)
+  const scroll = useKeptScroll<HTMLDivElement>()
 
   const row = (key: string, { team, led, squad }: RowOf = {}) => {
     const placed = placedBy.get(key)
@@ -140,7 +141,7 @@ export function ActiveSessions() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <AgentFilters filter={filter} countOf={list.countOf} />
-      <div ref={listRef} className="@container flex min-h-0 flex-1 flex-col overflow-auto pb-[52px]">
+      <div {...scroll} className="@container flex min-h-0 flex-1 flex-col overflow-auto pb-[52px]">
         {groups.length ? (
           groups
         ) : (
@@ -156,7 +157,7 @@ export function ActiveSessions() {
           />
         ) : null}
       </div>
-      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={listRef} covered={named ? HEADING : 0} />
+      <AskingStrip asks={list.waiting} nameOf={nameOf} listRef={scroll.ref} covered={named ? HEADING : 0} />
       {agentSharesOpen ? <SharePanel /> : null}
     </div>
   )
@@ -165,7 +166,7 @@ export function ActiveSessions() {
 /** The column's bar: marking the finished seen, and the shares. */
 export function AgentsTools() {
   return (
-    <span className="flex items-center gap-0.5">
+    <span className="flex min-w-0 items-center gap-0.5">
       <MarkAllSeen />
       <ShareToggle />
     </span>
@@ -182,7 +183,8 @@ export function MarkAllSeen() {
     <button
       type="button"
       onClick={seeAll}
-      className="h-6 cursor-pointer rounded-md border-0 bg-transparent px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      title={t('active.markAllSeen')}
+      className="h-6 min-w-0 truncate cursor-pointer rounded-md border-0 bg-transparent px-1.5 text-xs text-faint hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
     >
       {t('active.markAllSeen')}
     </button>

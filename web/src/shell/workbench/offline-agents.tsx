@@ -1,4 +1,4 @@
-// Offline named roles folded at the bottom of the right column's Agents list: collapsed by default,
+// Offline named roles folded at the bottom of the left column's Agents list: collapsed by default,
 // sorted by last activity descending. Clicking a role opens its last closed session as a preview tab
 // in its project, the same way the Sessions panel does.
 

@@ -1,4 +1,4 @@
-// A phone's first tab, Agents: the list a computer's right column has (features/session/agent-list),
+// A phone's first tab, Agents: the list a computer's left column has (features/session/agent-list),
 // each agent in two lines a finger's size: a role once, under its machine once there is more than
 // one, each machine's in a card, each keeping its place whatever it does, each team
 // together, the others on a line down from the lead's face, each squad on a ground of its own. Over it,
