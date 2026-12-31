@@ -49,7 +49,7 @@ import { ListColumn } from './list-column'
 import { MessagesView } from './messages-view'
 import { Peek } from './peek'
 import { RightBar } from './right-bar'
-import { ProjectMark, TabStrip } from './tab-strip'
+import { TabStrip } from './tab-strip'
 import { TasksView } from './tasks-view'
 import { TabPanes } from './workspace'
 
@@ -314,10 +314,7 @@ export function Frame({ inProject }: { inProject: boolean }) {
                       <div
                         className={`${BAR} bg-side transition-[padding] duration-200 ease-fold motion-reduce:transition-none ${list.folded ? 'pl-11' : ''}`}
                       >
-                        {inProject && left === 'agents' ? (
-                          <ProjectMark onOpen={list.folded ? toggleList : undefined} />
-                        ) : null}
-                        {inProject ? <TabStrip edged={list.folded && left === 'projects'} /> : null}
+                        {inProject ? <TabStrip edged={list.folded} /> : null}
                       </div>
                       {inProject ? <TabPanes /> : null}
                       <Peek container={workspace} />

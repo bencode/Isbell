@@ -114,7 +114,6 @@ export const zh: Record<Key, string> = {
   'workbench.unfoldList': '展开会话列表',
   'workbench.left': '左栏',
   'workbench.resizeLeft': '拖动调整左栏宽度',
-  'workbench.openProject': '打开 {name} 的会话、文件、Skill',
   'workbench.rightBar': '右栏',
   'workbench.asking': '{name}：{n} 个在问你',
   'workbench.resizeList': '拖动调整会话列表宽度',
