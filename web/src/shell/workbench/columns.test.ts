@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { givenBack, listNoted, openedList, roomFor, withoutAgents, withWidth } from './columns'
+import { givenBack, openedList, regained, withoutAgents, withWidth } from './columns'
 
 test('a column opens out of the workspace alone', () => {
   // 1000 pixels: the workspace 500, the tasks 300, the messages 200.
@@ -7,15 +7,6 @@ test('a column opens out of the workspace alone', () => {
   const open = withWidth(layout, 'list', 250, 1000)
   expect(open).toEqual({ list: 25, main: 25, tasks: 30, messages: 20 })
   expect(withWidth(open, 'list', 0, 1000)).toEqual(layout)
-})
-
-test.each([
-  ['as wide as wanted', 268, 0, 500, 268],
-  ['narrower, leaving the workspace its least', 268, 0, 380, 180],
-  ['wider again, where it was cut short', 268, 180, 400, 268],
-  ['not at all, where little is left', 268, 0, 290, undefined],
-])('the sessions open %s', (_, want, now, main, width) => {
-  expect(roomFor(want, now, main)).toBe(width)
 })
 
 test.each([
@@ -42,13 +33,17 @@ test("what was taken goes back only to a column still open, and never the worksp
 })
 
 test.each([
-  ['dragged', 30, 268, true, { shut: false, width: 300 }],
-  ['dragged shut', 0, 268, true, { shut: true, width: undefined }],
-  ['left as they are, another column dragged', 17.7, 177, true, undefined],
-  ['folded by a narrow window', 0, 268, false, undefined],
-])('the sessions %s', (_, list, were, byUser, keep) => {
-  const noted = listNoted({ list, main: 100 - list }, were, 1000, byUser)
-  expect(noted).toEqual({ px: list * 10, ...(keep && { keep }) })
+  ['squeezed, as wide as before', [180, 400], [268, 312]],
+  ['folded for want of room, as before too', [0, 500], [268, 232]],
+  ['with less room, as far as the workspace has it', [120, 280], [200, 200]],
+  ['with no room, not at all', [0, 290], [0, 290]],
+])('the sessions %s', (_, [list = 0, main = 0], after) => {
+  const total = list + main
+  const layout = { list: (list / total) * 100, main: (main / total) * 100 }
+  const back = regained(layout, 268, total)
+  expect([back.list, back.main].map(v => Math.round(((v ?? 0) * total) / 100))).toEqual(after)
+  // One that stands as it was is told by being the same.
+  expect(back === layout).toBe(list === after[0])
 })
 
 test('columns kept beside the agents keep their widths without them', () => {

@@ -33,10 +33,6 @@ export type Layout = {
   left: LeftTab
   /** How wide the left column is on each of its tabs, in pixels. */
   leftWidth: Record<LeftTab, number>
-  /** How wide the sessions column opens, in pixels. */
-  listWidth: number
-  /** Whether the sessions column is folded away, beside each of the left column's tabs. */
-  listShut: Record<LeftTab, boolean>
   /** The views open in the right column, in their order; none, and the column is folded away. */
   rightViews: RightView[]
   /** The folders open in each files tree (relative to its root), by root key: a project's own key
@@ -112,8 +108,6 @@ const DEFAULTS: Local = {
     leftShut: false,
     left: 'agents',
     leftWidth: { agents: 320, projects: 196 },
-    listWidth: 268,
-    listShut: { agents: true, projects: false },
     rightViews: [],
     files: {},
     filesAt: {},
@@ -281,16 +275,6 @@ export function setLeftWidth(tab: LeftTab, px: number) {
   const { min, max } = LEFT_WIDTH[tab]
   const width = Math.round(Math.min(max, Math.max(min, px)))
   updateLocal(l => ({ layout: { ...l.layout, leftWidth: { ...l.layout.leftWidth, [tab]: width } } }))
-}
-
-/** Notes how the user left the sessions column beside the left column's tab: folded or not, and how
- * wide, where that is known. */
-export function rememberList(shut: boolean, width = current.layout.listWidth) {
-  const { left, listShut, listWidth } = current.layout
-  if (listShut[left] === shut && listWidth === width) return
-  updateLocal(l => ({
-    layout: { ...l.layout, listWidth: width, listShut: { ...l.layout.listShut, [left]: shut } },
-  }))
 }
 
 /** `open` with `view` opened or closed; open ones keep their order. */

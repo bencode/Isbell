@@ -1,11 +1,11 @@
 // The frame on a computer. The left column has the agents and the projects (left-column); a project's
-// sessions and files, folded or not beside each, and each view of the right column, are dragged wider or
-// folded away; the rest is the workspace. The sessions' fold button stays where it is as they move: it
-// hangs in the frame, not in their column.
+// sessions and files, and each view of the right column, are dragged wider or folded away; the rest is
+// the workspace. The sessions' fold button stays where it is as they move: it hangs in the frame, not in
+// their column.
 
 import { Tooltip } from '@base-ui/react/tooltip'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   Group,
   type Layout,
@@ -20,14 +20,7 @@ import { ResizeHandle } from '../../components/resize-handle'
 import { useAgentSharesPull } from '../../core/agent-shares'
 import { useBooksPull } from '../../core/books'
 import { type Key, useI18n } from '../../core/i18n'
-import {
-  RIGHT_VIEWS,
-  type RightView,
-  rememberList,
-  setRightViews,
-  toggledViews,
-  useLocal,
-} from '../../core/prefs'
+import { RIGHT_VIEWS, type RightView, setRightViews, toggledViews, useLocal } from '../../core/prefs'
 import { SharedSpacesProvider } from '../../core/shared-spaces'
 import { type Overlay, Overlays } from '../../features/settings/settings-dialog'
 import { ReconnectBanner } from '../reconnect-banner'
@@ -35,10 +28,9 @@ import { BAR } from './bar'
 import {
   COLUMN_MIN,
   givenBack,
-  listNoted,
   MAIN_MIN,
   openedList,
-  roomFor,
+  regained,
   type Taken,
   withoutAgents,
   withWidth,
@@ -67,33 +59,24 @@ const MOVING =
 
 /** A column folded by the panel's own collapse, so the layout saved keeps it too. It opens to the
  * width it last settled at, so one dragged shut opens as wide as before the drag; folded when the
- * page loaded it has none, and opens to `base`, or to `kept`, the width kept elsewhere. `sizeTo`, if
- * given, sets its width in pixels in place of the panel's own resize, which takes from the column
- * beside it. */
-function useFold(base: number, { sizeTo, kept }: { sizeTo?: (px: number) => void; kept?: number } = {}) {
+ * page loaded it has none, and opens to `base`. `sizeTo`, if given, sets its width in pixels in
+ * place of the panel's own resize, which takes from the column beside it. */
+function useFold(base: number, { sizeTo }: { sizeTo?: (px: number) => void } = {}) {
   const panel = usePanelRef()
   const [folded, setFolded] = useState(false)
-  const [opened, setOpened] = useState(false)
   const [moving, setMoving] = useState(false)
-  const [settled, setSettled] = useState(base)
-  const width = kept ?? settled
+  const [width, setWidth] = useState(base)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   return {
     panel,
     base,
     folded,
-    /** It was open at some time since the page came up. */
-    opened,
     moving,
     width,
-    onResize: (size: PanelSize) => {
-      setFolded(size.inPixels === 0)
-      if (size.inPixels) setOpened(true)
-    },
-    settle: () => {
-      const size = panel.current?.getSize().inPixels
-      if (size) setSettled(size)
+    onResize: (size: PanelSize) => setFolded(size.inPixels === 0),
+    settle: (px = panel.current?.getSize().inPixels) => {
+      if (px) setWidth(px)
     },
     toggle: () => {
       setMoving(true)
@@ -157,7 +140,7 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
   const t = useI18n()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null)
-  const { left, listShut, listWidth, rightViews: views } = useLocal().layout
+  const { rightViews: views } = useLocal().layout
   const group = useGroupRef()
   const frame = useRef<HTMLDivElement>(null)
   const main = usePanelRef()
@@ -169,7 +152,10 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
   const relay = (change: (layout: Layout, total: number) => Layout) => {
     const layout = group.current?.getLayout()
     const total = totalWidth()
-    if (layout && total) group.current?.setLayout(change(layout, total))
+    if (!layout || !total) return
+    const next = change(layout, total)
+    // The library tells of a layout set, and hearing of one may set another: one that stands is let be.
+    if (next !== layout) group.current?.setLayout(next)
   }
   // A column opens and folds against the workspace, whichever column stands beside it.
   const sizeTo = (id: 'list' | RightView) => (px: number) =>
@@ -183,7 +169,6 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
     return back
   }
   const list = useFold(LIST_WIDTH, {
-    kept: listWidth,
     sizeTo: px =>
       relay((layout, total) => {
         if (!px) return giveBack(withWidth(layout, 'list', 0, total), total)
@@ -214,56 +199,20 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
     const open = RIGHT_VIEWS.filter(v => columns[v].panel.current?.isCollapsed() === false)
     if (open.join() !== views.join()) setRightViews(open)
   }
+  // The sessions folded by the user, and to stay so; a frame too narrow for them folds them as well, until
+  // it has room again.
+  const shut = useRef(layout?.list === 0)
   const agreed = useRef(false)
   useEffect(() => {
     if (agreed.current || RIGHT_VIEWS.some(v => !columns[v].panel.current)) return
     agreed.current = true
     agree()
+    list.settle()
   })
-  // Reckoned from the layout: as the library tells of one, the page may still show the one before.
-  const listPx = useRef(0)
-  const noteList = (layout: Layout, byUser: boolean) => {
-    const { px, keep } = listNoted(layout, listPx.current, totalWidth(), byUser)
-    if (keep) rememberList(keep.shut, keep.width)
-    if (byUser) taken.current = {}
-    listPx.current = px
-  }
   const toggleList = () => {
-    rememberList(!list.panel.current?.isCollapsed())
+    shut.current = !list.folded
     list.toggle()
   }
-  // As the page comes up, and as the left column's tab changes, the sessions column is as it was left
-  // beside that tab.
-  const aligned = useRef(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only another tab moves it
-  useLayoutEffect(() => {
-    const panel = list.panel.current
-    const first = !aligned.current
-    aligned.current = true
-    if (first && group.current) noteList(group.current.getLayout(), false)
-    const shut = listShut[left]
-    if (shut) {
-      const now = panel?.getSize().inPixels
-      if (!now) return
-      // The width it had before there were tabs to keep it for.
-      if (first) rememberList(true, Math.round(now))
-      panel?.collapse()
-    }
-    // The library knows how wide the frame is by the end of the next frame; opened sooner, the column
-    // would be sized to the old width, and take from the right ones.
-    let next = requestAnimationFrame(() => {
-      next = requestAnimationFrame(() => {
-        if (shut) return relay(giveBack)
-        const now = panel?.getSize().inPixels ?? 0
-        const width = roomFor(listWidth, now, main.current?.getSize().inPixels ?? 0)
-        if (width !== undefined && Math.abs(width - now) >= 2) sizeTo('list')(width)
-      })
-    })
-    return () => cancelAnimationFrame(next)
-  }, [left])
-  // Folded as the page comes up, it starts so rather than opening first; then never again, as a first
-  // width that changes makes the library take the columns in anew.
-  const [startShut] = useState(listShut[left])
   return (
     <Tooltip.Provider delay={400} timeout={500}>
       {/* The shares given to the user, which the left column lists and the peek opens. */}
@@ -289,18 +238,23 @@ export function Frame({ inProject, children }: { inProject: boolean; children?: 
                   defaultLayout={layout}
                   onLayoutChanged={(layout, meta) => {
                     split.onLayoutChanged(layout, meta)
-                    noteList(layout, meta.isUserInteraction)
+                    if (meta.isUserInteraction) {
+                      list.settle()
+                      shut.current = !layout.list
+                      taken.current = {}
+                    } else if (!moving && !shut.current)
+                      relay((now, total) => regained(now, list.width, total))
                     if (!moving) for (const view of RIGHT_VIEWS) columns[view].settle()
                     agree()
                   }}
                 >
-                  <FoldingColumn id="list" fold={list} shut={startShut && !list.opened}>
+                  <FoldingColumn id="list" fold={list}>
                     <ListColumn />
                   </FoldingColumn>
                   <ResizeHandle
                     label={t('workbench.resizeList')}
                     disabled={list.folded}
-                    onDoubleClick={() => rememberList(false, LIST_WIDTH)}
+                    onDoubleClick={() => list.settle(LIST_WIDTH)}
                   />
                   <Panel
                     id="main"

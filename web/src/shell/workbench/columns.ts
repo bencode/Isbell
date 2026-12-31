@@ -18,7 +18,7 @@ export function withWidth(layout: Layout, id: string, px: number, total: number)
 
 /** How wide a column wanted at `want` opens, out of what it and the workspace have; nothing where that
  * is too little for it. */
-export function roomFor(want: number, now: number, main: number): number | undefined {
+function roomFor(want: number, now: number, main: number): number | undefined {
   const width = Math.min(want, now + main - MAIN_MIN)
   return width < COLUMN_MIN ? undefined : width
 }
@@ -58,13 +58,12 @@ export function givenBack(layout: Layout, taken: Taken, total: number): Layout {
   return next
 }
 
-/** How wide the sessions are in a new layout, and what to keep of it: only what the user did to them.
- * Dragging another column is the user's doing as well, and leaves them as wide as they `were`; a
- * narrow window folds them too. */
-export function listNoted(layout: Layout, were: number, total: number, byUser: boolean) {
-  const px = Math.round(widthOf(layout, 'list', total))
-  if (!byUser || Math.abs(px - were) <= 1) return { px }
-  return { px, keep: { shut: px === 0, width: px || undefined } }
+/** `layout` with the sessions as wide as `want` again, as far as the workspace has it, where a narrower
+ * frame had squeezed them, or folded them away. */
+export function regained(layout: Layout, want: number, total: number): Layout {
+  const now = widthOf(layout, 'list', total)
+  const width = roomFor(want, now, widthOf(layout, 'main', total))
+  return width && width - now > 1 ? withWidth(layout, 'list', width, total) : layout
 }
 
 /** A layout kept while the agents were a right column: the workspace has their place. */
